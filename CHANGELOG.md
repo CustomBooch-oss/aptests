@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `bayes_alpha_test`: Barillas and Shanken (2018) Bayesian test of zero alphas (Bayes factor, posterior probability, approximate null via `k0`), which also compares nested models. Their many-model posterior probabilities are left out (Chib, Zeng and Zhao 2020).
+
 ## 0.1.1
 
 - `examples/fama_french_25.py`: GRS, Pesaran-Yamagata, Fama-MacBeth and the HJ distance for the Fama-French three-factor model on the 25 size/book-to-market portfolios (downloads the data when run).

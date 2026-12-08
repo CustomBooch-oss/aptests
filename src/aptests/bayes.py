@@ -1,0 +1,108 @@
+"""Bayesian test of zero alphas (Barillas and Shanken 2018, Proposition 1)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from numpy.typing import ArrayLike
+
+from ._common import paired
+
+__all__ = ["BayesAlphaResult", "bayes_alpha_test"]
+
+
+@dataclass(frozen=True)
+class BayesAlphaResult:
+    """Bayes factor and posterior probability for ``alpha = 0`` (or ``alpha`` small, with ``k0 > 0``).
+
+    ``bayes_factor`` is ``ML(null) / ML(alternative)``: above 1 the data favour the null.
+    ``posterior_null`` is the posterior probability of the null given ``prior_null``.
+    """
+
+    bayes_factor: float
+    posterior_null: float
+    k: float
+    k0: float
+    sh_max: float
+    factor_sharpe: float
+    wald: float
+    nobs: int
+
+
+def _log_ml(wald: float, t: int, k_factors: int, n: int, a: float, k: float) -> float:
+    """Log marginal likelihood, up to a constant shared by all values of ``k``.
+
+    With diffuse priors on the betas and the residual covariance and ``alpha | Sigma ~ N(0, k Sigma)``,
+    integrating out the betas, ``alpha`` and ``Sigma`` gives
+    ``(a / (a + k))^(N/2) (1 + (W/T) a / (a + k))^(-(T-K)/2)`` times terms that do not depend on ``k``,
+    where ``a = (1 + Sh^2(F)) / T`` is the variance multiplier of the intercept estimate.
+    """
+    ratio = a / (a + k)
+    return float(0.5 * n * np.log(ratio) - 0.5 * (t - k_factors) * np.log1p(wald / t * ratio))
+
+
+def bayes_alpha_test(
+    factors: ArrayLike,
+    test_assets: ArrayLike,
+    sharpe_multiple: float = 1.25,
+    k: float | None = None,
+    k0: float = 0.0,
+    prior_null: float = 0.5,
+) -> BayesAlphaResult:
+    """Barillas and Shanken (2018) Bayesian test that the factors price the test assets.
+
+    Priors: Jeffreys ``P(B, Sigma) ~ |Sigma|^-(N+1)/2`` for the betas and residual covariance, and
+    ``alpha | Sigma ~ N(0, k Sigma)`` under the alternative (``N(0, k0 Sigma)`` under the null;
+    ``k0 = 0`` is the exact null). The Bayes factor depends on the data only through the GRS Wald
+    statistic ``W = T alpha' Sigma^-1 alpha / (1 + Sh^2(F))`` (MLE ``Sigma``) and the factors'
+    maximum squared Sharpe ratio ``Sh^2(F)``.
+
+    ``k`` is the prior expected increase in the maximum squared Sharpe ratio per test asset. Unless
+    given, it comes from a prior maximum Sharpe ratio ``Sh_max = sharpe_multiple * Sh(F)`` as
+    ``k = (Sh_max^2 - Sh(F)^2) / N`` (their eq. 1.7).
+
+    To compare nested models, as in their CAPM versus FF3 example, pass the smaller model's factors as
+    ``factors`` and the extra factors as ``test_assets``: the test assets themselves cancel out of
+    such a comparison.
+
+    The model probabilities over many non-nested models in their Section 3 are not offered: Chib,
+    Zeng and Zhao (2020) show that those comparisons are not well defined under these priors.
+    """
+    f, r = paired(factors, test_assets, "factors", "test_assets")
+    t, kf = f.shape
+    n = r.shape[1]
+    if t - n - kf < 1:
+        raise ValueError(f"need T - N - K >= 1; got T={t}, K={kf}, N={n}")
+    if not 0.0 < prior_null < 1.0:
+        raise ValueError("prior_null must lie strictly between 0 and 1")
+    if k0 < 0.0:
+        raise ValueError("k0 must be non-negative")
+
+    mu = f.mean(axis=0)
+    fc = f - mu
+    sh2 = float(mu @ np.linalg.solve(fc.T @ fc / t, mu))
+    x = np.hstack([np.ones((t, 1)), f])
+    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
+    e = r - x @ coef
+    alpha = coef[0]
+    wald = t * float(alpha @ np.linalg.solve(e.T @ e / t, alpha)) / (1.0 + sh2)
+
+    if k is None:
+        if sharpe_multiple <= 1.0:
+            raise ValueError("sharpe_multiple must exceed 1 (the prior maximum Sharpe ratio exceeds Sh(F))")
+        sh_max = sharpe_multiple * np.sqrt(sh2)
+        k = (sh_max**2 - sh2) / n
+    else:
+        if k <= 0.0:
+            raise ValueError("k must be positive")
+        sh_max = float(np.sqrt(sh2 + n * k))
+    if k0 >= k:
+        raise ValueError("k0 must be smaller than k")
+
+    a = (1.0 + sh2) / t
+    log_bf = _log_ml(wald, t, kf, n, a, k0) - _log_ml(wald, t, kf, n, a, k)
+    bf = float(np.exp(log_bf))
+    odds = bf * prior_null / (1.0 - prior_null)
+    posterior = float(odds / (1.0 + odds)) if np.isfinite(odds) else 1.0
+    return BayesAlphaResult(bf, posterior, float(k), float(k0), float(sh_max), float(np.sqrt(sh2)), wald, t)

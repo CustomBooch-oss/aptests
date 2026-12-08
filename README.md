@@ -10,6 +10,7 @@ Asset-pricing tests in Python: the standard checks of a factor model, validated 
 | Do the benchmark assets span the test assets' mean-variance frontier? | `huberman_kandel`, `step_down` (`kan_zhou_f1` then `kan_zhou_f2`), `kempf_memmel` |
 | What are the factor risk premia, with honest standard errors? | `fama_macbeth`: Fama-MacBeth, Shanken, robust and misspecification-robust (Kan-Robotti-Shanken) errors, OLS or GLS |
 | How far is a linear SDF from pricing the assets? | `hj_distance`: Hansen-Jagannathan distance and the Jagannathan-Wang test |
+| How strongly do the data favour the model, given a prior on mispricing? | `bayes_alpha_test`: Barillas-Shanken (2018) Bayes factor and posterior probability; also compares nested models |
 
 Depends only on NumPy and SciPy. Inputs are anything `numpy.asarray` accepts (NumPy, pandas, Polars), with periods in rows.
 
@@ -39,6 +40,8 @@ f1, f2 = apt.step_down(
 res = apt.fama_macbeth(factors, portfolios, weighting="gls")
 res.names, res.gamma
 res.se("shanken"), res.se("misspecification_robust"), res.r2
+
+apt.bayes_alpha_test(factors, portfolios, sharpe_multiple=1.25).posterior_null
 
 apt.hj_distance(factors, 1.0 + portfolios).test  # gross returns, prices 1
 ```
@@ -82,6 +85,7 @@ Fast versions of these checks run in `tests/` on every commit. The full-size sim
 - **Exact null distributions.** With i.i.d. normal residuals and `T = 20`, the p-values of `kan_zhou_f1`, `kan_zhou_f2`, `huberman_kandel` and `kempf_memmel` are uniform under the null (Kolmogorov-Smirnov), as exact F tests must be.
 - **Identities.** `kan_zhou_f1` equals `grs`. `huberman_kandel` equals the product of the two step-down likelihood ratios. `kempf_memmel` equals the F test on the global minimum-variance weights from Kempf and Memmel's single regression.
 - **Two-pass errors.** The point estimates equal linearmodels' `LinearFactorModel`. Its GMM standard errors equal `misspecification_robust` up to its `T / (T - K - 1)` degrees-of-freedom factor. The misspecification-robust variance matches the leave-one-out jackknife variance, and the gap closes at rate `1/T`: 2.0% at T=500, 0.5% at 2000 and 0.17% at 6000 for GLS.
+- **Bayesian alpha test.** `bayes_alpha_test` reproduces Barillas and Shanken's CAPM-versus-FF3 example (Bayes factor 0.13, posterior 11.6%). For one asset its closed form matches numerical integration of the stated priors to `1e-6`.
 - **HJ distance.** The distance matches direct numerical minimisation. The Imhof p-values match the exact chi-square and simulated weighted sums. The Jagannathan-Wang test's size is 5.2% at the 5% level at `T = 3000`; it over-rejects slightly in small samples, as reported in the literature.
 
 ### Differences from spantest
@@ -104,10 +108,12 @@ If you use aptests in research, please cite it: DOI [10.5281/zenodo.24988722](ht
 - Kan, Robotti and Shanken (2013), Pricing model performance and the two-pass cross-sectional regression methodology, *Journal of Finance*.
 - Hansen and Jagannathan (1997), Assessing specification errors in stochastic discount factor models, *Journal of Finance*.
 - Jagannathan and Wang (1996), The conditional CAPM and the cross-section of expected returns, *Journal of Finance*.
+- Barillas and Shanken (2018), Comparing asset pricing models, *Journal of Finance*.
+- Chib, Zeng and Zhao (2020), On comparing asset pricing models, *Journal of Finance*.
 - Imhof (1961), Computing the distribution of quadratic forms in normal variables, *Biometrika*.
 
 ## Status
 
-Version 0.1, alpha. Planned next: Bayesian and Sharpe-ratio model comparison (Barillas and Shanken 2018; Barillas, Kan, Robotti and Shanken 2020) and misspecification-robust standard errors for the SDF parameters.
+Alpha. Planned next: Sharpe-ratio model comparison (Barillas, Kan, Robotti and Shanken 2020) and misspecification-robust standard errors for the SDF parameters. The posterior probabilities across many non-nested models in Section 3 of Barillas and Shanken (2018) are deliberately left out: Chib, Zeng and Zhao (2020) show that under these priors they are not well defined.
 
 MIT licensed.

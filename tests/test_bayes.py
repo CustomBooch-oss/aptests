@@ -1,0 +1,104 @@
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+import aptests as apt
+from aptests.bayes import _log_ml
+
+
+def test_reproduces_the_capm_versus_ff3_example_of_barillas_and_shanken() -> None:
+    # Their Section 2: W = 9.14, T = 1044, one factor (Mkt), two excluded factors, a = 0.00097, k = 0.0037.
+    log_bf = _log_ml(9.14, 1044, 1, 2, 0.00097, 0.0) - _log_ml(9.14, 1044, 1, 2, 0.00097, 0.0037)
+    bf = np.exp(log_bf)
+    assert bf == pytest.approx(0.13, abs=0.005)
+    assert bf / (1 + bf) == pytest.approx(0.116, abs=0.001)
+
+
+def _brute_force_bf(f: np.ndarray, r: np.ndarray, k: float, k0: float, n: int = 160) -> float:
+    """ML(k0) / ML(k) by Gauss-Legendre quadrature over (alpha, beta, log sigma^2): one asset, one factor.
+
+    Integrates the Gaussian likelihood against the priors directly (flat in beta and log sigma^2, which is
+    |Sigma|^-1 for N = 1; alpha ~ N(0, k sigma^2)), independently of the closed form.
+    """
+    t = len(r)
+    x = np.column_stack([np.ones(t), f])
+    c = np.linalg.lstsq(x, r, rcond=None)[0]
+    s0 = np.log(np.mean((r - x @ c) ** 2))
+    nodes, weights = np.polynomial.legendre.leggauss(n)
+
+    def grid(lo: float, hi: float) -> tuple[np.ndarray, np.ndarray]:
+        return 0.5 * (hi - lo) * nodes + 0.5 * (hi + lo), 0.5 * (hi - lo) * weights
+
+    sr, sf, srr, sff, srf = r.sum(), f.sum(), r @ r, f @ f, r @ f
+
+    def ssr(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+        return srr - 2 * a * sr - 2 * b * srf + t * a * a + 2 * a * b * sf + b * b * sff
+
+    b, wb = grid(c[1] - 2.5, c[1] + 2.5)
+    s, ws = grid(s0 - 3.0, s0 + 3.0)
+    top = -0.5 * t * s0 - 0.5 * t
+
+    def ml(prior_k: float) -> float:
+        if prior_k == 0.0:
+            bb, ss = np.meshgrid(b, s, indexing="ij")
+            dens = np.exp(-0.5 * t * ss - 0.5 * ssr(0.0, bb) / np.exp(ss) - top)
+            return float(np.einsum("i,j,ij->", wb, ws, dens))
+        a, wa = grid(c[0] - 3.0, c[0] + 3.0)
+        aa, bb, ss = np.meshgrid(a, b, s, indexing="ij")
+        v = np.exp(ss)
+        dens = np.exp(-0.5 * t * ss - 0.5 * ssr(aa, bb) / v - top - 0.5 * aa * aa / (prior_k * v))
+        dens /= np.sqrt(2 * np.pi * prior_k * v)
+        return float(np.einsum("i,j,k,ijk->", wa, wb, ws, dens))
+
+    return ml(k0) / ml(k)
+
+
+@pytest.mark.parametrize(("alpha", "k0"), [(0.6, 0.0), (0.3, 0.05)])
+def test_closed_form_matches_numerical_integration_of_the_priors(alpha: float, k0: float) -> None:
+    rng = np.random.default_rng(4)
+    f = 0.3 + 0.8 * rng.standard_normal(25)
+    r = alpha + 0.9 * f + rng.standard_normal(25)
+    res = apt.bayes_alpha_test(f, r, k=0.4, k0=k0)
+    assert res.bayes_factor == pytest.approx(_brute_force_bf(f, r, 0.4, k0), rel=1e-6)
+
+
+def test_wald_statistic_and_k_follow_the_definitions() -> None:
+    rng = np.random.default_rng(1)
+    f = 0.005 + 0.04 * rng.standard_normal((300, 2))
+    r = 0.002 + f @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((300, 6))
+    res = apt.bayes_alpha_test(f, r, sharpe_multiple=1.5)
+    grs = apt.grs(f, r)
+    assert res.wald == pytest.approx(grs.statistic * 6 * 300 / (300 - 6 - 2))
+    assert res.sh_max == pytest.approx(1.5 * res.factor_sharpe)
+    assert res.k == pytest.approx((res.sh_max**2 - res.factor_sharpe**2) / 6)
+
+
+def test_bayes_factor_falls_as_the_wald_statistic_rises() -> None:
+    log_bf = [
+        _log_ml(w, 400, 1, 4, 0.003, 0.0) - _log_ml(w, 400, 1, 4, 0.003, 0.002) for w in (0, 2, 5, 10, 40)
+    ]
+    assert np.all(np.diff(log_bf) < 0)
+
+
+def test_clear_mispricing_is_detected_and_prior_odds_only_move_the_posterior() -> None:
+    rng = np.random.default_rng(2)
+    f = 0.005 + 0.04 * rng.standard_normal((400, 1))
+    base = f @ np.ones((1, 4)) + 0.02 * rng.standard_normal((400, 4))
+    assert apt.bayes_alpha_test(f, base + 0.01).posterior_null < 1e-10
+    even, skeptic = apt.bayes_alpha_test(f, base), apt.bayes_alpha_test(f, base, prior_null=0.2)
+    assert skeptic.bayes_factor == pytest.approx(even.bayes_factor)
+    assert skeptic.posterior_null < even.posterior_null
+
+
+def test_validation() -> None:
+    rng = np.random.default_rng(3)
+    f, r = rng.standard_normal((50, 1)), rng.standard_normal((50, 3))
+    with pytest.raises(ValueError, match="sharpe_multiple"):
+        apt.bayes_alpha_test(f, r, sharpe_multiple=1.0)
+    with pytest.raises(ValueError, match="k must be positive"):
+        apt.bayes_alpha_test(f, r, k=0.0)
+    with pytest.raises(ValueError, match="k0 must be smaller"):
+        apt.bayes_alpha_test(f, r, k=0.1, k0=0.2)
+    with pytest.raises(ValueError, match="prior_null"):
+        apt.bayes_alpha_test(f, r, prior_null=1.0)

@@ -2,10 +2,12 @@
 
 Spanning and alpha tests (GRS, Kan-Zhou, Huberman-Kandel, Kempf-Memmel, Pesaran-Yamagata),
 two-pass cross-sectional regressions with Shanken and misspecification-robust standard errors, and
-the Hansen-Jagannathan distance with the Jagannathan-Wang test.
+the Hansen-Jagannathan distance with the Jagannathan-Wang test, and the Barillas-Shanken Bayesian
+alpha test.
 """
 
 from ._common import TestResult
+from .bayes import BayesAlphaResult, bayes_alpha_test
 from .sdf import HJResult, hj_distance, weighted_chi2_sf
 from .spanning import (
     grs,
@@ -21,9 +23,11 @@ from .two_pass import TwoPassResult, fama_macbeth
 __version__ = "0.1.1"
 
 __all__ = [
+    "BayesAlphaResult",
     "HJResult",
     "TestResult",
     "TwoPassResult",
+    "bayes_alpha_test",
     "fama_macbeth",
     "grs",
     "hj_distance",
