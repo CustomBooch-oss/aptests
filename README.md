@@ -12,6 +12,8 @@ Asset-pricing tests in Python: the standard checks of a factor model, validated 
 | How far is a linear SDF from pricing the assets? | `hj_distance`: Hansen-Jagannathan distance and the Jagannathan-Wang test |
 | How strongly do the data favour the model, given a prior on mispricing? | `bayes_alpha_test`: Barillas-Shanken (2018) Bayes factor and posterior probability; also compares nested models |
 
+**Documentation: [custombooch-oss.github.io/aptests](https://custombooch-oss.github.io/aptests/)**, with a guide to choosing a test, worked examples and the API reference.
+
 Depends only on NumPy and SciPy. Inputs are anything `numpy.asarray` accepts (NumPy, pandas, Polars), with periods in rows.
 
 ## Install

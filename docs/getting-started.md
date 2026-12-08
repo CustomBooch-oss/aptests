@@ -1,0 +1,76 @@
+# Getting started
+
+## Install
+
+```bash
+pip install aptests
+```
+
+It needs Python 3.10 or newer, NumPy and SciPy.
+
+## What the functions expect
+
+Every function takes **two return panels with periods in rows**:
+
+| Argument | Shape | Typically |
+|---|---|---|
+| `factors` (or `benchmarks`) | `T x K` | factor returns, e.g. Mkt-RF, SMB, HML |
+| `test_assets` (or `returns`) | `T x N` | portfolios or stocks to be priced |
+
+Both must cover the same `T` periods, in the same order.
+
+**Input types.** Anything `numpy.asarray` accepts: NumPy arrays, pandas DataFrames, Polars DataFrames and lists. A single series (1-D) is treated as one column. Column names are not carried through, so outputs refer to factors by position (`factor_0`, `factor_1`, ...) in the order you passed them.
+
+**Missing values** raise an error rather than being silently dropped. Align and clean the panels first, for example with `df.dropna()` on a frame that holds both.
+
+**Units.**
+
+- Use **excess returns** (returns minus the risk-free rate) for the alpha tests, spanning tests, the Bayesian test and `fama_macbeth`. With excess returns and traded factors, "all alphas are zero" means the model prices the assets.
+- Use **gross returns** (1 + return) for `hj_distance`, whose default prices are 1.
+- Decimals (0.01 for 1%) are the safe default. The alpha and spanning test statistics do not depend on the units, but risk premia, standard errors and the HJ distance do.
+
+## Your first test
+
+```python
+import numpy as np
+import aptests as apt
+
+rng = np.random.default_rng(0)
+T = 240
+factors = 0.005 + 0.04 * rng.standard_normal((T, 3))
+portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((T, 10))
+
+result = apt.grs(factors, portfolios)
+print(result)
+```
+
+Every test returns a `TestResult` with the same fields:
+
+| Field | Meaning |
+|---|---|
+| `statistic` | the test statistic |
+| `pvalue` | p-value under the null |
+| `distribution` | the reference distribution (`"F"`, `"N(0,1)"`, `"weighted chi2"`) |
+| `df` | its degrees of freedom |
+| `null` | the null hypothesis in words, e.g. `"alpha = 0"` |
+
+`fama_macbeth`, `hj_distance` and `bayes_alpha_test` return richer result objects, described in their guides.
+
+## With pandas
+
+```python
+import numpy as np
+import pandas as pd
+import aptests as apt
+
+rng = np.random.default_rng(1)
+dates = pd.period_range("2000-01", periods=180, freq="M")
+factors = pd.DataFrame(0.005 + 0.04 * rng.standard_normal((180, 2)), index=dates, columns=["mkt", "hml"])
+portfolios = pd.DataFrame(
+    factors.to_numpy() @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((180, 6)), index=dates
+)
+
+aligned = pd.concat([factors, portfolios], axis=1, join="inner").dropna()
+res = apt.fama_macbeth(aligned[["mkt", "hml"]], aligned.drop(columns=["mkt", "hml"]))
+print(dict(zip(["const", "mkt", "hml"], res.gamma)))
+```

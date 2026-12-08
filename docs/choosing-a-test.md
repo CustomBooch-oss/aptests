@@ -1,0 +1,40 @@
+# Which test do I need?
+
+Start from the question you are asking.
+
+## "Does my factor model price these assets?"
+
+The null is that every test asset's alpha (intercept on the factors) is zero.
+
+| Situation | Use |
+|---|---|
+| Traded factors, more periods than assets (the usual case) | [`grs`](guide/alpha-tests.md) |
+| Many assets, possibly more than periods (individual stocks) | [`pesaran_yamagata`](guide/alpha-tests.md#many-assets-pesaran-yamagata) |
+| You want the strength of evidence for the model, not a p-value | [`bayes_alpha_test`](guide/bayesian.md) |
+
+## "Do these new assets (or factors) add anything to my benchmark set?"
+
+That is a spanning question: can an investor holding the benchmarks do better by adding the test assets?
+
+| Question | Use |
+|---|---|
+| Do they improve the whole mean-variance frontier? | [`huberman_kandel`](guide/spanning.md) |
+| Which part fails: the tangency (means) or the minimum-variance portfolio? | [`step_down`](guide/spanning.md#which-part-fails-step_down) |
+| Do they change the global minimum-variance portfolio? | [`kempf_memmel`](guide/spanning.md#minimum-variance-only-kempf_memmel) |
+
+## "Is this factor priced, and how big is its premium?"
+
+Use [`fama_macbeth`](guide/fama-macbeth.md). Report the **misspecification-robust** standard errors unless you have a reason to believe the model prices the assets exactly. The guide explains the four choices.
+
+## "Is this smaller model as good as the bigger one?"
+
+For nested models of traded factors (for example CAPM inside FF3), ask whether the extra factors have zero alpha on the smaller model's factors:
+
+- frequentist: `grs(small_model_factors, extra_factors)`;
+- Bayesian: `bayes_alpha_test(small_model_factors, extra_factors)`, which gives a posterior probability for the smaller model.
+
+The test assets drop out of this comparison (Barillas and Shanken 2018), so you do not need them.
+
+## "How far is my SDF from pricing the assets?"
+
+Use [`hj_distance`](guide/hj-distance.md). The Hansen-Jagannathan distance compares models with different factors on the same assets, and comes with a specification test.

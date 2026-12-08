@@ -1,0 +1,37 @@
+# Example: Fama-French 25 portfolios
+
+[`examples/fama_french_25.py`](https://github.com/CustomBooch-oss/aptests/blob/main/examples/fama_french_25.py) runs the classic tests on real data: does the Fama-French three-factor model price the 25 size and book-to-market portfolios?
+
+It downloads the data from [Kenneth French's data library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html) when run. None of it is stored in the repository.
+
+```bash
+pip install aptests pandas
+python examples/fama_french_25.py
+```
+
+On the library's data for July 1963 to December 2023 (726 months):
+
+```
+GRS, CAPM: F =  4.343  p = 2.31e-11  df = (25, 700)
+GRS, FF3 : F =  3.790  p = 2.57e-09  df = (25, 698)
+Pesaran-Yamagata, FF3: J = 7.683  p = 7.78e-15
+
+Fama-MacBeth risk premia, FF3 (monthly %); t-statistics by standard-error type
+         gamma            fama_macbeth                 shanken                  robust misspecification_robust
+const    1.231                    4.73                    4.64                    4.70                    4.38
+Mkt-RF  -0.641                   -2.07                   -2.05                   -2.04                   -1.92
+SMB      0.124                    1.08                    1.07                    1.08                    1.08
+HML      0.329                    2.91                    2.91                    2.92                    2.92
+cross-sectional R^2 = 0.63
+
+HJ distance, FF3 linear SDF: 0.2941  (Jagannathan-Wang p = 6.81e-06)
+```
+
+## Reading the output
+
+- **GRS rejects both models.** The 25 portfolios have alphas the factors cannot explain, which is the well-known small-growth anomaly.
+- **The cross-section has a large intercept and a negative market premium.** If the model were right with excess returns, the intercept would be zero and the market premium would equal the market's mean excess return (about 0.5% a month).
+- **The standard errors matter.** With the classic errors the market premium is significant at 5% (t = −2.07). Once the model is allowed to be wrong, it is not (t = −1.92).
+- **The HJ distance** of 0.29 means the best linear SDF in the three factors still misprices some portfolio of the 25 by 0.29 per unit of second moment, and the test rejects that it prices them exactly.
+
+French revises the data from time to time, so later downloads give slightly different numbers.

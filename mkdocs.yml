@@ -1,0 +1,60 @@
+site_name: aptests
+site_description: Asset-pricing tests in Python - GRS and spanning tests, Fama-MacBeth with Shanken and misspecification-robust errors, Hansen-Jagannathan distance, Bayesian alpha tests.
+site_url: https://custombooch-oss.github.io/aptests/
+repo_url: https://github.com/CustomBooch-oss/aptests
+repo_name: CustomBooch-oss/aptests
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.suggest
+  palette:
+    - scheme: default
+      toggle: {icon: material/brightness-7, name: Dark mode}
+    - scheme: slate
+      toggle: {icon: material/brightness-4, name: Light mode}
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Which test do I need?: choosing-a-test.md
+  - Guides:
+      - Alpha tests (GRS and friends): guide/alpha-tests.md
+      - Mean-variance spanning: guide/spanning.md
+      - Fama-MacBeth and standard errors: guide/fama-macbeth.md
+      - Hansen-Jagannathan distance: guide/hj-distance.md
+      - Bayesian alpha test: guide/bayesian.md
+  - "Example: Fama-French 25 portfolios": fama-french.md
+  - How it is validated: validation.md
+  - API reference: api.md
+
+markdown_extensions:
+  - admonition
+  - pymdownx.superfences
+  - pymdownx.arithmatex:
+      generic: true
+  - tables
+  - toc:
+      permalink: true
+
+extra_javascript:
+  - javascripts/mathjax.js
+  - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: sphinx
+            show_root_heading: true
+            show_source: false
+            members_order: source
+            separate_signature: true
+            show_signature_annotations: true

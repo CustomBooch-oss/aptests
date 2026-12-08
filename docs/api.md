@@ -1,0 +1,45 @@
+# API reference
+
+All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), with periods in rows.
+
+## Results
+
+::: aptests.TestResult
+
+## Alpha tests
+
+::: aptests.grs
+
+::: aptests.pesaran_yamagata
+
+## Spanning
+
+::: aptests.huberman_kandel
+
+::: aptests.step_down
+
+::: aptests.kan_zhou_f1
+
+::: aptests.kan_zhou_f2
+
+::: aptests.kempf_memmel
+
+## Two-pass regressions
+
+::: aptests.fama_macbeth
+
+::: aptests.TwoPassResult
+
+## Stochastic discount factors
+
+::: aptests.hj_distance
+
+::: aptests.HJResult
+
+::: aptests.weighted_chi2_sf
+
+## Bayesian
+
+::: aptests.bayes_alpha_test
+
+::: aptests.BayesAlphaResult

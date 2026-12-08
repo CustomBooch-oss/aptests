@@ -26,11 +26,12 @@ classifiers = [
 test = ["pytest>=7", "pandas>=1.5", "linearmodels>=6"]
 
 [project.urls]
+Documentation = "https://custombooch-oss.github.io/aptests/"
 Repository = "https://github.com/CustomBooch-oss/aptests"
 Issues = "https://github.com/CustomBooch-oss/aptests/issues"
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "scripts", "examples", "README.md", "LICENSE", "CHANGELOG.md", "CITATION.cff"]
+include = ["src", "tests", "scripts", "examples", "docs", "mkdocs.yml", "README.md", "LICENSE", "CHANGELOG.md", "CITATION.cff"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
