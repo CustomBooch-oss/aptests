@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "aptests"
+version = "0.1.0"
+description = "Asset-pricing tests in Python: GRS and spanning tests, Fama-MacBeth with Shanken and misspecification-robust errors, Hansen-Jagannathan distance."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.23", "scipy>=1.9"]
+keywords = ["asset pricing", "finance", "econometrics", "GRS", "Fama-MacBeth", "spanning test", "Hansen-Jagannathan"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Programming Language :: Python :: 3",
+    "Topic :: Office/Business :: Financial :: Investment",
+    "Topic :: Scientific/Engineering :: Mathematics",
+    "Typing :: Typed",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=7", "pandas>=1.5", "linearmodels>=6"]
+
+[project.urls]
+Repository = "https://github.com/CustomBooch-oss/aptests"
+Issues = "https://github.com/CustomBooch-oss/aptests/issues"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "scripts", "README.md", "LICENSE", "CHANGELOG.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["error"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "NPY", "RUF"]
+
+[tool.mypy]
+strict = true
+files = ["src/aptests"]

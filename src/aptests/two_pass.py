@@ -1,0 +1,153 @@
+"""Two-pass cross-sectional regressions (Fama-MacBeth) with Shanken and misspecification-robust errors."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Literal
+
+import numpy as np
+from numpy.typing import ArrayLike
+
+from ._common import Array, paired
+
+__all__ = ["TwoPassResult", "fama_macbeth"]
+
+SE_TYPES = ("fama_macbeth", "shanken", "robust", "misspecification_robust")
+
+
+@dataclass(frozen=True)
+class TwoPassResult:
+    """Estimates of a two-pass cross-sectional regression ``E[R] = gamma_0 + B gamma_1``.
+
+    ``names`` labels ``gamma`` (``"const"`` first when an intercept is fitted, then ``factor_0``,
+    ...). ``cov`` maps each standard-error type to the ``(P, P)`` covariance matrix of ``gamma``:
+
+    - ``"fama_macbeth"``: time-series variance of the per-period estimates; ignores that ``B`` is
+      estimated.
+    - ``"shanken"``: Shanken (1992) errors-in-variables correction, for i.i.d. homoskedastic
+      residuals and a correctly specified model.
+    - ``"robust"``: influence-function variance accounting for the estimated betas (and the estimated
+      GLS weight matrix), heteroskedasticity and, with ``lags``, autocorrelation; assumes the model
+      is correctly specified.
+    - ``"misspecification_robust"``: as ``"robust"`` plus the terms that remain when the model
+      misprices the assets, following Kan, Robotti and Shanken (2013).
+    """
+
+    names: list[str]
+    gamma: Array
+    cov: dict[str, Array]
+    betas: Array
+    pricing_errors: Array
+    r2: float
+    weighting: str
+    nobs: int
+
+    def se(self, kind: str = "misspecification_robust") -> Array:
+        """Standard errors of ``gamma`` for one of the covariance types."""
+        return np.sqrt(np.diag(self.cov[kind]))
+
+    def tstat(self, kind: str = "misspecification_robust") -> Array:
+        return self.gamma / self.se(kind)
+
+
+def _long_run(h: Array, lags: int) -> Array:
+    """Newey-West long-run covariance of the mean-zero rows of ``h`` (``lags = 0``: plain)."""
+    t = h.shape[0]
+    s: Array = h.T @ h / t
+    for lag in range(1, min(lags, t - 1) + 1):
+        g = h[lag:].T @ h[:-lag] / t
+        s += (1.0 - lag / (lags + 1.0)) * (g + g.T)
+    return s
+
+
+def fama_macbeth(
+    factors: ArrayLike,
+    test_assets: ArrayLike,
+    weighting: Literal["ols", "gls"] = "ols",
+    intercept: bool = True,
+    lags: int = 0,
+) -> TwoPassResult:
+    """Two-pass cross-sectional regression of mean returns on full-sample betas.
+
+    First pass: time-series OLS betas ``B`` of the ``N`` test assets on the ``K`` factors. Second
+    pass: ``gamma = (X' W X)^-1 X' W mean(R)`` with ``X = [1, B]`` (``[B]`` without an intercept) and
+    ``W = I`` (``"ols"``) or ``W = V_R^-1`` (``"gls"``, the inverse sample covariance of the
+    returns). Running the cross-sectional regression every period and averaging, as Fama and MacBeth
+    (1973) do, gives the same ``gamma`` because ``B`` and ``W`` are fixed.
+
+    All moments are sample moments that divide by ``T``. ``lags`` sets Newey-West lags for the two
+    robust covariances. Without an intercept the returns should be excess returns.
+
+    The misspecification-robust covariance is the variance of the influence function of ``gamma``
+    as a smooth function of sample moments (estimated betas, pricing errors and, for GLS, the
+    estimated weight matrix), which is the asymptotic variance of Kan, Robotti and Shanken (2013)
+    and remains valid when the model does not price the assets exactly.
+
+    :return: a :class:`TwoPassResult`.
+    """
+    f, r = paired(factors, test_assets, "factors", "test_assets")
+    t, k = f.shape
+    n = r.shape[1]
+    p = k + int(intercept)
+    if weighting not in ("ols", "gls"):
+        raise ValueError("weighting must be 'ols' or 'gls'")
+    if n < p:
+        raise ValueError(f"need at least as many test assets as parameters: N={n} < {p}")
+    if t <= k + 1:
+        raise ValueError(f"need T > K + 1 periods; got T={t}, K={k}")
+    if lags < 0:
+        raise ValueError("lags must be non-negative")
+
+    mu_r, mu_f = r.mean(axis=0), f.mean(axis=0)
+    rc, fc = r - mu_r, f - mu_f
+    v_f = fc.T @ fc / t
+    v_f_inv = np.linalg.inv(v_f)
+    betas = (rc.T @ fc / t) @ v_f_inv  # (N, K)
+    eps = rc - fc @ betas.T  # first-pass residuals
+    sigma = eps.T @ eps / t
+
+    x = np.hstack([np.ones((n, 1)), betas]) if intercept else betas
+    w = np.linalg.inv(rc.T @ rc / t) if weighting == "gls" else np.eye(n)
+    xwx_inv = np.linalg.inv(x.T @ w @ x)
+    a = xwx_inv @ x.T @ w  # (P, N), gamma = A mean(R)
+    gamma = a @ mu_r
+    e = mu_r - x @ gamma
+    gamma1 = gamma[1:] if intercept else gamma
+
+    # Fama-MacBeth: the per-period estimates are A R_t.
+    g_t = rc @ a.T
+    cov_fm = g_t.T @ g_t / t / t
+
+    # Shanken (1992): (1 + c) A Sigma A' / T + V_f* / T with c = gamma_1' V_f^-1 gamma_1.
+    c = float(gamma1 @ v_f_inv @ gamma1)
+    vf_star = np.zeros((p, p))
+    vf_star[p - k :, p - k :] = v_f
+    cov_sh = ((1.0 + c) * a @ sigma @ a.T + vf_star) / t
+
+    # Influence function of gamma. With w_t = gamma_1' V_f^-1 (f_t - mu_f) and u_t = e' W (R_t - mu_R):
+    #   A (R_t - mu_R) - A eps_t w_t                       mean returns and estimated betas
+    #   + (X'WX)^-1 [0; V_f^-1 (f_t - mu_f)] u_t           misspecification (dB' W e)
+    #   - A (R_t - mu_R) u_t                               GLS only: estimated W
+    w_t = fc @ (v_f_inv @ gamma1)
+    h_robust = g_t - (eps @ a.T) * w_t[:, None]
+    u_t = rc @ (w @ e)
+    z = np.zeros((t, p))
+    z[:, p - k :] = fc @ v_f_inv
+    h_mis = h_robust + (z @ xwx_inv.T) * u_t[:, None]
+    if weighting == "gls":
+        h_mis = h_mis - g_t * u_t[:, None]
+    cov_rob = _long_run(h_robust, lags) / t
+    cov_mis = _long_run(h_mis, lags) / t
+
+    # Cross-sectional R^2 (Kan, Robotti and Shanken 2013): 1 - e'We / e0'We0, e0 from a constant only
+    # (from zero when there is no intercept).
+    if intercept:
+        ones = np.ones(n)
+        e0 = mu_r - ones * float(ones @ w @ mu_r) / float(ones @ w @ ones)
+    else:
+        e0 = mu_r
+    r2 = 1.0 - float(e @ w @ e) / float(e0 @ w @ e0)
+
+    names = (["const"] if intercept else []) + [f"factor_{i}" for i in range(k)]
+    covs = {"fama_macbeth": cov_fm, "shanken": cov_sh, "robust": cov_rob, "misspecification_robust": cov_mis}
+    return TwoPassResult(names, gamma, covs, betas, e, r2, weighting, t)

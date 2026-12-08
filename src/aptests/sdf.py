@@ -1,0 +1,117 @@
+"""Hansen-Jagannathan distance of a linear stochastic discount factor."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from numpy.typing import ArrayLike
+from scipy import integrate
+
+from ._common import Array, TestResult, as_matrix, paired
+from .two_pass import _long_run
+
+__all__ = ["HJResult", "hj_distance", "weighted_chi2_sf"]
+
+
+def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
+    """``P(sum_i w_i Z_i^2 > x)`` for independent standard normal ``Z_i`` and ``w_i >= 0`` (Imhof 1961)."""
+    w = np.asarray(weights, dtype=np.float64)
+    w = w[w > 0.0]
+    if w.size == 0:
+        return float(x < 0.0)
+    if x <= 0.0:
+        return 1.0
+
+    # sin(theta(u)) with theta = a(u) - x u / 2 and a(u) = sum(arctan(w u)) / 2, which is smooth.
+    def a(u: float) -> float:
+        return 0.5 * float(np.arctan(w * u).sum())
+
+    def rho_u(u: float) -> float:
+        return u * float(np.prod((1.0 + (w * u) ** 2) ** 0.25))
+
+    def full(u: float) -> float:
+        if u == 0.0:
+            return 0.5 * (float(w.sum()) - x)
+        return float(np.sin(a(u) - 0.5 * x * u)) / rho_u(u)
+
+    # Head by plain quadrature over a few oscillations; the tail is a Fourier integral
+    # (QUADPACK QAWF) of the smooth factors sin(a)/(u rho) and cos(a)/(u rho).
+    split = 8.0 * np.pi / x
+    head = integrate.quad(full, 0.0, split, limit=500, epsabs=1e-13, epsrel=1e-11)[0]
+    tail_cos = integrate.quad(lambda u: np.sin(a(u)) / rho_u(u), split, np.inf, weight="cos", wvar=0.5 * x)[0]
+    tail_sin = integrate.quad(lambda u: np.cos(a(u)) / rho_u(u), split, np.inf, weight="sin", wvar=0.5 * x)[0]
+    value = head + tail_cos - tail_sin
+    return float(min(1.0, max(0.0, 0.5 + value / np.pi)))
+
+
+@dataclass(frozen=True)
+class HJResult:
+    """Hansen-Jagannathan distance ``delta`` of ``m_t = lambda' [1, f_t]`` and its specification test.
+
+    ``weights`` are the eigenvalues ``xi_i`` of the Jagannathan-Wang limit
+    ``T delta^2 -> sum_i xi_i chi2_1``.
+    """
+
+    distance: float
+    lambdas: Array
+    test: TestResult
+    weights: Array
+    nobs: int
+
+
+def hj_distance(
+    factors: ArrayLike, returns: ArrayLike, prices: ArrayLike | None = None, lags: int = 0
+) -> HJResult:
+    """Hansen and Jagannathan (1997) distance of the linear SDF ``m_t = lambda_0 + lambda_1' f_t``.
+
+    ``delta^2 = min_lambda g(lambda)' G^-1 g(lambda)`` with pricing errors
+    ``g(lambda) = E[R m] - q`` and ``G = E[R R']``, the second-moment matrix of the returns; ``q``
+    are the prices (``1`` for gross returns, the default). ``delta`` is the largest pricing error
+    the SDF makes on any portfolio of the assets with unit second moment, so models with different
+    factors can be compared on the same assets.
+
+    The test of ``delta = 0`` uses the Jagannathan and Wang (1996) limit: ``T delta^2`` is a
+    weighted sum of ``N - K - 1`` independent ``chi2_1``, with weights the non-zero eigenvalues of
+    ``S^1/2 G^-1/2 (I - G^-1/2 D (D' G^-1 D)^-1 D' G^-1/2) G^-1/2 S^1/2``, where ``D = E[R Y']``
+    and ``S`` the (Newey-West with ``lags``) covariance of ``R_t m_t - q``. The p-value comes from
+    Imhof's (1961) inversion.
+    """
+    f, r = paired(factors, returns, "factors", "returns")
+    t, k = f.shape
+    n = r.shape[1]
+    if n <= k + 1:
+        raise ValueError(f"need N > K + 1 assets to test the SDF; got N={n}, K={k}")
+    q = np.ones(n) if prices is None else as_matrix(prices, "prices").ravel()
+    if q.shape != (n,):
+        raise ValueError(f"prices must have one entry per asset ({n})")
+    y = np.hstack([np.ones((t, 1)), f])
+    d = r.T @ y / t
+    g = r.T @ r / t
+    g_inv = np.linalg.inv(g)
+    dgd_inv = np.linalg.inv(d.T @ g_inv @ d)
+    lam = dgd_inv @ d.T @ g_inv @ q
+    err = d @ lam - q
+    delta2 = max(float(err @ g_inv @ err), 0.0)
+
+    m = y @ lam
+    e_t = r * m[:, None] - q
+    s = _long_run(e_t - e_t.mean(axis=0), lags)
+    evals, evecs = np.linalg.eigh(g)
+    g_isqrt = evecs @ np.diag(evals**-0.5) @ evecs.T
+    proj = np.eye(n) - g_isqrt @ d @ dgd_inv @ d.T @ g_isqrt
+    s_vals, s_vecs = np.linalg.eigh(s)
+    s_sqrt = s_vecs @ np.diag(np.sqrt(np.clip(s_vals, 0.0, None))) @ s_vecs.T
+    mat = s_sqrt @ g_isqrt @ proj @ g_isqrt @ s_sqrt
+    weights = np.sort(np.linalg.eigvalsh(0.5 * (mat + mat.T)))[::-1][: n - k - 1]
+
+    stat = t * delta2
+    test = TestResult(
+        "Jagannathan-Wang HJ",
+        stat,
+        weighted_chi2_sf(stat, weights),
+        "weighted chi2",
+        (n - k - 1,),
+        "delta = 0",
+    )
+    return HJResult(float(np.sqrt(delta2)), lam, test, weights, t)
