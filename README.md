@@ -1,5 +1,7 @@
 # aptests
 
+[![PyPI](https://img.shields.io/pypi/v/aptests)](https://pypi.org/project/aptests/) [![CI](https://github.com/CustomBooch-oss/aptests/actions/workflows/ci.yml/badge.svg)](https://github.com/CustomBooch-oss/aptests/actions/workflows/ci.yml) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24988722.svg)](https://doi.org/10.5281/zenodo.24988722)
+
 Asset-pricing tests in Python: the standard checks of a factor model, validated against R, published identities and simulation.
 
 | Question | Function |
@@ -88,7 +90,7 @@ spantest's `span_f1` does not equal its own `span_grs`, although the two statist
 
 ## Citing
 
-If you use aptests in research, please cite it: GitHub's "Cite this repository" button gives the reference from [`CITATION.cff`](CITATION.cff).
+If you use aptests in research, please cite it: DOI [10.5281/zenodo.24988722](https://doi.org/10.5281/zenodo.24988722) (all versions; each release also has its own DOI on Zenodo). GitHub's "Cite this repository" button gives the full reference from [`CITATION.cff`](CITATION.cff).
 
 ## References
 
