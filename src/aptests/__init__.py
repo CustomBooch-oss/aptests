@@ -18,7 +18,7 @@ from .spanning import (
 )
 from .two_pass import TwoPassResult, fama_macbeth
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 __all__ = [
     "HJResult",

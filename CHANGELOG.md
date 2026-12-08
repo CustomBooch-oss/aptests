@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.1
+
+- `examples/fama_french_25.py`: GRS, Pesaran-Yamagata, Fama-MacBeth and the HJ distance for the Fama-French three-factor model on the 25 size/book-to-market portfolios (downloads the data when run).
+- `CITATION.cff`, so GitHub and Zenodo can produce a citation.
+
+## 0.1.0 (2026-12-08)
 
 First release.
 

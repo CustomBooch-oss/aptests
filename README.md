@@ -41,6 +41,28 @@ res.se("shanken"), res.se("misspecification_robust"), res.r2
 apt.hj_distance(factors, 1.0 + portfolios).test  # gross returns, prices 1
 ```
 
+## The classic test, on real data
+
+[`examples/fama_french_25.py`](examples/fama_french_25.py) asks whether the Fama-French three-factor model prices the 25 size/book-to-market portfolios. It downloads the data from Kenneth French's data library when run; none of it is stored here. On the library's data for July 1963 to December 2023 (726 months):
+
+```
+GRS, CAPM: F =  4.343  p = 2.31e-11  df = (25, 700)
+GRS, FF3 : F =  3.790  p = 2.57e-09  df = (25, 698)
+Pesaran-Yamagata, FF3: J = 7.683  p = 7.78e-15
+
+Fama-MacBeth risk premia, FF3 (monthly %); t-statistics by standard-error type
+         gamma            fama_macbeth                 shanken                  robust misspecification_robust
+const    1.231                    4.73                    4.64                    4.70                    4.38
+Mkt-RF  -0.641                   -2.07                   -2.05                   -2.04                   -1.92
+SMB      0.124                    1.08                    1.07                    1.08                    1.08
+HML      0.329                    2.91                    2.91                    2.92                    2.92
+cross-sectional R^2 = 0.63
+
+HJ distance, FF3 linear SDF: 0.2941  (Jagannathan-Wang p = 6.81e-06)
+```
+
+These are the familiar results: GRS rejects both models, and the cross-section gives a large intercept and a negative market premium. Once the model is allowed to be wrong, the market premium is no longer significant at 5% (t = -1.92). French revises the data from time to time, so later downloads give slightly different numbers.
+
 ## Which standard errors?
 
 `fama_macbeth` returns four covariance matrices for the same estimates:
@@ -63,6 +85,10 @@ Fast versions of these checks run in `tests/` on every commit. The full-size sim
 ### Differences from spantest
 
 spantest's `span_f1` does not equal its own `span_grs`, although the two statistics are algebraically identical. Its `span_f2` and `span_hk` differ from the exact Wilks-lambda forms here by 0.003% to 2%. Its `span_km` fails to reject on data where adding the test assets cuts the minimum-variance portfolio's variance by 75%. aptests follows Kan and Zhou (2012) and Kempf and Memmel (2006), and the exact-size simulations above check those forms.
+
+## Citing
+
+If you use aptests in research, please cite it: GitHub's "Cite this repository" button gives the reference from [`CITATION.cff`](CITATION.cff).
 
 ## References
 

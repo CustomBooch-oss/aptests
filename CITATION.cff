@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use aptests in research, please cite it as below."
+title: "aptests: asset-pricing tests in Python"
+type: software
+authors:
+  - family-names: Chaturvedi
+    given-names: Sumit
+repository-code: "https://github.com/CustomBooch-oss/aptests"
+url: "https://pypi.org/project/aptests/"
+license: MIT
+version: 0.1.1
+date-released: "2026-12-09"
+keywords:
+  - asset pricing
+  - econometrics
+  - GRS test
+  - mean-variance spanning
+  - Fama-MacBeth
+  - Hansen-Jagannathan distance

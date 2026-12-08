@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "aptests"
-version = "0.1.0"
+version = "0.1.1"
 description = "Asset-pricing tests in Python: GRS and spanning tests, Fama-MacBeth with Shanken and misspecification-robust errors, Hansen-Jagannathan distance."
 readme = "README.md"
 license = "MIT"
@@ -30,7 +30,7 @@ Repository = "https://github.com/CustomBooch-oss/aptests"
 Issues = "https://github.com/CustomBooch-oss/aptests/issues"
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "scripts", "README.md", "LICENSE", "CHANGELOG.md"]
+include = ["src", "tests", "scripts", "examples", "README.md", "LICENSE", "CHANGELOG.md", "CITATION.cff"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
