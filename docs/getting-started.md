@@ -19,7 +19,7 @@ Every function takes **two return panels with periods in rows**:
 
 Both must cover the same `T` periods, in the same order.
 
-**Input types.** Anything `numpy.asarray` accepts: NumPy arrays, pandas DataFrames, Polars DataFrames and lists. A single series (1-D) is treated as one column. Column names of pandas and Polars frames (and the name of a pandas Series) are carried through to the results; plain arrays get `factor_0`, `factor_1`, ... and `asset_0`, ....
+**Input types.** Anything `numpy.asarray` accepts: NumPy arrays, pandas DataFrames, Polars DataFrames and lists. A single series (1-D) is treated as one column. Column names of pandas and Polars frames (and the name of a pandas Series) are carried through to the results; plain arrays get `factor_0`, `factor_1`, ... and `asset_0`, .... Rows are paired by position: row t of the test assets goes with row t of the factors. pandas inputs must have equal indexes, or aptests raises an error; NumPy arrays and Polars frames have no index, so sort and align them by date first. Date and text columns are refused, not read as returns: drop them (with pandas, put the dates in the index).
 
 **Missing values** raise an error rather than being silently dropped. Pass `dropna=True` to any function to drop the periods where either panel has a missing value, or align and clean the panels yourself first.
 

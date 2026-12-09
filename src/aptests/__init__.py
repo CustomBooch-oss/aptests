@@ -5,6 +5,9 @@ two-pass cross-sectional regressions with Shanken and misspecification-robust st
 the Hansen-Jagannathan distance with the Jagannathan-Wang test, the Barillas-Shanken Bayesian
 alpha test, tests for useless factors and identification, Sharpe-ratio inference, and
 multiple-testing adjustments, and model comparison by cross-sectional R-squared, Sharpe ratio and HJ distance.
+
+Inputs have periods in rows and are paired by position: pandas inputs must share their index, and
+NumPy arrays and Polars frames must be aligned by date before the call.
 """
 
 from importlib import metadata as _metadata

@@ -25,6 +25,12 @@ Asset-pricing tests in Python: the standard checks of a factor model, validated 
 
 Depends only on NumPy and SciPy. Inputs are anything `numpy.asarray` accepts (NumPy, pandas, Polars), with periods in rows.
 
+## Known limitations
+
+- Rows are paired by position: row t of the test assets goes with row t of the factors. pandas inputs must have equal indexes, or aptests raises an error; NumPy arrays and Polars frames have no index, so sort and align them by date first. Date and text columns are refused, not read as returns: drop them (with pandas, put the dates in the index).
+- Asymptotic versions of some tests over-reject in short samples or with many test assets (for example the rank test's chi-square p-values: 10% to 17% at the 5% level with 25 assets and T = 720). The guides give the figures, and the affected tests offer exact or bootstrap p-values.
+- Some results are checked against one outside implementation only, and a few (the CLR test, `rsquared_test`) against none; the [validation page](https://custombooch-oss.github.io/aptests/validation/) lists every check.
+
 ## Install
 
 ```bash

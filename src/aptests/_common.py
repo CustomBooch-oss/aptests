@@ -44,7 +44,25 @@ def pandas_module() -> Any:
         raise ImportError("to_frame needs pandas: pip install pandas") from exc
 
 
+def _non_numeric_columns(x: object) -> list[str]:
+    """Names of the date, time or text columns of a Polars or pandas frame. Polars turns a date
+    column into a number of days, so it would otherwise be read as a return series."""
+    schema: Any = getattr(x, "schema", None)
+    if schema is not None and hasattr(schema, "items"):  # Polars
+        return [str(n) for n, t in schema.items() if not (t.is_numeric() or str(t) == "Boolean")]
+    dtypes: Any = getattr(x, "dtypes", None)
+    if dtypes is not None and hasattr(dtypes, "items"):  # pandas
+        return [str(n) for n, t in dtypes.items() if getattr(t, "kind", "O") not in "biuf"]
+    return []
+
+
 def _two_d(x: ArrayLike, name: str) -> Array:
+    bad = _non_numeric_columns(x)
+    if bad:
+        raise TypeError(
+            f"{name} has columns that are not numbers: {', '.join(bad)}. Drop them; with pandas, put the "
+            "dates in the index instead (rows are paired by position)"
+        )
     if np.iscomplexobj(x):
         raise TypeError(f"{name} must be real numbers, got complex values")
     a = np.asarray(x, dtype=np.float64)

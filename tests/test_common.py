@@ -108,3 +108,19 @@ def test_nearly_collinear_factors_are_refused_before_results_lose_accuracy() -> 
     assert np.isclose(apt.grs(r, np.column_stack([f1, f1 + 1e-4 * z])).statistic, exact, rtol=1e-6)
     with pytest.raises(ValueError, match="collinear"):
         apt.grs(r, np.column_stack([f1, f1 + 1e-7 * z]))
+
+
+def test_date_and_text_columns_are_refused_rather_than_read_as_returns() -> None:
+    import datetime as dt
+
+    days = [dt.date(2000, 1, 1) + dt.timedelta(days=31 * i) for i in range(60)]
+    rng = np.random.default_rng(8)
+    f = rng.normal(0, 0.04, (60, 1))
+    r = f @ np.ones((1, 4)) + rng.normal(0, 0.02, (60, 4))
+    with pytest.raises(TypeError, match="not numbers: date"):
+        apt.grs(pl.DataFrame({"date": days, **{f"a{i}": r[:, i] for i in range(4)}}), f)
+    with pytest.raises(TypeError, match="not numbers: date, label"):
+        frame = pd.DataFrame(r, columns=list("abcd")).assign(date=pd.to_datetime(days), label="x")
+        apt.grs(frame, f)
+    # Integer and boolean columns are numbers and still accepted.
+    assert common.as_matrix(pl.DataFrame({"a": [1, 2], "b": [True, False]}), "x").shape == (2, 2)
