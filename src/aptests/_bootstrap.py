@@ -1,0 +1,42 @@
+"""Shared pieces of the bootstrap p-values."""
+
+from __future__ import annotations
+
+import numpy as np
+
+from ._common import Array
+
+
+def check_draws(bootstrap: int) -> None:
+    if bootstrap < 0:
+        raise ValueError("bootstrap must be a non-negative number of draws")
+
+
+def sign_weights(t: int, draws: int, lags: int, rng: np.random.Generator) -> Array:
+    """Rademacher signs for a wild bootstrap, one per block of ``lags + 1`` periods (``draws x t``).
+
+    The same sign multiplies every asset in a period, which keeps the cross-sectional dependence
+    of the residuals; blocks keep their autocorrelation up to ``lags``.
+    """
+    block = lags + 1
+    n_blocks = -(-t // block)
+    signs = rng.choice(np.array([-1.0, 1.0]), size=(draws, n_blocks))
+    out: Array = np.repeat(signs, block, axis=1)[:, :t]
+    return out
+
+
+def block_indices(t: int, draws: int, lags: int, rng: np.random.Generator) -> np.ndarray:
+    """Period indices for a circular block bootstrap with blocks of ``lags + 1`` (i.i.d. for 0)."""
+    block = lags + 1
+    n_blocks = -(-t // block)
+    starts = rng.integers(0, t, size=(draws, n_blocks))
+    return ((starts[:, :, None] + np.arange(block)) % t).reshape(draws, -1)[:, :t]
+
+
+def pvalue(stat: float, draws: Array) -> float:
+    """Share of bootstrap statistics at least as large as ``stat``, counting ``stat`` itself."""
+    return float((1 + np.sum(draws >= stat)) / (len(draws) + 1))
+
+
+def label(kind: str, draws: int) -> str:
+    return f"{kind} bootstrap, {draws} draws"

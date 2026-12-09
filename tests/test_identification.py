@@ -125,3 +125,37 @@ def test_input_validation() -> None:
         apt.rank_test(f[:, :1], r[:, :1])
     with pytest.raises(np.linalg.LinAlgError, match="positive definite"):
         apt.rank_test(f, np.c_[r, r[:, :1]], intercept=False)
+
+
+def test_bootstrap_pvalues_are_reproducible_and_labelled() -> None:
+    f, r = _panel(10, 300, np.c_[_betas(10, 6, 1), np.zeros(6)])
+    first = apt.rank_test(f, r, intercept=False, bootstrap=99, seed=1)
+    again = apt.rank_test(f, r, intercept=False, bootstrap=99, seed=1)
+    assert first == again
+    assert first.distribution == "wild bootstrap, 99 draws"
+    assert 1 / 100 <= first.pvalue <= 1
+    useless = apt.beta_test(f, r, robust=True, bootstrap=99, seed=1)[1]
+    assert useless.statistic == apt.beta_test(f, r, robust=True)[1].statistic
+
+
+def test_bootstrap_keeps_size_where_chi2_over_rejects_and_keeps_power() -> None:
+    n, reps = 12, 60
+    useless = np.c_[_betas(11, n, 1), np.zeros(n)]
+    full = _betas(12, n, 2)
+    null_boot = null_chi2 = power = 0
+    for s in range(reps):
+        f, r = _panel(s, 150, useless)
+        null_boot += apt.rank_test(f, r, intercept=False, bootstrap=99, seed=s).pvalue < 0.05
+        null_chi2 += apt.rank_test(f, r, intercept=False).pvalue < 0.05
+        power += apt.rank_test(*_panel(s, 150, full), bootstrap=99, seed=s).pvalue < 0.05
+    assert null_boot / reps <= 0.12
+    assert null_boot < null_chi2
+    assert power / reps > 0.9
+
+
+def test_bootstrap_options_are_validated() -> None:
+    f, r = _panel(13, 100, _betas(13, 4, 2))
+    with pytest.raises(ValueError, match="only with robust=True"):
+        apt.beta_test(f, r, bootstrap=99)
+    with pytest.raises(ValueError, match="non-negative number of draws"):
+        apt.rank_test(f, r, bootstrap=-1)

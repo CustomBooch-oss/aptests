@@ -8,6 +8,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy import integrate
 
+from . import _bootstrap
 from ._common import Array, TestResult, as_matrix, column_names, paired
 from .two_pass import _long_run
 
@@ -79,6 +80,8 @@ def hj_distance(
     prices: ArrayLike | None = None,
     lags: int = 0,
     dropna: bool = False,
+    bootstrap: int = 0,
+    seed: int | None = None,
 ) -> HJResult:
     r"""Hansen and Jagannathan (1997) distance of the linear SDF \(m_t = \lambda_0 + \lambda_1' f_t\).
 
@@ -98,7 +101,13 @@ def hj_distance(
 
     where \(D = E[R_t Y_t']\) with \(Y_t = [1, f_t']'\), and \(S\) is the covariance of
     \(R_t m_t - q\) (Newey-West with ``lags``). The p-value comes from Imhof's (1961) inversion.
+
+    The test over-rejects somewhat in small samples. ``bootstrap`` replaces its p-value with one
+    from ``bootstrap`` resamples of the periods (in circular blocks of ``lags + 1``), with the
+    pricing errors recentred at their sample values so that the null holds in the resamples
+    (Hall and Horowitz 1996).
     """
+    _bootstrap.check_draws(bootstrap)
     f, r = paired(factors, returns, "factors", "returns", dropna)
     t, k = f.shape
     n = r.shape[1]
@@ -128,14 +137,20 @@ def hj_distance(
     weights = np.sort(np.linalg.eigvalsh(0.5 * (mat + mat.T)))[::-1][: n - k - 1]
 
     stat = t * delta2
-    test = TestResult(
-        "Jagannathan-Wang HJ",
-        stat,
-        weighted_chi2_sf(stat, weights),
-        "weighted chi2",
-        (n - k - 1,),
-        "delta = 0",
-    )
+    df: tuple[float, ...]
+    if bootstrap:
+        target = d @ lam  # recentring: the resampled pricing errors are measured from q + err
+        draws = np.empty(bootstrap)
+        for i, ix in enumerate(_bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(seed))):
+            rb, yb = r[ix], y[ix]
+            db = rb.T @ yb / t
+            a = db.T @ np.linalg.inv(rb.T @ rb / t)
+            eb = db @ np.linalg.solve(a @ db, a @ target) - target
+            draws[i] = t * eb @ np.linalg.solve(rb.T @ rb / t, eb)
+        pval, dist, df = _bootstrap.pvalue(stat, draws), _bootstrap.label("block", bootstrap), ()
+    else:
+        pval, dist, df = weighted_chi2_sf(stat, weights), "weighted chi2", (n - k - 1,)
+    test = TestResult("Jagannathan-Wang HJ", stat, pval, dist, df, "delta = 0")
     return HJResult(
         float(np.sqrt(delta2)), lam, test, weights, t, ["const", *column_names(factors, k, "factor")]
     )

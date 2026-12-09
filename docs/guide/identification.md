@@ -22,6 +22,7 @@ for name, res in zip(["market", "noise"], apt.beta_test(factors, assets)):
     print(name, res.pvalue)  # market: tiny; noise: large, so its betas are all zero
 
 print(apt.rank_test(factors, assets).pvalue)  # large: the premia are not identified
+print(apt.rank_test(factors, assets, bootstrap=199, seed=0).pvalue)  # the same, by bootstrap
 ```
 
 ## Does every factor have betas? `beta_test`
@@ -32,7 +33,7 @@ For each factor, `beta_test` tests that all test assets have zero beta on it. By
 
 where \(\hat\Sigma\) and \(\hat\Sigma_{-k}\) are the residual covariances with and without factor \(k\). It is exact under i.i.d. normal residuals, like GRS.
 
-With `robust=True` it is a Wald test with heteroskedasticity-robust (and, with `lags`, Newey-West) standard errors. Use it if the residual variance moves with the factor being tested. In samples of usual size it over-rejects when there are many assets: in simulations with \(N = 25\) and \(T = 720\), it rejected a useless factor about 13% of the time at the 5% level. The exact F test stayed close to 5% in the same simulations.
+With `robust=True` it is a Wald test with heteroskedasticity-robust (and, with `lags`, Newey-West) standard errors. Use it if the residual variance moves with the factor being tested. In samples of usual size it over-rejects when there are many assets: in simulations with \(N = 25\) and \(T = 720\), it rejected a useless factor about 13% of the time at the 5% level. The exact F test stayed close to 5% in the same simulations. With `robust=True`, pass `bootstrap=999` (and a `seed`) for wild-bootstrap p-values instead, which rejected 4% of the time in the same simulations.
 
 A factor that fails to reject is a warning: its risk premium is not identified, and its t-statistic means little.
 
@@ -48,7 +49,7 @@ Even when every factor has betas, the premia can still be unidentified. A factor
 With one factor and `intercept=False`, the rank test is the same as `beta_test(robust=True)`.
 
 !!! warning "Size with many assets"
-    The rank test needs robust standard errors: its homoskedastic version (Cragg and Donald 1997) can reject a true null more than half the time when the residual variance moves with the factors. The robust version also over-rejects with many assets: about 10% to 17% at the 5% level with \(N = 25\) and \(T = 720\) in simulations. Read a marginal rejection with caution. A large statistic, as for the Fama-French model on the 25 portfolios (KP = 275 on 22 degrees of freedom), is not in doubt.
+    The rank test needs robust standard errors: its homoskedastic version (Cragg and Donald 1997) can reject a true null more than half the time when the residual variance moves with the factors. The robust version also over-rejects with many assets when its p-value comes from the \(\chi^2\) distribution: about 10% to 17% at the 5% level with \(N = 25\) and \(T = 720\) in simulations. **Pass `bootstrap=999`** (and a `seed`) for wild-bootstrap p-values, which rejected 3.5% to 4% of the time in the same simulations. The bootstrap keeps heteroskedasticity and the correlation across assets, and with `lags` it also keeps autocorrelation, by using blocks. A large statistic, as for the Fama-French model on the 25 portfolios (KP = 275 on 22 degrees of freedom), is not in doubt.
 
 ## On real data
 

@@ -6,6 +6,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy import stats
 
+from . import _bootstrap
 from ._common import Array, TestResult, column_names, logdet, paired, residual_cov
 from .two_pass import _long_run
 
@@ -21,8 +22,8 @@ def _sym_power(a: Array, power: float) -> Array:
 
 
 def _betas(f: Array, r: Array, lags: int) -> tuple[Array, Array, Array, Array]:
-    """OLS betas ``B`` (N x K), residual covariance, factor covariance and the long-run covariance
-    of ``sqrt(T) vec(B_hat - B)`` (column-stacked), robust to heteroskedasticity and, with ``lags``,
+    """OLS betas ``B`` (N x K), residuals, factor covariance and the long-run covariance of
+    ``sqrt(T) vec(B_hat - B)`` (column-stacked), robust to heteroskedasticity and, with ``lags``,
     autocorrelation."""
     t = f.shape[0]
     fc = f - f.mean(axis=0)
@@ -31,10 +32,9 @@ def _betas(f: Array, r: Array, lags: int) -> tuple[Array, Array, Array, Array]:
     v_f_inv = np.linalg.inv(v_f)
     b = (rc.T @ fc / t) @ v_f_inv
     e = rc - fc @ b.T
-    sigma = e.T @ e / t
     a = fc @ v_f_inv  # T x K
     h = (a[:, :, None] * e[:, None, :]).reshape(t, -1)  # rows: kron(V_f^-1 f_t, e_t)
-    return b, sigma, v_f, _long_run(h, lags)
+    return b, e, v_f, _long_run(h, lags)
 
 
 def _check(t: int, k: int, n: int, test: str) -> None:
@@ -42,8 +42,25 @@ def _check(t: int, k: int, n: int, test: str) -> None:
         raise ValueError(f"{test} needs T > N + K + 1; got T={t}, K={k}, N={n}")
 
 
+def _wald(f: Array, r: Array, lags: int) -> tuple[Array, Array, Array]:
+    """Robust Wald statistics of ``beta_k = 0`` for every factor, with the betas and residuals."""
+    t, n = r.shape
+    b, e, _, s = _betas(f, r, lags)
+    out = np.empty(f.shape[1])
+    for j in range(f.shape[1]):
+        block = slice(j * n, (j + 1) * n)
+        out[j] = t * b[:, j] @ np.linalg.solve(s[block, block], b[:, j])
+    return out, b, e
+
+
 def beta_test(
-    factors: ArrayLike, test_assets: ArrayLike, robust: bool = False, lags: int = 0, dropna: bool = False
+    factors: ArrayLike,
+    test_assets: ArrayLike,
+    robust: bool = False,
+    lags: int = 0,
+    dropna: bool = False,
+    bootstrap: int = 0,
+    seed: int | None = None,
 ) -> tuple[TestResult, ...]:
     r"""Test, factor by factor, that all test assets have zero beta on it (a useless factor).
 
@@ -67,33 +84,45 @@ def beta_test(
 
     where \(\hat S_{kk}\) is the heteroskedasticity-robust (Newey-West with ``lags``) asymptotic
     covariance of \(\sqrt T \hat\beta_k\). Use it when the residual variance moves with the factor
-    being tested. It over-rejects in samples of usual size when \(N\) is large relative to \(T\).
+    being tested. Its \(\chi^2\) p-values over-reject in samples of usual size when \(N\) is large
+    relative to \(T\); ``bootstrap`` replaces them with wild-bootstrap p-values, computed from
+    ``bootstrap`` samples generated with factor \(k\)'s betas set to zero and the residuals
+    multiplied by random signs (shared across assets in a period, and over blocks of
+    ``lags + 1`` periods).
 
     Returns one result per factor, in the order of the columns of ``factors``.
     """
     if lags < 0:
         raise ValueError("lags must be non-negative")
-    if lags and not robust:
-        raise ValueError("lags applies only with robust=True")
+    _bootstrap.check_draws(bootstrap)
+    if (lags or bootstrap) and not robust:
+        raise ValueError("lags and bootstrap apply only with robust=True")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     _check(t, k, n, "beta_test")
     names = column_names(factors, k, "factor")
     out = []
     if robust:
-        b, _, _, s = _betas(f, r, lags)
+        wald, b, e = _wald(f, r, lags)
+        df: tuple[float, ...]
+        if bootstrap:
+            rng = np.random.default_rng(seed)
+            fc = f - f.mean(axis=0)
+            pvals = []
+            for j in range(k):
+                b_null = b.copy()
+                b_null[:, j] = 0.0
+                base = fc @ b_null.T
+                signs = _bootstrap.sign_weights(t, bootstrap, lags, rng)
+                draws = np.array([_wald(f, base + e * w[:, None], lags)[0][j] for w in signs])
+                pvals.append(_bootstrap.pvalue(float(wald[j]), draws))
+            dist, df = _bootstrap.label("wild", bootstrap), ()
+        else:
+            pvals = [float(stats.chi2.sf(w, n)) for w in wald]
+            dist, df = "chi2", (n,)
         for j in range(k):
-            block = slice(j * n, (j + 1) * n)
-            stat = float(t * b[:, j] @ np.linalg.solve(s[block, block], b[:, j]))
             out.append(
-                TestResult(
-                    f"robust beta test, {names[j]}",
-                    stat,
-                    float(stats.chi2.sf(stat, n)),
-                    "chi2",
-                    (n,),
-                    "beta = 0",
-                )
+                TestResult(f"robust beta test, {names[j]}", float(wald[j]), pvals[j], dist, df, "beta = 0")
             )
         return tuple(out)
     x = np.hstack([np.ones((t, 1)), f])
@@ -110,8 +139,34 @@ def beta_test(
     return tuple(out)
 
 
+def _kp(f: Array, r: Array, lags: int) -> tuple[float, Array, Array]:
+    """Kleibergen-Paap statistic of ``rank(B) = K - 1``, the closest reduced-rank betas (in the
+    metric of the statistic) and the residuals."""
+    t, k = f.shape
+    b, e, v_f, s = _betas(f, r, lags)
+    sigma = e.T @ e / t
+    left, right = _sym_power(sigma, -0.5), _sym_power(v_f, 0.5)
+    theta = left @ b @ right
+    transform = np.kron(right, left)  # vec(left B right) = (right' kron left) vec(B); right symmetric
+    v_theta = transform @ s @ transform.T
+    u, sv, vt = np.linalg.svd(theta, full_matrices=True)
+    u2, v_k = u[:, k - 1 :], vt[-1]
+    lam = u2.T @ theta @ v_k
+    m = np.kron(v_k[None, :], u2.T)
+    omega = m @ v_theta @ m.T
+    stat = float(t * lam @ np.linalg.solve(omega, lam))
+    b_null = b - sv[k - 1] * _sym_power(sigma, 0.5) @ np.outer(u[:, k - 1], v_k) @ _sym_power(v_f, -0.5)
+    return stat, b_null, e
+
+
 def rank_test(
-    factors: ArrayLike, test_assets: ArrayLike, intercept: bool = True, lags: int = 0, dropna: bool = False
+    factors: ArrayLike,
+    test_assets: ArrayLike,
+    intercept: bool = True,
+    lags: int = 0,
+    dropna: bool = False,
+    bootstrap: int = 0,
+    seed: int | None = None,
 ) -> TestResult:
     r"""Test that the betas have reduced rank, so the risk premia are not identified.
 
@@ -137,11 +192,15 @@ def rank_test(
     and ``intercept=False`` it equals the ``beta_test(robust=True)`` statistic.
 
     The robust covariance is what keeps the test valid when the residual variance moves with the
-    factors, but with many test assets it over-rejects in samples of usual size; treat a marginal
-    rejection of reduced rank with caution.
+    factors, but with many test assets the \(\chi^2\) p-values over-reject in samples of usual
+    size. ``bootstrap`` replaces them with wild-bootstrap p-values: samples are generated from the
+    closest reduced-rank betas (\(\Theta\) with its smallest singular value set to zero) and the
+    residuals multiplied by random signs, shared across assets in a period and over blocks of
+    ``lags + 1`` periods.
     """
     if lags < 0:
         raise ValueError("lags must be non-negative")
+    _bootstrap.check_draws(bootstrap)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     if intercept:
         if r.shape[1] < 2:
@@ -151,17 +210,15 @@ def rank_test(
     if n < k:
         raise ValueError(f"rank_test needs at least K test assets ({k}){' plus one' if intercept else ''}")
     _check(t, k, n, "rank_test")
-    b, sigma, v_f, s = _betas(f, r, lags)
-    left, right = _sym_power(sigma, -0.5), _sym_power(v_f, 0.5)
-    theta = left @ b @ right
-    transform = np.kron(right, left)  # vec(left B right) = (right' kron left) vec(B); right symmetric
-    v_theta = transform @ s @ transform.T
-    u, _, vt = np.linalg.svd(theta, full_matrices=True)
-    u2, v_k = u[:, k - 1 :], vt[-1]
-    lam = u2.T @ theta @ v_k
-    m = np.kron(v_k[None, :], u2.T)
-    omega = m @ v_theta @ m.T
-    stat = float(t * lam @ np.linalg.solve(omega, lam))
+    stat, b_null, e = _kp(f, r, lags)
     df = n - k + 1
     null = "rank([1, B]) = K" if intercept else "rank(B) = K - 1"
-    return TestResult("Kleibergen-Paap rank test", stat, float(stats.chi2.sf(stat, df)), "chi2", (df,), null)
+    if not bootstrap:
+        return TestResult(
+            "Kleibergen-Paap rank test", stat, float(stats.chi2.sf(stat, df)), "chi2", (df,), null
+        )
+    base = (f - f.mean(axis=0)) @ b_null.T
+    signs = _bootstrap.sign_weights(t, bootstrap, lags, np.random.default_rng(seed))
+    draws = np.array([_kp(f, base + e * w[:, None], lags)[0] for w in signs])
+    p = _bootstrap.pvalue(stat, draws)
+    return TestResult("Kleibergen-Paap rank test", stat, p, _bootstrap.label("wild", bootstrap), (), null)

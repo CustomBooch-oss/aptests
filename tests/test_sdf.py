@@ -79,3 +79,15 @@ def test_prices_and_validation() -> None:
         apt.hj_distance(f, r, prices=np.ones(3))
     with pytest.raises(ValueError, match="N > K \\+ 1"):
         apt.hj_distance(f, r[:, :2])
+
+
+def test_bootstrap_hj_test_has_roughly_correct_size_and_rejects_a_wrong_sdf() -> None:
+    rng = np.random.default_rng(14)
+    null = [apt.hj_distance(*_economy(300, rng), bootstrap=99, seed=s).test.pvalue for s in range(80)]
+    assert np.mean(np.array(null) < 0.10) <= 0.2
+    f, r = _economy(300, rng)
+    wrong = apt.hj_distance(f, r + np.linspace(-0.006, 0.006, 8), bootstrap=99, seed=0).test
+    assert wrong.pvalue == 1 / 100
+    assert wrong.distribution == "block bootstrap, 99 draws"
+    lagged = apt.hj_distance(f, r, lags=2, bootstrap=49, seed=0).test
+    assert lagged.statistic == apt.hj_distance(f, r, lags=2).test.statistic
