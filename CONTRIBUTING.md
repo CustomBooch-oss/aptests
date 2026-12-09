@@ -21,10 +21,10 @@ ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --st
 
 ### Arguments
 
-- **Data first, positional.** The data come first, in this order:
-  1. `factors` (`benchmarks` in the spanning tests, where any assets can play the role);
-  2. `test_assets`;
-  3. any other data the method cannot run without (`gamma`, `grid`).
+- **Data first, positional.** The data come first, in this order, as in statsmodels (`OLS(endog, exog)`) and linearmodels (`LinearFactorModel(portfolios, factors)`):
+  1. `test_assets`;
+  2. `factors` (`benchmarks` in the spanning tests, where any assets can play the role);
+  3. any other data the method cannot run without (`risk_premia`, `grid`).
 
   A function of one panel takes `returns`, one of two series takes `returns1, returns2`, and `adjust_pvalues` takes `pvalues`.
 - **Everything else is keyword-only**, after `*`, so options can be added or reordered without breaking calls.
@@ -35,22 +35,22 @@ ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --st
   | `intercept` | fit a zero-beta rate (`gamma_0`) | `True` |
   | `weighting` | `"ols"` or `"gls"` | `"ols"` |
   | `robust` | heteroskedasticity-robust version of a test | `False` |
-  | `level` | confidence level, between 0 and 1 | `0.95` |
+  | `confidence_level` | confidence level, between 0 and 1 (as in scipy) | `0.95` |
   | `method` | which variant of a procedure | function-specific |
   | `risk_free`, `prices` | the risk-free rate per period; asset prices | `None` |
   | `lags` | Newey-West lags (integer, 0 = none) | `0` |
   | `dropna` | drop periods with missing values instead of raising | `False` |
   | `bootstrap` | number of bootstrap draws (integer, 0 = no bootstrap) | `0` |
-  | `seed` | seed for the bootstrap | `None` |
+  | `rng` | an integer seed or a NumPy `Generator` for the bootstrap (SPEC 7, as in scipy) | `None` |
 
-- **Option order**: options specific to the method first, then `lags`, `dropna`, `bootstrap`, `seed`.
+- **Option order**: options specific to the method first, then `lags`, `dropna`, `bootstrap`, `rng`.
 - **Units**: returns are decimals per period (0.01 = 1%). They are excess returns unless the argument says gross (`hj_distance` takes gross returns).
 - **Pandas** inputs are paired by position and must have equal indexes. Column names are carried into the results.
 
 ### Results
 
-- A single hypothesis test returns a `TestResult`, and a test run once per factor returns a tuple of them. Anything richer returns a frozen dataclass named `<Thing>Result` with a `summary()` method. A result that holds a table (one row per factor or series) also has `to_frame()`.
-- **Field names** are full words in snake_case. The only abbreviations are `se`, `df`, `cov`, `r2`, `nobs` and `pvalue`. Labels for rows are `names` (and `asset_names`), and counts are `n_<things>` or `nobs`. A field that holds another function's result is named after that function, as in `Evaluation.hj_distance`.
+- A single hypothesis test returns a `TestResult`, and a test run once per factor returns a tuple of them. Anything richer returns a frozen dataclass named `<Thing>Result` with a `summary()` method. A result that holds a table (one row per factor or series) also has `to_frame()`, and one with estimates and standard errors has `conf_int()`.
+- **Field names** are full words in snake_case and follow linearmodels and statsmodels where they have one: `risk_premia`, `params`, `std_errors`, `tstats`, `pvalues`, `rsquared`, `conf_int()`, `nobs`. The only abbreviations are `df`, `cov`, `nobs` and `pvalue`. Labels for rows are `names` (and `asset_names`), and counts are `n_<things>` or `nobs`. A field that holds another function's result is named after that function, as in `Evaluation.hj_distance`.
 - **`TestResult.name`**: the authors' names and the test for a test known by its authors (`"Kleibergen-Paap rank test"`, `"Ledoit-Wolf Sharpe ratio test"`). Otherwise use a sentence-case description, with the factor after a comma when there is one per factor (`"Beta test, mkt"`).
 - **`TestResult.distribution`** is one of `"F"`, `"chi2"`, `"normal"`, `"weighted chi2"` or `"<kind> bootstrap, <B> draws"`. `df` holds its degrees of freedom: `()` when there are none.
 - **`TestResult.null`** states the null in the paper's notation, in ASCII (`"alpha = 0"`, `"rank([1, B]) = K"`).

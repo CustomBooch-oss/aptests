@@ -54,8 +54,8 @@ def _log_ml(wald: float, t: int, k_factors: int, n: int, a: float, k: float) -> 
 
 
 def bayes_alpha_test(
-    factors: ArrayLike,
     test_assets: ArrayLike,
+    factors: ArrayLike,
     *,
     sharpe_multiple: float = 1.25,
     k: float | None = None,
@@ -82,8 +82,8 @@ def bayes_alpha_test(
 
     (their eq. 1.7).
 
-    To compare nested models, as in their CAPM versus FF3 example, pass the smaller model's factors as
-    ``factors`` and the extra factors as ``test_assets``: the test assets themselves cancel out of
+    To compare nested models, as in their CAPM versus FF3 example, pass the extra factors as
+    ``test_assets`` and the smaller model's factors as ``factors``: the test assets themselves cancel out of
     such a comparison.
 
     The model probabilities over many non-nested models in their Section 3 are not offered: Chib,

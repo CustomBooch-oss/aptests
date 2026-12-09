@@ -30,27 +30,42 @@ class SharpeResult:
     """Sharpe ratios of several return series, with delta-method standard errors and intervals."""
 
     names: list[str]
-    sharpe: Array
-    se: Array
-    lower: Array
-    upper: Array
-    level: float
+    sharpe_ratios: Array
+    std_errors: Array
+    confidence_level: float
+
+    def conf_int(self) -> Array:
+        """Confidence intervals for the Sharpe ratios as an array of shape (N, 2) with columns
+        lower and upper."""
+        z = stats.norm.ppf(0.5 + self.confidence_level / 2)
+        lower = self.sharpe_ratios - z * self.std_errors
+        upper = self.sharpe_ratios + z * self.std_errors
+        return np.column_stack([lower, upper])
 
     def to_frame(self) -> Any:
         """The Sharpe ratios, standard errors and interval bounds as a pandas DataFrame, one row per
         name in ``names``."""
         pd = pandas_module()
-        data = {"sharpe": self.sharpe, "se": self.se, "lower": self.lower, "upper": self.upper}
+        ci = self.conf_int()
+        data = {
+            "sharpe_ratio": self.sharpe_ratios,
+            "std_error": self.std_errors,
+            "lower": ci[:, 0],
+            "upper": ci[:, 1],
+        }
         return pd.DataFrame(data, index=self.names)
 
     def summary(self) -> str:
         """A text table of the Sharpe ratios, standard errors and confidence intervals."""
         width = max(len(n) for n in self.names) + 2
-        pct = f"{100 * self.level:g}%"
+        pct = f"{100 * self.confidence_level:g}%"
+        ci = self.conf_int()
         lines = [f"{'':{width}s}{'sharpe':>10s}{'se':>10s}{pct + ' interval':>24s}"]
         for i, name in enumerate(self.names):
-            ci = f"[{self.lower[i]:.4f}, {self.upper[i]:.4f}]"
-            lines.append(f"{name:{width}s}{self.sharpe[i]:10.4f}{self.se[i]:10.4f}{ci:>24s}")
+            ci_str = f"[{ci[i, 0]:.4f}, {ci[i, 1]:.4f}]"
+            lines.append(
+                f"{name:{width}s}{self.sharpe_ratios[i]:10.4f}{self.std_errors[i]:10.4f}{ci_str:>24s}"
+            )
         return "\n".join(lines)
 
 
@@ -66,7 +81,7 @@ def _moments(x: Array) -> tuple[Array, Array, Array]:
 
 
 def sharpe_ratio(
-    returns: ArrayLike, *, level: float = 0.95, lags: int = 0, dropna: bool = False
+    returns: ArrayLike, *, confidence_level: float = 0.95, lags: int = 0, dropna: bool = False
 ) -> SharpeResult:
     r"""Sharpe ratio of each column of ``returns``, with a robust confidence interval.
 
@@ -79,7 +94,7 @@ def sharpe_ratio(
 
     With ``dropna``, each column's missing values are dropped separately.
     """
-    check_level(level)
+    check_level(confidence_level)
     check_lags(lags)
     x = _two_d(returns, "returns") if dropna else as_matrix(returns, "returns")
     names = column_names(returns, x.shape[1], "series")
@@ -90,8 +105,8 @@ def sharpe_ratio(
             raise ValueError(f"returns column {names[i]} needs at least three observations")
         s, h, grad = _moments(xi)
         sr[i], se[i] = s[0], np.sqrt(grad @ _long_run(h, lags) @ grad / xi.shape[0])
-    z = stats.norm.ppf(0.5 + level / 2)
-    return SharpeResult(names, sr, se, sr - z * se, sr + z * se, level)
+    stats.norm.ppf(0.5 + confidence_level / 2)
+    return SharpeResult(names, sr, se, confidence_level)
 
 
 def sharpe_test(

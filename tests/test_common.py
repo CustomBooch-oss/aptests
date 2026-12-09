@@ -18,24 +18,24 @@ def _frames(seed: int = 0, t: int = 240) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 def test_results_use_the_column_names_of_pandas_input() -> None:
     f, p = _frames()
-    res = apt.fama_macbeth(f, p)
+    res = apt.fama_macbeth(p, f)
     assert res.names == ["const", "Mkt-RF", "HML"]
     assert res.asset_names == ["P0", "P1", "P2", "P3", "P4"]
-    assert [b.name for b in apt.beta_test(f, p)] == ["Beta test, Mkt-RF", "Beta test, HML"]
-    assert apt.hj_distance(f, 1 + p).names == ["const", "Mkt-RF", "HML"]
+    assert [b.name for b in apt.beta_test(p, f)] == ["Beta test, Mkt-RF", "Beta test, HML"]
+    assert apt.hj_distance(1 + p, f).names == ["const", "Mkt-RF", "HML"]
 
 
 def test_results_use_the_column_names_of_polars_input() -> None:
     f, p = _frames()
-    res = apt.fama_macbeth(pl.from_pandas(f), pl.from_pandas(p))
+    res = apt.fama_macbeth(pl.from_pandas(p), pl.from_pandas(f))
     assert res.names == ["const", "Mkt-RF", "HML"]
     assert res.asset_names[0] == "P0"
 
 
 def test_a_named_series_names_its_factor_and_arrays_get_numbered_names() -> None:
     f, p = _frames()
-    assert apt.fama_macbeth(f["HML"], p).names == ["const", "HML"]
-    res = apt.fama_macbeth(f.to_numpy(), p.to_numpy(), intercept=False)
+    assert apt.fama_macbeth(p, f["HML"]).names == ["const", "HML"]
+    res = apt.fama_macbeth(p.to_numpy(), f.to_numpy(), intercept=False)
     assert res.names == ["factor_0", "factor_1"]
     assert res.asset_names == [f"asset_{i}" for i in range(5)]
 
@@ -46,8 +46,8 @@ def test_dropna_drops_periods_missing_in_either_panel() -> None:
     f_gap.iloc[3, 1] = np.nan
     p_gap.iloc[10, 4] = np.nan
     keep = [i for i in range(len(f)) if i not in (3, 10)]
-    with_gaps = apt.grs(f_gap, p_gap, dropna=True)
-    by_hand = apt.grs(f.iloc[keep], p.iloc[keep])
+    with_gaps = apt.grs(p_gap, f_gap, dropna=True)
+    by_hand = apt.grs(p.iloc[keep], f.iloc[keep])
     assert with_gaps.statistic == pytest.approx(by_hand.statistic, rel=1e-12)
     assert with_gaps.df == by_hand.df
 
@@ -56,9 +56,9 @@ def test_missing_values_raise_unless_dropna_and_all_missing_raises_even_then() -
     f, p = _frames()
     p.iloc[0, 0] = np.nan
     with pytest.raises(ValueError, match="dropna=True"):
-        apt.grs(f, p)
+        apt.grs(p, f)
     with pytest.raises(ValueError, match="no period has complete data"):
-        apt.grs(f, p * np.nan, dropna=True)
+        apt.grs(p * np.nan, f, dropna=True)
 
 
 def test_a_test_result_prints_as_one_readable_line() -> None:
@@ -69,24 +69,24 @@ def test_a_test_result_prints_as_one_readable_line() -> None:
 
 def test_to_frame_holds_estimates_standard_errors_and_t_statistics() -> None:
     f, p = _frames()
-    res = apt.fama_macbeth(f, p)
+    res = apt.fama_macbeth(p, f)
     frame = res.to_frame()
     assert list(frame.index) == res.names
-    assert frame.columns[0] == "gamma"
-    np.testing.assert_allclose(frame["gamma"], res.gamma)
+    assert frame.columns[0] == "risk_premia"
+    np.testing.assert_allclose(frame["risk_premia"], res.risk_premia)
     for kind in ("fama_macbeth", "shanken", "robust", "misspecification_robust"):
-        np.testing.assert_allclose(frame[f"se_{kind}"], res.se(kind))
-        np.testing.assert_allclose(frame[f"t_{kind}"], res.tstat(kind))
+        np.testing.assert_allclose(frame[f"std_errors_{kind}"], res.std_errors(kind))
+        np.testing.assert_allclose(frame[f"tstats_{kind}"], res.tstats(kind))
 
 
 def test_summaries_report_names_and_key_numbers() -> None:
     f, p = _frames()
-    two_pass = apt.fama_macbeth(f, p)
+    two_pass = apt.fama_macbeth(p, f)
     text = two_pass.summary()
-    assert "Mkt-RF" in text and "N = 5" in text and f"{two_pass.r2:.3f}" in text
-    hj = apt.hj_distance(f, 1 + p)
+    assert "Mkt-RF" in text and "N = 5" in text and f"{two_pass.rsquared:.3f}" in text
+    hj = apt.hj_distance(1 + p, f)
     assert f"{hj.distance:.4f}" in hj.summary() and "HML" in hj.summary()
-    bayes = apt.bayes_alpha_test(f, p)
+    bayes = apt.bayes_alpha_test(p, f)
     assert f"{bayes.posterior_null:.3f}" in bayes.summary()
 
 

@@ -66,14 +66,14 @@ def _wald(f: Array, r: Array, lags: int) -> tuple[Array, Array, Array]:
 
 
 def beta_test(
-    factors: ArrayLike,
     test_assets: ArrayLike,
+    factors: ArrayLike,
     *,
     robust: bool = False,
     lags: int = 0,
     dropna: bool = False,
     bootstrap: int = 0,
-    seed: int | None = None,
+    rng: int | np.random.Generator | None = None,
 ) -> tuple[TestResult, ...]:
     r"""Test, factor by factor, that all test assets have zero beta on it (a useless factor).
 
@@ -120,7 +120,7 @@ def beta_test(
         wald, b, e = _wald(f, r, lags)
         df: tuple[float, ...]
         if bootstrap:
-            rng = np.random.default_rng(seed)
+            rng = np.random.default_rng(rng)
             fc = f - f.mean(axis=0)
             pvals = []
             for j in range(k):
@@ -174,14 +174,14 @@ def _kp(f: Array, r: Array, lags: int) -> tuple[float, Array, Array]:
 
 
 def rank_test(
-    factors: ArrayLike,
     test_assets: ArrayLike,
+    factors: ArrayLike,
     *,
     intercept: bool = True,
     lags: int = 0,
     dropna: bool = False,
     bootstrap: int = 0,
-    seed: int | None = None,
+    rng: int | np.random.Generator | None = None,
 ) -> TestResult:
     r"""Test that the betas have reduced rank, so the risk premia are not identified.
 
@@ -235,7 +235,7 @@ def rank_test(
             "Kleibergen-Paap rank test", stat, float(stats.chi2.sf(stat, df)), "chi2", (df,), null
         )
     base = (f - f.mean(axis=0)) @ b_null.T
-    signs = _bootstrap.sign_weights(t, bootstrap, lags, np.random.default_rng(seed))
+    signs = _bootstrap.sign_weights(t, bootstrap, lags, np.random.default_rng(rng))
     draws = np.array([_kp(f, base + e * w[:, None], lags)[0] for w in signs])
     p = _bootstrap.pvalue(stat, draws)
     return TestResult("Kleibergen-Paap rank test", stat, p, _bootstrap.label("wild", bootstrap), (), null)
@@ -267,15 +267,15 @@ def _premia_inputs(
 
 
 def premia_test(
-    factors: ArrayLike,
     test_assets: ArrayLike,
-    gamma: ArrayLike,
+    factors: ArrayLike,
+    risk_premia: ArrayLike,
     *,
     intercept: bool = True,
     lags: int = 0,
     dropna: bool = False,
 ) -> TestResult:
-    r"""Test that the factor risk premia equal ``gamma``, valid even when they are weakly identified.
+    r"""Test that the factor risk premia equal ``risk_premia``, valid even when they are weakly identified.
 
     In \(E[R] = \gamma_0 \mathbf 1_N + B\gamma_1\), the Anderson-Rubin-type statistic for
     \(H_0: \gamma_1 = \gamma\) (the approach of Kleibergen 2009) is
@@ -296,34 +296,34 @@ def premia_test(
     """
     check_lags(lags)
     f, r, n = _premia_inputs(factors, test_assets, intercept, dropna)
-    g = np.atleast_1d(np.asarray(gamma, dtype=np.float64))
+    g = np.atleast_1d(np.asarray(risk_premia, dtype=np.float64))
     if g.shape != (f.shape[1],):
-        raise ValueError(f"gamma needs one premium per factor ({f.shape[1]}); got shape {g.shape}")
+        raise ValueError(f"risk_premia needs one premium per factor ({f.shape[1]}); got shape {g.shape}")
     if not np.all(np.isfinite(g)):
-        raise ValueError("gamma contains NaN or infinite values")
+        raise ValueError("risk_premia contains NaN or infinite values")
     stat = _ar(f, r, g, lags)
     null = "gamma_1 = " + ", ".join(f"{v:g}" for v in g)
     return TestResult("Anderson-Rubin premia test", stat, float(stats.chi2.sf(stat, n)), "chi2", (n,), null)
 
 
 def premia_confidence_set(
-    factors: ArrayLike,
     test_assets: ArrayLike,
+    factors: ArrayLike,
     grid: ArrayLike,
     *,
-    level: float = 0.95,
+    confidence_level: float = 0.95,
     intercept: bool = True,
     lags: int = 0,
     dropna: bool = False,
 ) -> Array:
     r"""Confidence set for the risk premium of a one-factor model, by inverting ``premia_test``.
 
-    Returns the values in ``grid`` that ``premia_test`` does not reject at ``1 - level``. The set
+    Returns the values in ``grid`` that ``premia_test`` does not reject at ``1 - confidence_level``. The set
     has the stated coverage whether or not the factor is weak; it can be unbounded (the whole grid)
     when the factor's betas are too small to identify its premium, and empty when no premium makes
     the model price the assets. Choose a ``grid`` wide enough to show which.
     """
-    check_level(level)
+    check_level(confidence_level)
     check_lags(lags)
     values = np.asarray(grid, dtype=np.float64).ravel()
     if values.size == 0 or not np.all(np.isfinite(values)):
@@ -331,7 +331,7 @@ def premia_confidence_set(
     f, r, n = _premia_inputs(factors, test_assets, intercept, dropna)
     if f.shape[1] != 1:
         raise ValueError("premia_confidence_set handles one-factor models; use premia_test for more")
-    crit = stats.chi2.ppf(level, n)
+    crit = stats.chi2.ppf(confidence_level, n)
     keep = np.array([_ar(f, r, np.array([v]), lags) <= crit for v in values], dtype=bool)
     out: Array = values[keep]
     return out

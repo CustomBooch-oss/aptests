@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import TypeVar
 
 import numpy as np
+from numpy.random import Generator
 from numpy.typing import ArrayLike
 
 from . import _bootstrap
@@ -90,18 +91,18 @@ def _run(fn: Callable[[], R]) -> R | str:
 
 
 def evaluate(
-    factors: ArrayLike,
     test_assets: ArrayLike,
+    factors: ArrayLike,
     *,
     risk_free: ArrayLike | None = None,
     lags: int = 0,
     dropna: bool = False,
     bootstrap: int = 0,
-    seed: int | None = None,
+    rng: int | Generator | None = None,
 ) -> Evaluation:
     """Run the standard checks of a factor model on a set of test assets, and report them together.
 
-    ``factors`` and ``test_assets`` are excess returns (non-traded factors work, but then the alpha
+    ``test_assets`` and ``factors`` are excess returns (non-traded factors work, but then the alpha
     tests do not test the model). The report holds:
 
     - alpha tests: ``grs``, ``pesaran_yamagata`` and ``bayes_alpha_test`` with its default prior;
@@ -111,7 +112,7 @@ def evaluate(
       given, since it needs gross returns: ``1 + test_assets + risk_free``.
 
     ``lags`` goes to the tests with Newey-West errors (``rank_test``, ``fama_macbeth``,
-    ``hj_distance``), and ``bootstrap`` and ``seed`` to ``rank_test`` and ``hj_distance``. A test
+    ``hj_distance``), and ``bootstrap`` and ``rng`` to ``rank_test`` and ``hj_distance``. A test
     that cannot run on these data (for example GRS with more assets than periods) is reported with
     the reason instead of a result. Call ``summary()`` on the result for a text report.
     """
@@ -130,20 +131,18 @@ def evaluate(
                 f"risk_free must be one rate per period ({excess.shape[0]}); got shape {rf.shape}"
             )
         gross = 1.0 + excess.reshape(excess.shape[0], -1) + rf.reshape(-1, 1)
-        hj = _run(
-            lambda: hj_distance(factors, gross, lags=lags, dropna=dropna, bootstrap=bootstrap, seed=seed)
-        )
+        hj = _run(lambda: hj_distance(gross, factors, lags=lags, dropna=dropna, bootstrap=bootstrap, rng=rng))
     return Evaluation(
         nobs=f.shape[0],
         n_factors=f.shape[1],
         n_assets=r.shape[1],
-        grs=_run(lambda: grs(factors, test_assets, dropna=dropna)),
-        pesaran_yamagata=_run(lambda: pesaran_yamagata(factors, test_assets, dropna=dropna)),
-        bayes_alpha_test=_run(lambda: bayes_alpha_test(factors, test_assets, dropna=dropna)),
-        beta_test=_run(lambda: beta_test(factors, test_assets, dropna=dropna)),
+        grs=_run(lambda: grs(test_assets, factors, dropna=dropna)),
+        pesaran_yamagata=_run(lambda: pesaran_yamagata(test_assets, factors, dropna=dropna)),
+        bayes_alpha_test=_run(lambda: bayes_alpha_test(test_assets, factors, dropna=dropna)),
+        beta_test=_run(lambda: beta_test(test_assets, factors, dropna=dropna)),
         rank_test=_run(
-            lambda: rank_test(factors, test_assets, lags=lags, dropna=dropna, bootstrap=bootstrap, seed=seed)
+            lambda: rank_test(test_assets, factors, lags=lags, dropna=dropna, bootstrap=bootstrap, rng=rng)
         ),
-        fama_macbeth=_run(lambda: fama_macbeth(factors, test_assets, lags=lags, dropna=dropna)),
+        fama_macbeth=_run(lambda: fama_macbeth(test_assets, factors, lags=lags, dropna=dropna)),
         hj_distance=hj,
     )

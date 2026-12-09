@@ -23,16 +23,19 @@ def test_sharpe_test_matches_peerperformance_up_to_its_degrees_of_freedom() -> N
 def test_sharpe_ratio_for_normal_returns_has_the_textbook_standard_error() -> None:
     x = np.random.default_rng(0).normal(0.5, 2.0, 200_000)
     res = apt.sharpe_ratio(x)
-    assert res.sharpe[0] == pytest.approx(x.mean() / x.std(), rel=1e-12)
-    assert res.se[0] == pytest.approx(np.sqrt((1 + res.sharpe[0] ** 2 / 2) / len(x)), rel=0.01)
-    assert res.lower[0] < res.sharpe[0] < res.upper[0]
+    assert res.sharpe_ratios[0] == pytest.approx(x.mean() / x.std(), rel=1e-12)
+    assert res.std_errors[0] == pytest.approx(np.sqrt((1 + res.sharpe_ratios[0] ** 2 / 2) / len(x)), rel=0.01)
+    ci = res.conf_int()
+    assert ci[0, 0] < res.sharpe_ratios[0] < ci[0, 1]
 
 
 def test_sharpe_interval_covers_the_true_ratio_for_fat_tailed_returns() -> None:
     rng = np.random.default_rng(1)
     true = 0.2 / np.sqrt(5 / 3)  # mean 0.2, t(5) variance 5/3
     covered = [
-        (lambda r: r.lower[0] < true < r.upper[0])(apt.sharpe_ratio(0.2 + rng.standard_t(5, 600)))
+        (lambda r: r.conf_int()[0, 0] < true < r.conf_int()[0, 1])(
+            apt.sharpe_ratio(0.2 + rng.standard_t(5, 600))
+        )
         for _ in range(500)
     ]
     assert 0.92 < np.mean(covered) < 0.98
@@ -52,7 +55,7 @@ def test_newey_west_lags_widen_the_interval_for_autocorrelated_returns() -> None
     rng = np.random.default_rng(3)
     e = rng.normal(0, 1, 2000)
     x = 0.1 + e + 0.8 * np.concatenate([[0.0], e[:-1]])
-    assert apt.sharpe_ratio(x, lags=6).se[0] > 1.3 * apt.sharpe_ratio(x).se[0]
+    assert apt.sharpe_ratio(x, lags=6).std_errors[0] > 1.3 * apt.sharpe_ratio(x).std_errors[0]
 
 
 def test_sharpe_ratio_names_columns_and_drops_missing_values_per_column() -> None:
@@ -62,7 +65,7 @@ def test_sharpe_ratio_names_columns_and_drops_missing_values_per_column() -> Non
     y[:10] = np.nan
     res = apt.sharpe_ratio(pd.DataFrame({"a": x, "b": y}), dropna=True)
     assert res.names == ["a", "b"]
-    assert res.sharpe[1] == pytest.approx(apt.sharpe_ratio(y[10:]).sharpe[0])
+    assert res.sharpe_ratios[1] == pytest.approx(apt.sharpe_ratio(y[10:]).sharpe_ratios[0])
     assert "95% interval" in res.summary() and "a" in res.summary()
     with pytest.raises(ValueError, match="NaN"):
         apt.sharpe_ratio(y)
@@ -71,7 +74,7 @@ def test_sharpe_ratio_names_columns_and_drops_missing_values_per_column() -> Non
 def test_sharpe_input_validation() -> None:
     x, y = _pair()
     with pytest.raises(ValueError, match="level"):
-        apt.sharpe_ratio(x, level=0)
+        apt.sharpe_ratio(x, confidence_level=0)
     with pytest.raises(ValueError, match="lags"):
         apt.sharpe_ratio(x, lags=-1)
     with pytest.raises(ValueError, match="lags"):

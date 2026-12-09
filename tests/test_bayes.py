@@ -59,7 +59,7 @@ def test_closed_form_matches_numerical_integration_of_the_priors(alpha: float, k
     rng = np.random.default_rng(4)
     f = 0.3 + 0.8 * rng.standard_normal(25)
     r = alpha + 0.9 * f + rng.standard_normal(25)
-    res = apt.bayes_alpha_test(f, r, k=0.4, k0=k0)
+    res = apt.bayes_alpha_test(r, f, k=0.4, k0=k0)
     assert res.bayes_factor == pytest.approx(_brute_force_bf(f, r, 0.4, k0), rel=1e-6)
 
 
@@ -67,8 +67,8 @@ def test_wald_statistic_and_k_follow_the_definitions() -> None:
     rng = np.random.default_rng(1)
     f = 0.005 + 0.04 * rng.standard_normal((300, 2))
     r = 0.002 + f @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((300, 6))
-    res = apt.bayes_alpha_test(f, r, sharpe_multiple=1.5)
-    grs = apt.grs(f, r)
+    res = apt.bayes_alpha_test(r, f, sharpe_multiple=1.5)
+    grs = apt.grs(r, f)
     assert res.wald == pytest.approx(grs.statistic * 6 * 300 / (300 - 6 - 2))
     assert res.max_sharpe == pytest.approx(1.5 * res.factor_sharpe)
     assert res.k == pytest.approx((res.max_sharpe**2 - res.factor_sharpe**2) / 6)
@@ -85,8 +85,8 @@ def test_clear_mispricing_is_detected_and_prior_odds_only_move_the_posterior() -
     rng = np.random.default_rng(2)
     f = 0.005 + 0.04 * rng.standard_normal((400, 1))
     base = f @ np.ones((1, 4)) + 0.02 * rng.standard_normal((400, 4))
-    assert apt.bayes_alpha_test(f, base + 0.01).posterior_null < 1e-10
-    even, skeptic = apt.bayes_alpha_test(f, base), apt.bayes_alpha_test(f, base, prior_null=0.2)
+    assert apt.bayes_alpha_test(base + 0.01, f).posterior_null < 1e-10
+    even, skeptic = apt.bayes_alpha_test(base, f), apt.bayes_alpha_test(base, f, prior_null=0.2)
     assert skeptic.bayes_factor == pytest.approx(even.bayes_factor)
     assert skeptic.posterior_null < even.posterior_null
 
@@ -95,10 +95,10 @@ def test_validation() -> None:
     rng = np.random.default_rng(3)
     f, r = rng.standard_normal((50, 1)), rng.standard_normal((50, 3))
     with pytest.raises(ValueError, match="sharpe_multiple"):
-        apt.bayes_alpha_test(f, r, sharpe_multiple=1.0)
+        apt.bayes_alpha_test(r, f, sharpe_multiple=1.0)
     with pytest.raises(ValueError, match="k must be positive"):
-        apt.bayes_alpha_test(f, r, k=0.0)
+        apt.bayes_alpha_test(r, f, k=0.0)
     with pytest.raises(ValueError, match="k0 must be smaller"):
-        apt.bayes_alpha_test(f, r, k=0.1, k0=0.2)
+        apt.bayes_alpha_test(r, f, k=0.1, k0=0.2)
     with pytest.raises(ValueError, match="prior_null"):
-        apt.bayes_alpha_test(f, r, prior_null=1.0)
+        apt.bayes_alpha_test(r, f, prior_null=1.0)

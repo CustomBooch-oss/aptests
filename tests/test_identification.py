@@ -26,7 +26,7 @@ def _betas(seed: int, n: int, k: int) -> np.ndarray:
 def test_beta_test_for_one_asset_is_the_squared_ols_t_statistic() -> None:
     f, r = _panel(0, 200, _betas(0, 1, 3), heteroskedastic=False)
     ols = sm.OLS(r[:, 0], sm.add_constant(f)).fit()
-    for j, res in enumerate(apt.beta_test(f, r)):
+    for j, res in enumerate(apt.beta_test(r, f)):
         assert res.statistic == pytest.approx(ols.tvalues[j + 1] ** 2, rel=1e-10)
         assert res.pvalue == pytest.approx(ols.pvalues[j + 1], rel=1e-8)
 
@@ -40,27 +40,27 @@ def test_robust_beta_test_for_one_asset_matches_statsmodels_wald(lags: int) -> N
     else:
         ols = model.fit(cov_type="HC0")
     cov = ols.cov_params()
-    for j, res in enumerate(apt.beta_test(f, r, robust=True, lags=lags)):
+    for j, res in enumerate(apt.beta_test(r, f, robust=True, lags=lags)):
         assert res.statistic == pytest.approx(ols.params[j + 1] ** 2 / cov[j + 1, j + 1], rel=1e-10)
 
 
 def test_exact_beta_test_has_uniform_pvalues_under_the_null() -> None:
     betas = np.c_[_betas(2, 5, 1), np.zeros(5)]
-    p = [apt.beta_test(*_panel(s, 30, betas, heteroskedastic=False))[1].pvalue for s in range(2000)]
+    p = [apt.beta_test(*_panel(s, 30, betas, heteroskedastic=False)[::-1])[1].pvalue for s in range(2000)]
     assert stats.kstest(p, "uniform").pvalue > 0.01
 
 
 def test_beta_test_rejects_a_factor_with_betas_and_not_a_useless_one() -> None:
     betas = np.c_[_betas(3, 10, 1), np.zeros(10)]
-    priced, useless = apt.beta_test(*_panel(3, 600, betas))
+    priced, useless = apt.beta_test(*_panel(3, 600, betas)[::-1])
     assert priced.pvalue < 1e-6
     assert useless.pvalue > 0.01
 
 
 def test_rank_test_with_one_factor_and_no_intercept_equals_robust_beta_test() -> None:
     f, r = _panel(4, 400, _betas(4, 6, 1))
-    rank = apt.rank_test(f, r, intercept=False, lags=2)
-    (beta,) = apt.beta_test(f, r, robust=True, lags=2)
+    rank = apt.rank_test(r, f, intercept=False, lags=2)
+    (beta,) = apt.beta_test(r, f, robust=True, lags=2)
     assert rank.statistic == pytest.approx(beta.statistic, rel=1e-10)
     assert rank.df == (6,)
 
@@ -69,16 +69,16 @@ def test_rank_test_with_one_factor_and_no_intercept_equals_robust_beta_test() ->
 def test_rank_test_does_not_depend_on_how_factors_are_scaled_or_combined(intercept: bool) -> None:
     f, r = _panel(5, 500, _betas(5, 6, 2))
     mix = np.array([[2.0, 0.5], [-1.0, 3.0]])
-    assert apt.rank_test(f @ mix + 0.1, r, intercept=intercept).statistic == pytest.approx(
-        apt.rank_test(f, r, intercept=intercept).statistic, rel=1e-8
+    assert apt.rank_test(r, f @ mix + 0.1, intercept=intercept).statistic == pytest.approx(
+        apt.rank_test(r, f, intercept=intercept).statistic, rel=1e-8
     )
 
 
 def test_rank_test_without_intercept_does_not_depend_on_portfolios_formed_from_the_assets() -> None:
     f, r = _panel(6, 500, _betas(6, 6, 2))
     mix = np.random.default_rng(6).standard_normal((6, 6))
-    assert apt.rank_test(f, r @ mix, intercept=False).statistic == pytest.approx(
-        apt.rank_test(f, r, intercept=False).statistic, rel=1e-8
+    assert apt.rank_test(r @ mix, f, intercept=False).statistic == pytest.approx(
+        apt.rank_test(r, f, intercept=False).statistic, rel=1e-8
     )
 
 
@@ -86,9 +86,9 @@ def test_rank_test_with_intercept_does_not_depend_on_which_asset_comes_last() ->
     f, r = _panel(7, 500, _betas(7, 6, 2))
     mix = np.random.default_rng(7).standard_normal((6, 6))
     mix += (1.0 - mix.sum(axis=0)) / 6  # each column sums to 1: portfolios of the assets
-    base = apt.rank_test(f, r).statistic
-    assert apt.rank_test(f, r[:, ::-1]).statistic == pytest.approx(base, rel=1e-8)
-    assert apt.rank_test(f, r @ mix).statistic == pytest.approx(base, rel=1e-8)
+    base = apt.rank_test(r, f).statistic
+    assert apt.rank_test(r[:, ::-1], f).statistic == pytest.approx(base, rel=1e-8)
+    assert apt.rank_test(r @ mix, f).statistic == pytest.approx(base, rel=1e-8)
 
 
 def test_rank_test_tells_identified_models_from_useless_and_level_factors() -> None:
@@ -98,11 +98,11 @@ def test_rank_test_tells_identified_models_from_useless_and_level_factors() -> N
     level = np.c_[np.ones(n), full[:, 1:]]  # same beta for every asset: collinear with the intercept
     reject = {"full": 0, "useless": 0, "level": 0, "level_no_intercept": 0}
     for s in range(reps):
-        reject["full"] += apt.rank_test(*_panel(s, 1000, full)).pvalue < 0.05
-        reject["useless"] += apt.rank_test(*_panel(s, 1000, useless), intercept=False).pvalue < 0.05
+        reject["full"] += apt.rank_test(*_panel(s, 1000, full)[::-1]).pvalue < 0.05
+        reject["useless"] += apt.rank_test(*_panel(s, 1000, useless)[::-1], intercept=False).pvalue < 0.05
         f, r = _panel(s, 1000, level)
-        reject["level"] += apt.rank_test(f, r).pvalue < 0.05
-        reject["level_no_intercept"] += apt.rank_test(f, r, intercept=False).pvalue < 0.05
+        reject["level"] += apt.rank_test(r, f).pvalue < 0.05
+        reject["level_no_intercept"] += apt.rank_test(r, f, intercept=False).pvalue < 0.05
     assert reject["full"] / reps > 0.95
     assert reject["level_no_intercept"] / reps > 0.95
     assert reject["useless"] / reps < 0.10
@@ -112,30 +112,30 @@ def test_rank_test_tells_identified_models_from_useless_and_level_factors() -> N
 def test_input_validation() -> None:
     f, r = _panel(9, 100, _betas(9, 4, 2))
     with pytest.raises(ValueError, match="robust=True"):
-        apt.beta_test(f, r, lags=2)
+        apt.beta_test(r, f, lags=2)
     with pytest.raises(ValueError, match="non-negative"):
-        apt.beta_test(f, r, robust=True, lags=-1)
+        apt.beta_test(r, f, robust=True, lags=-1)
     with pytest.raises(ValueError, match="non-negative"):
-        apt.rank_test(f, r, lags=-1)
+        apt.rank_test(r, f, lags=-1)
     with pytest.raises(ValueError, match="T > N"):
-        apt.beta_test(f[:6], r[:6])
+        apt.beta_test(r[:6], f[:6])
     with pytest.raises(ValueError, match="at least K"):
-        apt.rank_test(f, r[:, :2])
+        apt.rank_test(r[:, :2], f)
     with pytest.raises(ValueError, match="two test assets"):
-        apt.rank_test(f[:, :1], r[:, :1])
+        apt.rank_test(r[:, :1], f[:, :1])
     with pytest.raises(ValueError, match="collinear"):
-        apt.rank_test(f, np.c_[r, r[:, :1]], intercept=False)
+        apt.rank_test(np.c_[r, r[:, :1]], f, intercept=False)
 
 
 def test_bootstrap_pvalues_are_reproducible_and_labelled() -> None:
     f, r = _panel(10, 300, np.c_[_betas(10, 6, 1), np.zeros(6)])
-    first = apt.rank_test(f, r, intercept=False, bootstrap=99, seed=1)
-    again = apt.rank_test(f, r, intercept=False, bootstrap=99, seed=1)
+    first = apt.rank_test(r, f, intercept=False, bootstrap=99, rng=1)
+    again = apt.rank_test(r, f, intercept=False, bootstrap=99, rng=1)
     assert first == again
     assert first.distribution == "wild bootstrap, 99 draws"
     assert 1 / 100 <= first.pvalue <= 1
-    useless = apt.beta_test(f, r, robust=True, bootstrap=99, seed=1)[1]
-    assert useless.statistic == apt.beta_test(f, r, robust=True)[1].statistic
+    useless = apt.beta_test(r, f, robust=True, bootstrap=99, rng=1)[1]
+    assert useless.statistic == apt.beta_test(r, f, robust=True)[1].statistic
 
 
 def test_bootstrap_keeps_size_where_chi2_over_rejects_and_keeps_power() -> None:
@@ -145,9 +145,9 @@ def test_bootstrap_keeps_size_where_chi2_over_rejects_and_keeps_power() -> None:
     null_boot = null_chi2 = power = 0
     for s in range(reps):
         f, r = _panel(s, 150, useless)
-        null_boot += apt.rank_test(f, r, intercept=False, bootstrap=99, seed=s).pvalue < 0.05
-        null_chi2 += apt.rank_test(f, r, intercept=False).pvalue < 0.05
-        power += apt.rank_test(*_panel(s, 150, full), bootstrap=99, seed=s).pvalue < 0.05
+        null_boot += apt.rank_test(r, f, intercept=False, bootstrap=99, rng=s).pvalue < 0.05
+        null_chi2 += apt.rank_test(r, f, intercept=False).pvalue < 0.05
+        power += apt.rank_test(*_panel(s, 150, full)[::-1], bootstrap=99, rng=s).pvalue < 0.05
     assert null_boot / reps <= 0.12
     assert null_boot < null_chi2
     assert power / reps > 0.9
@@ -156,9 +156,9 @@ def test_bootstrap_keeps_size_where_chi2_over_rejects_and_keeps_power() -> None:
 def test_bootstrap_options_are_validated() -> None:
     f, r = _panel(13, 100, _betas(13, 4, 2))
     with pytest.raises(ValueError, match="only with robust=True"):
-        apt.beta_test(f, r, bootstrap=99)
+        apt.beta_test(r, f, bootstrap=99)
     with pytest.raises(ValueError, match="non-negative number of draws"):
-        apt.rank_test(f, r, bootstrap=-1)
+        apt.rank_test(r, f, bootstrap=-1)
 
 
 def _priced(seed: int, t: int, n: int, scale: float, gamma: float) -> tuple[np.ndarray, np.ndarray]:
@@ -171,7 +171,7 @@ def _priced(seed: int, t: int, n: int, scale: float, gamma: float) -> tuple[np.n
 
 def test_premia_test_at_zero_without_intercept_is_the_squared_mean_t_statistic() -> None:
     f, r = _priced(0, 250, 1, 1.0, 0.5)
-    res = apt.premia_test(f, r, [0.0], intercept=False)
+    res = apt.premia_test(r, f, [0.0], intercept=False)
     x = r[:, 0]
     assert res.statistic == pytest.approx(len(x) * x.mean() ** 2 / x.var(), rel=1e-10)
     assert res.df == (1,)
@@ -179,32 +179,32 @@ def test_premia_test_at_zero_without_intercept_is_the_squared_mean_t_statistic()
 
 def test_premia_test_does_not_depend_on_which_asset_comes_last() -> None:
     f, r = _priced(1, 300, 6, 1.0, 0.5)
-    a = apt.premia_test(f, r, [0.2], lags=2).statistic
-    assert apt.premia_test(f, r[:, ::-1], [0.2], lags=2).statistic == pytest.approx(a, rel=1e-9)
+    a = apt.premia_test(r, f, [0.2], lags=2).statistic
+    assert apt.premia_test(r[:, ::-1], f, [0.2], lags=2).statistic == pytest.approx(a, rel=1e-9)
 
 
 @pytest.mark.parametrize("scale", [1.0, 0.1, 0.0])
 def test_premia_test_keeps_its_size_however_weak_the_factor(scale: float) -> None:
-    p = [apt.premia_test(*_priced(s, 600, 10, scale, 0.5), [0.5]).pvalue for s in range(300)]
+    p = [apt.premia_test(*_priced(s, 600, 10, scale, 0.5)[::-1], [0.5]).pvalue for s in range(300)]
     assert 0.02 < np.mean(np.array(p) < 0.05) < 0.09
 
 
 def test_premia_confidence_set_covers_the_truth_and_is_unbounded_for_a_useless_factor() -> None:
     grid = np.linspace(-5.0, 5.0, 101)
-    strong = apt.premia_confidence_set(*_priced(0, 2000, 10, 1.0, 0.5), grid)
+    strong = apt.premia_confidence_set(*_priced(0, 2000, 10, 1.0, 0.5)[::-1], grid)
     assert strong.min() < 0.5 < strong.max() and len(strong) < len(grid)
-    assert len(apt.premia_confidence_set(*_priced(2, 2000, 10, 0.0, 0.5), grid)) == len(grid)
+    assert len(apt.premia_confidence_set(*_priced(2, 2000, 10, 0.0, 0.5)[::-1], grid)) == len(grid)
 
 
 def test_premia_test_input_validation() -> None:
     f, r = _priced(3, 100, 4, 1.0, 0.5)
     with pytest.raises(ValueError, match="one premium per factor"):
-        apt.premia_test(f, r, [0.1, 0.2])
+        apt.premia_test(r, f, [0.1, 0.2])
     with pytest.raises(ValueError, match="at least two test assets"):
-        apt.premia_test(f, r[:, :1], [0.1])
+        apt.premia_test(r[:, :1], f, [0.1])
     with pytest.raises(ValueError, match="lags"):
-        apt.premia_test(f, r, [0.1], lags=-1)
+        apt.premia_test(r, f, [0.1], lags=-1)
     with pytest.raises(ValueError, match="level"):
-        apt.premia_confidence_set(f, r, [0.0], level=1.0)
+        apt.premia_confidence_set(r, f, [0.0], confidence_level=1.0)
     with pytest.raises(ValueError, match="one-factor"):
-        apt.premia_confidence_set(np.hstack([f, f**2]), r, [0.0])
+        apt.premia_confidence_set(r, np.hstack([f, f**2]), [0.0])

@@ -110,42 +110,42 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
         gross = 1.0 + r + d["rf"][:, None]
         for mname, f in models.items():
             tag = f"{mname}/{aname}"
-            put(f"grs/{tag}", apt.grs(f, r))
-            put(f"py/{tag}", apt.pesaran_yamagata(f, r))
-            b = apt.bayes_alpha_test(f, r)
+            put(f"grs/{tag}", apt.grs(r, f))
+            put(f"py/{tag}", apt.pesaran_yamagata(r, f))
+            b = apt.bayes_alpha_test(r, f)
             out[f"bayes/{tag}.bf"], out[f"bayes/{tag}.post"] = b.bayes_factor, b.posterior_null
-            for j, res in enumerate(apt.beta_test(f, r)):
+            for j, res in enumerate(apt.beta_test(r, f)):
                 put(f"beta/{tag}/{j}", res)
-            for j, res in enumerate(apt.beta_test(f, r, robust=True, lags=3)):
+            for j, res in enumerate(apt.beta_test(r, f, robust=True, lags=3)):
                 put(f"rbeta/{tag}/{j}", res)
-            put(f"rank/{tag}", apt.rank_test(f, r))
+            put(f"rank/{tag}", apt.rank_test(r, f))
             for weighting in ["ols", "gls"]:
-                fm = apt.fama_macbeth(f, r, weighting=weighting, lags=3)
-                for j, g in enumerate(fm.gamma):
+                fm = apt.fama_macbeth(r, f, weighting=weighting, lags=3)
+                for j, g in enumerate(fm.risk_premia):
                     out[f"fm_{weighting}/{tag}/{j}.gamma"] = g
                     for kind in apt.SE_TYPES:
-                        out[f"fm_{weighting}/{tag}/{j}.se_{kind}"] = fm.se(kind)[j]
-                out[f"fm_{weighting}/{tag}.r2"] = fm.r2
-            fm = apt.fama_macbeth(f, r)
-            put(f"premia/{tag}", apt.premia_test(f, r, fm.gamma[1:], lags=3))
-            hj = apt.hj_distance(f, gross, lags=3)
+                        out[f"fm_{weighting}/{tag}/{j}.se_{kind}"] = fm.std_errors(kind)[j]
+                out[f"fm_{weighting}/{tag}.r2"] = fm.rsquared
+            fm = apt.fama_macbeth(r, f)
+            put(f"premia/{tag}", apt.premia_test(r, f, fm.risk_premia[1:], lags=3))
+            hj = apt.hj_distance(gross, f, lags=3)
             out[f"hj/{tag}.dist"] = hj.distance
             put(f"hj/{tag}", hj.test)
-            for j, lam in enumerate(hj.lambdas):
+            for j, lam in enumerate(hj.params):
                 out[f"hj/{tag}/{j}.lambda"] = lam
-        put(f"rank_boot/ff3/{aname}", apt.rank_test(d["ff3"], r, bootstrap=199, seed=0))
+        put(f"rank_boot/ff3/{aname}", apt.rank_test(r, d["ff3"], bootstrap=199, rng=0))
 
     ff5 = d["ff5"]
-    put("hk/ff3_rmw_cma", apt.huberman_kandel(ff5[:, :3], ff5[:, 3:]))
-    f1, f2 = apt.step_down(ff5[:, :3], ff5[:, 3:])
+    put("hk/ff3_rmw_cma", apt.huberman_kandel(ff5[:, 3:], ff5[:, :3]))
+    f1, f2 = apt.step_down(ff5[:, 3:], ff5[:, :3])
     put("f1/ff3_rmw_cma", f1)
     put("f2/ff3_rmw_cma", f2)
-    put("km/ff3_rmw_cma", apt.kempf_memmel(ff5[:, :3], ff5[:, 3:]))
-    b = apt.bayes_alpha_test(d["mkt"], d["ff3"][:, 1:])
+    put("km/ff3_rmw_cma", apt.kempf_memmel(ff5[:, 3:], ff5[:, :3]))
+    b = apt.bayes_alpha_test(d["ff3"][:, 1:], d["mkt"])
     out["bayes/capm_vs_ff3.bf"], out["bayes/capm_vs_ff3.post"] = b.bayes_factor, b.posterior_null
     sr = apt.sharpe_ratio(ff5, lags=3)
     for j in range(5):
-        out[f"sharpe/ff5/{j}.sr"], out[f"sharpe/ff5/{j}.se"] = sr.sharpe[j], sr.se[j]
+        out[f"sharpe/ff5/{j}.sr"], out[f"sharpe/ff5/{j}.se"] = sr.sharpe_ratios[j], sr.std_errors[j]
     put("sharpe_test/hml_vs_mkt", apt.sharpe_test(ff5[:, 2], ff5[:, 0], lags=3))
     pvals = np.array(
         [out[k] for k in sorted(out) if k.startswith("rbeta/ff5/p25_ind17") and k.endswith(".p")]

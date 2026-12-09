@@ -1,54 +1,102 @@
+
 # Mean-variance spanning
+
+
 
 A set of benchmark assets **spans** a set of test assets if adding the test assets does not improve the mean-variance frontier. Regress the test assets on the benchmarks,
 
+
+
 \[ R_{2t} = \alpha + \beta' R_{1t} + \varepsilon_t, \]
+
+
 
 and define \(\delta = \mathbf 1_N - \beta' \mathbf 1_K\). Spanning means \(\alpha = 0\) **and** \(\delta = 0\) (Huberman and Kandel 1987):
 
+
+
 - \(\alpha = 0\): the test assets add nothing to the **tangency** portfolio (the means are spanned);
+
 - \(\delta = 0\): the test assets add nothing to the **global minimum-variance** portfolio.
+
+
 
 Use returns, not excess returns, when the frontier itself is the question (for example, does adding emerging markets help a developed-markets investor?).
 
+
+
 ## Joint test: `huberman_kandel`
+
+
 
 ```python
 import numpy as np
+
 import aptests as apt
 
+
 rng = np.random.default_rng(2)
+
 T = 300
+
 benchmarks = 0.006 + 0.045 * rng.standard_normal((T, 3))
+
 b = rng.uniform(-0.5, 1.5, (2, 4))
+
 beta = np.vstack([b, 1 - b.sum(axis=0)])  # columns sum to 1, so delta = 0
+
 spanned = benchmarks @ beta + 0.02 * rng.standard_normal((T, 4))  # and alpha = 0
 
-print(apt.huberman_kandel(benchmarks, spanned).pvalue)  # not rejected: spanned
+
+print(apt.huberman_kandel(spanned, benchmarks).pvalue)  # not rejected: spanned
 ```
+
+
 
 ## Which part fails: `step_down`
 
+
+
 The joint test does not say *why* spanning fails. Kan and Zhou (2012) split it into two independent F tests:
 
+
+
 ```python
-f1, f2 = apt.step_down(benchmarks, spanned + 0.004)  # add alpha only
+f1, f2 = apt.step_down(spanned + 0.004, benchmarks)  # add alpha only
+
 print(f1.pvalue)  # small: the means are not spanned
+
 print(f2.pvalue)  # large: the minimum-variance portfolio is still spanned
 ```
 
+
+
 - `F1` tests \(\alpha = 0\) (equal to GRS).
+
 - `F2` tests \(\delta = 0\) given \(\alpha = 0\).
+
+
 
 Because the two are independent under the joint null, testing each at level \(a\) gives an overall size of \(1 - (1-a)^2\).
 
+
+
 !!! note "Power"
+
     Kan and Zhou show that the joint test mostly detects differences in the minimum-variance portfolio and has little power against differences in the tangency portfolio. The step-down test separates the two.
+
+
 
 ## Minimum variance only: `kempf_memmel`
 
+
+
 `kempf_memmel` tests \(\delta = 0\) without assuming \(\alpha = 0\): do the test assets change the global minimum-variance portfolio? This matters to investors who only minimise risk. It equals the F test on the minimum-variance weights from Kempf and Memmel's (2006) single regression.
 
+
+
 ## Requirements
+
+
 
 All of these are exact F tests under i.i.d. normal residuals and need \(T - K - N \ge 1\) (\(\ge 0\) for `kan_zhou_f2`).

@@ -65,29 +65,29 @@ def main() -> None:
     print(f"{fcols[:3]} and 25 portfolios, {dates[0]}-{dates[-1]}, T = {len(dates)} months\n")
 
     for label, fac in (("CAPM", mkt), ("FF3", ff3)):
-        g = apt.grs(fac, excess)
+        g = apt.grs(excess, fac)
         print(f"GRS, {label:4s}: F = {g.statistic:6.3f}  p = {g.pvalue:.2e}  df = {g.df}")
-    py = apt.pesaran_yamagata(ff3, excess)
+    py = apt.pesaran_yamagata(excess, ff3)
     print(f"Pesaran-Yamagata, FF3: J = {py.statistic:.3f}  p = {py.pvalue:.2e}\n")
 
-    res = apt.fama_macbeth(ff3, excess)
+    res = apt.fama_macbeth(excess, ff3)
     print("Fama-MacBeth risk premia, FF3 (monthly %); t-statistics by standard-error type")
-    print(f"{'':6s}{'gamma':>8s}" + "".join(f"{k:>24s}" for k in apt.SE_TYPES))
+    print(f"{'':6s}{'risk_premia':>8s}" + "".join(f"{k:>24s}" for k in apt.SE_TYPES))
     for i, name in enumerate(["const", "Mkt-RF", "SMB", "HML"]):
-        ts = "".join(f"{res.tstat(k)[i]:24.2f}" for k in apt.SE_TYPES)
-        print(f"{name:6s}{100 * res.gamma[i]:8.3f}{ts}")
-    print(f"cross-sectional R^2 = {res.r2:.2f}\n")
+        ts = "".join(f"{res.tstats(k)[i]:24.2f}" for k in apt.SE_TYPES)
+        print(f"{name:6s}{100 * res.risk_premia[i]:8.3f}{ts}")
+    print(f"cross-sectional R^2 = {res.rsquared:.2f}\n")
 
     print("Are the premia identified? (useless factors and reduced-rank betas)")
-    for name, b in zip(["Mkt-RF", "SMB", "HML"], apt.beta_test(ff3, excess), strict=True):
+    for name, b in zip(["Mkt-RF", "SMB", "HML"], apt.beta_test(excess, ff3), strict=True):
         print(f"beta test, {name:6s}: F = {b.statistic:9.1f}  p = {b.pvalue:.2e}")
-    rk = apt.rank_test(ff3, excess)
+    rk = apt.rank_test(excess, ff3)
     print(
         f"rank test, null [1, B] reduced rank: KP = {rk.statistic:.1f}  p = {rk.pvalue:.2e}  df = {rk.df}\n"
     )
 
     gross = 1.0 + p  # gross portfolio returns, priced at 1
-    hj = apt.hj_distance(ff3, gross)
+    hj = apt.hj_distance(gross, ff3)
     print(f"HJ distance, FF3 linear SDF: {hj.distance:.4f}  (Jagannathan-Wang p = {hj.test.pvalue:.2e})")
 
 

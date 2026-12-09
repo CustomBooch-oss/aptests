@@ -59,7 +59,7 @@ def _check_dims(t: int, k: int, n: int, need: int, test: str) -> None:
         raise ValueError(f"{test} needs T - K - N >= {need}; got T={t}, K={k}, N={n}")
 
 
-def kan_zhou_f1(benchmarks: ArrayLike, test_assets: ArrayLike, *, dropna: bool = False) -> TestResult:
+def kan_zhou_f1(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool = False) -> TestResult:
     r"""F test of \(\alpha = 0\): the benchmarks span the means of the test assets.
 
     \[ F_1 = \frac{T - K - N}{N}\left(\frac{|\hat\Sigma_1|}{|\hat\Sigma|} - 1\right) \sim F(N,\ T - K - N), \]
@@ -77,7 +77,7 @@ def kan_zhou_f1(benchmarks: ArrayLike, test_assets: ArrayLike, *, dropna: bool =
     return TestResult("Kan-Zhou F1", float(stat), float(stats.f.sf(stat, n, d2)), "F", (n, d2), "alpha = 0")
 
 
-def grs(factors: ArrayLike, test_assets: ArrayLike, *, dropna: bool = False) -> TestResult:
+def grs(test_assets: ArrayLike, factors: ArrayLike, *, dropna: bool = False) -> TestResult:
     r"""Gibbons, Ross and Shanken (1989) test that all test-asset alphas are zero.
 
     \[ \text{GRS} = \frac{T - N - K}{N}\,
@@ -108,7 +108,7 @@ def grs(factors: ArrayLike, test_assets: ArrayLike, *, dropna: bool = False) -> 
     return TestResult("GRS", stat, float(stats.f.sf(stat, n, d2)), "F", (n, d2), "alpha = 0")
 
 
-def kan_zhou_f2(benchmarks: ArrayLike, test_assets: ArrayLike, *, dropna: bool = False) -> TestResult:
+def kan_zhou_f2(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool = False) -> TestResult:
     r"""F test of \(\delta = 0\) given \(\alpha = 0\).
 
     The null is that the test assets cannot improve the benchmarks' global minimum-variance
@@ -132,7 +132,7 @@ def kan_zhou_f2(benchmarks: ArrayLike, test_assets: ArrayLike, *, dropna: bool =
     )
 
 
-def huberman_kandel(benchmarks: ArrayLike, test_assets: ArrayLike, *, dropna: bool = False) -> TestResult:
+def huberman_kandel(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool = False) -> TestResult:
     r"""Huberman and Kandel (1987) joint test of \(\alpha = 0\) and \(\delta = 0\) (mean-variance spanning).
 
     With \(U = |\hat\Sigma| / |\hat\Sigma_R|\), the unrestricted over the restricted residual
@@ -160,7 +160,7 @@ def huberman_kandel(benchmarks: ArrayLike, test_assets: ArrayLike, *, dropna: bo
     )
 
 
-def kempf_memmel(benchmarks: ArrayLike, test_assets: ArrayLike, *, dropna: bool = False) -> TestResult:
+def kempf_memmel(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool = False) -> TestResult:
     r"""Kempf and Memmel (2006) test of \(\delta = 0\), with \(\alpha\) left free.
 
     The null is that adding the test assets does not change the global minimum-variance portfolio.
@@ -181,7 +181,7 @@ def kempf_memmel(benchmarks: ArrayLike, test_assets: ArrayLike, *, dropna: bool 
 
 
 def step_down(
-    benchmarks: ArrayLike, test_assets: ArrayLike, *, dropna: bool = False
+    test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool = False
 ) -> tuple[TestResult, TestResult]:
     r"""Kan and Zhou (2012) step-down spanning test: returns \((F_1, F_2)\).
 
@@ -190,14 +190,14 @@ def step_down(
     the joint Huberman-Kandel test, a rejection says whether the means (\(F_1\)) or the
     minimum-variance portfolio (\(F_2\)) are what the benchmarks fail to span.
     """
-    return kan_zhou_f1(benchmarks, test_assets, dropna=dropna), kan_zhou_f2(
-        benchmarks, test_assets, dropna=dropna
+    return kan_zhou_f1(test_assets, benchmarks, dropna=dropna), kan_zhou_f2(
+        test_assets, benchmarks, dropna=dropna
     )
 
 
 def pesaran_yamagata(
-    factors: ArrayLike,
     test_assets: ArrayLike,
+    factors: ArrayLike,
     *,
     threshold_p: float | None = 0.05,
     dropna: bool = False,

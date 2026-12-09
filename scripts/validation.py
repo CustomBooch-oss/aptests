@@ -22,7 +22,7 @@ def spanning_size(reps: int = 20_000) -> None:
         b = rng.uniform(-0.5, 1.5, (k - 1, n))
         r = f @ np.vstack([b, 1 - b.sum(axis=0)]) + 0.03 * rng.standard_normal((t, n)) @ chol.T
         for name, test in tests.items():
-            p[name].append(test(f, r).pvalue)
+            p[name].append(test(r, f).pvalue)
     print(f"Spanning tests, T={t}, K={k}, N={n}, {reps} null samples")
     for name, values in p.items():
         v = np.asarray(values)
@@ -40,17 +40,17 @@ def jackknife_convergence() -> None:
             + f @ rng.uniform(0.3, 1.5, (2, 10))
             + 0.03 * rng.standard_normal((t, 10))
         )
-        full = apt.fama_macbeth(f, r, weighting="gls")
+        full = apt.fama_macbeth(r, f, weighting="gls")
         keep = np.ones(t, dtype=bool)
         loo = []
         for i in range(t):
             keep[i] = False
-            loo.append(apt.fama_macbeth(f[keep], r[keep], weighting="gls").gamma)
+            loo.append(apt.fama_macbeth(r[keep], f[keep], weighting="gls").risk_premia)
             keep[i] = True
         d = np.asarray(loo) - np.mean(loo, axis=0)
         jk = np.sqrt(np.diag((t - 1) / t * d.T @ d))
-        mis = np.round(jk / full.se("misspecification_robust"), 4)
-        rob = np.round(jk / full.se("robust"), 3)
+        mis = np.round(jk / full.std_errors("misspecification_robust"), 4)
+        rob = np.round(jk / full.std_errors("robust"), 3)
         print(f"  T={t}: vs misspecification_robust {mis}  vs robust {rob}")
 
 
@@ -65,7 +65,7 @@ def hj_size(reps: int = 2000) -> None:
             b = rng.uniform(0.5, 1.5, 8)
             f = mu + sd * rng.standard_normal((t, 1))
             r = (1 - e_mf * b) / e_m + f @ b[None, :] + 0.03 * rng.standard_normal((t, 8))
-            p.append(apt.hj_distance(f, r).test.pvalue)
+            p.append(apt.hj_distance(r, f).test.pvalue)
         v = np.asarray(p)
         ks = stats.kstest(v, "uniform").pvalue
         print(f"  T={t}: reject 5% {np.mean(v < 0.05):.4f}  10% {np.mean(v < 0.10):.4f}  KS p {ks:.3f}")

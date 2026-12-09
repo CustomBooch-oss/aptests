@@ -7,8 +7,18 @@ from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
+from scipy import stats
 
-from ._common import Array, check_lags, check_regressors, check_returns, column_names, paired, pandas_module
+from ._common import (
+    Array,
+    check_lags,
+    check_level,
+    check_regressors,
+    check_returns,
+    column_names,
+    paired,
+    pandas_module,
+)
 
 __all__ = ["TwoPassResult", "fama_macbeth"]
 
@@ -19,10 +29,10 @@ SE_TYPES = ("fama_macbeth", "shanken", "robust", "misspecification_robust")
 class TwoPassResult:
     r"""Estimates of a two-pass cross-sectional regression \(E[R] = \gamma_0 + B\gamma_1\).
 
-    ``names`` labels ``gamma``: ``"const"`` first when an intercept is fitted, then the factors'
+    ``names`` labels ``risk_premia``: ``"const"`` first when an intercept is fitted, then the factors'
     column names (``factor_0``, ... for unnamed input). ``asset_names`` labels the rows of ``betas``
     and ``pricing_errors``. ``cov`` maps each standard-error type to the \(P \times P\) covariance
-    matrix of ``gamma``:
+    matrix of ``risk_premia``:
 
     - ``"fama_macbeth"``: time-series variance of the per-period estimates; ignores that \(B\) is
       estimated.
@@ -36,33 +46,52 @@ class TwoPassResult:
     """
 
     names: list[str]
-    gamma: Array
+    risk_premia: Array
     cov: dict[str, Array]
     betas: Array
     pricing_errors: Array
-    r2: float
+    rsquared: float
     weighting: str
     nobs: int
     asset_names: list[str]
 
-    def se(self, kind: str = "misspecification_robust") -> Array:
-        """Standard errors of ``gamma`` for one of the covariance types in ``SE_TYPES``."""
+    def std_errors(self, kind: str = "misspecification_robust") -> Array:
+        """Standard errors of ``risk_premia`` for one of the covariance types in ``SE_TYPES``."""
         if kind not in self.cov:
             raise ValueError(f"unknown standard-error type {kind!r}; use one of {', '.join(SE_TYPES)}")
         return np.sqrt(np.diag(self.cov[kind]))
 
-    def tstat(self, kind: str = "misspecification_robust") -> Array:
-        """t-statistics ``gamma / se(kind)`` for one of the covariance types in ``SE_TYPES``."""
-        return self.gamma / self.se(kind)
+    def tstats(self, kind: str = "misspecification_robust") -> Array:
+        """t-statistics ``risk_premia / std_errors(kind)`` for one of the covariance types in ``SE_TYPES``."""
+        return self.risk_premia / self.std_errors(kind)
+
+    def pvalues(self, kind: str = "misspecification_robust") -> Array:
+        """Two-sided normal p-values for ``risk_premia`` using ``tstats(kind)``."""
+        t = self.tstats(kind)
+        return 2 * stats.norm.sf(np.abs(t))
+
+    def conf_int(self, kind: str = "misspecification_robust", confidence_level: float = 0.95) -> Array:
+        """Confidence intervals for ``risk_premia``.
+
+        Returns an array of shape (P, 2) with lower and upper bounds
+        ``risk_premia -/+ z * std_errors(kind)`` where
+        ``z = stats.norm.ppf(0.5 + confidence_level / 2)``.
+        """
+        check_level(confidence_level)
+        z = stats.norm.ppf(0.5 + confidence_level / 2)
+        se = self.std_errors(kind)
+        lower = self.risk_premia - z * se
+        upper = self.risk_premia + z * se
+        return np.column_stack((lower, upper))
 
     def to_frame(self) -> Any:
-        """The estimates as a pandas DataFrame: ``gamma``, then ``se_<kind>`` and ``t_<kind>`` for
-        every standard-error type, one row per name in ``names``."""
+        """The estimates as a pandas DataFrame: ``risk_premia``, then ``std_errors_<kind>`` and
+        ``tstats_<kind>`` for every standard-error type, one row per name in ``names``."""
         pd = pandas_module()
-        data: dict[str, Array] = {"gamma": self.gamma}
+        data: dict[str, Array] = {"risk_premia": self.risk_premia}
         for kind in SE_TYPES:
-            data[f"se_{kind}"] = self.se(kind)
-            data[f"t_{kind}"] = self.tstat(kind)
+            data[f"std_errors_{kind}"] = self.std_errors(kind)
+            data[f"tstats_{kind}"] = self.tstats(kind)
         return pd.DataFrame(data, index=self.names)
 
     def summary(self) -> str:
@@ -70,13 +99,13 @@ class TwoPassResult:
         width = max(len(n) for n in self.names) + 2
         lines = [
             f"Two-pass cross-sectional regression ({self.weighting.upper()} weights), "
-            f"T = {self.nobs}, N = {len(self.asset_names)}, cross-sectional R^2 = {self.r2:.3f}",
+            f"T = {self.nobs}, N = {len(self.asset_names)}, cross-sectional R^2 = {self.rsquared:.3f}",
             "t-statistics by standard-error type:",
-            f"{'':{width}s}{'gamma':>12s}" + "".join(f"{k:>24s}" for k in SE_TYPES),
+            f"{'':{width}s}{'risk_premia':>12s}" + "".join(f"{k:>24s}" for k in SE_TYPES),
         ]
         for i, name in enumerate(self.names):
-            ts = "".join(f"{self.tstat(k)[i]:24.2f}" for k in SE_TYPES)
-            lines.append(f"{name:{width}s}{self.gamma[i]:12.4g}{ts}")
+            ts = "".join(f"{self.tstats(k)[i]:24.2f}" for k in SE_TYPES)
+            lines.append(f"{name:{width}s}{self.risk_premia[i]:12.4g}{ts}")
         return "\n".join(lines)
 
 
@@ -91,8 +120,8 @@ def _long_run(h: Array, lags: int) -> Array:
 
 
 def fama_macbeth(
-    factors: ArrayLike,
     test_assets: ArrayLike,
+    factors: ArrayLike,
     *,
     weighting: Literal["ols", "gls"] = "ols",
     intercept: bool = True,

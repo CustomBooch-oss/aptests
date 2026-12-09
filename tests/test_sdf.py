@@ -42,7 +42,7 @@ def test_distance_and_lambdas_solve_the_minimisation() -> None:
     rng = np.random.default_rng(11)
     f = 0.01 + 0.05 * rng.standard_normal((400, 1))
     r = 1.005 + f @ rng.uniform(0.5, 1.5, (1, 8)) + 0.03 * rng.standard_normal((400, 8))
-    res = apt.hj_distance(f, r)
+    res = apt.hj_distance(r, f)
     y = np.hstack([np.ones((400, 1)), f])
     g = r.T @ r / 400
 
@@ -52,14 +52,14 @@ def test_distance_and_lambdas_solve_the_minimisation() -> None:
 
     best = optimize.minimize(objective, np.zeros(2), method="BFGS", options={"gtol": 1e-12})
     assert res.distance == pytest.approx(np.sqrt(best.fun), rel=1e-7)
-    np.testing.assert_allclose(res.lambdas, best.x, rtol=1e-5)
+    np.testing.assert_allclose(res.params, best.x, rtol=1e-5)
     assert res.weights.shape == (8 - 1 - 1,)
     assert res.test.statistic == pytest.approx(400 * res.distance**2)
 
 
 def test_jagannathan_wang_test_has_roughly_correct_size() -> None:
     rng = np.random.default_rng(12)
-    p = np.array([apt.hj_distance(*_economy(1500, rng)).test.pvalue for _ in range(300)])
+    p = np.array([apt.hj_distance(*_economy(1500, rng)[::-1]).test.pvalue for _ in range(300)])
     assert 0.05 <= (p < 0.10).mean() <= 0.16
 
 
@@ -67,27 +67,27 @@ def test_jagannathan_wang_test_rejects_a_wrong_sdf() -> None:
     rng = np.random.default_rng(13)
     f, r = _economy(1500, rng)
     r = r + np.linspace(-0.01, 0.01, r.shape[1])  # mispricing the SDF cannot absorb
-    assert apt.hj_distance(f, r).test.pvalue < 1e-4
+    assert apt.hj_distance(r, f).test.pvalue < 1e-4
 
 
 def test_prices_and_validation() -> None:
     rng = np.random.default_rng(14)
     f, r = _economy(300, rng)
-    same = apt.hj_distance(f, r, prices=np.ones(8))
-    assert same.distance == pytest.approx(apt.hj_distance(f, r).distance)
+    same = apt.hj_distance(r, f, prices=np.ones(8))
+    assert same.distance == pytest.approx(apt.hj_distance(r, f).distance)
     with pytest.raises(ValueError, match="one entry per asset"):
-        apt.hj_distance(f, r, prices=np.ones(3))
+        apt.hj_distance(r, f, prices=np.ones(3))
     with pytest.raises(ValueError, match="N > K \\+ 1"):
-        apt.hj_distance(f, r[:, :2])
+        apt.hj_distance(r[:, :2], f)
 
 
 def test_bootstrap_hj_test_has_roughly_correct_size_and_rejects_a_wrong_sdf() -> None:
     rng = np.random.default_rng(14)
-    null = [apt.hj_distance(*_economy(300, rng), bootstrap=99, seed=s).test.pvalue for s in range(80)]
+    null = [apt.hj_distance(*_economy(300, rng)[::-1], bootstrap=99, rng=s).test.pvalue for s in range(80)]
     assert np.mean(np.array(null) < 0.10) <= 0.2
     f, r = _economy(300, rng)
-    wrong = apt.hj_distance(f, r + np.linspace(-0.006, 0.006, 8), bootstrap=99, seed=0).test
+    wrong = apt.hj_distance(r + np.linspace(-0.006, 0.006, 8), f, bootstrap=99, rng=0).test
     assert wrong.pvalue == 1 / 100
     assert wrong.distribution == "block bootstrap, 99 draws"
-    lagged = apt.hj_distance(f, r, lags=2, bootstrap=49, seed=0).test
-    assert lagged.statistic == apt.hj_distance(f, r, lags=2).test.statistic
+    lagged = apt.hj_distance(r, f, lags=2, bootstrap=49, rng=0).test
+    assert lagged.statistic == apt.hj_distance(r, f, lags=2).test.statistic

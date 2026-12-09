@@ -17,25 +17,25 @@ RNG = np.random.default_rng(0)
 F = 0.005 + 0.04 * RNG.standard_normal((T, K))
 R = F @ RNG.uniform(0.5, 1.5, (K, N)) + 0.02 * RNG.standard_normal((T, N))
 
-# Each takes (factors, test_assets) as excess returns.
+# Each takes (test_assets, factors) as excess returns.
 CALLS: dict[str, Callable[[Any, Any], Any]] = {
-    "grs": apt.grs,
-    "pesaran_yamagata": apt.pesaran_yamagata,
-    "kan_zhou_f1": apt.kan_zhou_f1,
-    "kan_zhou_f2": apt.kan_zhou_f2,
-    "huberman_kandel": apt.huberman_kandel,
-    "kempf_memmel": apt.kempf_memmel,
-    "step_down": apt.step_down,
-    "bayes_alpha_test": apt.bayes_alpha_test,
-    "beta_test": apt.beta_test,
-    "beta_test robust": lambda f, r: apt.beta_test(f, r, robust=True),
-    "rank_test": apt.rank_test,
-    "rank_test no intercept": lambda f, r: apt.rank_test(f, r, intercept=False),
-    "premia_test": lambda f, r: apt.premia_test(f, r, np.full(np.shape(f)[1], 0.005)),
-    "fama_macbeth": apt.fama_macbeth,
-    "fama_macbeth gls": lambda f, r: apt.fama_macbeth(f, r, weighting="gls"),
-    "hj_distance": lambda f, r: apt.hj_distance(f, 1 + r),
-    "evaluate": lambda f, r: apt.evaluate(f, r, risk_free=np.full(len(r), 0.002)),
+    "grs": lambda r, f: apt.grs(r, f),
+    "pesaran_yamagata": lambda r, f: apt.pesaran_yamagata(r, f),
+    "kan_zhou_f1": lambda r, f: apt.kan_zhou_f1(r, f),
+    "kan_zhou_f2": lambda r, f: apt.kan_zhou_f2(r, f),
+    "huberman_kandel": lambda r, f: apt.huberman_kandel(r, f),
+    "kempf_memmel": lambda r, f: apt.kempf_memmel(r, f),
+    "step_down": lambda r, f: apt.step_down(r, f),
+    "bayes_alpha_test": lambda r, f: apt.bayes_alpha_test(r, f),
+    "beta_test": lambda r, f: apt.beta_test(r, f),
+    "beta_test robust": lambda r, f: apt.beta_test(r, f, robust=True),
+    "rank_test": lambda r, f: apt.rank_test(r, f),
+    "rank_test no intercept": lambda r, f: apt.rank_test(r, f, intercept=False),
+    "premia_test": lambda r, f: apt.premia_test(r, f, np.full(np.shape(f)[1], 0.005)),
+    "fama_macbeth": lambda r, f: apt.fama_macbeth(r, f),
+    "fama_macbeth gls": lambda r, f: apt.fama_macbeth(r, f, weighting="gls"),
+    "hj_distance": lambda r, f: apt.hj_distance(r, f),
+    "evaluate": lambda r, f: apt.evaluate(r, f, risk_free=np.full(len(r), 0.002)),
 }
 # Which calls must refuse data where a test asset is constant, duplicated or equal to a factor.
 # The others are well defined there: a risk-free asset in HJ, factors used as test assets in
@@ -69,7 +69,7 @@ def _no_warnings(fn: Callable[[], Any]) -> Any:
 def test_constant_or_collinear_factors_are_refused(name: str, case: str) -> None:
     f = np.column_stack([F[:, 0], np.full(T, 0.01) if case == "constant factor" else 2 * F[:, 0]])
     with pytest.raises(ValueError, match=r"constant|collinear"):
-        _no_warnings(lambda: CALLS[name](f, R))
+        _no_warnings(lambda: CALLS[name](R, f))
 
 
 @pytest.mark.parametrize("name", sorted(CALLS))
@@ -83,10 +83,10 @@ def test_degenerate_test_assets_are_refused_or_handled(name: str, case: str) -> 
     r = np.column_stack([R, extra[case]])
     if name in NEEDS_INVERTIBLE_RESIDUALS:
         with pytest.raises(ValueError, match=r"constant|collinear|combination"):
-            _no_warnings(lambda: CALLS[name](F, r))
+            _no_warnings(lambda: CALLS[name](r, F))
         return
     try:
-        res = _no_warnings(lambda: CALLS[name](F, r))
+        res = _no_warnings(lambda: CALLS[name](r, F))
     except ValueError as exc:
         assert "constant" in str(exc) or "collinear" in str(exc) or "singular" in str(exc)
         return
@@ -100,11 +100,11 @@ def test_missing_values_mismatched_periods_and_bad_shapes_are_refused(name: str)
     r = R.copy()
     r[3, 1] = np.nan
     with pytest.raises(ValueError, match="dropna"):
-        CALLS[name](F, r)
+        CALLS[name](r, F)
     with pytest.raises(ValueError, match="same number of periods"):
-        CALLS[name](F[:-1], R)
+        CALLS[name](R, F[:-1])
     with pytest.raises(ValueError, match="1-D or 2-D"):
-        CALLS[name](F[:, :, None], R)
+        CALLS[name](R, F[:, :, None])
 
 
 @pytest.mark.parametrize("name", sorted(CALLS))
@@ -112,14 +112,14 @@ def test_pandas_inputs_with_different_indexes_are_refused(name: str) -> None:
     f = pd.DataFrame(F, index=pd.period_range("2000-01", periods=T, freq="M"))
     r = pd.DataFrame(R, index=pd.period_range("2000-02", periods=T, freq="M"))
     with pytest.raises(ValueError, match="different indexes"):
-        CALLS[name](f, r)
+        CALLS[name](r, f)
 
 
 def test_results_are_the_same_in_percent_and_in_decimal_units() -> None:
     for name, call in CALLS.items():
         if name in ("hj_distance", "evaluate", "premia_test"):  # gross returns, and gamma, scale
             continue
-        a, b = call(F, R), call(100 * F, 100 * R)
+        a, b = call(R, F), call(100 * R, 100 * F)
         for x, y in zip(a if isinstance(a, tuple) else [a], b if isinstance(b, tuple) else [b], strict=True):
             if isinstance(x, apt.TestResult):
                 assert y.statistic == pytest.approx(x.statistic, rel=1e-6), name
@@ -128,8 +128,8 @@ def test_results_are_the_same_in_percent_and_in_decimal_units() -> None:
 @pytest.mark.parametrize(
     "call",
     [
-        lambda: apt.fama_macbeth(F, R, lags=1.5),
-        lambda: apt.rank_test(F, R, bootstrap=9.5),
+        lambda: apt.fama_macbeth(R, F, lags=1.5),
+        lambda: apt.rank_test(R, F, bootstrap=9.5),
         lambda: apt.sharpe_ratio(R, lags=True),
     ],
 )
@@ -141,19 +141,19 @@ def test_options_of_the_wrong_type_raise_type_error(call: Callable[[], Any]) -> 
 @pytest.mark.parametrize(
     ("call", "match"),
     [
-        (lambda: apt.fama_macbeth(F, R).se("hac"), "unknown standard-error type"),
-        (lambda: apt.pesaran_yamagata(F, R, threshold_p=2.0), "threshold_p"),
-        (lambda: apt.premia_test(F, R, [np.nan, 0.0]), "gamma"),
-        (lambda: apt.premia_confidence_set(F[:, :1], R, [np.nan, 0.0]), "grid"),
-        (lambda: apt.premia_confidence_set(F[:, :1], R, []), "grid"),
+        (lambda: apt.fama_macbeth(R, F).std_errors("hac"), "unknown standard-error type"),
+        (lambda: apt.pesaran_yamagata(R, F, threshold_p=2.0), "threshold_p"),
+        (lambda: apt.premia_test(R, F, [np.nan, 0.0]), "risk_premia"),
+        (lambda: apt.premia_confidence_set(R, F[:, :1], [np.nan, 0.0]), "grid"),
+        (lambda: apt.premia_confidence_set(R, F[:, :1], []), "grid"),
         (lambda: apt.sharpe_test(R[:, 0], 2 * R[:, 0]), "proportional"),
-        (lambda: apt.hj_distance(F, 1 + R, prices=np.zeros(N)), "prices"),
-        (lambda: apt.hj_distance(F, 1 + R[:, :1] + 1e-12 * R), "singular"),
-        (lambda: apt.evaluate(F, R, risk_free=np.ones(5)), "risk_free"),
-        (lambda: apt.evaluate(F, R, lags=-1), "lags"),
+        (lambda: apt.hj_distance(1 + R, F, prices=np.zeros(N)), "prices"),
+        (lambda: apt.hj_distance(1 + R[:, :1] + 1e-12 * R, F), "singular"),
+        (lambda: apt.evaluate(R, F, risk_free=np.ones(5)), "risk_free"),
+        (lambda: apt.evaluate(R, F, lags=-1), "lags"),
         (lambda: apt.weighted_chi2_sf(1.0, [1.0, -1.0]), "non-negative"),
         (lambda: apt.weighted_chi2_sf(1.0, []), "non-empty"),
-        (lambda: apt.bayes_alpha_test(F - F.mean(axis=0), R), "zero mean"),
+        (lambda: apt.bayes_alpha_test(R, F - F.mean(axis=0)), "zero mean"),
     ],
 )
 def test_bad_options_and_degenerate_cases_name_the_problem(call: Callable[[], Any], match: str) -> None:
@@ -164,4 +164,4 @@ def test_bad_options_and_degenerate_cases_name_the_problem(call: Callable[[], An
 def test_fama_macbeth_refuses_betas_collinear_with_the_intercept() -> None:
     r = F[:, :1] + 0.001 * np.arange(N)  # every asset has a beta of exactly 1
     with pytest.raises(ValueError, match="collinear with the intercept"):
-        apt.fama_macbeth(F[:, :1], r)
+        apt.fama_macbeth(r, F[:, :1])

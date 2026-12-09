@@ -38,8 +38,8 @@ First check that the premia are identified: a factor with no betas, or betas tha
 
 For nested models of traded factors (for example CAPM inside FF3), ask whether the extra factors have zero alpha on the smaller model's factors:
 
-- frequentist: `grs(small_model_factors, extra_factors)`;
-- Bayesian: `bayes_alpha_test(small_model_factors, extra_factors)`, which gives a posterior probability for the smaller model.
+- frequentist: `grs(extra_factors, small_model_factors)`;
+- Bayesian: `bayes_alpha_test(extra_factors, small_model_factors)`, which gives a posterior probability for the smaller model.
 
 The test assets drop out of this comparison (Barillas and Shanken 2018), so you do not need them.
 

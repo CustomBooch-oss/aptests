@@ -15,16 +15,16 @@ def _model(t: int, n: int) -> tuple[np.ndarray, np.ndarray]:
 def test_evaluate_collects_the_same_results_as_the_individual_tests() -> None:
     f, r = _model(400, 8)
     rf = np.full(400, 0.003)
-    ev = apt.evaluate(f, r, risk_free=rf, lags=2)
-    assert ev.grs == apt.grs(f, r)
-    assert ev.pesaran_yamagata == apt.pesaran_yamagata(f, r)
-    assert ev.beta_test == apt.beta_test(f, r)
-    assert ev.rank_test == apt.rank_test(f, r, lags=2)
-    assert ev.bayes_alpha_test == apt.bayes_alpha_test(f, r)
+    ev = apt.evaluate(r, f, risk_free=rf, lags=2)
+    assert ev.grs == apt.grs(r, f)
+    assert ev.pesaran_yamagata == apt.pesaran_yamagata(r, f)
+    assert ev.beta_test == apt.beta_test(r, f)
+    assert ev.rank_test == apt.rank_test(r, f, lags=2)
+    assert ev.bayes_alpha_test == apt.bayes_alpha_test(r, f)
     assert not isinstance(ev.fama_macbeth, str)
-    np.testing.assert_array_equal(ev.fama_macbeth.gamma, apt.fama_macbeth(f, r, lags=2).gamma)
+    np.testing.assert_array_equal(ev.fama_macbeth.risk_premia, apt.fama_macbeth(r, f, lags=2).risk_premia)
     assert not isinstance(ev.hj_distance, str)
-    assert ev.hj_distance.distance == apt.hj_distance(f, 1 + r + rf[:, None], lags=2).distance
+    assert ev.hj_distance.distance == apt.hj_distance(1 + r + rf[:, None], f, lags=2).distance
     assert (ev.nobs, ev.n_factors, ev.n_assets) == (400, 2, 8)
     text = ev.summary()
     for part in [
@@ -41,7 +41,7 @@ def test_evaluate_collects_the_same_results_as_the_individual_tests() -> None:
 
 def test_evaluate_reports_why_a_test_could_not_run() -> None:
     f, r = _model(30, 40)
-    ev = apt.evaluate(f, r)
+    ev = apt.evaluate(r, f)
     assert isinstance(ev.grs, str) and "T - K - N" in ev.grs
     assert not isinstance(ev.pesaran_yamagata, str)
     assert isinstance(ev.hj_distance, str)
@@ -52,10 +52,10 @@ def test_evaluate_keeps_names_passes_the_bootstrap_on_and_checks_missing_values(
     pd = pytest.importorskip("pandas")
     f, r = _model(300, 6)
     factors = pd.DataFrame(f, columns=["mkt", "smb"])
-    ev = apt.evaluate(factors, r, bootstrap=49, seed=1)
+    ev = apt.evaluate(r, factors, bootstrap=49, rng=1)
     assert "Beta test, mkt" in ev.summary()
     assert not isinstance(ev.rank_test, str) and "bootstrap" in ev.rank_test.distribution
     r[0, 0] = np.nan
     with pytest.raises(ValueError, match="dropna"):
-        apt.evaluate(f, r)
-    assert apt.evaluate(f, r, dropna=True).nobs == 299
+        apt.evaluate(r, f)
+    assert apt.evaluate(r, f, dropna=True).nobs == 299

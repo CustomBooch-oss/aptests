@@ -22,7 +22,7 @@ DATA = {
     "returns1",
     "returns2",
     "pvalues",
-    "gamma",
+    "risk_premia",
     "grid",
     "x",
     "weights",
@@ -31,14 +31,14 @@ OPTIONS = {
     "intercept",
     "weighting",
     "robust",
-    "level",
+    "confidence_level",
     "method",
     "risk_free",
     "prices",
     "lags",
     "dropna",
     "bootstrap",
-    "seed",
+    "rng",
     # method-specific options
     "threshold_p",
     "sharpe_multiple",
@@ -46,8 +46,8 @@ OPTIONS = {
     "k0",
     "prior_null",
 }
-TAIL = ["lags", "dropna", "bootstrap", "seed"]
-ABBREVIATIONS = {"se", "df", "cov", "r2", "nobs", "pvalue"}
+TAIL = ["lags", "dropna", "bootstrap", "rng"]
+ABBREVIATIONS = {"df", "cov", "nobs", "pvalue"}
 DISTRIBUTIONS = re.compile(r"^(F|chi2|normal|weighted chi2|(wild|block) bootstrap, \d+ draws)$")
 
 
@@ -60,7 +60,7 @@ def test_data_arguments_are_positional_and_options_keyword_only(name: str) -> No
     assert set(keyword) <= OPTIONS, keyword
     assert all(p.default is inspect.Parameter.empty for p in params if p.name in positional)
     tail = [k for k in keyword if k in TAIL]
-    assert tail == [k for k in TAIL if k in keyword], "options end with lags, dropna, bootstrap, seed"
+    assert tail == [k for k in TAIL if k in keyword], "options end with lags, dropna, bootstrap, rng"
     assert keyword[len(keyword) - len(tail) :] == tail
 
 
@@ -68,11 +68,18 @@ def test_panels_come_in_the_conventional_order() -> None:
     for name, fn in FUNCTIONS.items():
         args = list(inspect.signature(fn).parameters)
         if "test_assets" in args:
-            assert args[0] in ("factors", "benchmarks") and args[1] == "test_assets", name
+            assert args[0] == "test_assets" and args[1] in ("factors", "benchmarks"), name
 
 
 def test_shared_options_have_the_conventional_defaults() -> None:
-    defaults = {"lags": 0, "dropna": False, "bootstrap": 0, "seed": None, "level": 0.95, "intercept": True}
+    defaults = {
+        "lags": 0,
+        "dropna": False,
+        "bootstrap": 0,
+        "rng": None,
+        "confidence_level": 0.95,
+        "intercept": True,
+    }
     for name, fn in FUNCTIONS.items():
         for p in inspect.signature(fn).parameters.values():
             if p.name in defaults:
@@ -99,19 +106,19 @@ def _results() -> list[apt.TestResult]:
     f = 0.005 + 0.04 * rng.standard_normal((240, 2))
     r = f @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((240, 6))
     out = [
-        apt.grs(f, r),
-        apt.pesaran_yamagata(f, r),
-        apt.huberman_kandel(f, r),
-        apt.kempf_memmel(f, r),
-        *apt.step_down(f, r),
-        *apt.beta_test(f, r),
-        *apt.beta_test(f, r, robust=True),
-        *apt.beta_test(f, r, robust=True, bootstrap=9, seed=0),
-        apt.rank_test(f, r),
-        apt.rank_test(f, r, bootstrap=9, seed=0),
-        apt.premia_test(f, r, [0.005, 0.005]),
-        apt.hj_distance(f, 1 + r).test,
-        apt.hj_distance(f, 1 + r, bootstrap=9, seed=0).test,
+        apt.grs(r, f),
+        apt.pesaran_yamagata(r, f),
+        apt.huberman_kandel(r, f),
+        apt.kempf_memmel(r, f),
+        *apt.step_down(r, f),
+        *apt.beta_test(r, f),
+        *apt.beta_test(r, f, robust=True),
+        *apt.beta_test(r, f, robust=True, bootstrap=9, rng=0),
+        apt.rank_test(r, f),
+        apt.rank_test(r, f, bootstrap=9, rng=0),
+        apt.premia_test(r, f, [0.005, 0.005]),
+        apt.hj_distance(1 + r, f).test,
+        apt.hj_distance(1 + r, f, bootstrap=9, rng=0).test,
         apt.sharpe_test(r[:, 0], r[:, 1]),
     ]
     return out

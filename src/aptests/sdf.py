@@ -63,7 +63,7 @@ class HJResult:
     """
 
     distance: float
-    lambdas: Array
+    params: Array
     test: TestResult
     weights: Array
     nobs: int
@@ -71,7 +71,7 @@ class HJResult:
 
     def summary(self) -> str:
         """A text summary: the distance, the SDF coefficients and the specification test."""
-        coefs = "  ".join(f"{n} = {v:.4g}" for n, v in zip(self.names, self.lambdas, strict=True))
+        coefs = "  ".join(f"{n} = {v:.4g}" for n, v in zip(self.names, self.params, strict=True))
         return (
             f"Hansen-Jagannathan distance = {self.distance:.4f} (T = {self.nobs})\n"
             f"SDF coefficients: {coefs}\n{self.test}"
@@ -79,14 +79,14 @@ class HJResult:
 
 
 def hj_distance(
-    factors: ArrayLike,
     test_assets: ArrayLike,
+    factors: ArrayLike,
     *,
     prices: ArrayLike | None = None,
     lags: int = 0,
     dropna: bool = False,
     bootstrap: int = 0,
-    seed: int | None = None,
+    rng: int | np.random.Generator | None = None,
 ) -> HJResult:
     r"""Hansen and Jagannathan (1997) distance of the linear SDF \(m_t = \lambda_0 + \lambda_1' f_t\).
 
@@ -157,7 +157,7 @@ def hj_distance(
     if bootstrap:
         target = d @ lam  # recentring: the resampled pricing errors are measured from q + err
         draws = np.empty(bootstrap)
-        for i, ix in enumerate(_bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(seed))):
+        for i, ix in enumerate(_bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng))):
             rb, yb = r[ix], y[ix]
             db = rb.T @ yb / t
             a = db.T @ np.linalg.inv(rb.T @ rb / t)
