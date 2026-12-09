@@ -35,6 +35,12 @@ First check that the premia are identified: a factor with no betas, or betas tha
 | Does each factor have betas, or is it useless? | [`beta_test`](guide/identification.md#does-every-factor-have-betas-beta_test) |
 | Are the premia identified as a whole? | [`rank_test`](guide/identification.md#are-the-premia-identified-rank_test) |
 | Is the premium equal to a given value, even if the betas are weak? | [`premia_test`, `premia_confidence_set`](guide/identification.md#testing-premia-when-identification-is-weak-premia_test) |
+| Are the betas all equal, so the factor cannot explain the cross-section? | [`beta_test(null="equal")`](guide/identification.md#equal-betas-nullequal) |
+| Are all the premia zero? | [`TwoPassResult.wald_test`](guide/fama-macbeth.md#are-all-the-premia-zero-wald_test), or `premia_test` at zero if identification is in doubt |
+| Does a traded factor's premium equal its mean return? | [`traded_premia_test`](guide/fama-macbeth.md#does-a-traded-factor-price-itself-traded_premia_test) |
+| Small-sample intervals for the premia? | `fama_macbeth(bootstrap=999)` and `conf_int("bootstrap")` |
+
+Which `premia_test` method? With i.i.d. returns and a small sample, use the exact versions: `"grs_far"` for the joint test, which keeps its size however weak the betas are. With many test assets, `"gls_lm"` (or `"clr"` for one factor) has more power, because its degrees of freedom are the number of factors, not of assets. With heteroskedastic or autocorrelated returns, use the default `"ar"` with `lags`.
 
 ## "Is this smaller model as good as the bigger one?"
 
