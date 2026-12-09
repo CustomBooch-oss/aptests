@@ -149,7 +149,9 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
                 out[f"fm_{weighting}/{tag}.r2_std_error"] = fm.rsquared_std_error
                 for kind in apt.SE_TYPES:
                     put(f"fm_{weighting}_wald_{kind}/{tag}", fm.wald_test(kind))
-            fm = apt.fama_macbeth(r, f)
+            fm = apt.fama_macbeth(r, f, bootstrap=199, rng=0)
+            for j in range(len(fm.risk_premia)):
+                out[f"fm_boot/{tag}/{j}.se"] = fm.std_errors("bootstrap")[j]
             put(f"premia/{tag}", apt.premia_test(r, f, fm.risk_premia[1:], lags=3))
             for method in ["grs_far", "gls_lm", "jgls", "fm_lm", "jfm"] + (
                 ["clr"] if f.shape[1] == 1 else []

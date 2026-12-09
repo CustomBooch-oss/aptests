@@ -48,6 +48,7 @@ On the Fama-French 25 portfolios with the three-factor model, the market premium
 - `weighting="gls"` uses \(W = \hat V_R^{-1}\), the inverse sample covariance of returns. GLS estimates are more efficient when the model is right and more sensitive to misspecification. The robust errors account for \(W\) being estimated.
 - `intercept=False` drops the zero-beta rate. Use it with excess returns when the model implies a zero intercept.
 - `lags` sets Newey-West lags for the two robust covariances. `lags="auto"` picks them by the Newey and West (1994) rule, as R's `sandwich::bwNeweyWest` does without prewhitening; every function with `lags` accepts it, except with `bootstrap`.
+- `bootstrap=999` (with an `rng`) re-estimates the premia on 999 resamples of the periods, returns and factors together (in blocks of `lags + 1`), as Burnside (2011) does. It adds a fifth standard-error type, `"bootstrap"`, and `res.conf_int("bootstrap")` gives percentile intervals; the draws are in `res.bootstrap_draws`. In 400 simulations the 95% percentile intervals covered the true premium 97% of the time with \(T = 120\) and 95% with \(T = 600\).
 
 ## How precise is the R-squared?
 

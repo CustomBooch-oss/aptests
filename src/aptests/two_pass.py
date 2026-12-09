@@ -9,12 +9,14 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy import linalg, stats
 
+from . import _bootstrap
 from ._common import (
     Array,
     Estimates,
     Lags,
     TestResult,
     check_lags,
+    check_level,
     check_regressors,
     check_returns,
     column_names,
@@ -46,6 +48,9 @@ class TwoPassResult(Estimates):
       is correctly specified.
     - ``"misspecification_robust"``: as ``"robust"`` plus the terms that remain when the model
       misprices the assets, following Kan, Robotti and Shanken (2013).
+    - ``"bootstrap"`` (only with ``bootstrap`` draws): the covariance of the estimates over resamples
+      of the periods (Burnside 2011). ``bootstrap_draws`` holds the draws, and
+      ``conf_int("bootstrap")`` gives percentile intervals.
     """
 
     names: list[str]
@@ -58,16 +63,26 @@ class TwoPassResult(Estimates):
     weighting: str
     nobs: int
     asset_names: list[str]
+    bootstrap_draws: Array | None = None
 
     def _estimates(self) -> Array:
         return self.risk_premia
+
+    def conf_int(self, kind: str | None = None, confidence_level: float = 0.95) -> Array:
+        """Confidence intervals, shape (P, 2): normal (the estimates -/+ z ``std_errors(kind)``), or
+        bootstrap percentile intervals for ``kind="bootstrap"``."""
+        if kind != "bootstrap" or self.bootstrap_draws is None:
+            return super().conf_int(kind, confidence_level)
+        check_level(confidence_level)
+        tail = (1.0 - confidence_level) / 2
+        return np.quantile(self.bootstrap_draws, [tail, 1.0 - tail], axis=0).T
 
     def to_frame(self) -> Any:
         """The estimates as a pandas DataFrame: ``risk_premia``, then ``std_errors_<kind>`` and
         ``tstats_<kind>`` for every standard-error type, one row per name in ``names``."""
         pd = pandas_module()
         data: dict[str, Array] = {"risk_premia": self.risk_premia}
-        for kind in SE_TYPES:
+        for kind in self.cov:
             data[f"std_errors_{kind}"] = self.std_errors(kind)
             data[f"tstats_{kind}"] = self.tstats(kind)
         return pd.DataFrame(data, index=self.names)
@@ -80,10 +95,10 @@ class TwoPassResult(Estimates):
             f"T = {self.nobs}, N = {len(self.asset_names)}, "
             f"cross-sectional R^2 = {self.rsquared:.3f} (se {self.rsquared_std_error:.3f})",
             "t-statistics by standard-error type:",
-            f"{'':{width}s}{'risk_premia':>12s}" + "".join(f"{k:>24s}" for k in SE_TYPES),
+            f"{'':{width}s}{'risk_premia':>12s}" + "".join(f"{k:>24s}" for k in self.cov),
         ]
         for i, name in enumerate(self.names):
-            ts = "".join(f"{self.tstats(k)[i]:24.2f}" for k in SE_TYPES)
+            ts = "".join(f"{self.tstats(k)[i]:24.2f}" for k in self.cov)
             lines.append(f"{name:{width}s}{self.risk_premia[i]:12.4g}{ts}")
         return "\n".join(lines)
 
@@ -174,6 +189,8 @@ def fama_macbeth(
     intercept: bool = True,
     lags: Lags = 0,
     dropna: bool = False,
+    bootstrap: int = 0,
+    rng: int | np.random.Generator | None = None,
 ) -> TwoPassResult:
     r"""Two-pass cross-sectional regression of mean returns on full-sample betas.
 
@@ -194,7 +211,12 @@ def fama_macbeth(
     \(\hat\gamma\) as a smooth function of sample moments (estimated betas, pricing errors and, for
     GLS, the estimated weight matrix), which is the asymptotic variance of Kan, Robotti and Shanken
     (2013) and remains valid when the model does not price the assets exactly.
+
+    ``bootstrap`` re-estimates \(\hat\gamma\) on that many resamples of the periods (returns and
+    factors together, in circular blocks of ``lags + 1``), as in Burnside (2011), and adds the
+    ``"bootstrap"`` covariance and percentile intervals to the result.
     """
+    _bootstrap.check_draws(bootstrap)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k = f.shape
     n = r.shape[1]
@@ -272,8 +294,17 @@ def fama_macbeth(
 
     names = (["const"] if intercept else []) + column_names(factors, k, "factor")
     covs = {"fama_macbeth": cov_fm, "shanken": cov_sh, "robust": cov_rob, "misspecification_robust": cov_mis}
+    draws = None
+    if bootstrap:
+        draws = np.array(
+            [
+                fama_macbeth(r[ix], f[ix], weighting=weighting, intercept=intercept).risk_premia
+                for ix in _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng))
+            ]
+        )
+        covs["bootstrap"] = np.cov(draws.T, ddof=1).reshape(p, p)
     return TwoPassResult(
-        names, gamma, covs, betas, e, r2, r2_se, weighting, t, column_names(test_assets, n, "asset")
+        names, gamma, covs, betas, e, r2, r2_se, weighting, t, column_names(test_assets, n, "asset"), draws
     )
 
 

@@ -187,3 +187,37 @@ def test_krs_rsquared_tests_have_roughly_correct_size() -> None:
         apt.rsquared_value_test(r, f, null="half")
     with pytest.raises(ValueError, match="N > K"):
         apt.rsquared_value_test(r[:, :2], f)
+
+
+def test_bootstrap_premia_are_reproducible_and_close_to_the_robust_errors() -> None:
+    rng = np.random.default_rng(43)
+    f = 0.005 + 0.04 * rng.standard_normal((600, 2))
+    r = 0.002 + f @ rng.uniform(0.5, 1.5, (2, 10)) + 0.03 * rng.standard_normal((600, 10))
+    res = apt.fama_macbeth(r, f, bootstrap=499, rng=1)
+    assert res.bootstrap_draws is not None and res.bootstrap_draws.shape == (499, 3)
+    np.testing.assert_allclose(res.std_errors("bootstrap"), res.std_errors(), rtol=0.15)
+    np.testing.assert_array_equal(
+        res.bootstrap_draws, apt.fama_macbeth(r, f, bootstrap=499, rng=1).bootstrap_draws
+    )
+    ci = res.conf_int("bootstrap", confidence_level=0.9)
+    np.testing.assert_allclose(ci, np.quantile(res.bootstrap_draws, [0.05, 0.95], axis=0).T)
+    assert "bootstrap" in res.summary() and "std_errors_bootstrap" in res.to_frame()
+    plain = apt.fama_macbeth(r, f)
+    assert plain.bootstrap_draws is None and "bootstrap" not in plain.cov
+    np.testing.assert_array_equal(plain.risk_premia, res.risk_premia)
+    with pytest.raises(ValueError, match="unknown standard-error type"):
+        plain.conf_int("bootstrap")
+    with pytest.raises(ValueError, match="'auto'"):
+        apt.fama_macbeth(r, f, lags="auto", bootstrap=9)
+
+
+def test_bootstrap_percentile_intervals_cover_the_true_premium() -> None:
+    rng = np.random.default_rng(44)
+    gamma, covered = 0.005, []
+    for _ in range(80):
+        beta = rng.uniform(0.5, 1.5, (1, 10))
+        f = 0.04 * rng.standard_normal((300, 1))
+        r = 0.002 + gamma * beta + f @ beta + 0.03 * rng.standard_normal((300, 10))
+        lo, hi = apt.fama_macbeth(r, f, bootstrap=99, rng=rng).conf_int("bootstrap")[1]
+        covered.append(lo <= gamma <= hi)
+    assert 0.85 <= np.mean(covered) <= 1.0

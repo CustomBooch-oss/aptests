@@ -9,6 +9,7 @@ Added:
 - `beta_test(..., null="equal")`: test that every asset has the same beta on a factor (Burnside 2016), exact F or robust Wald, with the bootstrap.
 - `rsquared_value_test`: Kan, Robotti and Shanken's (2013) tests that the OLS cross-sectional R-squared is 1 or 0.
 - `TwoPassResult.wald_test(kind)`: Wald test that all factor risk premia are zero.
+- `fama_macbeth(..., bootstrap=, rng=)`: Burnside's (2011) bootstrap of the risk premia, resampling periods; adds the `"bootstrap"` standard errors, percentile intervals from `conf_int("bootstrap")`, and `TwoPassResult.bootstrap_draws`.
 - `TestResult.distribution` can be `"conditional"`.
 
 Fixed:
