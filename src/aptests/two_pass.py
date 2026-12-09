@@ -17,12 +17,12 @@ SE_TYPES = ("fama_macbeth", "shanken", "robust", "misspecification_robust")
 
 @dataclass(frozen=True)
 class TwoPassResult:
-    """Estimates of a two-pass cross-sectional regression ``E[R] = gamma_0 + B gamma_1``.
+    r"""Estimates of a two-pass cross-sectional regression \(E[R] = \gamma_0 + B\gamma_1\).
 
     ``names`` labels ``gamma`` (``"const"`` first when an intercept is fitted, then ``factor_0``,
-    ...). ``cov`` maps each standard-error type to the ``(P, P)`` covariance matrix of ``gamma``:
+    ...). ``cov`` maps each standard-error type to the \(P \times P\) covariance matrix of ``gamma``:
 
-    - ``"fama_macbeth"``: time-series variance of the per-period estimates; ignores that ``B`` is
+    - ``"fama_macbeth"``: time-series variance of the per-period estimates; ignores that \(B\) is
       estimated.
     - ``"shanken"``: Shanken (1992) errors-in-variables correction, for i.i.d. homoskedastic
       residuals and a correctly specified model.
@@ -68,23 +68,25 @@ def fama_macbeth(
     intercept: bool = True,
     lags: int = 0,
 ) -> TwoPassResult:
-    """Two-pass cross-sectional regression of mean returns on full-sample betas.
+    r"""Two-pass cross-sectional regression of mean returns on full-sample betas.
 
-    First pass: time-series OLS betas ``B`` of the ``N`` test assets on the ``K`` factors. Second
-    pass: ``gamma = (X' W X)^-1 X' W mean(R)`` with ``X = [1, B]`` (``[B]`` without an intercept) and
-    ``W = I`` (``"ols"``) or ``W = V_R^-1`` (``"gls"``, the inverse sample covariance of the
-    returns). Running the cross-sectional regression every period and averaging, as Fama and MacBeth
-    (1973) do, gives the same ``gamma`` because ``B`` and ``W`` are fixed.
+    First pass: time-series OLS betas \(\hat B\) of the \(N\) test assets on the \(K\) factors.
+    Second pass:
 
-    All moments are sample moments that divide by ``T``. ``lags`` sets Newey-West lags for the two
+    \[ \hat\gamma = (X' W X)^{-1} X' W \bar R, \]
+
+    with \(X = [\mathbf 1, \hat B]\) (\(X = \hat B\) without an intercept) and \(W = I\) (``"ols"``) or
+    \(W = \hat V_R^{-1}\) (``"gls"``, the inverse sample covariance of the returns). Running the
+    cross-sectional regression every period and averaging, as Fama and MacBeth (1973) do, gives the
+    same \(\hat\gamma\) because \(\hat B\) and \(W\) are fixed.
+
+    All moments are sample moments that divide by \(T\). ``lags`` sets Newey-West lags for the two
     robust covariances. Without an intercept the returns should be excess returns.
 
-    The misspecification-robust covariance is the variance of the influence function of ``gamma``
-    as a smooth function of sample moments (estimated betas, pricing errors and, for GLS, the
-    estimated weight matrix), which is the asymptotic variance of Kan, Robotti and Shanken (2013)
-    and remains valid when the model does not price the assets exactly.
-
-    :return: a ``TwoPassResult``.
+    The misspecification-robust covariance is the variance of the influence function of
+    \(\hat\gamma\) as a smooth function of sample moments (estimated betas, pricing errors and, for
+    GLS, the estimated weight matrix), which is the asymptotic variance of Kan, Robotti and Shanken
+    (2013) and remains valid when the model does not price the assets exactly.
     """
     f, r = paired(factors, test_assets, "factors", "test_assets")
     t, k = f.shape

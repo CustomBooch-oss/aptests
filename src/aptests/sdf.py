@@ -15,7 +15,11 @@ __all__ = ["HJResult", "hj_distance", "weighted_chi2_sf"]
 
 
 def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
-    """``P(sum_i w_i Z_i^2 > x)`` for independent standard normal ``Z_i`` and ``w_i >= 0`` (Imhof 1961)."""
+    r"""Survival function of a weighted sum of independent \(\chi^2_1\) variables (Imhof 1961).
+
+    Returns \(P\left(\sum_i w_i Z_i^2 > x\right)\) for independent standard normal \(Z_i\) and
+    weights \(w_i \ge 0\).
+    """
     w = np.asarray(weights, dtype=np.float64)
     w = w[w > 0.0]
     if w.size == 0:
@@ -47,10 +51,10 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
 
 @dataclass(frozen=True)
 class HJResult:
-    """Hansen-Jagannathan distance ``delta`` of ``m_t = lambda' [1, f_t]`` and its specification test.
+    r"""Hansen-Jagannathan distance \(\delta\) of \(m_t = \lambda'[1, f_t']'\) and its specification test.
 
-    ``weights`` are the eigenvalues ``xi_i`` of the Jagannathan-Wang limit
-    ``T delta^2 -> sum_i xi_i chi2_1``.
+    ``weights`` are the eigenvalues \(\xi_i\) in the Jagannathan-Wang limit
+    \(T\hat\delta^2 \to \sum_i \xi_i \chi^2_{1,i}\).
     """
 
     distance: float
@@ -63,19 +67,24 @@ class HJResult:
 def hj_distance(
     factors: ArrayLike, returns: ArrayLike, prices: ArrayLike | None = None, lags: int = 0
 ) -> HJResult:
-    """Hansen and Jagannathan (1997) distance of the linear SDF ``m_t = lambda_0 + lambda_1' f_t``.
+    r"""Hansen and Jagannathan (1997) distance of the linear SDF \(m_t = \lambda_0 + \lambda_1' f_t\).
 
-    ``delta^2 = min_lambda g(lambda)' G^-1 g(lambda)`` with pricing errors
-    ``g(lambda) = E[R m] - q`` and ``G = E[R R']``, the second-moment matrix of the returns; ``q``
-    are the prices (``1`` for gross returns, the default). ``delta`` is the largest pricing error
-    the SDF makes on any portfolio of the assets with unit second moment, so models with different
-    factors can be compared on the same assets.
+    \[ \delta^2 = \min_\lambda\, g(\lambda)' G^{-1} g(\lambda), \qquad g(\lambda) = E[R_t m_t] - q,
+    \qquad G = E[R_t R_t'], \]
 
-    The test of ``delta = 0`` uses the Jagannathan and Wang (1996) limit: ``T delta^2`` is a
-    weighted sum of ``N - K - 1`` independent ``chi2_1``, with weights the non-zero eigenvalues of
-    ``S^1/2 G^-1/2 (I - G^-1/2 D (D' G^-1 D)^-1 D' G^-1/2) G^-1/2 S^1/2``, where ``D = E[R Y']``
-    and ``S`` the (Newey-West with ``lags``) covariance of ``R_t m_t - q``. The p-value comes from
-    Imhof's (1961) inversion.
+    where \(G\) is the second-moment matrix of the returns and \(q\) are the prices (1 for gross
+    returns, the default). \(\delta\) is the largest pricing error the SDF makes on any portfolio of
+    the assets with unit second moment, so models with different factors can be compared on the same
+    assets.
+
+    The test of \(\delta = 0\) uses the Jagannathan and Wang (1996) limit: \(T\hat\delta^2\) is a
+    weighted sum of \(N - K - 1\) independent \(\chi^2_1\) variables, with weights the non-zero
+    eigenvalues of
+
+    \[ S^{1/2} G^{-1/2} \left(I - G^{-1/2} D (D' G^{-1} D)^{-1} D' G^{-1/2}\right) G^{-1/2} S^{1/2}, \]
+
+    where \(D = E[R_t Y_t']\) with \(Y_t = [1, f_t']'\), and \(S\) is the covariance of
+    \(R_t m_t - q\) (Newey-West with ``lags``). The p-value comes from Imhof's (1961) inversion.
     """
     f, r = paired(factors, returns, "factors", "returns")
     t, k = f.shape

@@ -52,10 +52,13 @@ def _check_dims(t: int, k: int, n: int, need: int, test: str) -> None:
 
 
 def kan_zhou_f1(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
-    """F test of ``alpha = 0``: the benchmarks span the means of the test assets.
+    r"""F test of \(\alpha = 0\): the benchmarks span the means of the test assets.
 
-    ``F1 = (T - K - N) / N * (|Sigma_1| / |Sigma| - 1)`` with an ``F(N, T - K - N)`` reference. It
-    equals the Gibbons-Ross-Shanken statistic (see ``grs``).
+    \[ F_1 = \frac{T - K - N}{N}\left(\frac{|\hat\Sigma_1|}{|\hat\Sigma|} - 1\right) \sim F(N,\ T - K - N), \]
+
+    where \(\hat\Sigma\) and \(\hat\Sigma_1\) are the MLE residual covariances of the regressions of
+    the test assets on the benchmarks with and without a constant. It equals the
+    Gibbons-Ross-Shanken statistic (see ``grs``).
     """
     r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets")
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
@@ -67,12 +70,15 @@ def kan_zhou_f1(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
 
 
 def grs(factors: ArrayLike, test_assets: ArrayLike) -> TestResult:
-    """Gibbons, Ross and Shanken (1989) test that all test-asset alphas are zero.
+    r"""Gibbons, Ross and Shanken (1989) test that all test-asset alphas are zero.
 
-    ``GRS = (T - N - K) / N * alpha' Sigma^-1 alpha / (1 + mu' Omega^-1 mu)``, with MLE ``Sigma``
-    (residuals) and ``Omega`` (factors), ``mu`` the factor means; ``F(N, T - N - K)`` under i.i.d.
-    normal residuals. The factors must be traded excess returns for ``alpha = 0`` to mean the model
-    prices the assets.
+    \[ \text{GRS} = \frac{T - N - K}{N}\,
+    \frac{\hat\alpha' \hat\Sigma^{-1} \hat\alpha}{1 + \hat\mu' \hat\Omega^{-1} \hat\mu}
+    \sim F(N,\ T - N - K) \]
+
+    under i.i.d. normal residuals, with MLE \(\hat\Sigma\) (residuals) and \(\hat\Omega\) (factors),
+    and \(\hat\mu\) the factor means. The factors must be traded excess returns for \(\alpha = 0\) to
+    mean the model prices the assets.
     """
     f, r = paired(factors, test_assets, "factors", "test_assets")
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
@@ -93,11 +99,17 @@ def grs(factors: ArrayLike, test_assets: ArrayLike) -> TestResult:
 
 
 def kan_zhou_f2(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
-    """F test of ``delta = 0`` given ``alpha = 0``: the benchmarks' global minimum-variance portfolio
-    cannot be improved by the test assets.
+    r"""F test of \(\delta = 0\) given \(\alpha = 0\).
 
-    ``F2 = (T - K - N + 1) / N * (|Sigma_R| / |Sigma_1| - 1)`` with an ``F(N, T - K - N + 1)``
-    reference. Together with ``kan_zhou_f1`` it forms the step-down test of ``step_down``.
+    The null is that the test assets cannot improve the benchmarks' global minimum-variance
+    portfolio.
+
+    \[ F_2 = \frac{T - K - N + 1}{N}\left(\frac{|\hat\Sigma_R|}{|\hat\Sigma_1|} - 1\right)
+    \sim F(N,\ T - K - N + 1), \]
+
+    where \(\hat\Sigma_R\) is the MLE residual covariance under \(\alpha = 0\) and
+    \(\delta = \mathbf 1_N - \beta' \mathbf 1_K = 0\), and \(\hat\Sigma_1\) under \(\alpha = 0\)
+    alone. Together with ``kan_zhou_f1`` it forms the step-down test of ``step_down``.
     """
     r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets")
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
@@ -111,11 +123,16 @@ def kan_zhou_f2(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
 
 
 def huberman_kandel(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
-    """Huberman and Kandel (1987) joint test of ``alpha = 0`` and ``delta = 0`` (mean-variance spanning).
+    r"""Huberman and Kandel (1987) joint test of \(\alpha = 0\) and \(\delta = 0\) (mean-variance spanning).
 
-    With ``U = |Sigma| / |Sigma_R|``: for ``N >= 2``, ``(1 / sqrt(U) - 1) (T - K - N) / N`` against
-    ``F(2N, 2(T - K - N))``; for ``N = 1``, ``(1 / U - 1) (T - K - 1) / 2`` against
-    ``F(2, T - K - 1)``.
+    With \(U = |\hat\Sigma| / |\hat\Sigma_R|\), the unrestricted over the restricted residual
+    covariance determinant,
+
+    \[ \text{HK} = \left(\frac{1}{\sqrt U} - 1\right)\frac{T - K - N}{N} \sim F\big(2N,\ 2(T - K - N)\big)
+    \quad (N \ge 2), \]
+
+    \[ \text{HK} = \left(\frac{1}{U} - 1\right)\frac{T - K - 1}{2} \sim F(2,\ T - K - 1)
+    \quad (N = 1). \]
     """
     r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets")
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
@@ -134,12 +151,15 @@ def huberman_kandel(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult
 
 
 def kempf_memmel(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
-    """Kempf and Memmel (2006) test of ``delta = 0`` with ``alpha`` left free: adding the test assets
-    does not change the global minimum-variance portfolio.
+    r"""Kempf and Memmel (2006) test of \(\delta = 0\), with \(\alpha\) left free.
 
-    ``(T - K - N) / N * (|Sigma_delta| / |Sigma| - 1)`` against ``F(N, T - K - N)``, where
-    ``Sigma_delta`` is the residual covariance under ``delta = 0`` alone. Unlike ``kan_zhou_f2``
-    it does not condition on ``alpha = 0``.
+    The null is that adding the test assets does not change the global minimum-variance portfolio.
+
+    \[ \text{KM} = \frac{T - K - N}{N}\left(\frac{|\hat\Sigma_\delta|}{|\hat\Sigma|} - 1\right)
+    \sim F(N,\ T - K - N), \]
+
+    where \(\hat\Sigma_\delta\) is the MLE residual covariance under \(\delta = 0\) alone. Unlike
+    ``kan_zhou_f2`` it does not condition on \(\alpha = 0\).
     """
     r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets")
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
@@ -151,12 +171,12 @@ def kempf_memmel(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
 
 
 def step_down(benchmarks: ArrayLike, test_assets: ArrayLike) -> tuple[TestResult, TestResult]:
-    """Kan and Zhou (2012) step-down spanning test: ``(F1, F2)``.
+    r"""Kan and Zhou (2012) step-down spanning test: returns \((F_1, F_2)\).
 
-    The two statistics are independent under the joint null, so rejecting spanning at level ``a``
-    when ``F1`` rejects at ``a1`` or ``F2`` at ``a2`` has size ``1 - (1 - a1)(1 - a2)``. Unlike the
-    joint Huberman-Kandel test, a rejection says whether the means (``F1``) or the minimum-variance
-    portfolio (``F2``) are what the benchmarks fail to span.
+    The two statistics are independent under the joint null, so rejecting spanning when \(F_1\)
+    rejects at level \(a_1\) or \(F_2\) at level \(a_2\) has size \(1 - (1 - a_1)(1 - a_2)\). Unlike
+    the joint Huberman-Kandel test, a rejection says whether the means (\(F_1\)) or the
+    minimum-variance portfolio (\(F_2\)) are what the benchmarks fail to span.
     """
     return kan_zhou_f1(benchmarks, test_assets), kan_zhou_f2(benchmarks, test_assets)
 
@@ -164,15 +184,18 @@ def step_down(benchmarks: ArrayLike, test_assets: ArrayLike) -> tuple[TestResult
 def pesaran_yamagata(
     factors: ArrayLike, test_assets: ArrayLike, threshold_p: float | None = 0.05
 ) -> TestResult:
-    """Pesaran and Yamagata (2024) test of ``alpha = 0`` for many test assets (``N`` may exceed ``T``).
+    r"""Pesaran and Yamagata (2024) test of \(\alpha = 0\) for many test assets (\(N\) may exceed \(T\)).
 
-    Built from the OLS t-statistics ``t_i`` of the alphas, with ``v = T - K - 1``:
+    Built from the OLS t-statistics \(t_i\) of the alphas, with \(v = T - K - 1\):
 
-    ``J = N^-1/2 sum_i (t_i^2 - v/(v-2)) / ((v/(v-2)) sqrt(2 (v-1)/(v-4) (1 + (N-1) rho2)))``
+    \[ J = \frac{N^{-1/2} \sum_{i=1}^{N} \left(t_i^2 - \frac{v}{v-2}\right)}
+    {\frac{v}{v-2} \sqrt{\frac{2(v-1)}{v-4} \left(1 + (N-1)\bar\rho^2\right)}}, \]
 
-    where ``rho2`` is the mean squared pairwise residual correlation, keeping only pairs with
-    ``v rho_ij^2 >= z^2`` for ``z = Phi^-1(1 - threshold_p / (2 (N - 1)))`` (``None``: keep all
-    pairs). ``J`` is standard normal under the null as ``N, T`` grow; the test is one-sided.
+    where \(\bar\rho^2\) is the mean of the squared pairwise residual correlations
+    \(\hat\rho_{ij}^2\) over all pairs, with pairs where \(v\hat\rho_{ij}^2 < z^2\) set to zero, for
+    \(z = \Phi^{-1}\left(1 - \frac{p}{2(N-1)}\right)\) and \(p\) = ``threshold_p`` (``None``: keep
+    every pair). \(J\) is standard normal under the null as \(N\) and \(T\) grow; the test is
+    one-sided.
     """
     f, r = paired(factors, test_assets, "factors", "test_assets")
     t, k, n = f.shape[0], f.shape[1], r.shape[1]

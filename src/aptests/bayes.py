@@ -14,10 +14,10 @@ __all__ = ["BayesAlphaResult", "bayes_alpha_test"]
 
 @dataclass(frozen=True)
 class BayesAlphaResult:
-    """Bayes factor and posterior probability for ``alpha = 0`` (or ``alpha`` small, with ``k0 > 0``).
+    r"""Bayes factor and posterior probability for \(\alpha = 0\) (or \(\alpha\) small, with ``k0 > 0``).
 
-    ``bayes_factor`` is ``ML(null) / ML(alternative)``: above 1 the data favour the null.
-    ``posterior_null`` is the posterior probability of the null given ``prior_null``.
+    ``bayes_factor`` is \(\mathrm{ML}(\text{null}) / \mathrm{ML}(\text{alternative})\): above 1 the data
+    favour the null. ``posterior_null`` is the posterior probability of the null given ``prior_null``.
     """
 
     bayes_factor: float
@@ -50,17 +50,24 @@ def bayes_alpha_test(
     k0: float = 0.0,
     prior_null: float = 0.5,
 ) -> BayesAlphaResult:
-    """Barillas and Shanken (2018) Bayesian test that the factors price the test assets.
+    r"""Barillas and Shanken (2018) Bayesian test that the factors price the test assets.
 
-    Priors: Jeffreys ``P(B, Sigma) ~ |Sigma|^-(N+1)/2`` for the betas and residual covariance, and
-    ``alpha | Sigma ~ N(0, k Sigma)`` under the alternative (``N(0, k0 Sigma)`` under the null;
-    ``k0 = 0`` is the exact null). The Bayes factor depends on the data only through the GRS Wald
-    statistic ``W = T alpha' Sigma^-1 alpha / (1 + Sh^2(F))`` (MLE ``Sigma``) and the factors'
-    maximum squared Sharpe ratio ``Sh^2(F)``.
+    Priors: Jeffreys \(p(B, \Sigma) \propto |\Sigma|^{-(N+1)/2}\) for the betas and residual
+    covariance, and \(\alpha \mid \Sigma \sim N(0, k\Sigma)\) under the alternative
+    (\(N(0, k_0\Sigma)\) under the null; \(k_0 = 0\) is the exact null). The Bayes factor depends on the
+    data only through the GRS Wald statistic
+
+    \[ W = \frac{T\, \hat\alpha' \hat\Sigma^{-1} \hat\alpha}{1 + Sh^2(F)} \]
+
+    (MLE \(\hat\Sigma\)) and the factors' maximum squared Sharpe ratio \(Sh^2(F)\).
 
     ``k`` is the prior expected increase in the maximum squared Sharpe ratio per test asset. Unless
-    given, it comes from a prior maximum Sharpe ratio ``Sh_max = sharpe_multiple * Sh(F)`` as
-    ``k = (Sh_max^2 - Sh(F)^2) / N`` (their eq. 1.7).
+    given, it comes from a prior maximum Sharpe ratio \(Sh_{\max} = m \cdot Sh(F)\), with \(m\) =
+    ``sharpe_multiple``, as
+
+    \[ k = \frac{Sh_{\max}^2 - Sh^2(F)}{N} \]
+
+    (their eq. 1.7).
 
     To compare nested models, as in their CAPM versus FF3 example, pass the smaller model's factors as
     ``factors`` and the extra factors as ``test_assets``: the test assets themselves cancel out of
