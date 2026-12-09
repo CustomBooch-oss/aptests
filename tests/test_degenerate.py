@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import warnings
 from collections.abc import Callable
 from typing import Any
@@ -123,6 +124,35 @@ def test_results_are_the_same_in_percent_and_in_decimal_units() -> None:
         for x, y in zip(a if isinstance(a, tuple) else [a], b if isinstance(b, tuple) else [b], strict=True):
             if isinstance(x, apt.TestResult):
                 assert y.statistic == pytest.approx(x.statistic, rel=1e-6), name
+
+
+def _scalars(result: Any) -> list[float]:
+    """Every number a result holds outside arrays, in field order, nested results included."""
+    if isinstance(result, (tuple, list)):
+        return [x for item in result for x in _scalars(item)]
+    if dataclasses.is_dataclass(result):
+        return [x for field in dataclasses.fields(result) for x in _scalars(getattr(result, field.name))]
+    if isinstance(result, (float, np.floating)):
+        return [float(result)]
+    return []
+
+
+@pytest.mark.parametrize("seed", range(5))
+@pytest.mark.parametrize("name", sorted(CALLS))
+def test_results_do_not_depend_on_the_order_of_assets_or_periods(name: str, seed: int) -> None:
+    rng = np.random.default_rng(seed)
+    f = 0.005 + 0.04 * rng.standard_normal((T, K))
+    r = f @ rng.uniform(0.5, 1.5, (K, N)) + 0.02 * rng.standard_normal((T, N))
+    base = _scalars(CALLS[name](r, f))
+    assert base, name
+    periods = rng.permutation(T)
+    assets = rng.permutation(N)
+    np.testing.assert_allclose(
+        _scalars(CALLS[name](r[periods], f[periods])), base, rtol=1e-8, atol=1e-12, err_msg=name
+    )
+    np.testing.assert_allclose(
+        _scalars(CALLS[name](r[:, assets], f)), base, rtol=1e-8, atol=1e-12, err_msg=name
+    )
 
 
 @pytest.mark.parametrize(
