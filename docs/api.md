@@ -44,6 +44,10 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.traded_premia_test
 
+::: aptests.giglio_xiu
+
+::: aptests.ThreePassResult
+
 ::: aptests.TwoPassResult
 
 ## Model comparison

@@ -44,6 +44,7 @@ OPTIONS = {
     # method-specific options
     "threshold_p",
     "null",
+    "n_components",
     "sharpe_multiple",
     "k",
     "k0",

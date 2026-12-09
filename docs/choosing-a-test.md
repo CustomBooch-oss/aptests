@@ -38,6 +38,7 @@ First check that the premia are identified: a factor with no betas, or betas tha
 | Are the betas all equal, so the factor cannot explain the cross-section? | [`beta_test(null="equal")`](guide/identification.md#equal-betas-nullequal) |
 | Are all the premia zero? | [`TwoPassResult.wald_test`](guide/fama-macbeth.md#are-all-the-premia-zero-wald_test), or `premia_test` at zero if identification is in doubt |
 | Does a traded factor's premium equal its mean return? | [`traded_premia_test`](guide/fama-macbeth.md#does-a-traded-factor-price-itself-traded_premia_test) |
+| The model may omit factors, or the factor is measured with noise? | [`giglio_xiu`](guide/fama-macbeth.md#omitted-factors-giglio_xiu), with many test assets |
 | Small-sample intervals for the premia? | `fama_macbeth(bootstrap=999)` and `conf_int("bootstrap")` |
 
 Which `premia_test` method? With i.i.d. returns and a small sample, use the exact versions: `"grs_far"` for the joint test, which keeps its size however weak the betas are. With many test assets, `"gls_lm"` (or `"clr"` for one factor) has more power, because its degrees of freedom are the number of factors, not of assets. With heteroskedastic or autocorrelated returns, use the default `"ar"` with `lags`.

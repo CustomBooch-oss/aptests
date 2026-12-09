@@ -166,6 +166,11 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
                 out[f"hj/{tag}/{j}.lambda"] = lam
                 for kind in hj.cov:
                     out[f"hj/{tag}/{j}.se_{kind}"] = hj.std_errors(kind)[j]
+            gx = apt.giglio_xiu(r, f, lags=3)
+            out[f"gx/{tag}.n_components"] = float(gx.n_components)
+            for j, g in enumerate(gx.risk_premia):
+                out[f"gx/{tag}/{j}.gamma"] = g
+                out[f"gx/{tag}/{j}.se"] = gx.std_errors()[j]
             for weighting in ["ols", "gls"]:
                 sdf = apt.sdf_gmm(r, f, weighting=weighting, lags=3)
                 put(f"sdf_{weighting}/{tag}", sdf.test)

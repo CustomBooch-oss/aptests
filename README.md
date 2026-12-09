@@ -13,6 +13,7 @@ Asset-pricing tests in Python: the standard checks of a factor model, validated 
 | What are the factor risk premia, with honest standard errors? | `fama_macbeth`: Fama-MacBeth, Shanken, robust and misspecification-robust (Kan-Robotti-Shanken) errors, OLS or GLS, and the standard error of the cross-sectional R-squared; `csrt`: Shanken's cross-sectional test that the pricing errors are zero |
 | Is a factor useless, or are the premia not identified? | `beta_test` (zero or equal betas; exact F, or robust Wald), `rank_test` (Kleibergen-Paap rank test of `[1, B]`), `premia_test` and `premia_confidence_set` (Anderson-Rubin-type premia test, valid for weak factors, and Kleibergen's GLS-LM, FM-LM, J and CLR tests with exact small-sample versions) |
 | Which of two models prices the assets better? | `rsquared_test` (cross-sectional R-squared, Kan-Robotti-Shanken), `hj_distance_test` (HJ distance, Kan-Robotti), `sharpe_model_test` (maximum Sharpe ratio of traded factors, Barillas-Kan-Robotti-Shanken); nested or non-nested |
+| What is a factor's premium if the model omits factors? | `giglio_xiu` (three-pass estimator, Giglio-Xiu), for many test assets |
 | Is the cross-sectional R-squared 1, or 0? Are all premia zero? Does a traded factor price itself? | `rsquared_value_test` (Kan-Robotti-Shanken), `TwoPassResult.wald_test`, `traded_premia_test` (Lewellen-Nagel-Shanken) |
 | How far is a linear SDF from pricing the assets? | `hj_distance`: Hansen-Jagannathan distance, the Jagannathan-Wang test, and misspecification-robust standard errors of the SDF coefficients |
 | What are the SDF loadings b in m = 1 - b'(f - Ef)? | `sdf_gmm`: GMM on excess returns (Cochrane), with Burnside's common pricing error, OLS or GLS weights, misspecification-robust standard errors (Gospodinov-Kan-Robotti) and the J test |
@@ -146,6 +147,7 @@ If you use aptests in research, please cite it: DOI [10.5281/zenodo.24988722](ht
 - Fama and French (2015), A five-factor asset pricing model, *Journal of Financial Economics*.
 - Fama and MacBeth (1973), Risk, return, and equilibrium: empirical tests, *Journal of Political Economy*.
 - Shanken (1992), On the estimation of beta-pricing models, *Review of Financial Studies*.
+- Giglio and Xiu (2021), Asset pricing with omitted factors, *Journal of Political Economy*.
 - Lewellen, Nagel and Shanken (2010), A skeptical appraisal of asset pricing tests, *Journal of Financial Economics*.
 - Kan, Robotti and Shanken (2013), Pricing model performance and the two-pass cross-sectional regression methodology, *Journal of Finance*.
 - Burnside (2016), Identification and inference in linear stochastic discount factor models with excess returns, *Journal of Financial Econometrics*.

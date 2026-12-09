@@ -1,0 +1,53 @@
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+import aptests as apt
+
+
+def _omitted(rng: np.random.Generator, n: int = 100, t: int = 600) -> tuple[np.ndarray, np.ndarray, float]:
+    """Assets on 3 latent factors with premia; one observed factor, a noisy proxy of the first two.
+    Returns the assets, the factor and its true premium (its projection on the latent premia)."""
+    lam = np.array([0.006, 0.003, 0.004])
+    beta = rng.uniform(0.2, 1.5, (3, n))
+    v = 0.04 * rng.standard_normal((t, 3))
+    r = 0.001 + lam @ beta + v @ beta + 0.03 * rng.standard_normal((t, n))
+    eta = np.array([1.0, -0.5, 0.0])
+    g = v @ eta + 0.01 * rng.standard_normal(t)
+    return r, g, float(eta @ lam)
+
+
+def test_giglio_xiu_recovers_the_premium_of_a_noisy_factor_when_factors_are_omitted() -> None:
+    rng = np.random.default_rng(51)
+    covered, est = [], []
+    for _ in range(150):
+        r, g, truth = _omitted(rng)
+        res = apt.giglio_xiu(r, g)
+        lo, hi = res.conf_int()[1]
+        covered.append(lo <= truth <= hi)
+        est.append(res.risk_premia[1] - truth)
+        assert res.n_components == 3
+    assert 0.88 <= np.mean(covered) <= 0.99
+    assert abs(np.mean(est)) < 0.2 * np.std(est)
+    # Fama-MacBeth on the observed factor alone is biased here (it omits the third factor).
+    fm = [apt.fama_macbeth(*_omitted(np.random.default_rng(s))[:2]).risk_premia[1] for s in range(20)]
+    gx = [apt.giglio_xiu(*_omitted(np.random.default_rng(s))[:2]).risk_premia[1] for s in range(20)]
+    truth = _omitted(np.random.default_rng(0))[2]
+    assert abs(np.mean(gx) - truth) < abs(np.mean(fm) - truth)
+
+
+def test_giglio_xiu_options_summary_and_validation() -> None:
+    r, g, _ = _omitted(np.random.default_rng(52), n=30, t=200)
+    res = apt.giglio_xiu(r, g, n_components=2)
+    assert res.n_components == 2 and res.names == ["const", "factor_0"]
+    assert "Giglio-Xiu" in res.summary() and res.cov["robust"][0, 1] == 0.0
+    assert apt.giglio_xiu(r, g, lags=3).std_errors().shape == (2,)
+    with pytest.raises(ValueError, match="at least 20 test assets"):
+        apt.giglio_xiu(r[:, :10], g)
+    with pytest.raises(ValueError, match="n_components must be between"):
+        apt.giglio_xiu(r, g, n_components=0)
+    with pytest.raises(TypeError, match="n_components must be an integer"):
+        apt.giglio_xiu(r, g, n_components=2.0)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="constant"):
+        apt.giglio_xiu(np.column_stack([r, np.full(200, 0.01)]), g)

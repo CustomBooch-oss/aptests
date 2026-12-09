@@ -26,6 +26,7 @@ from .spanning import (
     pesaran_yamagata,
     step_down,
 )
+from .three_pass import ThreePassResult, giglio_xiu
 from .two_pass import SE_TYPES, TwoPassResult, csrt, fama_macbeth, rsquared_value_test, traded_premia_test
 
 __version__ = "1.0.0"
@@ -39,6 +40,7 @@ __all__ = [
     "SDFResult",
     "SharpeResult",
     "TestResult",
+    "ThreePassResult",
     "TwoPassResult",
     "adjust_pvalues",
     "alphas",
@@ -47,6 +49,7 @@ __all__ = [
     "csrt",
     "evaluate",
     "fama_macbeth",
+    "giglio_xiu",
     "grs",
     "hj_distance",
     "hj_distance_test",

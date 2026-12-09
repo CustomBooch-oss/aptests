@@ -68,6 +68,12 @@ A traded factor is itself a portfolio, so its premium should equal its mean exce
 
 `csrt(test_assets, factors)` is Shanken's (1985) cross-sectional regression test of the null that the model prices the test assets exactly. It uses the OLS pricing errors in the \(N - P\) dimensions orthogonal to \([\mathbf 1, \hat B]\), with Shanken's correction for estimated betas, and by default his finite-sample \(F(N - P, T - N + 1)\) approximation for normal returns. `csrt(..., robust=True, lags=...)` is the \(\chi^2(N - P)\) version of Kan, Robotti and Shanken (2013), robust to heteroskedasticity and autocorrelation; it over-rejects in short samples (9.5% at the 5% level with \(T = 120\), \(N = 10\); 6.6% at \(T = 600\)), where the F version rejected 5.1% and 6.2%. Unlike GRS it also applies to non-traded factors. On French's 25 portfolios it rejects the CAPM, the three-factor and the five-factor models (p = 6e-7, 1e-5 and 0.002).
 
+## Omitted factors: `giglio_xiu`
+
+A two-pass premium is biased when the model leaves out factors that the test assets load on, and when the factor is measured with noise. `giglio_xiu(test_assets, factors)` is the three-pass estimator of Giglio and Xiu (2021), which avoids both: it extracts latent factors from the test assets by principal components, estimates their premia by a cross-sectional regression, and maps them to the observable factors by a time-series regression. The number of latent factors is chosen by their criterion (`res.n_components`), or set with `n_components`. It needs a large cross-section of test assets, at least 20 and preferably hundreds. `res.std_errors()` are the standard errors of their Theorem 4, with `lags` Newey-West lags.
+
+In 150 simulations with 100 assets on three latent factors and one observed factor that proxies two of them with noise, the 95% intervals covered the true premium 88% to 99% of the time, where Fama-MacBeth on the observed factor is biased.
+
 ## The Shanken correction, exactly
 
 With full-sample betas, Shanken's (1992) covariance can be written in terms of the Fama-MacBeth one:

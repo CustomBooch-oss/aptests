@@ -36,6 +36,16 @@ def panel(seed: int) -> tuple[np.ndarray, np.ndarray]:
     return r, f
 
 
+def panel_gx(seed: int) -> tuple[np.ndarray, np.ndarray]:
+    """A larger panel for the Giglio-Xiu estimator: 30 assets on 3 latent factors, T = 600, and 2
+    observed factors that are noisy combinations of the latent ones."""
+    rng = np.random.default_rng(seed)
+    v = 0.005 + 0.04 * rng.standard_normal((600, 3))
+    r = 0.002 + v @ rng.uniform(0.2, 1.5, (3, 30)) + 0.03 * rng.standard_normal((600, 30))
+    g = v @ rng.uniform(-1.0, 1.0, (3, 2)) + 0.01 * rng.standard_normal((600, 2))
+    return r, g
+
+
 def main() -> None:
     lag0 = Path(tempfile.mkdtemp())
     for py in Path(sys.argv[1]).glob("*.py"):
@@ -59,9 +69,17 @@ def main() -> None:
     assert r2.count(old0) == 2  # R^2 = 0 tests (5.12, 5.13)
     r2 = r2.replace(old0, "        ans['xi'] = xi; ans['stat'] = T*R2i")
     (lag0 / "OmnibusR2.py").write_text(r2, encoding="utf-8")
+    # Giglio-Xiu: one run-time fix (NumPy 2 refuses to store a length-1 array in a scalar slot).
+    gx_old = "Gammahat[0, phat] = Gammatilde[0]"
+    assert src.count(gx_old) == 1
+    gx = src.replace(gx_old, "Gammahat[0, phat] = Gammatilde[0, 0]")
+    (lag0 / "OmnibusGX3.py").write_text(gx, encoding="utf-8")
+    (lag0 / "OmnibusGX0.py").write_text(gx.replace("    lags = 3 ", "    lags = 0 "), encoding="utf-8")
     sys.path[:0] = [sys.argv[1], str(lag0)]
     from Omnibus import omnibus  # type: ignore[import-not-found]
     from Omnibus0 import omnibus as omnibus0  # type: ignore[import-not-found]
+    from OmnibusGX0 import omnibus as omnibus_gx0  # type: ignore[import-not-found]
+    from OmnibusGX3 import omnibus as omnibus_gx3  # type: ignore[import-not-found]
     from OmnibusKZ import omnibus as omnibus_kz  # type: ignore[import-not-found]
     from OmnibusR2 import omnibus as omnibus_r2  # type: ignore[import-not-found]
 
@@ -117,6 +135,13 @@ def main() -> None:
             res = omnibus0(r, f1, method)
             for field in fields:
                 out[str(seed)][f"{key}_{field.lower()}"] = real(res[field])
+    for seed in (3, 4):
+        r, g = panel_gx(seed)
+        for key, fn in [("gx_nw3", omnibus_gx3), ("gx_nw0", omnibus_gx0)]:
+            res = fn(r, g, 3.06)
+            out[str(seed)][key + "_premia"] = real(res["Theta_GX"])
+            out[str(seed)][key + "_se"] = real(res["SE"])
+            out[str(seed)][key + "_rsquared"] = real(res["RSQ_cs_GX"])
     OUT.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
     shutil.rmtree(lag0)
     print(f"wrote {OUT}")

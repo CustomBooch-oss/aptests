@@ -1,0 +1,144 @@
+"""Risk premia robust to omitted factors: the three-pass estimator of Giglio and Xiu (2021)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import ClassVar
+
+import numpy as np
+from numpy.typing import ArrayLike
+
+from ._common import (
+    Array,
+    Estimates,
+    Lags,
+    check_lags,
+    check_regressors,
+    check_returns,
+    column_names,
+    paired,
+)
+from .two_pass import _long_run
+
+__all__ = ["ThreePassResult", "giglio_xiu"]
+
+
+@dataclass(frozen=True)
+class ThreePassResult(Estimates):
+    r"""Risk premia of observable factors from the three-pass regression of Giglio and Xiu (2021).
+
+    ``risk_premia`` are the zero-beta rate (``"const"``) and the premia of the observable
+    factors, labelled by ``names``. ``cov["robust"]`` is their asymptotic covariance (Giglio and
+    Xiu 2021, Theorem 4, with ``lags`` Newey-West lags); the covariance between the zero-beta rate
+    and the premia is not estimated and is set to zero. ``n_components`` is the number of latent
+    factors (principal components), ``pricing_errors`` the test assets' pricing errors and
+    ``rsquared`` the cross-sectional R-squared on the latent loadings.
+    """
+
+    names: list[str]
+    risk_premia: Array
+    cov: dict[str, Array]
+    n_components: int
+    pricing_errors: Array
+    rsquared: float
+    nobs: int
+    asset_names: list[str]
+    _default_kind: ClassVar[str] = "robust"
+
+    def _estimates(self) -> Array:
+        return self.risk_premia
+
+    def summary(self) -> str:
+        """A text table of the estimates, standard errors and t-statistics."""
+        se, ts = self.std_errors(), self.tstats()
+        width = max(len(n) for n in self.names) + 2
+        lines = [
+            f"Giglio-Xiu three-pass risk premia, {self.n_components} latent factors, "
+            f"T = {self.nobs}, N = {len(self.asset_names)}, cross-sectional R^2 = {self.rsquared:.3f}",
+            f"{'':{width}s}{'risk_premia':>12s}{'std_error':>12s}{'tstat':>8s}",
+        ]
+        for i, name in enumerate(self.names):
+            lines.append(f"{name:{width}s}{self.risk_premia[i]:12.4g}{se[i]:12.4g}{ts[i]:8.2f}")
+        return "\n".join(lines)
+
+
+def giglio_xiu(
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    n_components: int | None = None,
+    lags: Lags = 0,
+    dropna: bool = False,
+) -> ThreePassResult:
+    r"""Three-pass risk premia of observable factors, robust to omitted factors (Giglio and Xiu 2021).
+
+    A factor's premium from a two-pass regression is biased when the model omits factors that the
+    test assets load on. Giglio and Xiu (2021) recover it from a large cross-section of test assets:
+
+    1. the first ``n_components`` principal components \(\hat v_t\) of the demeaned test-asset
+       returns, with loadings \(\hat\beta = T^{-1}\sum_t \bar r_t \hat v_t'\);
+    2. a cross-sectional regression of the mean returns on \([1, \hat\beta]\), giving the zero-beta
+       rate and the latent factors' premia \(\hat\gamma\);
+    3. a time-series regression of the demeaned observable factors on \(\hat v_t\), with
+       coefficients \(\hat\eta\); the observable factors' premia are \(\hat\eta\hat\gamma\).
+
+    The observable factors need not be traded and may be measured with noise; only their
+    projection on the latent factors is priced. ``n_components=None`` chooses the number of latent
+    factors by Giglio and Xiu's criterion, the argmin over \(j\) of
+    \(\lambda_{j+1} + j\,\phi(N, T)\) with \(\lambda_j\) the eigenvalues of
+    \(\bar R'\bar R / (NT)\) and \(\phi = \tfrac12 \mathrm{median}(\lambda)(\log N + \log T)
+    (N^{-1/2} + T^{-1/2})\) (at least 1). The asymptotics need many test assets: use hundreds,
+    such as several of Kenneth French's portfolio sets together.
+    """
+    check_lags(lags)
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    t, k = f.shape
+    n = r.shape[1]
+    if n < 20 or t < 20:
+        raise ValueError(f"giglio_xiu needs at least 20 test assets and 20 periods; got N={n}, T={t}")
+    check_regressors(f, "factors")
+    check_returns(r, "test_assets")
+    rc, fc = r - r.mean(axis=0), f - f.mean(axis=0)
+    _, sing, vt = np.linalg.svd(rc.T / np.sqrt(n * t), full_matrices=False)
+    eig = sing**2
+    if n_components is None:
+        jmax = min(20, len(eig))
+        phi = 0.5 * np.median(eig[:jmax]) * (np.log(n) + np.log(t)) * (n**-0.5 + t**-0.5)
+        p = max(int(np.argmin(eig[:jmax] + np.arange(1, jmax + 1) * phi)), 1)
+    else:
+        if isinstance(n_components, bool) or not isinstance(n_components, int | np.integer):
+            raise TypeError(f"n_components must be an integer, got {type(n_components).__name__}")
+        if not 1 <= n_components < min(n, t):
+            raise ValueError(f"n_components must be between 1 and min(N, T) - 1 = {min(n, t) - 1}")
+        p = int(n_components)
+    v = np.sqrt(t) * vt[:p]  # (p, T), v v' / T = I
+    beta = rc.T @ v.T / t  # (N, p)
+    x = np.hstack([np.ones((n, 1)), beta])
+    gamma = np.linalg.solve(x.T @ x, x.T @ r.mean(axis=0))
+    alpha = r.mean(axis=0) - x @ gamma
+    sigma_v = v @ v.T / t
+    eta = np.linalg.solve(v @ v.T, v @ fc).T  # (K, p)
+    w = fc.T - eta @ v  # (K, T), residuals of the factors on the latent factors
+    premia = eta @ gamma[1:]
+    demeaned, bc = r.mean(axis=0) - r.mean(), beta - beta.mean(axis=0)
+    rsq = float(demeaned @ bc @ np.linalg.solve(bc.T @ bc, bc.T @ demeaned) / (demeaned @ demeaned))
+
+    # Theorem 4: the time-series part is the long-run variance of w_t v_t' Sigma_v^-1 gamma + eta v_t;
+    # the cross-sectional part comes from the dispersion of the pricing errors.
+    s2 = float(np.var(alpha, ddof=1))
+    bbar = beta.mean(axis=0)
+    h = (w * (v.T @ np.linalg.solve(sigma_v, gamma[1:]))).T + v.T @ eta.T
+    cs = np.linalg.inv(beta.T @ beta / n - np.outer(bbar, bbar))
+    cov = np.zeros((k + 1, k + 1))
+    cov[0, 0] = s2 / n / (1.0 - float(bbar @ np.linalg.solve(beta.T @ beta / n, bbar)))
+    cov[1:, 1:] = _long_run(h, lags) / t + s2 * eta @ cs @ eta.T / n
+    return ThreePassResult(
+        ["const", *column_names(factors, k, "factor")],
+        np.concatenate([[gamma[0]], premia]),
+        {"robust": cov},
+        p,
+        alpha,
+        rsq,
+        t,
+        column_names(test_assets, n, "asset"),
+    )

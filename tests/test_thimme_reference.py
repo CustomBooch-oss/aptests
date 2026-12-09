@@ -105,3 +105,16 @@ def test_krs_rsquared_tests_and_premia_wald_test_match_thimme(seed: str) -> None
     assert zero.pvalue == pytest.approx(apt.weighted_chi2_sf(zero.statistic, weights), rel=1e-8)
     wald = apt.fama_macbeth(r, f, lags=3).wald_test("robust")
     assert wald.statistic == pytest.approx(ref["wald_premia_robust_nw3"][0], rel=1e-12)
+
+
+@pytest.mark.parametrize("seed", sorted(REF))
+def test_giglio_xiu_matches_thimme(seed: str) -> None:
+    from thimme_reference import panel_gx
+
+    r, g = panel_gx(int(seed))
+    ref = REF[seed]
+    for lags, key in [(3, "gx_nw3"), (0, "gx_nw0")]:
+        res = apt.giglio_xiu(r, g, lags=lags)
+        np.testing.assert_allclose(res.risk_premia, ref[key + "_premia"], rtol=1e-12)
+        np.testing.assert_allclose(res.std_errors(), ref[key + "_se"], rtol=1e-12)
+        assert res.rsquared == pytest.approx(ref[key + "_rsquared"][0], rel=1e-12)
