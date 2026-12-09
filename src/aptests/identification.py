@@ -426,7 +426,8 @@ def premia_test(
     Assumption 2): they leave out the sampling error of the factor means, so with traded factors,
     whose betas are large relative to the residual noise, GLS-LM, CLR, JFM, FM-LM and GRS-FAR
     over-reject a true premium (GLS-LM and CLR 24%, the others 7% to 10% at the 5% level in the
-    simulations of the identification guide); JGLS is unaffected. ``"ar"`` accounts for it but over-rejects when N is large relative to T.
+    simulations of the identification guide); JGLS is unaffected. ``"ar"`` accounts for it but
+    over-rejects when N is large relative to T.
     """
     check_lags(lags)
     f, r, _ = _premia_inputs(factors, test_assets, intercept, dropna)
