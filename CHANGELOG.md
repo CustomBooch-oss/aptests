@@ -1,16 +1,65 @@
 # Changelog
 
-## 1.0.0 (unreleased)
+## 1.0.0 (2026-12-09)
 
-From 1.0 the public API follows semantic versioning; see [Stability](https://custombooch-oss.github.io/aptests/stability/).
+The first stable release. From 1.0 the public API follows semantic versioning; see [Stability](https://custombooch-oss.github.io/aptests/stability/).
 
-Breaking changes, so that the API can stay stable from 1.0 (see the conventions in `CONTRIBUTING.md`):
+Highlights: identification tests for useless and weak factors, model comparison tests, `evaluate()` reports laid out as journal tables, an `aptests report` command for CSV files, and a consistent API across every function.
+
+### Added
+
+Reports and command line:
+
+- `evaluate`: runs the alpha tests, the identification tests, Fama-MacBeth and (given `risk_free`) the HJ distance, and reports them in one `summary()`; a test that cannot run on the data is reported with the reason.
+- Reports: `evaluate()` results are laid out like a journal article's tables: numbered tables with notes stating the nulls and standard errors, t-statistics in parentheses, significance stars. `show()` prints them (stars in bold on a terminal unless `NO_COLOR` is set); `save(path)`, `to_html()` and `to_markdown()` export them, and the HTML page adds a figure of realised against fitted mean returns. `evaluate` now also runs `csrt`.
+- Command line: `aptests report test_assets.csv factors.csv` (also `python -m aptests`) runs `evaluate` on CSV files and prints or saves the report. It reads Kenneth French's files as downloaded (notes and later tables skipped, `-99.99`/`-999` read as missing), commas, tabs or semicolons with decimal commas, and dates in most formats, matched by month for monthly data. It warns when the units look like percent or decimals by mistake, and handles a risk-free column and total returns.
+
+Tests:
+
+- `alphas`: each test asset's alpha from its time-series regression, with OLS and Newey-West standard errors, betas, R-squared and the Fama and French (2015) summary statistics (mean absolute alpha, its ratio to the spread of mean returns, the share of the cross-sectional variance of expected returns left unexplained, corrected for sampling error). `evaluate` reports it as its first table.
+- `csrt`: Shanken's (1985) cross-sectional regression test that the pricing errors are zero, finite-sample F or robust chi-square (Kan-Robotti-Shanken 2013).
+- `grs(robust=True, lags=...)`: GMM Wald test of the alphas, robust to non-normality and heteroskedasticity.
+- `huberman_kandel(robust=True, lags=...)`: Kan-Zhou (2012) GMM Wald spanning test, robust to non-normality, heteroskedasticity and (with `lags`) autocorrelation.
+- `beta_test`: per-factor test that all betas are zero (useless factor), exact F by default or robust Wald with `robust=True`.
+- `rank_test`: Kleibergen-Paap test that `[1, B]` (or `B`) has reduced rank, so the risk premia are not identified.
+- `premia_test` and `premia_confidence_set`: Anderson-Rubin-type test of the risk premia (Kleibergen 2009), valid for weak and useless factors; the confidence set inverts it for one factor.
+- `rsquared_test`: Kan-Robotti-Shanken (2013) test that two models have the same cross-sectional R-squared; Wald test of the extra premia for nested models, influence-function z test for non-nested ones.
+- `sharpe_model_test`: Barillas-Kan-Robotti-Shanken (2020) comparison of two models of traded factors by their maximum squared Sharpe ratio (robust Wald test of the extra alphas when nested, z test otherwise).
+- `hj_distance_test`: Kan-Robotti (2009) comparison of two linear SDFs by their HJ distances (Wald test of the extra SDF coefficients when nested, z test otherwise).
+- `sharpe_ratio` (delta-method standard errors and confidence intervals, Lo 2002) and `sharpe_test` (Ledoit-Wolf 2008 test that two Sharpe ratios are equal), both with optional Newey-West `lags`.
+- `adjust_pvalues`: Bonferroni, Holm, Benjamini-Hochberg and Benjamini-Yekutieli adjustments for testing many factors or strategies.
+
+Standard errors and options:
+
+- `TwoPassResult.rsquared_std_error`: standard error of the cross-sectional R-squared (Kan-Robotti-Shanken 2013).
+- `HJResult.cov` with `std_errors(kind)`, `tstats`, `pvalues` and `conf_int`: robust and misspecification-robust standard errors of the SDF coefficients (Kan-Robotti 2009; Gospodinov-Kan-Robotti 2014). `summary()` shows them.
+- `lags="auto"` everywhere: the Newey-West (1994) automatic lag (matches R's sandwich).
+- Bootstrap p-values (`bootstrap=` draws, `rng=`): wild bootstrap for `beta_test(robust=True)` and `rank_test`, block bootstrap for `hj_distance`.
+- `dropna=True` on every test drops periods with missing values instead of raising.
+
+Results:
+
+- Column names of pandas and Polars inputs (and named Series) are carried into the results; `summary()` on `TwoPassResult`, `HJResult`, `BayesAlphaResult` and `SharpeResult`; `TwoPassResult.to_frame()` returns a pandas DataFrame; `str(TestResult)` is one readable line.
+- `SE_TYPES` is exported; `SharpeResult.to_frame()`.
+
+Validation and documentation:
+
+- Testing: two-pass standard errors, the R-squared standard error, GRS and the robust beta test are checked against Julian Thimme's independent implementation (to 1e-15).
+- Testing: results on Kenneth French's data stored and compared on every change (`scripts/real_data.py`, data hashed, never stored); every function's results checked to be unchanged when assets or periods are reordered; CI on macOS and on the oldest supported numpy, scipy and pandas; a weekly job runs the full simulations, which now fail outside their bands.
+- `CONTRIBUTING.md` with the naming and API conventions, enforced by `tests/test_api.py` and `tests/test_degenerate.py`.
+- Docs: guides to useless factors and identification, Sharpe ratios, and multiple testing; a tutorial on testing a new factor; the Fama-French example reports the identification tests.
+
+### Changed (breaking)
+
+So that the API can stay stable from 1.0 (see the conventions in `CONTRIBUTING.md`):
 
 - Names follow statsmodels, linearmodels and scipy: every function takes the test assets first, `fn(test_assets, factors)` (`fn(test_assets, benchmarks)` for spanning tests); `seed` is `rng` (an integer or a NumPy `Generator`); `level` is `confidence_level`; `TwoPassResult` has `risk_premia`, `rsquared`, `std_errors(kind)`, `tstats(kind)` and new `pvalues(kind)` and `conf_int(kind)`; `HJResult.lambdas` is `params`; `SharpeResult` has `sharpe_ratios` and, like the other estimates, `std_errors()`, `tstats()`, `pvalues()` and `conf_int()`; `premia_test`'s third argument is `risk_premia`.
-- Every option is keyword-only: data (`factors`, `test_assets`, `gamma`, `grid`, ...) are the only positional arguments. For example `fama_macbeth(f, r, "gls")` is now `fama_macbeth(f, r, weighting="gls")`, and `adjust_pvalues(p, "by")` is `adjust_pvalues(p, method="by")`.
+- Every option is keyword-only: data (`factors`, `test_assets`, `gamma`, `grid`, ...) are the only positional arguments. For example `fama_macbeth(f, r, "gls")` is now `fama_macbeth(r, f, weighting="gls")`, and `adjust_pvalues(p, "by")` is `adjust_pvalues(p, method="by")`.
 - `hj_distance(factors, returns, ...)`: `returns` is renamed `test_assets`, like every other function.
 - `BayesAlphaResult.sh_max` is renamed `max_sharpe`.
 - `pesaran_yamagata` reports its distribution as `"normal"` (was `"N(0,1)"`), and the beta tests are named `"Beta test, <factor>"` and `"Robust beta test, <factor>"`.
+
+### Fixed
 
 Fixes found by stress-testing every function on degenerate data:
 
@@ -21,35 +70,6 @@ Fixes found by stress-testing every function on degenerate data:
 - Non-integer `lags` or `bootstrap` raise a `TypeError` with a clear message; `std_errors(kind)` raises a `ValueError` naming the valid types for an unknown one; `pesaran_yamagata` checks `threshold_p`.
 - Complex input raises a `TypeError` instead of silently dropping the imaginary part, and `Evaluation.save` to a directory says so.
 - `aptests report` refuses, with a message, input it used to misread: files of different frequencies (quarterly against monthly, or day-first dates such as 01/02/2000 read as days), a row with fewer fields than the header, a first line of numbers instead of column names, a factors column named like the risk-free rate without `--risk-free`, and an empty or repeated `--factor-columns`. It reads Excel's "Unicode text" (UTF-16) files, says when a file is a folder or not text, and reports an output path it cannot write instead of a traceback.
-
-Added:
-
-- `beta_test`: per-factor test that all betas are zero (useless factor), exact F by default or robust Wald with `robust=True`.
-- `rank_test`: Kleibergen-Paap test that `[1, B]` (or `B`) has reduced rank, so the risk premia are not identified.
-- `premia_test` and `premia_confidence_set`: Anderson-Rubin-type test of the risk premia (Kleibergen 2009), valid for weak and useless factors; the confidence set inverts it for one factor.
-- `sharpe_ratio` (delta-method standard errors and confidence intervals, Lo 2002) and `sharpe_test` (Ledoit-Wolf 2008 test that two Sharpe ratios are equal), both with optional Newey-West `lags`.
-- `rsquared_test`: Kan-Robotti-Shanken (2013) test that two models have the same cross-sectional R-squared; Wald test of the extra premia for nested models, influence-function z test for non-nested ones.
-- `sharpe_model_test`: Barillas-Kan-Robotti-Shanken (2020) comparison of two models of traded factors by their maximum squared Sharpe ratio (robust Wald test of the extra alphas when nested, z test otherwise).
-- `hj_distance_test`: Kan-Robotti (2009) comparison of two linear SDFs by their HJ distances (Wald test of the extra SDF coefficients when nested, z test otherwise).
-- `HJResult.cov` with `std_errors(kind)`, `tstats`, `pvalues` and `conf_int`: robust and misspecification-robust standard errors of the SDF coefficients (Kan-Robotti 2009; Gospodinov-Kan-Robotti 2014). `summary()` shows them.
-- `huberman_kandel(robust=True, lags=...)`: Kan-Zhou (2012) GMM Wald spanning test, robust to non-normality, heteroskedasticity and (with `lags`) autocorrelation.
-- Reports: `evaluate()` results are laid out like a journal article's tables: numbered tables with notes stating the nulls and standard errors, t-statistics in parentheses, significance stars. `show()` prints them (stars in bold on a terminal unless `NO_COLOR` is set); `save(path)`, `to_html()` and `to_markdown()` export them, and the HTML page adds a figure of realised against fitted mean returns. `evaluate` now also runs `csrt`.
-- Command line: `aptests report test_assets.csv factors.csv` (also `python -m aptests`) runs `evaluate` on CSV files and prints or saves the report. It reads Kenneth French's files as downloaded (notes and later tables skipped, `-99.99`/`-999` read as missing), commas, tabs or semicolons with decimal commas, and dates in most formats, matched by month for monthly data. It warns when the units look like percent or decimals by mistake, and handles a risk-free column and total returns.
-- `alphas`: each test asset's alpha from its time-series regression, with OLS and Newey-West standard errors, betas, R-squared and the Fama and French (2015) summary statistics (mean absolute alpha, its ratio to the spread of mean returns, the share of the cross-sectional variance of expected returns left unexplained, corrected for sampling error). `evaluate` reports it as its first table.
-- `csrt`: Shanken's (1985) cross-sectional regression test that the pricing errors are zero, finite-sample F or robust chi-square (Kan-Robotti-Shanken 2013).
-- `TwoPassResult.rsquared_std_error`: standard error of the cross-sectional R-squared (Kan-Robotti-Shanken 2013).
-- `grs(robust=True, lags=...)`: GMM Wald test of the alphas, robust to non-normality and heteroskedasticity.
-- `lags="auto"` everywhere: the Newey-West (1994) automatic lag (matches R's sandwich).
-- Testing: two-pass standard errors, the R-squared standard error, GRS and the robust beta test are checked against Julian Thimme's independent implementation (to 1e-15).
-- Testing: results on Kenneth French's data stored and compared on every change (`scripts/real_data.py`, data hashed, never stored); every function's results checked to be unchanged when assets or periods are reordered; CI on macOS and on the oldest supported numpy, scipy and pandas; a weekly job runs the full simulations, which now fail outside their bands.
-- `adjust_pvalues`: Bonferroni, Holm, Benjamini-Hochberg and Benjamini-Yekutieli adjustments for testing many factors or strategies.
-- `SE_TYPES` is exported; `SharpeResult.to_frame()`.
-- `CONTRIBUTING.md` with the naming and API conventions, enforced by `tests/test_api.py` and `tests/test_degenerate.py`.
-- `evaluate`: runs the alpha tests, the identification tests, Fama-MacBeth and (given `risk_free`) the HJ distance, and reports them in one `summary()`; a test that cannot run on the data is reported with the reason.
-- Bootstrap p-values (`bootstrap=` draws, `rng=`): wild bootstrap for `beta_test(robust=True)` and `rank_test`, block bootstrap for `hj_distance`.
-- Column names of pandas and Polars inputs (and named Series) are carried into the results; `summary()` on `TwoPassResult`, `HJResult`, `BayesAlphaResult` and `SharpeResult`; `TwoPassResult.to_frame()` returns a pandas DataFrame; `str(TestResult)` is one readable line.
-- `dropna=True` on every test drops periods with missing values instead of raising.
-- Docs: guides to useless factors and identification, Sharpe ratios, and multiple testing; a tutorial on testing a new factor; the Fama-French example reports the identification tests.
 
 ## 0.2.0 (2026-12-09)
 

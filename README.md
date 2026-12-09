@@ -167,6 +167,6 @@ If you use aptests in research, please cite it: DOI [10.5281/zenodo.24988722](ht
 
 ## Status
 
-Stable: from 1.0 the public API follows semantic versioning (see [Stability](https://custombooch-oss.github.io/aptests/stability/)). Planned next: Kleibergen's (2009) identification-robust tests for the two-pass premia, the GMM SDF estimator with identification checks (Burnside 2011; Gospodinov, Kan and Robotti 2014), and diagnostic plots. The posterior probabilities across many non-nested models in Section 3 of Barillas and Shanken (2018) are deliberately left out: Chib, Zeng and Zhao (2020) show that under these priors they are not well defined.
+Stable: from 1.0 the public API follows semantic versioning (see [Stability](https://custombooch-oss.github.io/aptests/stability/)). Planned next: Kleibergen's (2009) KLM and GLR tests of the risk premia (the Anderson-Rubin-type test is `premia_test`), the GMM SDF estimator with identification checks (Burnside 2011; Gospodinov, Kan and Robotti 2014), and diagnostic plots. The posterior probabilities across many non-nested models in Section 3 of Barillas and Shanken (2018) are deliberately left out: Chib, Zeng and Zhao (2020) show that under these priors they are not well defined.
 
 MIT licensed.
