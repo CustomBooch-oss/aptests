@@ -15,15 +15,15 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
-        python: ["3.10", "3.11", "3.12", "3.13", "3.14"]
+        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         include:
           - os: windows-latest
             python: "3.13"
           - os: macos-latest
             python: "3.13"
-          # The 3.10 job runs on the lowest versions pyproject.toml allows, so the floors stay true.
+          # The 3.11 job runs on the lowest versions pyproject.toml allows, so the floors stay true.
           - os: ubuntu-latest
-            python: "3.10"
+            python: "3.11"
             oldest: true
     steps:
       - uses: actions/checkout@v7

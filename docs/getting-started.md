@@ -6,7 +6,7 @@
 pip install aptests
 ```
 
-It needs Python 3.10 or newer, NumPy and SciPy. The `.plot()` figures also need matplotlib: `pip install "aptests[plot]"`.
+It needs Python 3.11 or newer, NumPy and SciPy. The `.plot()` figures also need matplotlib: `pip install "aptests[plot]"`.
 
 ## What the functions expect
 

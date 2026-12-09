@@ -17,6 +17,10 @@ Added:
 - `aptests report --bootstrap N --seed S`.
 - `TestResult.distribution` can be `"conditional"`.
 
+Changed:
+
+- Python 3.11 or newer: Python 3.10 reached its end of life in October 2026 (see the stability policy). Python 3.15 is now tested.
+
 Fixed:
 
 - `weighted_chi2_sf` (and so the Jagannathan-Wang and other weighted chi-square p-values) no longer emits an `IntegrationWarning` for very small statistics: it is exact for equal weights and uses Ruben's (1962) series in the lower tail.
