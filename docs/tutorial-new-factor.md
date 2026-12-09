@@ -20,11 +20,13 @@ import aptests as apt
 rng = np.random.default_rng(42)
 T, N = 600, 25  # 50 years of months, 25 test portfolios
 
-factors = pd.DataFrame({
-    "mkt": 0.006 + 0.045 * rng.standard_normal(T),
-    "smb": 0.002 + 0.030 * rng.standard_normal(T),
-    "new": 0.006 + 0.020 * rng.standard_normal(T),  # the candidate, unrelated to mkt and smb
-})
+factors = pd.DataFrame(
+    {
+        "mkt": 0.006 + 0.045 * rng.standard_normal(T),
+        "smb": 0.002 + 0.030 * rng.standard_normal(T),
+        "new": 0.006 + 0.020 * rng.standard_normal(T),  # the candidate, unrelated to mkt and smb
+    }
+)
 old = factors[["mkt", "smb"]]
 betas = np.column_stack([rng.uniform(0.8, 1.2, N), rng.uniform(-0.5, 1.0, N), rng.uniform(-0.5, 1.5, N)])
 assets = factors.to_numpy() @ betas.T + 0.01 * rng.standard_normal((T, N))  # priced by all three factors
@@ -50,7 +52,8 @@ If the new factor is a traded portfolio, the existing model explains it when its
 
 ```python
 print(apt.grs(old, factors["new"]))  # alpha of the new factor on mkt and smb
-print(apt.bayes_alpha_test(old, factors["new"]).summary())  # posterior probability that the old model already prices it
+# posterior probability that the old model already prices the new factor
+print(apt.bayes_alpha_test(old, factors["new"]).summary())
 ```
 
 A small GRS p-value and a low posterior probability say that mkt and smb do not explain the new factor's average return: it adds to the investment opportunity set.
@@ -86,7 +89,8 @@ The new factor's premium is close to its sample mean, as it should be for a trad
 If this is the best of 20 candidates, its p-value must be read against the other 19. Collect all their p-values and adjust them (see [multiple testing](guide/multiple-testing.md)).
 
 ```python
-tried = np.concatenate([rng.uniform(size=19), [apt.grs(old, factors["new"]).pvalue]])  # say, 19 failures and this one
+# say, 19 failed candidates and this one
+tried = np.concatenate([rng.uniform(size=19), [apt.grs(old, factors["new"]).pvalue]])
 print(apt.adjust_pvalues(tried, "by")[-1])  # adjusted p-value of the new factor
 ```
 

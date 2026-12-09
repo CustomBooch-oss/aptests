@@ -23,8 +23,9 @@ for method in ["bonferroni", "holm", "bh", "by"]:
 The p-values can come from any test in the package: one per factor from `beta_test` or `fama_macbeth`, one per strategy from `sharpe_test`, or one per model from `grs`.
 
 ```python
-t_stats = np.array([2.1, 2.5, 3.2, 1.4, 4.0])  # say, Fama-MacBeth t-statistics of five candidate factors
 from scipy import stats
+
+t_stats = np.array([2.1, 2.5, 3.2, 1.4, 4.0])  # say, Fama-MacBeth t-statistics of five candidate factors
 p = 2 * stats.norm.sf(np.abs(t_stats))
 print(apt.adjust_pvalues(p, "by") < 0.05)
 ```
