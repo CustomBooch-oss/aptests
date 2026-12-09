@@ -88,3 +88,5 @@ def test_evaluate_saves_html_markdown_or_text_by_file_suffix(tmp_path) -> None:
     for name, text in [("a.HTML", ev.to_html()), ("a.md", ev.to_markdown()), ("a.txt", ev.summary() + "\n")]:
         ev.save(tmp_path / name)
         assert (tmp_path / name).read_text(encoding="utf-8") == text
+    with pytest.raises(IsADirectoryError, match="is a directory"):
+        ev.save(tmp_path)

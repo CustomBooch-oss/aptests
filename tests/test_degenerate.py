@@ -121,6 +121,8 @@ def test_missing_values_mismatched_periods_and_bad_shapes_are_refused(name: str)
         CALLS[name](R, F[:-1])
     with pytest.raises(ValueError, match="1-D or 2-D"):
         CALLS[name](R, F[:, :, None])
+    with pytest.raises(TypeError, match="complex"):
+        CALLS[name](R.astype(complex), F)
 
 
 @pytest.mark.parametrize("name", sorted(CALLS))

@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import codecs
 import importlib
 import io
+import os
+import re
 import sys
 import warnings
 from collections.abc import Sequence
@@ -72,6 +75,13 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
         if block and n == width:
             block.append(line)
             continue
+        first = line.split(sep)[0].strip()
+        # A dated row shorter than the table is a broken row, not the start of another table.
+        if block and n < width and re.fullmatch(r"[\d/.-]+", first):
+            raise ValueError(
+                f"the row for {first} has {n} fields but the header has {width}; "
+                f"write a missing value as an empty field ({sep}{sep})"
+            )
         if len(block) > 1:
             break
         block, width = ([line], n) if n >= 2 else ([], 0)
@@ -100,13 +110,30 @@ def _read(pd: Any, path: str) -> tuple[Any, int]:
     The separator may be a comma, a semicolon (then the decimal mark is a comma, as in European
     spreadsheet exports) or a tab.
     """
-    with open(path, encoding="utf-8-sig", errors="replace") as fh:
-        lines = fh.read().splitlines()
+    if os.path.isdir(path):
+        raise ValueError(f"{path} is a folder, not a CSV file")
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):  # Excel's "Unicode text"
+        content = raw.decode("utf-16")
+    else:
+        try:
+            content = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:  # older Windows exports
+            content = raw.decode("cp1252", errors="replace")
+    if re.search(r"[\x00-\x08\x0e-\x1f]", content):
+        raise ValueError(f"{path} is not a text CSV file (if it is a spreadsheet, save it as CSV)")
+    lines = content.splitlines()
     sample = "\n".join(lines[:200])
     sep = max([",", ";", "\t"], key=sample.count)
-    table = _first_table(lines, sep)
+    try:
+        table = _first_table(lines, sep)
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from None
     if not table:
         raise ValueError(f"{path}: no table found (a header line, then one line per date)")
+    if all(re.fullmatch(r"\s*-?[\d.]+\s*", f) for f in table[0].split(sep)[1:]):
+        raise ValueError(f"{path}: the first line holds numbers, not column names; add a header line")
     frame = pd.read_csv(
         io.StringIO("\n".join(table)),
         sep=sep,
@@ -130,6 +157,16 @@ def _read(pd: Any, path: str) -> tuple[Any, int]:
 def _align(pd: Any, assets: Any, factors: Any, paths: tuple[str, str]) -> tuple[Any, Any]:
     """Match rows by date: by month when every file has at most one row per month (so month-end
     and month-start dates match), otherwise by day. Rows are sorted by date."""
+    gaps = [
+        f.index.unique().sort_values().to_series().diff().median() / pd.Timedelta(days=1)
+        for f in (assets, factors)
+    ]
+    if min(map(len, (assets, factors))) > 2 and max(gaps) > 1.5 * min(gaps):
+        raise ValueError(
+            f"the files have different frequencies: dates in {paths[0]} are typically {gaps[0]:.0f} "
+            f"days apart, in {paths[1]} {gaps[1]:.0f} days; give both at the same frequency "
+            "(if dates are day-first, such as 31/01/2000, write them as YYYY-MM-DD)"
+        )
     monthly = all(f.index.to_period("M").is_unique for f in (assets, factors))
     frames = []
     for frame, path in zip((assets, factors), paths, strict=True):
@@ -149,6 +186,9 @@ def _align(pd: Any, assets: Any, factors: Any, paths: tuple[str, str]) -> tuple[
 
 
 def main(argv: Sequence[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # column names a Windows console cannot show must not crash
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
     parser = _parser()
     args = parser.parse_args(argv)
     try:
@@ -164,7 +204,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         (assets, codes_a), (factors, codes_f) = _read(pd, paths[0]), _read(pd, paths[1])
         rows = (len(assets), len(factors))
         assets, factors = _align(pd, assets, factors, paths)
-    except (OSError, ValueError) as exc:
+    except OSError as exc:
+        parser.error(f"cannot read {exc.filename}: {exc.strerror}")
+    except ValueError as exc:
         parser.error(str(exc))
     note = f"aptests: {len(assets)} dates in both files, {assets.index[0]} to {assets.index[-1]}"
     print(f"{note} ({paths[0]}: {rows[0]} rows, {paths[1]}: {rows[1]} rows)", file=sys.stderr)
@@ -182,12 +224,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         risk_free = factors.pop(args.risk_free) * scale
     elif args.total_returns:
         parser.error("--total-returns needs --risk-free")
-    if args.factor_columns:
+    if args.factor_columns is not None:
         wanted = [c.strip() for c in args.factor_columns.split(",")]
+        if "" in wanted or len(set(wanted)) < len(wanted):
+            parser.error(
+                f"--factor-columns must name distinct columns, comma-separated; got {args.factor_columns!r}"
+            )
+        if args.risk_free in wanted:
+            parser.error(f"--factor-columns includes the --risk-free column {args.risk_free!r}")
         missing = [c for c in wanted if c not in factors.columns]
         if missing:
             parser.error(f"--factor-columns not in {args.factors}: {', '.join(missing)}")
         factors = factors[wanted]
+    elif args.risk_free is None:
+        rf = [c for c in factors.columns if c.lower().replace("-", "_") in {"rf", "risk_free", "riskfree"}]
+        if rf:
+            parser.error(
+                f"{args.factors} has a column {rf[0]!r}, which looks like the risk-free rate; pass "
+                f"--risk-free {rf[0]}, or choose the factors with --factor-columns"
+            )
     assets = assets * scale
     typical = float(np.nanmedian(np.abs(assets.to_numpy())))
     if typical > 0.2:
@@ -209,7 +264,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except (TypeError, ValueError) as exc:
         parser.error(str(exc).replace("pass dropna=True", "pass --dropna"))
     if args.output:
-        result.save(args.output)
+        try:
+            result.save(args.output)
+        except OSError as exc:
+            parser.error(f"cannot write {args.output}: {exc.strerror or exc}")
         print(f"wrote {args.output}", file=sys.stderr)
     else:
         result.show(color=False if args.no_color else None)

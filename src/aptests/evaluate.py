@@ -201,6 +201,8 @@ class Evaluation:
 
     def save(self, path: str | os.PathLike[str]) -> None:
         """Write the report to ``path``: HTML for ``.html``/``.htm``, Markdown for ``.md``, text otherwise."""
+        if Path(path).is_dir():
+            raise IsADirectoryError(f"{path} is a directory; give a file name such as report.html")
         suffix = Path(path).suffix.lower()
         text = (
             self.to_html()

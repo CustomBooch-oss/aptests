@@ -45,6 +45,8 @@ def pandas_module() -> Any:
 
 
 def _two_d(x: ArrayLike, name: str) -> Array:
+    if np.iscomplexobj(x):
+        raise TypeError(f"{name} must be real numbers, got complex values")
     a = np.asarray(x, dtype=np.float64)
     if a.ndim == 1:
         a = a[:, None]
@@ -99,6 +101,8 @@ def paired(r1: ArrayLike, r2: ArrayLike, n1: str, n2: str, dropna: bool = False)
 
 def check_regressors(f: Array, name: str) -> None:
     """Raise if a column of ``f`` is constant or the columns are collinear (with the intercept)."""
+    if f.shape[0] < 2:
+        raise ValueError(f"{name} has {f.shape[0]} period; at least 2 are needed")
     sd = f.std(axis=0)
     for j in np.flatnonzero(sd <= 1e-12 * np.abs(f).max(axis=0)):
         raise ValueError(f"{name} column {j} is constant, so it is collinear with the intercept")

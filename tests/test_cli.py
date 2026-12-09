@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -77,6 +78,10 @@ def test_report_command_writes_the_format_the_file_name_asks_for(tmp_path: Path)
         (["--risk-free", "Rf"], "--risk-free column 'Rf'"),
         (["--total-returns"], "--total-returns needs --risk-free"),
         (["--factor-columns", "Mkt-RF,HML"], "--factor-columns not in"),
+        ([], "column 'RF', which looks like the risk-free rate; pass --risk-free RF"),
+        (["--factor-columns", ""], "must name distinct columns"),
+        (["--factor-columns", "SMB,SMB"], "must name distinct columns"),
+        (["--risk-free", "RF", "--factor-columns", "SMB,RF"], "includes the --risk-free column 'RF'"),
     ],
 )
 def test_report_command_rejects_bad_options_with_a_message(tmp_path: Path, capsys, extra, message) -> None:
@@ -212,6 +217,11 @@ def test_report_command_reads_french_missing_codes_as_missing(tmp_path: Path, ca
             lambda f: f.set_axis(pd.period_range("1950-01", periods=len(f), freq="M").astype(str)),
             "share no dates",
         ),
+        (lambda f: f.iloc[::3], "different frequencies"),  # quarterly against monthly
+        (  # day-first dates, which pandas reads month-first as days of January
+            lambda f: f.set_axis(pd.PeriodIndex(f.index, freq="M").strftime("01/%m/%Y")),
+            "different frequencies",
+        ),
     ],
 )
 def test_report_command_explains_what_is_wrong_with_a_file(tmp_path: Path, capsys, change, message) -> None:
@@ -238,3 +248,47 @@ def test_report_command_warns_when_the_units_look_wrong(tmp_path: Path, capsys) 
     (pd.read_csv(a, index_col=0) / 100).to_csv(decimals)
     _run(["report", str(decimals), str(b), "--percent", "--no-color", "--factor-columns", "Mkt-RF,SMB"])
     assert "leave out --percent" in capsys.readouterr().err
+
+
+def test_report_command_refuses_folders_and_files_that_are_not_text(tmp_path: Path, capsys) -> None:
+    _, b, _ = _clean(tmp_path)
+    for bad, message in [
+        (tmp_path, "is a folder, not a CSV file"),
+        (tmp_path / "book.csv", "is not a text CSV file"),
+    ]:
+        (tmp_path / "book.csv").write_bytes(b"PK\x03\x04\x00\x00binary")
+        with pytest.raises(SystemExit):
+            _report(bad, b)
+        assert message in capsys.readouterr().err
+
+
+def test_report_command_reads_excel_unicode_text_files(tmp_path: Path) -> None:
+    a, b, expected = _clean(tmp_path)
+    unicode_text = tmp_path / "unicode.txt"
+    pd.read_csv(a, index_col=0).to_csv(unicode_text, sep="\t", encoding="utf-16")
+    assert _report(unicode_text, b) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        (lambda t: t.split("\n", 1)[1], "the first line holds numbers, not column names"),
+        (lambda t: re.sub(r"\n2001-03,[^\n]*", "\n2001-03,1.0", t), "the row for 2001-03 has 2 fields"),
+    ],
+)
+def test_report_command_explains_a_missing_header_or_a_short_row(
+    tmp_path: Path, capsys, text, message
+) -> None:
+    a, b, _ = _clean(tmp_path)
+    a.write_text(text(a.read_text(encoding="utf-8")), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        _report(a, b)
+    assert message in capsys.readouterr().err
+
+
+def test_report_command_explains_an_output_path_it_cannot_write(tmp_path: Path, capsys) -> None:
+    a, b, _ = _clean(tmp_path)
+    for out, message in [(tmp_path, "is a directory"), (tmp_path / "no" / "r.html", "cannot write")]:
+        with pytest.raises(SystemExit):
+            _report(a, b, "-o", str(out))
+        assert message in capsys.readouterr().err
