@@ -19,12 +19,19 @@ jobs:
         include:
           - os: windows-latest
             python: "3.13"
-          # No macOS job: the org's hosted macOS runners were unavailable; the package is pure Python.
+          - os: macos-latest
+            python: "3.13"
+          # The 3.10 job runs on the lowest versions pyproject.toml allows, so the floors stay true.
+          - os: ubuntu-latest
+            python: "3.10"
+            oldest: true
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+      - if: ${{ matrix.oldest }}
+        run: python -m pip install numpy==1.23.5 scipy==1.9.3 pandas==1.5.3 statsmodels==0.14.0 linearmodels==6.0 polars==1.0.0 pytest==7.4.4
       - run: python -m pip install -e ".[test]"
       - run: python -m pytest -q
 

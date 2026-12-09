@@ -46,11 +46,17 @@ def test_distance_and_lambdas_solve_the_minimisation() -> None:
     y = np.hstack([np.ones((400, 1)), f])
     g = r.T @ r / 400
 
+    m = r.T @ y / 400
+
     def objective(lam: np.ndarray) -> float:
-        err = r.T @ (y @ lam) / 400 - 1.0
+        err = m @ lam - 1.0
         return float(err @ np.linalg.solve(g, err))
 
-    best = optimize.minimize(objective, np.zeros(2), method="BFGS", options={"gtol": 1e-12})
+    def gradient(lam: np.ndarray) -> np.ndarray:
+        return 2 * m.T @ np.linalg.solve(g, m @ lam - 1.0)
+
+    # exact gradient: without it old scipy's BFGS stops about 1e-5 short
+    best = optimize.minimize(objective, np.zeros(2), jac=gradient, method="BFGS", options={"gtol": 1e-12})
     assert res.distance == pytest.approx(np.sqrt(best.fun), rel=1e-7)
     np.testing.assert_allclose(res.params, best.x, rtol=1e-5)
     assert res.weights.shape == (8 - 1 - 1,)
