@@ -114,6 +114,14 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
             put(f"grs_robust/{tag}", apt.grs(r, f, robust=True, lags=3))
             put(f"csrt/{tag}", apt.csrt(r, f))
             put(f"csrt_robust/{tag}", apt.csrt(r, f, robust=True, lags=3))
+            a = apt.alphas(r, f, lags=3)
+            out[f"alphas/{tag}.mean_abs"] = a.mean_absolute_alpha
+            out[f"alphas/{tag}.rel"] = a.relative_mean_absolute_alpha or 0.0
+            out[f"alphas/{tag}.share"] = a.unexplained_share or 0.0
+            out[f"alphas/{tag}.r2"] = a.mean_rsquared
+            for j in range(r.shape[1]):
+                out[f"alphas/{tag}/{j}.alpha"] = a.alphas[j]
+                out[f"alphas/{tag}/{j}.se_robust"] = a.std_errors("robust")[j]
             fm_auto = apt.fama_macbeth(r, f, lags="auto")
             for j, se in enumerate(fm_auto.std_errors()):
                 out[f"fm_ols_auto/{tag}/{j}.se"] = se

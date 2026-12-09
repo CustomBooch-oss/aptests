@@ -16,6 +16,8 @@ from .multiple import adjust_pvalues
 from .sdf import HJResult, hj_distance, weighted_chi2_sf
 from .sharpe import SharpeResult, sharpe_ratio, sharpe_test
 from .spanning import (
+    AlphaResult,
+    alphas,
     grs,
     huberman_kandel,
     kan_zhou_f1,
@@ -30,6 +32,7 @@ __version__ = "1.0.0"
 
 __all__ = [
     "SE_TYPES",
+    "AlphaResult",
     "BayesAlphaResult",
     "Evaluation",
     "HJResult",
@@ -37,6 +40,7 @@ __all__ = [
     "TestResult",
     "TwoPassResult",
     "adjust_pvalues",
+    "alphas",
     "bayes_alpha_test",
     "beta_test",
     "csrt",

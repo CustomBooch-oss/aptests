@@ -8,6 +8,7 @@ The null is that every test asset's alpha (intercept on the factors) is zero.
 
 | Situation | Use |
 |---|---|
+| Each asset's alpha and t-statistic, and the Fama-French summary statistics | [`alphas`](guide/alpha-tests.md#each-assets-alpha-alphas) |
 | Traded factors, more periods than assets (the usual case) | [`grs`](guide/alpha-tests.md) |
 | Many assets, possibly more than periods (individual stocks) | [`pesaran_yamagata`](guide/alpha-tests.md#many-assets-pesaran-yamagata) |
 | You want the strength of evidence for the model, not a p-value | [`bayes_alpha_test`](guide/bayesian.md) |

@@ -15,24 +15,32 @@ i.i.d. normal residuals.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Any, ClassVar
+
 import numpy as np
 from numpy.typing import ArrayLike
 from scipy import stats
 
 from ._common import (
     Array,
+    Estimates,
     Lags,
     TestResult,
     check_assets,
     check_lags,
     check_regressors,
+    column_names,
     logdet,
     paired,
+    pandas_module,
     residual_cov,
 )
 from .two_pass import _long_run
 
 __all__ = [
+    "AlphaResult",
+    "alphas",
     "grs",
     "huberman_kandel",
     "kan_zhou_f1",
@@ -136,6 +144,140 @@ def grs(
     d2 = t - n - k
     stat = d2 / n * quad / (1.0 + sharpe2)
     return TestResult("GRS", stat, float(stats.f.sf(stat, n, d2)), "F", (n, d2), "alpha = 0")
+
+
+@dataclass(frozen=True)
+class AlphaResult(Estimates):
+    r"""Time-series regressions \(R_{it} = \alpha_i + \beta_i' f_t + \varepsilon_{it}\), one per test asset.
+
+    ``alphas`` and ``betas`` (N x K) are the OLS estimates and ``rsquared`` the regressions'
+    R-squared. ``cov`` maps ``"ols"`` (classical, with \(T - K - 1\) degrees of freedom; the
+    default) and ``"robust"`` (heteroskedasticity- and, with ``lags``, autocorrelation-robust) to
+    the N x N covariance of ``alphas``.
+
+    The summary statistics of Fama and French (2015), with \(\bar r_i\) asset \(i\)'s mean
+    return minus the cross-sectional average of the mean returns and \(A\) a cross-sectional
+    average:
+
+    - ``mean_absolute_alpha``: \(A|a_i|\);
+    - ``relative_mean_absolute_alpha``: \(A|a_i| / A|\bar r_i|\);
+    - ``unexplained_share``: \(A(\hat\alpha_i^2) / A(\hat\mu_i^2)\), the share of the
+      cross-sectional variance of expected returns the model leaves unexplained, where
+      \(\hat\alpha_i^2 = a_i^2 - s^2(a_i)\) and \(\hat\mu_i^2 = \bar r_i^2 - s^2(\bar r_i)\)
+      remove sampling error (with the ``"ols"`` standard errors of the alphas);
+    - ``mean_rsquared``: the average R-squared.
+
+    The two relative statistics are ``None`` when they cannot be estimated: with one test asset,
+    or for ``unexplained_share`` when sampling error exceeds the dispersion of the mean returns.
+    """
+
+    names: list[str]
+    alphas: Array
+    betas: Array
+    rsquared: Array
+    cov: dict[str, Array]
+    mean_absolute_alpha: float
+    relative_mean_absolute_alpha: float | None
+    unexplained_share: float | None
+    mean_rsquared: float
+    nobs: int
+    factor_names: list[str]
+    _default_kind: ClassVar[str] = "ols"
+
+    def _estimates(self) -> Array:
+        return self.alphas
+
+    def to_frame(self) -> Any:
+        """One row per test asset: ``alphas``, ``std_errors_<kind>`` and ``tstats_<kind>`` for
+        ``"ols"`` and ``"robust"``, ``rsquared`` and ``beta_<factor>``."""
+        pd = pandas_module()
+        data: dict[str, Array] = {"alphas": self.alphas}
+        for kind in ("ols", "robust"):
+            data[f"std_errors_{kind}"] = self.std_errors(kind)
+            data[f"tstats_{kind}"] = self.tstats(kind)
+        data["rsquared"] = self.rsquared
+        for j, name in enumerate(self.factor_names):
+            data[f"beta_{name}"] = self.betas[:, j]
+        return pd.DataFrame(data, index=self.names)
+
+    def summary(self) -> str:
+        """A text table of the alphas with their t-statistics, and the Fama-French summary statistics."""
+        width = max(len(n) for n in self.names) + 2
+        lines = [
+            f"Time-series regressions on {len(self.factor_names)} factors, "
+            f"T = {self.nobs}, N = {len(self.names)}",
+            f"{'':{width}s}{'alpha':>12s}{'t ols':>10s}{'t robust':>10s}{'R^2':>8s}",
+        ]
+        t_ols, t_rob = self.tstats("ols"), self.tstats("robust")
+        for i, name in enumerate(self.names):
+            lines.append(
+                f"{name:{width}s}{self.alphas[i]:12.4g}{t_ols[i]:10.2f}{t_rob[i]:10.2f}{self.rsquared[i]:8.3f}"
+            )
+        rel, share = self.relative_mean_absolute_alpha, self.unexplained_share
+        lines.append(
+            f"A|a| = {self.mean_absolute_alpha:.4g}, A|a|/A|r| = {_fmt(rel)}, "
+            f"unexplained share = {_fmt(share)}, mean R^2 = {self.mean_rsquared:.3f}"
+        )
+        return "\n".join(lines)
+
+
+def _fmt(x: float | None) -> str:
+    return "n/a" if x is None else f"{x:.3f}"
+
+
+def alphas(
+    test_assets: ArrayLike, factors: ArrayLike, *, lags: Lags = 0, dropna: bool = False
+) -> AlphaResult:
+    r"""Each test asset's alpha from its time-series regression on the factors.
+
+    The result also holds the betas, the R-squared and the summary statistics of Fama and French
+    (2015).
+
+    The standard errors are classical OLS ones (``"ols"``, the default) and heteroskedasticity- and
+    autocorrelation-robust ones (``"robust"``, Newey-West with ``lags``); ``grs`` tests that the
+    alphas are jointly zero. See ``AlphaResult`` for the summary statistics.
+    """
+    check_lags(lags)
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    t, k, n = f.shape[0], f.shape[1], r.shape[1]
+    if t - k - 1 < 1:
+        raise ValueError(f"alphas needs T > K + 1 periods; got T={t}, K={k}")
+    check_regressors(f, "factors")
+    check_assets(f, r, "test_assets", "factors", joint=False)
+    x = np.hstack([np.ones((t, 1)), f])
+    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
+    a, e = coef[0], r - x @ coef
+    mu = f.mean(axis=0)
+    fc = f - mu
+    omega = fc.T @ fc / t
+    sharpe2 = float(mu @ np.linalg.solve(omega, mu))
+    w = 1.0 - fc @ np.linalg.solve(omega, mu)  # first row of (X'X/T)^-1 x_t
+    cov = {
+        "ols": e.T @ e / (t - k - 1) * (1.0 + sharpe2) / t,
+        "robust": _long_run(e * w[:, None], lags) / t,
+    }
+    rc = r - r.mean(axis=0)
+    rsq = 1.0 - (e * e).sum(axis=0) / (rc * rc).sum(axis=0)
+    dev_t = r - r.mean(axis=1, keepdims=True)  # each asset minus the cross-sectional average, per period
+    dev = dev_t.mean(axis=0)
+    var_dev = dev_t.var(axis=0, ddof=1) / t
+    alpha2 = (a**2 - np.diag(cov["ols"])).mean()
+    mu2 = (dev**2 - var_dev).mean()
+    spread = np.abs(dev).mean()
+    tiny = 1e-10 * float(r.std())  # mean returns equal up to rounding: nothing to explain
+    return AlphaResult(
+        names=column_names(test_assets, n, "asset"),
+        alphas=a,
+        betas=coef[1:].T,
+        rsquared=rsq,
+        cov=cov,
+        mean_absolute_alpha=float(np.abs(a).mean()),
+        relative_mean_absolute_alpha=float(np.abs(a).mean() / spread) if spread > tiny else None,
+        unexplained_share=float(alpha2 / mu2) if spread > tiny and mu2 > 0 else None,
+        mean_rsquared=float(rsq.mean()),
+        nobs=t,
+        factor_names=column_names(factors, k, "factor"),
+    )
 
 
 def kan_zhou_f2(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool = False) -> TestResult:

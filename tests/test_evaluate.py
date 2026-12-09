@@ -17,6 +17,10 @@ def test_evaluate_collects_the_same_results_as_the_individual_tests() -> None:
     rf = np.full(400, 0.003)
     ev = apt.evaluate(r, f, risk_free=rf, lags=2)
     assert ev.grs == apt.grs(r, f)
+    assert not isinstance(ev.alphas, str)
+    np.testing.assert_array_equal(
+        ev.alphas.std_errors("robust"), apt.alphas(r, f, lags=2).std_errors("robust")
+    )
     assert ev.pesaran_yamagata == apt.pesaran_yamagata(r, f)
     assert ev.beta_test == apt.beta_test(r, f)
     assert ev.rank_test == apt.rank_test(r, f, lags=2)
@@ -47,7 +51,7 @@ def test_evaluate_reports_why_a_test_could_not_run() -> None:
     assert isinstance(ev.hj_distance, str)
     text = ev.summary()
     assert "GRS could not be computed: grs needs T - K - N" in text
-    assert "Table 4. Hansen-Jagannathan distance\nNotes: Could not be computed: pass risk_free" in text
+    assert "Table 5. Hansen-Jagannathan distance\nNotes: Could not be computed: pass risk_free" in text
 
 
 def test_evaluate_keeps_names_passes_the_bootstrap_on_and_checks_missing_values() -> None:

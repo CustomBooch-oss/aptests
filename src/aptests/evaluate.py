@@ -18,7 +18,7 @@ from ._common import Lags, TestResult, check_lags, check_regressors, check_same_
 from .bayes import BayesAlphaResult, bayes_alpha_test
 from .identification import beta_test, rank_test
 from .sdf import HJResult, hj_distance
-from .spanning import grs, pesaran_yamagata
+from .spanning import AlphaResult, alphas, grs, pesaran_yamagata
 from .two_pass import SE_TYPES, TwoPassResult, csrt, fama_macbeth
 
 __all__ = ["Evaluation", "evaluate"]
@@ -40,6 +40,7 @@ class Evaluation:
     nobs: int
     n_factors: int
     n_assets: int
+    alphas: AlphaResult | str
     grs: TestResult | str
     pesaran_yamagata: TestResult | str
     csrt: TestResult | str
@@ -48,6 +49,40 @@ class Evaluation:
     rank_test: TestResult | str
     fama_macbeth: TwoPassResult | str
     hj_distance: HJResult | str
+
+    def _alpha_table(self) -> report.Table:
+        a = self.alphas
+        title = "Time-series regression intercepts"
+        if isinstance(a, str):
+            return report.Table(title, notes=[f"Could not be computed: {a}."])
+        t_ols, t_rob = a.tstats("ols"), a.tstats("robust")
+        rel, share = a.relative_mean_absolute_alpha, a.unexplained_share
+        stats_note = f"A|a_i| = {100 * a.mean_absolute_alpha:.3f}%"
+        if rel is not None:
+            stats_note += f"; A|a_i|/A|r_i| = {rel:.2f}"
+        if share is not None:
+            stats_note += f"; A(a_i^2)/A(r_i^2), corrected for sampling error = {share:.2f}"
+        return report.Table(
+            title,
+            ("", "Alpha (%)", "OLS", "Robust", "R^2"),
+            [
+                (
+                    n,
+                    f"{100 * a.alphas[i]:.3f}",
+                    f"({t_ols[i]:.2f})",
+                    f"({t_rob[i]:.2f})",
+                    f"{a.rsquared[i]:.3f}",
+                )
+                for i, n in enumerate(a.names)
+            ],
+            [
+                "Regressions of each test asset's excess return on the factors. Alphas in percent per "
+                "period; t-statistics in parentheses from OLS and heteroskedasticity-robust standard errors. "
+                f"{stats_note}; average R^2 = {a.mean_rsquared:.3f} (statistics of Fama and French 2015; "
+                "r_i is asset i's mean return minus the average of the mean returns)."
+            ],
+            group=("t-statistic", 2, 2),
+        )
 
     def _tables(self) -> list[report.Table]:
         alpha = report.results_table(
@@ -95,7 +130,7 @@ class Evaluation:
                 group=("t-statistic", 2, len(SE_TYPES)),
                 figure=report.scatter_svg(fitted, fitted + fm.pricing_errors, fm.asset_names),
                 caption="Realised against fitted mean excess returns of the test assets. Fitted values "
-                "are from the two-pass regression in Table 3; the dashed line is the 45-degree line, and "
+                "are from the two-pass regression in Table 4; the dashed line is the 45-degree line, and "
                 "the vertical distance from it is the pricing error. The three largest pricing errors "
                 "are labelled.",
             )
@@ -121,7 +156,7 @@ class Evaluation:
                     ],
                 ),
             ]
-        return [alpha, ident, premia, *sdf]
+        return [self._alpha_table(), alpha, ident, premia, *sdf]
 
     def _meta(self) -> list[str]:
         fm = self.fama_macbeth
@@ -199,13 +234,14 @@ def evaluate(
     ``test_assets`` and ``factors`` are excess returns (non-traded factors work, but then the alpha
     tests do not test the model). The report holds:
 
+    - ``alphas``: each test asset's alpha, with the Fama and French (2015) summary statistics;
     - alpha tests: ``grs``, ``pesaran_yamagata``, ``csrt`` and ``bayes_alpha_test`` with its default prior;
     - identification: ``beta_test`` for each factor and ``rank_test``;
     - ``fama_macbeth`` risk premia with every standard error type;
     - ``hj_distance``, only if ``risk_free`` (the per-period risk-free rate, in the same units) is
       given, since it needs gross returns: ``1 + test_assets + risk_free``.
 
-    ``lags`` goes to the tests with Newey-West errors (``rank_test``, ``fama_macbeth``,
+    ``lags`` goes to the tests with Newey-West errors (``alphas``, ``rank_test``, ``fama_macbeth``,
     ``hj_distance``), and ``bootstrap`` and ``rng`` to ``rank_test`` and ``hj_distance``. A test
     that cannot run on these data (for example GRS with more assets than periods) is reported with
     the reason instead of a result. ``show()`` prints the report, ``summary()``, ``to_markdown()``
@@ -231,6 +267,7 @@ def evaluate(
         nobs=f.shape[0],
         n_factors=f.shape[1],
         n_assets=r.shape[1],
+        alphas=_run(lambda: alphas(test_assets, factors, lags=lags, dropna=dropna)),
         grs=_run(lambda: grs(test_assets, factors, dropna=dropna)),
         pesaran_yamagata=_run(lambda: pesaran_yamagata(test_assets, factors, dropna=dropna)),
         csrt=_run(lambda: csrt(test_assets, factors, dropna=dropna)),

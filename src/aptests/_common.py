@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import importlib
 from dataclasses import dataclass
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -152,25 +152,28 @@ class Estimates:
     """``std_errors``, ``tstats``, ``pvalues`` and ``conf_int`` from a result's ``cov`` dictionary."""
 
     cov: dict[str, Array]
+    _default_kind: ClassVar[str] = "misspecification_robust"
 
     def _estimates(self) -> Array:
         raise NotImplementedError
 
-    def std_errors(self, kind: str = "misspecification_robust") -> Array:
-        """Standard errors of the estimates for one of the covariance types in ``cov``."""
+    def std_errors(self, kind: str | None = None) -> Array:
+        """Standard errors of the estimates for one of the covariance types in ``cov`` (by default
+        ``"misspecification_robust"``, or ``"ols"`` for ``AlphaResult``)."""
+        kind = kind or self._default_kind
         if kind not in self.cov:
             raise ValueError(f"unknown standard-error type {kind!r}; use one of {', '.join(self.cov)}")
         return np.sqrt(np.diag(self.cov[kind]))
 
-    def tstats(self, kind: str = "misspecification_robust") -> Array:
+    def tstats(self, kind: str | None = None) -> Array:
         """t-statistics: the estimates divided by ``std_errors(kind)``."""
         return self._estimates() / self.std_errors(kind)
 
-    def pvalues(self, kind: str = "misspecification_robust") -> Array:
+    def pvalues(self, kind: str | None = None) -> Array:
         """Two-sided normal p-values of ``tstats(kind)``."""
         return 2 * stats.norm.sf(np.abs(self.tstats(kind)))
 
-    def conf_int(self, kind: str = "misspecification_robust", confidence_level: float = 0.95) -> Array:
+    def conf_int(self, kind: str | None = None, confidence_level: float = 0.95) -> Array:
         """Normal confidence intervals, shape (P, 2): the estimates -/+ z ``std_errors(kind)``."""
         check_level(confidence_level)
         z = stats.norm.ppf(0.5 + confidence_level / 2)

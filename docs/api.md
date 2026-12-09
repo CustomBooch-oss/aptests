@@ -14,6 +14,10 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ## Alpha tests
 
+::: aptests.alphas
+
+::: aptests.AlphaResult
+
 ::: aptests.grs
 
 ::: aptests.pesaran_yamagata

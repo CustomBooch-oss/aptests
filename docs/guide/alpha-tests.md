@@ -6,6 +6,33 @@ An alpha test asks whether a factor model prices a set of test assets. Each test
 
 and the null is that all \(\alpha_i = 0\). With traded factors (excess returns of portfolios), zero alphas mean the factors span the tangency portfolio of factors plus test assets.
 
+## Each asset's alpha: `alphas`
+
+The joint tests below say whether the alphas are zero together. `alphas` reports the alphas themselves, with standard errors, as in the first table of most papers:
+
+```python
+import numpy as np
+import aptests as apt
+
+rng = np.random.default_rng(0)
+factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+
+res = apt.alphas(portfolios, factors, lags=3)
+res.alphas, res.tstats()  # classical OLS t-statistics
+res.tstats("robust")  # Newey-West with 3 lags
+res.unexplained_share
+```
+
+The result also holds the betas, each regression's R-squared and the summary statistics of Fama and French (2015), with \(\bar r_i\) the asset's mean return minus the average of the mean returns and \(A\) an average across assets:
+
+- `mean_absolute_alpha`, \(A|a_i|\);
+- `relative_mean_absolute_alpha`, \(A|a_i| / A|\bar r_i|\): the alphas against the spread in mean returns there is to explain;
+- `unexplained_share`, \(A(\hat\alpha_i^2)/A(\hat\mu_i^2)\): the share of the cross-sectional variance of expected returns the model leaves unexplained, with \(\hat\alpha_i^2 = a_i^2 - s^2(a_i)\) and \(\hat\mu_i^2 = \bar r_i^2 - s^2(\bar r_i)\) removing sampling error, so it is akin to \(1 - R^2\) of expected returns on the model's;
+- `mean_rsquared`.
+
+On Kenneth French's 25 size/book-to-market portfolios over Fama and French's sample (July 1963 to December 2013), the three-factor model gives \(A|a_i|\) = 0.098% a month, a relative value of 0.53 and an unexplained share of 0.41; the five-factor model 0.094%, 0.51 and 0.28. Fama and French report 0.102%, 0.54 and 0.38, and 0.094%, 0.50 and 0.23. French's data have been revised since: the GRS statistics on the same months are 3.57 and 3.12, against the 3.62 and 2.84 in their Table 5.
+
 ## GRS
 
 The Gibbons, Ross and Shanken (1989) test is the standard choice:

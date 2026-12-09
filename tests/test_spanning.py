@@ -143,3 +143,81 @@ def test_robust_huberman_kandel_matches_the_statsmodels_wald_test_for_one_asset(
     assert (res.distribution, res.df) == ("chi2", (2.0,))
     with pytest.raises(ValueError, match="robust=True"):
         apt.huberman_kandel(r, f, lags=lags + 1)
+
+
+def _alpha_data(t: int = 300, n: int = 6, alpha: float = 0.001) -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((t, 3))
+    return alpha + f @ rng.uniform(0.5, 1.5, (3, n)) + 0.02 * rng.standard_normal((t, n)), f
+
+
+def test_alphas_match_statsmodels_ols_and_hac_regressions_asset_by_asset() -> None:
+    sm = pytest.importorskip("statsmodels.api")
+    r, f = _alpha_data()
+    res = apt.alphas(r, f, lags=3)
+    x = sm.add_constant(f)
+    for i in range(r.shape[1]):
+        ols = sm.OLS(r[:, i], x).fit()
+        hac = sm.OLS(r[:, i], x).fit(cov_type="HAC", cov_kwds={"maxlags": 3, "use_correction": False})
+        assert res.alphas[i] == pytest.approx(ols.params[0], rel=1e-12)
+        np.testing.assert_allclose(res.betas[i], ols.params[1:], rtol=1e-12)
+        assert res.std_errors()[i] == pytest.approx(ols.bse[0], rel=1e-12)  # "ols" is the default
+        assert res.std_errors("robust")[i] == pytest.approx(hac.bse[0], rel=1e-12)
+        assert res.rsquared[i] == pytest.approx(ols.rsquared, rel=1e-12)
+    assert res.tstats()[0] == pytest.approx(res.alphas[0] / res.std_errors("ols")[0])
+
+
+def test_alphas_fama_french_statistics_follow_their_definitions() -> None:
+    r, f = _alpha_data()
+    res = apt.alphas(r, f)
+    t = r.shape[0]
+    dev_t = r - r.mean(axis=1, keepdims=True)
+    dev = dev_t.mean(axis=0)
+    assert res.mean_absolute_alpha == pytest.approx(np.abs(res.alphas).mean())
+    assert res.relative_mean_absolute_alpha == pytest.approx(np.abs(res.alphas).mean() / np.abs(dev).mean())
+    alpha2 = (res.alphas**2 - res.std_errors("ols") ** 2).mean()
+    mu2 = (dev**2 - dev_t.var(axis=0, ddof=1) / t).mean()
+    assert res.unexplained_share == pytest.approx(alpha2 / mu2)
+    assert res.mean_rsquared == pytest.approx(res.rsquared.mean())
+
+
+def test_unexplained_share_is_near_zero_for_a_true_model_and_near_one_for_irrelevant_factors() -> None:
+    rng = np.random.default_rng(3)
+    t, n = 20_000, 10
+    f = 0.006 + 0.04 * rng.standard_normal((t, 1))
+    beta = np.linspace(0.5, 1.5, n)
+    priced = f @ beta[None, :] + 0.02 * rng.standard_normal((t, n))  # mean returns line up with betas
+    assert abs(apt.alphas(priced, f).unexplained_share) < 0.05
+    noise = 0.02 * rng.standard_normal((t, 1))
+    centred = priced - priced.mean()  # grand mean zero, so the alphas are the deviations themselves
+    assert apt.alphas(centred, noise).unexplained_share == pytest.approx(1.0, abs=0.05)
+
+
+def test_alphas_relative_statistics_are_none_when_they_cannot_be_estimated() -> None:
+    r, f = _alpha_data(n=1)
+    res = apt.alphas(r, f)
+    assert res.relative_mean_absolute_alpha is None and res.unexplained_share is None
+    assert "n/a" in res.summary()
+    r, f = _alpha_data(t=60, n=4, alpha=0.0)
+    r = r - r.mean(axis=0) + 0.005  # equal mean returns: no dispersion to explain
+    res = apt.alphas(r, f)
+    assert res.unexplained_share is None and res.relative_mean_absolute_alpha is None
+
+
+def test_alphas_keeps_names_and_tabulates_one_row_per_asset() -> None:
+    pd = pytest.importorskip("pandas")
+    r, f = _alpha_data()
+    res = apt.alphas(pd.DataFrame(r, columns=list("abcdef")), pd.DataFrame(f, columns=["mkt", "smb", "hml"]))
+    frame = res.to_frame()
+    assert (
+        list(frame.index) == list("abcdef")
+        and "beta_smb" in frame.columns
+        and "tstats_robust" in frame.columns
+    )
+    assert "A|a| =" in res.summary() and res.summary().splitlines()[2].startswith("a ")
+
+
+def test_alphas_needs_more_periods_than_regressors() -> None:
+    r, f = _alpha_data(t=4)
+    with pytest.raises(ValueError, match="T > K"):
+        apt.alphas(r, f)

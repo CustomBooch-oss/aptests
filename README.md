@@ -7,6 +7,7 @@ Asset-pricing tests in Python: the standard checks of a factor model, validated 
 | Question | Function |
 | :--- | :--- |
 | All the standard checks of a model, in one report? | `evaluate`: alpha tests, identification, Fama-MacBeth with every standard error, HJ distance |
+| What is each portfolio's alpha, and how much of the spread in average returns is left? | `alphas`: alphas with OLS and Newey-West t-statistics, and the Fama-French (2015) summary statistics |
 | Do the factors price these portfolios (all alphas zero)? | `grs` (exact F, or robust Wald), `kan_zhou_f1`, `pesaran_yamagata` (many assets, `N` can exceed `T`) |
 | Do the benchmark assets span the test assets' mean-variance frontier? | `huberman_kandel` (exact F, or GMM Wald robust to non-normality), `step_down` (`kan_zhou_f1` then `kan_zhou_f2`), `kempf_memmel` |
 | What are the factor risk premia, with honest standard errors? | `fama_macbeth`: Fama-MacBeth, Shanken, robust and misspecification-robust (Kan-Robotti-Shanken) errors, OLS or GLS, and the standard error of the cross-sectional R-squared; `csrt`: Shanken's cross-sectional test that the pricing errors are zero |
@@ -138,6 +139,7 @@ If you use aptests in research, please cite it: DOI [10.5281/zenodo.24988722](ht
 - Kan and Zhou (2012), Tests of mean-variance spanning, *Annals of Economics and Finance*.
 - Kempf and Memmel (2006), Estimating the global minimum variance portfolio, *Schmalenbach Business Review*.
 - Pesaran and Yamagata (2024), Testing for alpha in linear factor pricing models with a large number of securities, *Journal of Financial Econometrics*.
+- Fama and French (2015), A five-factor asset pricing model, *Journal of Financial Economics*.
 - Fama and MacBeth (1973), Risk, return, and equilibrium: empirical tests, *Journal of Political Economy*.
 - Shanken (1992), On the estimation of beta-pricing models, *Review of Financial Studies*.
 - Kan, Robotti and Shanken (2013), Pricing model performance and the two-pass cross-sectional regression methodology, *Journal of Finance*.
