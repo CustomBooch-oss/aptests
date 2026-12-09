@@ -52,7 +52,7 @@ ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --st
 - A single hypothesis test returns a `TestResult`, and a test run once per factor returns a tuple of them. Anything richer returns a frozen dataclass named `<Thing>Result` with a `summary()` method. A result that holds a table (one row per factor or series) also has `to_frame()`, and one with estimates and standard errors has `conf_int()`.
 - **Field names** are full words in snake_case and follow linearmodels and statsmodels where they have one: `risk_premia`, `params`, `std_errors`, `tstats`, `pvalues`, `rsquared`, `conf_int()`, `nobs`. The only abbreviations are `df`, `cov`, `nobs` and `pvalue`. Labels for rows are `names` (and `asset_names`), and counts are `n_<things>` or `nobs`. A field that holds another function's result is named after that function, as in `Evaluation.hj_distance`.
 - **`TestResult.name`**: the authors' names and the test for a test known by its authors (`"Kleibergen-Paap rank test"`, `"Ledoit-Wolf Sharpe ratio test"`). Otherwise use a sentence-case description, with the factor after a comma when there is one per factor (`"Beta test, mkt"`).
-- **`TestResult.distribution`** is one of `"F"`, `"chi2"`, `"normal"`, `"weighted chi2"` or `"<kind> bootstrap, <B> draws"`. `df` holds its degrees of freedom: `()` when there are none.
+- **`TestResult.distribution`** is one of `"F"`, `"chi2"`, `"normal"`, `"weighted chi2"`, `"conditional"` (a p-value conditional on another statistic, as for the CLR test) or `"<kind> bootstrap, <B> draws"`. `df` holds its degrees of freedom: `()` when there are none.
 - **`TestResult.null`** states the null in the paper's notation, in ASCII (`"alpha = 0"`, `"rank([1, B]) = K"`).
 
 ### Errors

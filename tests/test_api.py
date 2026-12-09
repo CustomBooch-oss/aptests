@@ -50,7 +50,7 @@ OPTIONS = {
 }
 TAIL = ["lags", "dropna", "bootstrap", "rng"]
 ABBREVIATIONS = {"df", "cov", "nobs", "pvalue"}
-DISTRIBUTIONS = re.compile(r"^(F|chi2|normal|weighted chi2|(wild|block) bootstrap, \d+ draws)$")
+DISTRIBUTIONS = re.compile(r"^(F|chi2|normal|weighted chi2|conditional|(wild|block) bootstrap, \d+ draws)$")
 
 
 @pytest.mark.parametrize("name", sorted(FUNCTIONS))
@@ -122,6 +122,11 @@ def _results() -> list[apt.TestResult]:
         apt.rank_test(r, f),
         apt.rank_test(r, f, bootstrap=9, rng=0),
         apt.premia_test(r, f, [0.005, 0.005]),
+        *(
+            apt.premia_test(r, f, [0.005, 0.005], method=m)
+            for m in ["grs_far", "gls_lm", "jgls", "fm_lm", "jfm"]
+        ),
+        apt.premia_test(r, f[:, :1], [0.005], method="clr"),
         apt.hj_distance(1 + r, f).test,
         apt.hj_distance(1 + r, f, bootstrap=9, rng=0).test,
         apt.sharpe_test(r[:, 0], r[:, 1]),
@@ -136,7 +141,9 @@ def test_test_results_use_the_conventional_labels() -> None:
         assert res.null and res.null.isascii(), res.null
         assert isinstance(res.statistic, float) and isinstance(res.pvalue, float)
         assert all(isinstance(d, int | float) for d in res.df)
-        assert (res.df == ()) == (res.distribution == "normal" or "bootstrap" in res.distribution)
+        assert (res.df == ()) == (
+            res.distribution in {"normal", "conditional"} or "bootstrap" in res.distribution
+        )
 
 
 def test_every_public_name_is_documented_in_the_api_reference() -> None:

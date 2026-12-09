@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import numpy as np
 from numpy.typing import ArrayLike
-from scipy import stats
+from scipy import integrate, stats
 
 from . import _bootstrap
 from ._common import (
@@ -251,6 +253,92 @@ def _ar(f: Array, r: Array, gamma: Array, lags: Lags) -> float:
     return float(t * err @ np.linalg.solve(_long_run(h, lags), err))
 
 
+PremiaMethod = Literal["ar", "grs_far", "gls_lm", "jgls", "fm_lm", "jfm", "clr"]
+_NAMES = {
+    "ar": "Anderson-Rubin premia test",
+    "grs_far": "Kleibergen-Zhan GRS-FAR test",
+    "gls_lm": "Kleibergen GLS-LM test",
+    "jgls": "Kleibergen JGLS test",
+    "fm_lm": "Kleibergen FM-LM test",
+    "jfm": "Kleibergen JFM test",
+    "clr": "Kleibergen CLR test",
+}
+
+
+def _kleibergen(f: Array, r: Array, gamma: Array) -> dict[str, float]:
+    """FAR and its parts at ``gamma``, i.i.d. errors (Kleibergen 2009; Kleibergen, Kong and Zhan 2023)."""
+    t, k = f.shape
+    fd, rd = f - f.mean(axis=0), r - r.mean(axis=0)
+    q = fd.T @ fd / t
+    cross = rd.T @ fd / t
+    b_hat = np.linalg.solve(q, cross.T).T
+    resid = rd - fd @ b_hat.T
+    sigma = resid.T @ resid / (t - k - 1)
+    z = fd + gamma  # under H0, R_t = B (F_t - mean + gamma) + U_t: restricted least squares, no intercept
+    b_til = np.linalg.solve(z.T @ z / t, (r.T @ z / t).T).T
+    scale = t * (1.0 + gamma @ np.linalg.solve(q, gamma))  # T / (1 - gamma' Q(gamma)^-1 gamma)
+    e = r.mean(axis=0) - b_til @ gamma
+    si_e, si_b = np.linalg.solve(sigma, e), np.linalg.solve(sigma, b_til)
+    far = scale * e @ si_e
+    g = b_til.T @ si_e
+    gls_lm = scale * g @ np.linalg.solve(b_til.T @ si_b, g)
+    h = b_til.T @ e
+    fm_lm = scale * h @ np.linalg.solve(b_til.T @ sigma @ b_til, h)
+    rank = t * float(np.squeeze(b_til.T @ si_b)) * (q[0, 0] + gamma[0] ** 2) if k == 1 else np.nan
+    return {"far": far, "gls_lm": gls_lm, "fm_lm": fm_lm, "rank": rank}
+
+
+def _clr_pvalue(clr: float, rank: float, n: int) -> float:
+    """P(CLR > clr | rank) from Kleibergen's (2009) limit with one factor: chi2(1) and chi2(n - 1) parts."""
+    if clr <= 0:
+        return 1.0
+    top = clr + rank  # beyond it the chi2(n - 1) part alone exceeds clr
+    tail = stats.chi2.sf(top, n - 1)
+    upper = min(top, float(stats.chi2.isf(1e-17, n - 1)))  # past it the chi2(n - 1) density is negligible
+    body, _ = integrate.quad(
+        lambda b: stats.chi2.pdf(b, n - 1) * stats.chi2.sf(clr * (top - b) / top, 1), 0.0, upper, limit=200
+    )
+    return float(min(1.0, body + tail))
+
+
+def _premia(
+    f: Array, r: Array, gamma: Array, method: str, lags: Lags
+) -> tuple[float, float, str, tuple[int, ...]]:
+    """Statistic, p-value, distribution and degrees of freedom of ``method`` at ``gamma``."""
+    t, k = f.shape
+    n = r.shape[1]
+    if method == "ar":
+        stat = _ar(f, r, gamma, lags)
+        return stat, float(stats.chi2.sf(stat, n)), "chi2", (n,)
+    if lags != 0:
+        raise ValueError(f"method={method!r} assumes errors independent over time; it takes no lags")
+    if method in {"jgls", "jfm", "clr"} and n <= k:
+        raise ValueError(f"method={method!r} needs more test assets than factors (after intercept); got {n}")
+    if method == "clr" and k != 1:
+        raise ValueError("method='clr' handles one-factor models")
+    s = _kleibergen(f, r, gamma)
+    if method == "grs_far":  # Kleibergen, Kong and Zhan (2023), Theorem 2
+        stat = (t - k - n) / ((t - k - 1) * n) * s["far"]
+        return stat, float(stats.f.sf(stat, n, t - k - n)), "F", (n, t - k - n)
+    if method == "gls_lm":
+        return s["gls_lm"], float(stats.chi2.sf(s["gls_lm"], k)), "chi2", (k,)
+    if method == "jgls":  # Theorem 4
+        stat = (t - n) / ((t - k - 1) * (n - k)) * (s["far"] - s["gls_lm"])
+        return stat, float(stats.f.sf(stat, n - k, t - n)), "F", (n - k, t - n)
+    if method == "fm_lm":  # Theorem 6
+        stat = (t - 2 * k) / ((t - k - 1) * k) * s["fm_lm"]
+        return stat, float(stats.f.sf(stat, k, t - 2 * k)), "F", (k, t - 2 * k)
+    if method == "jfm":
+        stat = s["far"] - s["fm_lm"]
+        return stat, float(stats.chi2.sf(stat, n - k)), "chi2", (n - k,)
+    if method == "clr":
+        far, rank = s["far"], s["rank"]
+        root = np.sqrt(max((far + rank) ** 2 - 4 * rank * (far - s["gls_lm"]), 0.0))  # >= 0 up to rounding
+        stat = 0.5 * (far - rank + root)
+        return float(stat), _clr_pvalue(float(stat), rank, n), "conditional", ()
+    raise ValueError(f"method must be one of {', '.join(map(repr, _NAMES))}; got {method!r}")
+
+
 def _premia_inputs(
     factors: ArrayLike, test_assets: ArrayLike, intercept: bool, dropna: bool
 ) -> tuple[Array, Array, int]:
@@ -272,6 +360,7 @@ def premia_test(
     factors: ArrayLike,
     risk_premia: ArrayLike,
     *,
+    method: PremiaMethod = "ar",
     intercept: bool = True,
     lags: Lags = 0,
     dropna: bool = False,
@@ -294,17 +383,36 @@ def premia_test(
     useless. Inverting it (``premia_confidence_set``) gives confidence sets that are unbounded
     when the data cannot pin a premium down. It also rejects when the model misprices the assets
     at every \(\gamma\), so an empty confidence set is evidence of misspecification.
+
+    ``method`` chooses the statistic. ``"ar"`` (the default) is the one above, robust to
+    heteroskedasticity and, with ``lags``, autocorrelation. The others assume errors that are
+    independent over time with constant covariance (no ``lags``), as in Kleibergen (2009), and use
+    the finite-sample distributions under normality of Kleibergen, Kong and Zhan (2023) where they
+    exist:
+
+    - ``"grs_far"``: the same factor Anderson-Rubin statistic with its exact F distribution
+      (Kleibergen and Zhan 2020), which keeps its size when T is not much larger than N;
+    - ``"gls_lm"`` and ``"fm_lm"``: Lagrange-multiplier statistics with K degrees of freedom instead
+      of N, so more powerful when the premia are identified (FM-LM with an exact F distribution);
+    - ``"jgls"`` and ``"jfm"``: the rest of the AR statistic, which tests whether the model prices
+      the assets at ``risk_premia`` (JGLS with an exact F distribution);
+    - ``"clr"``: the conditional likelihood ratio test for one factor, which is as powerful as GLS-LM
+      when the factor is strong and as robust as AR when it is weak; its p-value is conditional on
+      the strength of the betas.
     """
     check_lags(lags)
-    f, r, n = _premia_inputs(factors, test_assets, intercept, dropna)
+    f, r, _ = _premia_inputs(factors, test_assets, intercept, dropna)
     g = np.atleast_1d(np.asarray(risk_premia, dtype=np.float64))
     if g.shape != (f.shape[1],):
         raise ValueError(f"risk_premia needs one premium per factor ({f.shape[1]}); got shape {g.shape}")
     if not np.all(np.isfinite(g)):
         raise ValueError("risk_premia contains NaN or infinite values")
-    stat = _ar(f, r, g, lags)
-    null = "gamma_1 = " + ", ".join(f"{v:g}" for v in g)
-    return TestResult("Anderson-Rubin premia test", stat, float(stats.chi2.sf(stat, n)), "chi2", (n,), null)
+    if method not in _NAMES:
+        raise ValueError(f"method must be one of {', '.join(map(repr, _NAMES))}; got {method!r}")
+    stat, p, dist, df = _premia(f, r, g, method, lags)
+    value = ", ".join(f"{v:g}" for v in g)
+    null = f"E[R] = B gamma_1 at gamma_1 = {value}" if method in {"jgls", "jfm"} else f"gamma_1 = {value}"
+    return TestResult(_NAMES[method], stat, p, dist, df, null)
 
 
 def premia_confidence_set(
@@ -313,6 +421,7 @@ def premia_confidence_set(
     grid: ArrayLike,
     *,
     confidence_level: float = 0.95,
+    method: Literal["ar", "grs_far", "gls_lm", "fm_lm", "clr"] = "ar",
     intercept: bool = True,
     lags: Lags = 0,
     dropna: bool = False,
@@ -322,17 +431,22 @@ def premia_confidence_set(
     Returns the values in ``grid`` that ``premia_test`` does not reject at ``1 - confidence_level``. The set
     has the stated coverage whether or not the factor is weak; it can be unbounded (the whole grid)
     when the factor's betas are too small to identify its premium, and empty when no premium makes
-    the model price the assets. Choose a ``grid`` wide enough to show which.
+    the model price the assets. Choose a ``grid`` wide enough to show which. ``method`` is as in
+    ``premia_test``; a set from ``"gls_lm"`` or ``"fm_lm"`` also contains the points where the model
+    fits worst, since their statistics are zero wherever the AR statistic is flat.
     """
     check_level(confidence_level)
     check_lags(lags)
     values = np.asarray(grid, dtype=np.float64).ravel()
     if values.size == 0 or not np.all(np.isfinite(values)):
         raise ValueError("grid must be a non-empty array of finite values")
-    f, r, n = _premia_inputs(factors, test_assets, intercept, dropna)
+    f, r, _ = _premia_inputs(factors, test_assets, intercept, dropna)
     if f.shape[1] != 1:
         raise ValueError("premia_confidence_set handles one-factor models; use premia_test for more")
-    crit = stats.chi2.ppf(confidence_level, n)
-    keep = np.array([_ar(f, r, np.array([v]), lags) <= crit for v in values], dtype=bool)
+    if method not in {"ar", "grs_far", "gls_lm", "fm_lm", "clr"}:
+        raise ValueError(f"method must be 'ar', 'grs_far', 'gls_lm', 'fm_lm' or 'clr'; got {method!r}")
+    keep = np.array(
+        [_premia(f, r, np.array([v]), method, lags)[1] >= 1 - confidence_level for v in values], dtype=bool
+    )
     out: Array = values[keep]
     return out

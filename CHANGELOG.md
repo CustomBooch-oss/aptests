@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0 (unreleased)
+
+Added:
+
+- `premia_test(..., method=)` and `premia_confidence_set(..., method=)`: Kleibergen's (2009) tests of the risk premia besides the default Anderson-Rubin-type test: GLS-LM and FM-LM (K degrees of freedom, so more power with many assets), JGLS and JFM (whether the model prices the assets at the given premia) and, for one factor, the conditional likelihood ratio test (CLR, with a conditional p-value computed by numerical integration). They assume i.i.d. errors and use the exact distributions under normality of Kleibergen, Kong and Zhan (2023) where they exist: `"grs_far"` (exact F version of the factor AR test, Kleibergen and Zhan 2020), JGLS and FM-LM. Checked against Julian Thimme's code to 1e-11; see the validation page.
+- `TestResult.distribution` can be `"conditional"`.
+
 ## 1.0.0 (2026-12-09)
 
 The first stable release. From 1.0 the public API follows semantic versioning; see [Stability](https://custombooch-oss.github.io/aptests/stability/).

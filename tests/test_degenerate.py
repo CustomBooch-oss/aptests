@@ -42,6 +42,10 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "rank_test": lambda r, f: apt.rank_test(r, f),
     "rank_test no intercept": lambda r, f: apt.rank_test(r, f, intercept=False),
     "premia_test": lambda r, f: apt.premia_test(r, f, np.full(np.shape(f)[1], 0.005)),
+    "premia_test gls_lm": lambda r, f: apt.premia_test(r, f, np.full(np.shape(f)[1], 0.005), method="gls_lm"),
+    "premia_test grs_far": lambda r, f: apt.premia_test(
+        r, f, np.full(np.shape(f)[1], 0.005), method="grs_far"
+    ),
     "fama_macbeth": lambda r, f: apt.fama_macbeth(r, f),
     "csrt": lambda r, f: apt.csrt(r, f),
     "csrt robust": lambda r, f: apt.csrt(r, f, robust=True),
@@ -140,6 +144,8 @@ def test_results_are_the_same_in_percent_and_in_decimal_units() -> None:
             "hj_distance_test",
             "evaluate",
             "premia_test",
+            "premia_test gls_lm",
+            "premia_test grs_far",
         ):  # gross returns, and gamma, scale
             continue
         a, b = call(R, F), call(100 * R, 100 * F)

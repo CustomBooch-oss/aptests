@@ -208,3 +208,87 @@ def test_premia_test_input_validation() -> None:
         apt.premia_confidence_set(r, f, [0.0], confidence_level=1.0)
     with pytest.raises(ValueError, match="one-factor"):
         apt.premia_confidence_set(r, np.hstack([f, f**2]), [0.0])
+
+
+def _iid_priced(seed: int, t: int, n: int, scale: float, gamma: float) -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(seed)
+    f = rng.normal(0.5, 4.0, (t, 1))
+    b = scale * rng.normal(1.0, 0.5, n)
+    return f, gamma * b + (f - f.mean()) * b + rng.normal(0.0, 3.0, (t, n))
+
+
+KLEIBERGEN = ["grs_far", "gls_lm", "jgls", "fm_lm", "jfm", "clr"]
+
+
+def test_kleibergen_statistics_split_the_factor_ar_statistic() -> None:
+    f, r = _iid_priced(0, 200, 8, 1.0, 0.3)
+    t, k, n = 200, 1, 8
+
+    def raw(method: str) -> float:
+        res = apt.premia_test(r, f, [0.5], method=method, intercept=False)
+        scale = {
+            "grs_far": (t - k - n) / ((t - k - 1) * n),
+            "jgls": (t - n) / ((t - k - 1) * (n - k)),
+            "fm_lm": (t - 2 * k) / ((t - k - 1) * k),
+        }.get(method, 1.0)
+        return res.statistic / scale
+
+    assert raw("gls_lm") + raw("jgls") == pytest.approx(raw("grs_far"), rel=1e-10)
+    assert raw("fm_lm") + raw("jfm") == pytest.approx(raw("grs_far"), rel=1e-10)
+
+
+def test_clr_pvalue_moves_between_its_two_limits() -> None:
+    from aptests.identification import _clr_pvalue
+
+    assert _clr_pvalue(15.0, 0.0, 10) == pytest.approx(stats.chi2.sf(15.0, 10), rel=1e-9)
+    assert _clr_pvalue(3.0, 1e9, 10) == pytest.approx(stats.chi2.sf(3.0, 1), rel=1e-6)
+    pvalues = [_clr_pvalue(3.0, rank, 10) for rank in [0.0, 1.0, 10.0, 100.0, 1e4]]
+    assert pvalues == sorted(pvalues, reverse=True)
+
+
+@pytest.mark.parametrize("method", ["grs_far", "gls_lm", "jgls", "clr"])
+def test_invariant_kleibergen_tests_do_not_depend_on_which_asset_comes_last(method: str) -> None:
+    f, r = _iid_priced(1, 300, 6, 1.0, 0.5)
+    a = apt.premia_test(r, f, [0.2], method=method).statistic
+    assert apt.premia_test(r[:, ::-1], f, [0.2], method=method).statistic == pytest.approx(a, rel=1e-9)
+
+
+@pytest.mark.parametrize("scale", [1.0, 0.0])
+def test_exact_kleibergen_tests_keep_their_size_however_weak_the_factor(scale: float) -> None:
+    # T close to N, where the chi-square versions over-reject and the exact F versions should not
+    draws = [_iid_priced(s, 40, 20, scale, 0.5) for s in range(1500)]
+    for method in ["grs_far", "jgls", "fm_lm"]:
+        p = np.array([apt.premia_test(r, f, [0.5], method=method, intercept=False).pvalue for f, r in draws])
+        assert 0.035 < np.mean(p < 0.05) < 0.065, method
+
+
+def test_clr_and_gls_lm_reject_a_wrong_premium_that_ar_misses_with_many_assets() -> None:
+    p = {m: [] for m in ["grs_far", "gls_lm", "clr"]}
+    for s in range(200):
+        f, r = _iid_priced(s, 240, 25, 1.0, 0.5)
+        for m in p:
+            p[m].append(apt.premia_test(r, f, [0.6], method=m, intercept=False).pvalue < 0.05)
+    assert np.mean(p["gls_lm"]) > np.mean(p["grs_far"]) + 0.3  # about 0.83 against 0.27
+    assert np.mean(p["clr"]) > np.mean(p["grs_far"]) + 0.3
+
+
+def test_premia_confidence_set_accepts_every_premia_method() -> None:
+    f, r = _iid_priced(2, 600, 10, 1.0, 0.5)
+    grid = np.linspace(-1.5, 2.5, 81)
+    for method in ["ar", "grs_far", "gls_lm", "fm_lm", "clr"]:
+        kept = apt.premia_confidence_set(r, f, grid, method=method)
+        assert kept.min() < 0.5 < kept.max(), method
+
+
+def test_kleibergen_method_validation() -> None:
+    f, r = _iid_priced(3, 100, 4, 1.0, 0.5)
+    with pytest.raises(ValueError, match="method must be one of"):
+        apt.premia_test(r, f, [0.1], method="klm")
+    with pytest.raises(ValueError, match="takes no lags"):
+        apt.premia_test(r, f, [0.1], method="gls_lm", lags=2)
+    with pytest.raises(ValueError, match="one-factor"):
+        apt.premia_test(r, np.hstack([f, f**2]), [0.1, 0.0], method="clr")
+    with pytest.raises(ValueError, match="more test assets than factors"):
+        apt.premia_test(r[:, :2], f, [0.1], method="jgls")
+    with pytest.raises(ValueError, match="method must be"):
+        apt.premia_confidence_set(r, f, [0.0], method="jgls")

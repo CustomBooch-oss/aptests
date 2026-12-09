@@ -21,6 +21,7 @@ from pathlib import Path
 import numpy as np
 
 OUT = Path(__file__).parents[1] / "tests" / "data" / "thimme_reference.json"
+PREMIA = [0.004, -0.002]  # the premia at which the Kleibergen tests are evaluated
 
 
 def panel(seed: int) -> tuple[np.ndarray, np.ndarray]:
@@ -42,9 +43,17 @@ def main() -> None:
     src = (lag0 / "Omnibus.py").read_text(encoding="utf-8")
     assert src.count("    lags = 3 ") == 1
     (lag0 / "Omnibus0.py").write_text(src.replace("    lags = 3 ", "    lags = 0 "), encoding="utf-8")
+    # Kleibergen tests: excess returns, 0 lags; two run-time fixes (np.NaN is gone in NumPy 2, and its
+    # Lambda0 == 0 check fails for a vector of premia). Its formulas are untouched.
+    kz = src.replace("    lags = 3 ", "    lags = 0 ").replace("    excess_ret = 0 ", "    excess_ret = 1 ")
+    kz = kz.replace("np.NaN", "np.nan").replace(
+        "Lambda0 == 0 and", "(np.ndim(Lambda0) == 0 and Lambda0 == 0) and"
+    )
+    (lag0 / "OmnibusKZ.py").write_text(kz, encoding="utf-8")
     sys.path[:0] = [sys.argv[1], str(lag0)]
     from Omnibus import omnibus  # type: ignore[import-not-found]
     from Omnibus0 import omnibus as omnibus0  # type: ignore[import-not-found]
+    from OmnibusKZ import omnibus as omnibus_kz  # type: ignore[import-not-found]
 
     def real(x: object) -> list[float]:
         return [float(v) for v in np.real(np.asarray(x, dtype=complex)).ravel()]
@@ -65,6 +74,19 @@ def main() -> None:
             "csrt_q_iid": real(omnibus0(r, f, 5.10)["Test"]),
             "csrt_p_finite_iid": real(omnibus0(r, f, 5.10)["pval"]),
         }
+        # Kleibergen (2009) and Kleibergen, Kong and Zhan (2023) at gamma = PREMIA, no intercept.
+        lam = np.array(PREMIA)[:, None]
+        for key, method in [
+            ("grs_far", 4.09),
+            ("far_chi2", 4.10),
+            ("gls_lm", 4.12),
+            ("jgls_f", 4.13),
+            ("fm_lm_f", 4.15),
+            ("jfm", 4.18),
+        ]:
+            res = omnibus_kz(r, f, method, lam)
+            out[str(seed)][key] = real(res["Test"])
+            out[str(seed)][key + "_p"] = real(res["pval"])
     OUT.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
     shutil.rmtree(lag0)
     print(f"wrote {OUT}")

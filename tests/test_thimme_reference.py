@@ -48,3 +48,20 @@ def test_csrt_and_robust_grs_match_thimme(seed: str) -> None:
     assert finite.statistic == pytest.approx(ref["csrt_q_iid"][0] * (t - n + 1) / (n - k - 1), rel=1e-12)
     assert finite.pvalue == pytest.approx(ref["csrt_p_finite_iid"][0], rel=1e-4)  # his p is 1 - cdf
     assert apt.grs(r, f, robust=True, lags=3).statistic == pytest.approx(ref["grs_wald_nw3"][0], rel=1e-12)
+
+
+@pytest.mark.parametrize("seed", sorted(REF))
+def test_kleibergen_premia_tests_match_thimme(seed: str) -> None:
+    from thimme_reference import PREMIA
+
+    r, f = panel(int(seed))
+    ref = REF[seed]
+    for method, key in [("grs_far", "grs_far"), ("gls_lm", "gls_lm"), ("fm_lm", "fm_lm_f"), ("jfm", "jfm")]:
+        res = apt.premia_test(r, f, PREMIA, method=method, intercept=False)
+        assert res.statistic == pytest.approx(ref[key][0], rel=1e-10), method
+        assert res.pvalue == pytest.approx(ref[key + "_p"][0], rel=1e-8, abs=1e-12), method
+    # JGLS: same statistic; Thimme's p-value uses one denominator degree of freedom fewer than Theorem 4
+    # of Kleibergen, Kong and Zhan (2023) (T - m), which also scales the statistic.
+    assert apt.premia_test(r, f, PREMIA, method="jgls", intercept=False).statistic == pytest.approx(
+        ref["jgls_f"][0], rel=1e-10
+    )

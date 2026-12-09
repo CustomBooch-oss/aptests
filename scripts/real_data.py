@@ -143,6 +143,10 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
                 out[f"fm_{weighting}/{tag}.r2_std_error"] = fm.rsquared_std_error
             fm = apt.fama_macbeth(r, f)
             put(f"premia/{tag}", apt.premia_test(r, f, fm.risk_premia[1:], lags=3))
+            for method in ["grs_far", "gls_lm", "jgls", "fm_lm", "jfm"] + (
+                ["clr"] if f.shape[1] == 1 else []
+            ):
+                put(f"premia_{method}/{tag}", apt.premia_test(r, f, fm.risk_premia[1:], method=method))
             hj = apt.hj_distance(gross, f, lags=3)
             out[f"hj/{tag}.dist"] = hj.distance
             put(f"hj/{tag}", hj.test)

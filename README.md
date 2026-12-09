@@ -11,7 +11,7 @@ Asset-pricing tests in Python: the standard checks of a factor model, validated 
 | Do the factors price these portfolios (all alphas zero)? | `grs` (exact F, or robust Wald), `kan_zhou_f1`, `pesaran_yamagata` (many assets, `N` can exceed `T`) |
 | Do the benchmark assets span the test assets' mean-variance frontier? | `huberman_kandel` (exact F, or GMM Wald robust to non-normality), `step_down` (`kan_zhou_f1` then `kan_zhou_f2`), `kempf_memmel` |
 | What are the factor risk premia, with honest standard errors? | `fama_macbeth`: Fama-MacBeth, Shanken, robust and misspecification-robust (Kan-Robotti-Shanken) errors, OLS or GLS, and the standard error of the cross-sectional R-squared; `csrt`: Shanken's cross-sectional test that the pricing errors are zero |
-| Is a factor useless, or are the premia not identified? | `beta_test` (exact F, or robust Wald), `rank_test` (Kleibergen-Paap rank test of `[1, B]`), `premia_test` and `premia_confidence_set` (Anderson-Rubin-type premia test, valid for weak factors) |
+| Is a factor useless, or are the premia not identified? | `beta_test` (exact F, or robust Wald), `rank_test` (Kleibergen-Paap rank test of `[1, B]`), `premia_test` and `premia_confidence_set` (Anderson-Rubin-type premia test, valid for weak factors, and Kleibergen's GLS-LM, FM-LM, J and CLR tests with exact small-sample versions) |
 | Which of two models prices the assets better? | `rsquared_test` (cross-sectional R-squared, Kan-Robotti-Shanken), `hj_distance_test` (HJ distance, Kan-Robotti), `sharpe_model_test` (maximum Sharpe ratio of traded factors, Barillas-Kan-Robotti-Shanken); nested or non-nested |
 | How far is a linear SDF from pricing the assets? | `hj_distance`: Hansen-Jagannathan distance, the Jagannathan-Wang test, and misspecification-robust standard errors of the SDF coefficients |
 | Is one Sharpe ratio higher than another, and how precise is each? | `sharpe_ratio` (robust confidence intervals), `sharpe_test` (Ledoit-Wolf test of a difference) |
@@ -154,6 +154,8 @@ If you use aptests in research, please cite it: DOI [10.5281/zenodo.24988722](ht
 - Gospodinov, Kan and Robotti (2017), Spurious inference in reduced-rank asset-pricing models, *Econometrica*.
 - Anderson and Rubin (1949), Estimation of the parameters of a single equation in a complete system of stochastic equations, *Annals of Mathematical Statistics*.
 - Kleibergen (2009), Tests of risk premia in linear factor models, *Journal of Econometrics*.
+- Kleibergen and Zhan (2020), Robust inference for consumption-based asset pricing, *Journal of Finance*.
+- Kleibergen, Kong and Zhan (2023), Identification robust testing of risk premia in finite samples, *Journal of Financial Econometrics*.
 - Hall and Horowitz (1996), Bootstrap critical values for tests based on generalized-method-of-moments estimators, *Econometrica*.
 - Lo (2002), The statistics of Sharpe ratios, *Financial Analysts Journal*.
 - Jobson and Korkie (1981), Performance hypothesis testing with the Sharpe and Treynor measures, *Journal of Finance*.
@@ -167,6 +169,6 @@ If you use aptests in research, please cite it: DOI [10.5281/zenodo.24988722](ht
 
 ## Status
 
-Stable: from 1.0 the public API follows semantic versioning (see [Stability](https://custombooch-oss.github.io/aptests/stability/)). Planned next: Kleibergen's (2009) KLM and GLR tests of the risk premia (the Anderson-Rubin-type test is `premia_test`), the GMM SDF estimator with identification checks (Burnside 2011; Gospodinov, Kan and Robotti 2014), and diagnostic plots. The posterior probabilities across many non-nested models in Section 3 of Barillas and Shanken (2018) are deliberately left out: Chib, Zeng and Zhao (2020) show that under these priors they are not well defined.
+Stable: from 1.0 the public API follows semantic versioning (see [Stability](https://custombooch-oss.github.io/aptests/stability/)). Planned next: the GMM SDF estimator with identification checks (Burnside 2011; Gospodinov, Kan and Robotti 2014), and diagnostic plots. The posterior probabilities across many non-nested models in Section 3 of Barillas and Shanken (2018) are deliberately left out: Chib, Zeng and Zhao (2020) show that under these priors they are not well defined.
 
 MIT licensed.

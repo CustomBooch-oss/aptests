@@ -71,6 +71,27 @@ print(len(apt.premia_confidence_set(assets, noise[:, None], grid)))  # the whole
 
 The set is the whole grid when the factor is useless, which is the honest answer. It is empty when no premium prices the assets, which points to misspecification, because the test rejects a misspecified model at every \(\gamma\). With many assets the test can lose power, as any test with \(N - 1\) degrees of freedom does.
 
+### More power, and small samples: `method`
+
+Kleibergen (2009) splits the factor Anderson-Rubin (FAR) statistic into a part that tests the premia and a part that tests whether the model prices the assets at all. Kleibergen, Kong and Zhan (2023) give their exact distributions when the errors are normal. `method` chooses among them. All but `"ar"` assume errors independent over time with constant covariance, so they take no `lags`:
+
+| `method` | Tests | Distribution | Use when |
+|---|---|---|---|
+| `"ar"` (default) | premia, and the model at them | \(\chi^2_{N-1}\), robust to heteroskedasticity and (with `lags`) autocorrelation | errors are not i.i.d. |
+| `"grs_far"` | the same, i.i.d. errors | exact \(F_{N-1,\,T-K-N+1}\) (Kleibergen and Zhan 2020) | T is not much larger than N |
+| `"gls_lm"` | the premia only | \(\chi^2_K\) | the factor may be strong and N is large: more power than FAR |
+| `"fm_lm"` | the premia only, Fama-MacBeth weights | exact \(F_{K,\,T-2K}\), whatever N | many assets and short samples |
+| `"jgls"`, `"jfm"` | the model at the given premia | exact \(F_{N-K-1,\,T-N+1}\) (JGLS), \(\chi^2_{N-K-1}\) (JFM) | a pre-test before GLS-LM or FM-LM |
+| `"clr"` | the premia, one factor | conditional on the strength of the betas | a powerful choice that stays valid for weak factors, when errors are i.i.d. |
+
+The LM statistics have K degrees of freedom instead of N - 1, so with many assets they reject wrong premia far more often than FAR: in simulations with 25 assets and T = 240, GLS-LM and CLR rejected a premium 0.1 away from the truth 83% of the time, FAR 27%. But an LM statistic is also zero where the FAR statistic is at a maximum, so on its own it can accept premia where the model fits worst. Kleibergen (2009) therefore pairs it with the J statistic as a pre-test, or uses CLR, which behaves like GLS-LM when the betas are large and like FAR when they are small. FM-LM and JFM, like Fama-MacBeth with OLS weights, change with which asset is subtracted when `intercept=True`, sometimes by a factor of three or more; the others do not. With an intercept, prefer GLS-LM, JGLS or CLR.
+
+```python
+for method in ["grs_far", "gls_lm", "jgls", "clr"]:
+    print(method, apt.premia_test(assets, market[:, None], [0.006], method=method).pvalue)
+print(apt.premia_confidence_set(assets, market[:, None], grid, method="clr").max())
+```
+
 ## On real data
 
 For the Fama-French three-factor model on the 25 size and book-to-market portfolios, all three factors have betas (F above 1,600) and the rank test rejects reduced rank strongly, so the premia are identified. See the [example](../fama-french.md).
