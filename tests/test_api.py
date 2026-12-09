@@ -176,3 +176,13 @@ def test_every_public_function_has_a_one_sentence_summary() -> None:
     for name, fn in FUNCTIONS.items():
         first = (fn.__doc__ or "").strip().splitlines()[0]
         assert first.endswith(".") and len(first) <= 110, name
+
+
+def test_the_version_has_one_source_and_the_citation_file_matches_it() -> None:
+    import tomllib
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    version = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    assert apt.__version__ == version  # fails on a stale editable install too: reinstall
+    assert f"version: {version}" in (root / "CITATION.cff").read_text(encoding="utf-8").splitlines()

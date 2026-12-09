@@ -7,6 +7,8 @@ alpha test, tests for useless factors and identification, Sharpe-ratio inference
 multiple-testing adjustments, and model comparison by cross-sectional R-squared, Sharpe ratio and HJ distance.
 """
 
+from importlib import metadata as _metadata
+
 from ._common import TestResult
 from .bayes import BayesAlphaResult, bayes_alpha_test
 from .compare import hj_distance_test, rsquared_test, sharpe_model_test
@@ -29,7 +31,8 @@ from .spanning import (
 from .three_pass import ThreePassResult, giglio_xiu
 from .two_pass import SE_TYPES, TwoPassResult, csrt, fama_macbeth, rsquared_value_test, traded_premia_test
 
-__version__ = "1.0.0"
+# One source for the version: pyproject.toml, read from the installed package metadata.
+__version__ = _metadata.version("aptests")
 
 __all__ = [
     "SE_TYPES",

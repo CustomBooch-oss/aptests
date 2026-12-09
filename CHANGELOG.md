@@ -21,6 +21,7 @@ Added:
 
 Changed:
 
+- `aptests.__version__` is read from the installed package metadata, so the version is set only in pyproject.toml; a test checks that CITATION.cff matches it, and the PyPI publish workflow runs the test suite before it builds.
 - Python 3.11 or newer: Python 3.10 reached its end of life in October 2026 (see the stability policy). Python 3.15 is now tested.
 
 Fixed:
