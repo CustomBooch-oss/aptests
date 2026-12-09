@@ -43,10 +43,11 @@ class TwoPassResult:
     nobs: int
 
     def se(self, kind: str = "misspecification_robust") -> Array:
-        """Standard errors of ``gamma`` for one of the covariance types."""
+        """Standard errors of ``gamma`` for one of the covariance types in ``SE_TYPES``."""
         return np.sqrt(np.diag(self.cov[kind]))
 
     def tstat(self, kind: str = "misspecification_robust") -> Array:
+        """t-statistics ``gamma / se(kind)`` for one of the covariance types in ``SE_TYPES``."""
         return self.gamma / self.se(kind)
 
 
@@ -83,7 +84,7 @@ def fama_macbeth(
     estimated weight matrix), which is the asymptotic variance of Kan, Robotti and Shanken (2013)
     and remains valid when the model does not price the assets exactly.
 
-    :return: a :class:`TwoPassResult`.
+    :return: a ``TwoPassResult``.
     """
     f, r = paired(factors, test_assets, "factors", "test_assets")
     t, k = f.shape

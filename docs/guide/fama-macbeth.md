@@ -5,7 +5,7 @@
 1. **First pass.** Regress each test asset on the factors over the full sample to get betas \(\hat B\).
 2. **Second pass.** Regress mean returns on the betas: \(\hat\gamma = (X'WX)^{-1}X'W\bar R\), with \(X = [\mathbf 1, \hat B]\).
 
-Fama and MacBeth (1973) run the second pass every period and average. With full-sample betas this gives exactly the same \(\hat\gamma\), and aptests reports it either way.
+Fama and MacBeth (1973) run the second pass every period and average. With full-sample betas this gives exactly the same \(\hat\gamma\), so aptests computes it in one step.
 
 ```python
 import numpy as np
@@ -32,7 +32,7 @@ for kind in ("fama_macbeth", "shanken", "robust", "misspecification_robust"):
 
 | `kind` | Accounts for estimated betas | Heteroskedasticity / autocorrelation | Valid if the model misprices the assets |
 |---|---|---|---|
-| `"fama_macbeth"` | no | via the time series of estimates | no |
+| `"fama_macbeth"` | no | heteroskedasticity, through the time series of estimates; no autocorrelation | no |
 | `"shanken"` | yes (Shanken 1992) | no (i.i.d. homoskedastic) | no |
 | `"robust"` | yes | yes (`lags` for Newey-West) | no |
 | `"misspecification_robust"` | yes | yes | **yes** (Kan, Robotti and Shanken 2013) |
@@ -51,9 +51,9 @@ On the Fama-French 25 portfolios with the three-factor model, the market premium
 
 With full-sample betas, Shanken's (1992) covariance can be written in terms of the Fama-MacBeth one:
 
-\[ \operatorname{Var}_{\text{Shanken}} = (1 + c)\operatorname{Var}_{FM} - c\,\frac{\Sigma_F^*}{T}, \qquad c = \hat\gamma_1' \Sigma_F^{-1} \hat\gamma_1, \]
+\[ \operatorname{Var}_{\text{Shanken}} = (1 + c)\operatorname{Var}_{\text{FM}} - c\,\frac{\Sigma_F^*}{T}, \qquad c = \hat\gamma_1' \Sigma_F^{-1} \hat\gamma_1, \]
 
-where \(\Sigma_F^*\) is the factor covariance, bordered by zeros for the intercept. A version that circulates online adds \(\Sigma_F^*/T\) instead. That counts the factor variance twice and overstates the factor-premium standard errors by roughly \(\sqrt 2\) when \(c\) is small.
+where \(\Sigma_F^*\) is the factor covariance, bordered by zeros for the intercept. A version that circulates online adds \(\Sigma_F^*/T\) instead. That counts the factor variance twice and can overstate the factor-premium standard errors by up to about \(\sqrt 2\).
 
 ## Relation to linearmodels
 

@@ -20,9 +20,9 @@ print(res.posterior_null)  # probability the model holds, starting from 50/50
 
 Under the alternative, alphas are drawn as \(\alpha \mid \Sigma \sim N(0, k\Sigma)\). The single number \(k\) says how large mispricing could plausibly be. Barillas and Shanken set it through the maximum Sharpe ratio you think is attainable:
 
-\[ k = \frac{Sh_{\max}^2 - Sh^2(F)}{N}, \qquad Sh_{\max} = \text{sharpe\_multiple} \times Sh(F). \]
+\[ k = \frac{Sh_{\max}^2 - Sh^2(F)}{N}, \qquad Sh_{\max} = m \times Sh(F), \]
 
-With `sharpe_multiple=1.25`, you believe adding the test assets could raise the factors' Sharpe ratio by about 25%. Pass `k` directly to set it yourself.
+where \(m\) is `sharpe_multiple` and \(Sh(F)\) is the sample Sharpe ratio of the factors' tangency portfolio. With `sharpe_multiple=1.25`, you believe adding the test assets could raise the factors' Sharpe ratio by about 25%. Pass `k` directly to set it yourself.
 
 The Bayes factor depends on this prior. A very diffuse prior (huge \(k\)) always favours the null (Bartlett's paradox), which is why the prior is tied to a plausible Sharpe ratio. Report results for a couple of values of `sharpe_multiple`.
 

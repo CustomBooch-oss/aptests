@@ -55,7 +55,7 @@ def kan_zhou_f1(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
     """F test of ``alpha = 0``: the benchmarks span the means of the test assets.
 
     ``F1 = (T - K - N) / N * (|Sigma_1| / |Sigma| - 1)`` with an ``F(N, T - K - N)`` reference. It
-    equals the Gibbons-Ross-Shanken statistic (see :func:`grs`).
+    equals the Gibbons-Ross-Shanken statistic (see ``grs``).
     """
     r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets")
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
@@ -97,7 +97,7 @@ def kan_zhou_f2(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
     cannot be improved by the test assets.
 
     ``F2 = (T - K - N + 1) / N * (|Sigma_R| / |Sigma_1| - 1)`` with an ``F(N, T - K - N + 1)``
-    reference. Together with :func:`kan_zhou_f1` it forms the step-down test of :func:`step_down`.
+    reference. Together with ``kan_zhou_f1`` it forms the step-down test of ``step_down``.
     """
     r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets")
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
@@ -138,7 +138,7 @@ def kempf_memmel(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
     does not change the global minimum-variance portfolio.
 
     ``(T - K - N) / N * (|Sigma_delta| / |Sigma| - 1)`` against ``F(N, T - K - N)``, where
-    ``Sigma_delta`` is the residual covariance under ``delta = 0`` alone. Unlike :func:`kan_zhou_f2`
+    ``Sigma_delta`` is the residual covariance under ``delta = 0`` alone. Unlike ``kan_zhou_f2``
     it does not condition on ``alpha = 0``.
     """
     r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets")
