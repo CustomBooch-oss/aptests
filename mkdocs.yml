@@ -30,6 +30,7 @@ nav:
       - Useless factors and identification: guide/identification.md
       - Hansen-Jagannathan distance: guide/hj-distance.md
       - GMM estimation of the SDF: guide/sdf-gmm.md
+      - Figures: guide/plots.md
       - Bayesian alpha test: guide/bayesian.md
       - Sharpe ratios: guide/sharpe.md
       - Multiple testing and the factor zoo: guide/multiple-testing.md

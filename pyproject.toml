@@ -29,7 +29,8 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=7", "pandas>=1.5", "polars>=1", "linearmodels>=6", "statsmodels>=0.14"]
+plot = ["matplotlib>=3.6"]
+test = ["pytest>=7", "pandas>=1.5", "polars>=1", "linearmodels>=6", "statsmodels>=0.14", "matplotlib>=3.6"]
 
 [project.scripts]
 aptests = "aptests.cli:main"

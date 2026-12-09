@@ -31,7 +31,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - if: ${{ matrix.oldest }}
-        run: python -m pip install numpy==1.23.5 scipy==1.9.3 pandas==1.5.3 statsmodels==0.14.0 linearmodels==6.0 polars==1.0.0 pytest==7.4.4
+        run: python -m pip install numpy==1.23.5 scipy==1.9.3 pandas==1.5.3 statsmodels==0.14.0 linearmodels==6.0 polars==1.0.0 pytest==7.4.4 matplotlib==3.6.3
       - run: python -m pip install -e ".[test]"
       - run: python -m pytest -q
         env:

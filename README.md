@@ -28,6 +28,7 @@ Depends only on NumPy and SciPy. Inputs are anything `numpy.asarray` accepts (Nu
 
 ```bash
 pip install aptests
+pip install "aptests[plot]"  # with matplotlib, for the .plot() figures
 ```
 
 ## Examples

@@ -102,6 +102,16 @@ class TwoPassResult(Estimates):
             lines.append(f"{name:{width}s}{self.risk_premia[i]:12.4g}{ts}")
         return "\n".join(lines)
 
+    def plot(self, ax: Any = None) -> Any:
+        """Realised against fitted mean returns, one point per test asset, with the 45-degree line;
+        returns the matplotlib Axes (drawn on ``ax`` if given; needs ``pip install aptests[plot]``)."""
+        from ._plot import fitted_vs_realised
+
+        n = len(self.asset_names)
+        x = np.hstack([np.ones((n, 1)), self.betas]) if len(self.names) > self.betas.shape[1] else self.betas
+        fitted = x @ self.risk_premia
+        return fitted_vs_realised(fitted, fitted + self.pricing_errors, ax)
+
     def wald_test(self, kind: str | None = None) -> TestResult:
         r"""Wald test that all factor risk premia are zero, \(\gamma_1 = 0\), with the covariance
         ``cov[kind]`` (by default ``"misspecification_robust"``):

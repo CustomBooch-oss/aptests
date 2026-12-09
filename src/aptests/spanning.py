@@ -184,6 +184,14 @@ class AlphaResult(Estimates):
     factor_names: list[str]
     _default_kind: ClassVar[str] = "ols"
 
+    def plot(self, ax: Any = None, kind: str | None = None, confidence_level: float = 0.95) -> Any:
+        """Each asset's alpha with its confidence interval (``conf_int(kind, confidence_level)``);
+        returns the matplotlib Axes (drawn on ``ax`` if given; needs ``pip install aptests[plot]``)."""
+        from ._plot import dots
+
+        ci = self.conf_int(kind, confidence_level)
+        return dots(self.alphas, self.names, "Alpha", ax, (ci[:, 1] - ci[:, 0]) / 2)
+
     def _estimates(self) -> Array:
         return self.alphas
 

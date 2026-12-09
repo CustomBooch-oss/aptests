@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -252,9 +252,17 @@ class SDFResult(Estimates):
     nobs: int
     names: list[str]
     cov: dict[str, Array]
+    asset_names: list[str]
 
     def _estimates(self) -> Array:
         return self.params
+
+    def plot(self, ax: Any = None) -> Any:
+        """The pricing errors, one row per test asset; returns the matplotlib Axes (drawn on ``ax``
+        if given; needs ``pip install aptests[plot]``)."""
+        from ._plot import dots
+
+        return dots(self.pricing_errors, self.asset_names, "Pricing error", ax)
 
     def summary(self) -> str:
         """A text summary: the SDF coefficients, the implied risk premia and the test."""
@@ -348,4 +356,13 @@ def sdf_gmm(
     null = "E[R m] = alpha" if intercept else "E[R m] = 0"
     test = TestResult("GMM J test", stat, float(stats.chi2.sf(stat, n - p)), "chi2", (n - p,), null)
     names = column_names(factors, k, "factor")
-    return SDFResult(params, fc.T @ fc / t @ b, err, test, t, (["alpha"] if intercept else []) + names, cov)
+    return SDFResult(
+        params,
+        fc.T @ fc / t @ b,
+        err,
+        test,
+        t,
+        (["alpha"] if intercept else []) + names,
+        cov,
+        column_names(test_assets, n, "asset"),
+    )

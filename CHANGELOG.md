@@ -11,6 +11,7 @@ Added:
 - `TwoPassResult.wald_test(kind)`: Wald test that all factor risk premia are zero.
 - `traded_premia_test`: test that a traded factor's premium equals its mean excess return (Lewellen, Nagel and Shanken 2010).
 - `fama_macbeth(..., bootstrap=, rng=)`: Burnside's (2011) bootstrap of the risk premia, resampling periods; adds the `"bootstrap"` standard errors, percentile intervals from `conf_int("bootstrap")`, and `TwoPassResult.bootstrap_draws`.
+- Figures: `TwoPassResult.plot()` (realised against fitted mean returns), `AlphaResult.plot()` (alphas with confidence intervals) and `SDFResult.plot()` (pricing errors), black and white, returning the matplotlib Axes; matplotlib is an optional extra, `pip install "aptests[plot]"`. `SDFResult.asset_names` labels the pricing errors.
 - `TestResult.distribution` can be `"conditional"`.
 
 Fixed:
