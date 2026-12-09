@@ -26,6 +26,7 @@ nav:
       - Alpha tests (GRS and friends): guide/alpha-tests.md
       - Mean-variance spanning: guide/spanning.md
       - Fama-MacBeth and standard errors: guide/fama-macbeth.md
+      - Useless factors and identification: guide/identification.md
       - Hansen-Jagannathan distance: guide/hj-distance.md
       - Bayesian alpha test: guide/bayesian.md
   - "Example: Fama-French 25 portfolios": fama-french.md

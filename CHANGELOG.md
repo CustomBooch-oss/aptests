@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `beta_test`: per-factor test that all betas are zero (useless factor), exact F by default or robust Wald with `robust=True`.
+- `rank_test`: Kleibergen-Paap test that `[1, B]` (or `B`) has reduced rank, so the risk premia are not identified.
+- Docs: guide to useless factors and identification; the Fama-French example reports both tests.
+
 ## 0.2.0 (2026-12-09)
 
 - Documentation site at https://custombooch-oss.github.io/aptests/: getting started, choosing a test, a guide per method, the Fama-French example, validation and the API reference. Its code examples run in the test suite.

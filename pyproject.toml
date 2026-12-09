@@ -23,7 +23,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=7", "pandas>=1.5", "linearmodels>=6"]
+test = ["pytest>=7", "pandas>=1.5", "linearmodels>=6", "statsmodels>=0.14"]
 
 [project.urls]
 Documentation = "https://custombooch-oss.github.io/aptests/"

@@ -1,0 +1,166 @@
+"""Tests for useless factors and for identification of a beta-pricing model."""
+
+from __future__ import annotations
+
+import numpy as np
+from numpy.typing import ArrayLike
+from scipy import stats
+
+from ._common import Array, TestResult, logdet, paired, residual_cov
+from .two_pass import _long_run
+
+__all__ = ["beta_test", "rank_test"]
+
+
+def _sym_power(a: Array, power: float) -> Array:
+    vals, vecs = np.linalg.eigh(0.5 * (a + a.T))
+    if vals.min() <= 0:
+        raise np.linalg.LinAlgError("covariance matrix is not positive definite (collinear returns?)")
+    out: Array = (vecs * vals**power) @ vecs.T
+    return out
+
+
+def _betas(f: Array, r: Array, lags: int) -> tuple[Array, Array, Array, Array]:
+    """OLS betas ``B`` (N x K), residual covariance, factor covariance and the long-run covariance
+    of ``sqrt(T) vec(B_hat - B)`` (column-stacked), robust to heteroskedasticity and, with ``lags``,
+    autocorrelation."""
+    t = f.shape[0]
+    fc = f - f.mean(axis=0)
+    rc = r - r.mean(axis=0)
+    v_f = fc.T @ fc / t
+    v_f_inv = np.linalg.inv(v_f)
+    b = (rc.T @ fc / t) @ v_f_inv
+    e = rc - fc @ b.T
+    sigma = e.T @ e / t
+    a = fc @ v_f_inv  # T x K
+    h = (a[:, :, None] * e[:, None, :]).reshape(t, -1)  # rows: kron(V_f^-1 f_t, e_t)
+    return b, sigma, v_f, _long_run(h, lags)
+
+
+def _check(t: int, k: int, n: int, test: str) -> None:
+    if t <= n + k + 1:
+        raise ValueError(f"{test} needs T > N + K + 1; got T={t}, K={k}, N={n}")
+
+
+def beta_test(
+    factors: ArrayLike, test_assets: ArrayLike, robust: bool = False, lags: int = 0
+) -> tuple[TestResult, ...]:
+    r"""Test, factor by factor, that all test assets have zero beta on it (a useless factor).
+
+    Kan and Zhang (1999) show that a factor whose betas are all zero can still look priced in
+    two-pass regressions. A factor whose betas are not significantly different from zero should
+    not be trusted, whatever its risk-premium t-statistic.
+
+    By default the test of \(\beta_{1k} = \dots = \beta_{Nk} = 0\) for factor \(k\) is the exact
+    F test
+
+    \[ F_k = \frac{T - K - N}{N}\left(\frac{|\hat\Sigma_{-k}|}{|\hat\Sigma|} - 1\right)
+    \sim F(N,\ T - K - N), \]
+
+    where \(\hat\Sigma\) and \(\hat\Sigma_{-k}\) are the MLE residual covariances of the regressions
+    of the test assets on a constant and all factors, and on a constant and all factors but
+    \(k\). It is exact under i.i.d. normal residuals.
+
+    With ``robust=True`` it is instead the Wald test
+
+    \[ W_k = T\, \hat\beta_k' \hat S_{kk}^{-1} \hat\beta_k \sim \chi^2_N, \]
+
+    where \(\hat S_{kk}\) is the heteroskedasticity-robust (Newey-West with ``lags``) asymptotic
+    covariance of \(\sqrt T \hat\beta_k\). Use it when the residual variance moves with the factor
+    being tested. It over-rejects in samples of usual size when \(N\) is large relative to \(T\).
+
+    Returns one result per factor, in the order of the columns of ``factors``.
+    """
+    if lags < 0:
+        raise ValueError("lags must be non-negative")
+    if lags and not robust:
+        raise ValueError("lags applies only with robust=True")
+    f, r = paired(factors, test_assets, "factors", "test_assets")
+    t, k, n = f.shape[0], f.shape[1], r.shape[1]
+    _check(t, k, n, "beta_test")
+    out = []
+    if robust:
+        b, _, _, s = _betas(f, r, lags)
+        for j in range(k):
+            block = slice(j * n, (j + 1) * n)
+            stat = float(t * b[:, j] @ np.linalg.solve(s[block, block], b[:, j]))
+            out.append(
+                TestResult(
+                    f"robust beta test, factor_{j}",
+                    stat,
+                    float(stats.chi2.sf(stat, n)),
+                    "chi2",
+                    (n,),
+                    "beta = 0",
+                )
+            )
+        return tuple(out)
+    x = np.hstack([np.ones((t, 1)), f])
+    full = logdet(residual_cov(r, x))
+    d2 = t - k - n
+    for j in range(k):
+        dropped = logdet(residual_cov(r, np.delete(x, j + 1, axis=1)))
+        stat = float(d2 / n * np.expm1(dropped - full))
+        out.append(
+            TestResult(
+                f"beta test, factor_{j}", stat, float(stats.f.sf(stat, n, d2)), "F", (n, d2), "beta = 0"
+            )
+        )
+    return tuple(out)
+
+
+def rank_test(
+    factors: ArrayLike, test_assets: ArrayLike, intercept: bool = True, lags: int = 0
+) -> TestResult:
+    r"""Test that the betas have reduced rank, so the risk premia are not identified.
+
+    The beta-pricing model \(E[R] = \gamma_0 \mathbf 1_N + B\gamma_1\) identifies the premia only if
+    \([\mathbf 1_N, B]\) has full column rank \(K + 1\) (with ``intercept=False``, if \(B\) has rank
+    \(K\)). A useless factor, a factor whose betas are the same for every asset, or factors whose
+    betas are linear combinations of each other all break this, and then two-pass estimates and
+    their t-statistics are unreliable (Kan and Zhang 1999; Gospodinov, Kan and Robotti 2017).
+    Rejecting the null of reduced rank is evidence that the model is identified.
+
+    The statistic is the Kleibergen and Paap (2006) rank test of \(B\) (N x K, ``intercept=False``)
+    or of the betas of \(N - 1\) return differences, which removes the \(\mathbf 1_N\) column
+    (``intercept=True``). With \(\Theta = \hat\Sigma^{-1/2} \hat B \hat V_f^{1/2}\) and its singular
+    value decomposition \(U S V'\), let \(U_2\) hold the last \(N - K + 1\) left singular vectors and
+    \(v_K\) the last right singular vector. Then
+
+    \[ \text{KP} = T\, \lambda' \hat\Omega^{-1} \lambda \sim \chi^2_{N-K+1}, \qquad
+    \lambda = U_2' \Theta v_K, \]
+
+    where \(\hat\Omega\) is the robust (Newey-West with ``lags``) asymptotic covariance of
+    \(\sqrt T \lambda\). Under homoskedastic errors it reduces to the Cragg and Donald (1997)
+    statistic \(T s_K^2\), with \(s_K\) the smallest singular value of \(\Theta\). For one factor
+    and ``intercept=False`` it equals the ``beta_test(robust=True)`` statistic.
+
+    The robust covariance is what keeps the test valid when the residual variance moves with the
+    factors, but with many test assets it over-rejects in samples of usual size; treat a marginal
+    rejection of reduced rank with caution.
+    """
+    if lags < 0:
+        raise ValueError("lags must be non-negative")
+    f, r = paired(factors, test_assets, "factors", "test_assets")
+    if intercept:
+        if r.shape[1] < 2:
+            raise ValueError("rank_test with intercept=True needs at least two test assets")
+        r = r[:, :-1] - r[:, -1:]
+    t, k, n = f.shape[0], f.shape[1], r.shape[1]
+    if n < k:
+        raise ValueError(f"rank_test needs at least K test assets ({k}){' plus one' if intercept else ''}")
+    _check(t, k, n, "rank_test")
+    b, sigma, v_f, s = _betas(f, r, lags)
+    left, right = _sym_power(sigma, -0.5), _sym_power(v_f, 0.5)
+    theta = left @ b @ right
+    transform = np.kron(right, left)  # vec(left B right) = (right' kron left) vec(B); right symmetric
+    v_theta = transform @ s @ transform.T
+    u, _, vt = np.linalg.svd(theta, full_matrices=True)
+    u2, v_k = u[:, k - 1 :], vt[-1]
+    lam = u2.T @ theta @ v_k
+    m = np.kron(v_k[None, :], u2.T)
+    omega = m @ v_theta @ m.T
+    stat = float(t * lam @ np.linalg.solve(omega, lam))
+    df = n - k + 1
+    null = "rank([1, B]) = K" if intercept else "rank(B) = K - 1"
+    return TestResult("Kleibergen-Paap rank test", stat, float(stats.chi2.sf(stat, df)), "chi2", (df,), null)

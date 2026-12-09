@@ -78,6 +78,14 @@ def main() -> None:
         print(f"{name:6s}{100 * res.gamma[i]:8.3f}{ts}")
     print(f"cross-sectional R^2 = {res.r2:.2f}\n")
 
+    print("Are the premia identified? (useless factors and reduced-rank betas)")
+    for name, b in zip(["Mkt-RF", "SMB", "HML"], apt.beta_test(ff3, excess), strict=True):
+        print(f"beta test, {name:6s}: F = {b.statistic:9.1f}  p = {b.pvalue:.2e}")
+    rk = apt.rank_test(ff3, excess)
+    print(
+        f"rank test, null [1, B] reduced rank: KP = {rk.statistic:.1f}  p = {rk.pvalue:.2e}  df = {rk.df}\n"
+    )
+
     gross = 1.0 + p  # gross portfolio returns, priced at 1
     hj = apt.hj_distance(ff3, gross)
     print(f"HJ distance, FF3 linear SDF: {hj.distance:.4f}  (Jagannathan-Wang p = {hj.test.pvalue:.2e})")

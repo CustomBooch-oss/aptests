@@ -9,6 +9,7 @@ Asset-pricing tests in Python: the standard checks of a factor model, validated 
 | Do the factors price these portfolios (all alphas zero)? | `grs`, `kan_zhou_f1`, `pesaran_yamagata` (many assets, `N` can exceed `T`) |
 | Do the benchmark assets span the test assets' mean-variance frontier? | `huberman_kandel`, `step_down` (`kan_zhou_f1` then `kan_zhou_f2`), `kempf_memmel` |
 | What are the factor risk premia, with honest standard errors? | `fama_macbeth`: Fama-MacBeth, Shanken, robust and misspecification-robust (Kan-Robotti-Shanken) errors, OLS or GLS |
+| Is a factor useless, or are the premia not identified? | `beta_test` (exact F, or robust Wald), `rank_test` (Kleibergen-Paap rank test of `[1, B]`) |
 | How far is a linear SDF from pricing the assets? | `hj_distance`: Hansen-Jagannathan distance and the Jagannathan-Wang test |
 | How strongly do the data favour the model, given a prior on mispricing? | `bayes_alpha_test`: Barillas-Shanken (2018) Bayes factor and posterior probability; also compares nested models |
 
@@ -65,6 +66,12 @@ SMB      0.124                    1.08                    1.07                  
 HML      0.329                    2.91                    2.91                    2.92                    2.92
 cross-sectional R^2 = 0.63
 
+Are the premia identified? (useless factors and reduced-rank betas)
+beta test, Mkt-RF: F =    3174.2  p = 0.00e+00
+beta test, SMB   : F =    3154.2  p = 0.00e+00
+beta test, HML   : F =    1615.4  p = 0.00e+00
+rank test, null [1, B] reduced rank: KP = 275.2  p = 1.24e-45  df = (22,)
+
 HJ distance, FF3 linear SDF: 0.2941  (Jagannathan-Wang p = 6.81e-06)
 ```
 
@@ -88,6 +95,7 @@ Fast versions of these checks run in `tests/` on every commit. The full-size sim
 - **Identities.** `kan_zhou_f1` equals `grs`. `huberman_kandel` equals the product of the two step-down likelihood ratios. `kempf_memmel` equals the F test on the global minimum-variance weights from Kempf and Memmel's single regression.
 - **Two-pass errors.** The point estimates equal linearmodels' `LinearFactorModel`. Its GMM standard errors equal `misspecification_robust` up to its `T / (T - K - 1)` degrees-of-freedom factor. The misspecification-robust variance matches the leave-one-out jackknife variance, and the gap closes at rate `1/T`: 2.0% at T=500, 0.5% at 2000 and 0.17% at 6000 for GLS.
 - **Bayesian alpha test.** `bayes_alpha_test` reproduces Barillas and Shanken's CAPM-versus-FF3 example (Bayes factor 0.13, posterior 11.6%). For one asset its closed form matches numerical integration of the stated priors to `1e-6`.
+- **Useless factors and identification.** For one asset, `beta_test` equals the squared OLS t-statistic and its robust version equals statsmodels' HC0 and HAC Wald statistics. The exact F test has uniform p-values under the null. `rank_test` with one factor equals the robust beta test, is unchanged by rescaling or combining factors and (with `intercept=True`) by which asset comes last, and in simulations rejects identified models and accepts useless and level factors. Its robust version over-rejects with many assets (about 10% to 17% at the 5% level with N = 25, T = 720).
 - **HJ distance.** The distance matches direct numerical minimisation. The Imhof p-values match the exact chi-square and simulated weighted sums. The Jagannathan-Wang test's size is 5.2% at the 5% level at `T = 3000`; it over-rejects slightly in small samples, as reported in the literature.
 
 ### Differences from spantest
@@ -112,6 +120,11 @@ If you use aptests in research, please cite it: DOI [10.5281/zenodo.24988722](ht
 - Jagannathan and Wang (1996), The conditional CAPM and the cross-section of expected returns, *Journal of Finance*.
 - Barillas and Shanken (2018), Comparing asset pricing models, *Journal of Finance*.
 - Chib, Zeng and Zhao (2020), On comparing asset pricing models, *Journal of Finance*.
+- Kan and Zhang (1999), Two-pass tests of asset pricing models with useless factors, *Journal of Finance*.
+- Kleibergen and Paap (2006), Generalized reduced rank tests using the singular value decomposition, *Journal of Econometrics*.
+- Cragg and Donald (1997), Inferring the rank of a matrix, *Journal of Econometrics*.
+- Gospodinov, Kan and Robotti (2014), Misspecification-robust inference in linear asset-pricing models with irrelevant risk factors, *Review of Financial Studies*.
+- Gospodinov, Kan and Robotti (2017), Spurious inference in reduced-rank asset-pricing models, *Econometrica*.
 - Imhof (1961), Computing the distribution of quadratic forms in normal variables, *Biometrika*.
 
 ## Status

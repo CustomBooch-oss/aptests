@@ -5,6 +5,7 @@
 - **Do the factors price the assets?** `grs`, `pesaran_yamagata`, `bayes_alpha_test`
 - **Do some assets add anything to others?** `huberman_kandel`, `step_down`, `kempf_memmel`
 - **What are the risk premia, and are they significant?** `fama_macbeth`, with four kinds of standard error
+- **Are the premia identified, or is a factor useless?** `beta_test`, `rank_test`
 - **How badly does a stochastic discount factor misprice the assets?** `hj_distance`
 
 ```bash

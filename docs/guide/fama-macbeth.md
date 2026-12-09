@@ -28,6 +28,8 @@ for kind in ("fama_macbeth", "shanken", "robust", "misspecification_robust"):
     print(kind, res.tstat(kind))
 ```
 
+Before reading the premia, check that they are identified: a useless factor can look priced. See [Useless factors and identification](identification.md).
+
 ## The four standard errors
 
 | `kind` | Accounts for estimated betas | Heteroskedasticity / autocorrelation | Valid if the model misprices the assets |

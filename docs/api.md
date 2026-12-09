@@ -30,6 +30,12 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.TwoPassResult
 
+## Useless factors and identification
+
+::: aptests.beta_test
+
+::: aptests.rank_test
+
 ## Stochastic discount factors
 
 ::: aptests.hj_distance

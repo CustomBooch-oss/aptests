@@ -26,6 +26,13 @@ That is a spanning question: can an investor holding the benchmarks do better by
 
 Use [`fama_macbeth`](guide/fama-macbeth.md). Report the **misspecification-robust** standard errors unless you have a reason to believe the model prices the assets exactly. The guide explains the four choices.
 
+First check that the premia are identified: a factor with no betas, or betas that are collinear with the intercept, can look priced when it is not.
+
+| Question | Use |
+|---|---|
+| Does each factor have betas, or is it useless? | [`beta_test`](guide/identification.md#does-every-factor-have-betas-beta_test) |
+| Are the premia identified as a whole? | [`rank_test`](guide/identification.md#are-the-premia-identified-rank_test) |
+
 ## "Is this smaller model as good as the bigger one?"
 
 For nested models of traded factors (for example CAPM inside FF3), ask whether the extra factors have zero alpha on the smaller model's factors:
