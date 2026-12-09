@@ -58,6 +58,23 @@ Every test returns a `TestResult` with the same fields:
 
 `fama_macbeth`, `hj_distance` and `bayes_alpha_test` return richer result objects, described in their guides. Each has a `summary()` that prints a readable report, and `fama_macbeth`'s result also has `to_frame()`, which returns the estimates, standard errors and t-statistics as a pandas DataFrame.
 
+## Every check at once
+
+`evaluate` runs the alpha tests, the identification tests, Fama-MacBeth with every standard error and, given the risk-free rate, the HJ distance, and prints one report. A test that cannot run on the data (GRS with more assets than periods, for example) is listed with the reason.
+
+```python
+import numpy as np
+import aptests as apt
+
+rng = np.random.default_rng(0)
+factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+
+report = apt.evaluate(factors, portfolios, risk_free=np.full(240, 0.002))
+print(report.summary())
+report.grs.pvalue  # each result is also an attribute
+```
+
 ## With pandas
 
 ```python

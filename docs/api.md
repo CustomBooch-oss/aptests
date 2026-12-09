@@ -6,6 +6,12 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.TestResult
 
+## All at once
+
+::: aptests.evaluate
+
+::: aptests.Evaluation
+
 ## Alpha tests
 
 ::: aptests.grs

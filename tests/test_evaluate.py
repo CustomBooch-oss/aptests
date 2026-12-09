@@ -1,0 +1,61 @@
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+import aptests as apt
+
+
+def _model(t: int, n: int) -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(0)
+    f = np.column_stack([0.006 + 0.045 * rng.standard_normal(t), 0.002 + 0.03 * rng.standard_normal(t)])
+    return f, f @ rng.uniform(0.5, 1.5, (2, n)) + 0.02 * rng.standard_normal((t, n))
+
+
+def test_evaluate_collects_the_same_results_as_the_individual_tests() -> None:
+    f, r = _model(400, 8)
+    rf = np.full(400, 0.003)
+    ev = apt.evaluate(f, r, risk_free=rf, lags=2)
+    assert ev.grs == apt.grs(f, r)
+    assert ev.pesaran_yamagata == apt.pesaran_yamagata(f, r)
+    assert ev.beta_tests == apt.beta_test(f, r)
+    assert ev.rank_test == apt.rank_test(f, r, lags=2)
+    assert ev.bayes == apt.bayes_alpha_test(f, r)
+    assert not isinstance(ev.fama_macbeth, str)
+    np.testing.assert_array_equal(ev.fama_macbeth.gamma, apt.fama_macbeth(f, r, lags=2).gamma)
+    assert not isinstance(ev.hj, str)
+    assert ev.hj.distance == apt.hj_distance(f, 1 + r + rf[:, None], lags=2).distance
+    assert (ev.nobs, ev.n_factors, ev.n_assets) == (400, 2, 8)
+    text = ev.summary()
+    for part in [
+        "GRS",
+        "Pesaran-Yamagata",
+        "Barillas-Shanken",
+        "beta test",
+        "Kleibergen-Paap",
+        "misspecification_robust",
+        "Jagannathan-Wang",
+    ]:
+        assert part in text
+
+
+def test_evaluate_reports_why_a_test_could_not_run() -> None:
+    f, r = _model(30, 40)
+    ev = apt.evaluate(f, r)
+    assert isinstance(ev.grs, str) and "T - K - N" in ev.grs
+    assert not isinstance(ev.pesaran_yamagata, str)
+    assert isinstance(ev.hj, str)
+    assert "GRS not run" in ev.summary() and "HJ distance not run" in ev.summary()
+
+
+def test_evaluate_keeps_names_passes_the_bootstrap_on_and_checks_missing_values() -> None:
+    pd = pytest.importorskip("pandas")
+    f, r = _model(300, 6)
+    factors = pd.DataFrame(f, columns=["mkt", "smb"])
+    ev = apt.evaluate(factors, r, bootstrap=49, seed=1)
+    assert "beta test, mkt" in ev.summary()
+    assert not isinstance(ev.rank_test, str) and "bootstrap" in ev.rank_test.distribution
+    r[0, 0] = np.nan
+    with pytest.raises(ValueError, match="dropna"):
+        apt.evaluate(f, r)
+    assert apt.evaluate(f, r, dropna=True).nobs == 299

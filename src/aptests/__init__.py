@@ -9,6 +9,7 @@ multiple-testing adjustments.
 
 from ._common import TestResult
 from .bayes import BayesAlphaResult, bayes_alpha_test
+from .evaluate import Evaluation, evaluate
 from .identification import beta_test, premia_confidence_set, premia_test, rank_test
 from .multiple import adjust_pvalues
 from .sdf import HJResult, hj_distance, weighted_chi2_sf
@@ -28,6 +29,7 @@ __version__ = "0.2.0"
 
 __all__ = [
     "BayesAlphaResult",
+    "Evaluation",
     "HJResult",
     "SharpeResult",
     "TestResult",
@@ -35,6 +37,7 @@ __all__ = [
     "adjust_pvalues",
     "bayes_alpha_test",
     "beta_test",
+    "evaluate",
     "fama_macbeth",
     "grs",
     "hj_distance",

@@ -1,6 +1,6 @@
 # Which test do I need?
 
-Start from the question you are asking.
+Start from the question you are asking. To run the standard checks of a model at once, use `evaluate` (see [Getting started](getting-started.md#every-check-at-once)).
 
 ## "Does my factor model price these assets?"
 

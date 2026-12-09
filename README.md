@@ -6,6 +6,7 @@ Asset-pricing tests in Python: the standard checks of a factor model, validated 
 
 | Question | Function |
 | :--- | :--- |
+| All the standard checks of a model, in one report? | `evaluate`: alpha tests, identification, Fama-MacBeth with every standard error, HJ distance |
 | Do the factors price these portfolios (all alphas zero)? | `grs`, `kan_zhou_f1`, `pesaran_yamagata` (many assets, `N` can exceed `T`) |
 | Do the benchmark assets span the test assets' mean-variance frontier? | `huberman_kandel`, `step_down` (`kan_zhou_f1` then `kan_zhou_f2`), `kempf_memmel` |
 | What are the factor risk premia, with honest standard errors? | `fama_macbeth`: Fama-MacBeth, Shanken, robust and misspecification-robust (Kan-Robotti-Shanken) errors, OLS or GLS |
@@ -49,6 +50,8 @@ res.se("shanken"), res.se("misspecification_robust"), res.r2
 apt.bayes_alpha_test(factors, portfolios, sharpe_multiple=1.25).posterior_null
 
 apt.hj_distance(factors, 1.0 + portfolios).test  # gross returns, prices 1
+
+print(apt.evaluate(factors, portfolios).summary())  # every standard check in one report
 ```
 
 ## The classic test, on real data
