@@ -33,7 +33,10 @@ def _parser() -> argparse.ArgumentParser:
     )
     rep.add_argument("test_assets", help="CSV file of test-asset returns")
     rep.add_argument("factors", help="CSV file of factor returns")
-    rep.add_argument("--columns", help="comma-separated factor columns to use (default: all but --risk-free)")
+    rep.add_argument(
+        "--factor-columns",
+        help="comma-separated columns of the factors file to use (default: all but --risk-free)",
+    )
     rep.add_argument(
         "--risk-free",
         metavar="COLUMN",
@@ -179,11 +182,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         risk_free = factors.pop(args.risk_free) * scale
     elif args.total_returns:
         parser.error("--total-returns needs --risk-free")
-    if args.columns:
-        wanted = [c.strip() for c in args.columns.split(",")]
+    if args.factor_columns:
+        wanted = [c.strip() for c in args.factor_columns.split(",")]
         missing = [c for c in wanted if c not in factors.columns]
         if missing:
-            parser.error(f"--columns not in {args.factors}: {', '.join(missing)}")
+            parser.error(f"--factor-columns not in {args.factors}: {', '.join(missing)}")
         factors = factors[wanted]
     assets = assets * scale
     typical = float(np.nanmedian(np.abs(assets.to_numpy())))

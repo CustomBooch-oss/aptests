@@ -87,7 +87,7 @@ With pandas installed, `aptests report` runs `evaluate` on two CSV files whose f
 
 ```bash
 aptests report portfolios.csv factors.csv --percent --risk-free RF --total-returns
-aptests report portfolios.csv factors.csv --percent --risk-free RF --total-returns --columns Mkt-RF,SMB,HML -o ff3.html
+aptests report portfolios.csv factors.csv --percent --risk-free RF --total-returns --factor-columns Mkt-RF,SMB,HML -o ff3.html
 ```
 
 `--lags` takes an integer or `auto`, `--dropna` drops dates with missing values, and `aptests report --help` lists every option. `python -m aptests` is the same command.

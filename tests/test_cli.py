@@ -53,7 +53,19 @@ def test_report_command_writes_the_format_the_file_name_asks_for(tmp_path: Path)
         ("r.md", "# Evaluation of a linear factor model"),
         ("r.txt", "Evaluation of a linear factor model"),
     ]:
-        main(["report", str(a), str(b), "--columns", "Mkt-RF", "--lags", "auto", "-o", str(tmp_path / name)])
+        main(
+            [
+                "report",
+                str(a),
+                str(b),
+                "--factor-columns",
+                "Mkt-RF",
+                "--lags",
+                "auto",
+                "-o",
+                str(tmp_path / name),
+            ]
+        )
         text = (tmp_path / name).read_text(encoding="utf-8")
         assert text.startswith(start) and "1 factor: Mkt-RF" in text
 
@@ -64,7 +76,7 @@ def test_report_command_writes_the_format_the_file_name_asks_for(tmp_path: Path)
         (["--lags", "two"], "--lags must be an integer"),
         (["--risk-free", "Rf"], "--risk-free column 'Rf'"),
         (["--total-returns"], "--total-returns needs --risk-free"),
-        (["--columns", "Mkt-RF,HML"], "--columns not in"),
+        (["--factor-columns", "Mkt-RF,HML"], "--factor-columns not in"),
     ],
 )
 def test_report_command_rejects_bad_options_with_a_message(tmp_path: Path, capsys, extra, message) -> None:
@@ -224,5 +236,5 @@ def test_report_command_warns_when_the_units_look_wrong(tmp_path: Path, capsys) 
     assert "pass --percent" in capsys.readouterr().err
     decimals = tmp_path / "decimals.csv"
     (pd.read_csv(a, index_col=0) / 100).to_csv(decimals)
-    _run(["report", str(decimals), str(b), "--percent", "--no-color", "--columns", "Mkt-RF,SMB"])
+    _run(["report", str(decimals), str(b), "--percent", "--no-color", "--factor-columns", "Mkt-RF,SMB"])
     assert "leave out --percent" in capsys.readouterr().err

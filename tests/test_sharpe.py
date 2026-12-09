@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from scipy import stats
 
 import aptests as apt
 
@@ -24,7 +25,9 @@ def test_sharpe_ratio_for_normal_returns_has_the_textbook_standard_error() -> No
     x = np.random.default_rng(0).normal(0.5, 2.0, 200_000)
     res = apt.sharpe_ratio(x)
     assert res.sharpe_ratios[0] == pytest.approx(x.mean() / x.std(), rel=1e-12)
-    assert res.std_errors[0] == pytest.approx(np.sqrt((1 + res.sharpe_ratios[0] ** 2 / 2) / len(x)), rel=0.01)
+    assert res.std_errors()[0] == pytest.approx(
+        np.sqrt((1 + res.sharpe_ratios[0] ** 2 / 2) / len(x)), rel=0.01
+    )
     ci = res.conf_int()
     assert ci[0, 0] < res.sharpe_ratios[0] < ci[0, 1]
 
@@ -55,7 +58,7 @@ def test_newey_west_lags_widen_the_interval_for_autocorrelated_returns() -> None
     rng = np.random.default_rng(3)
     e = rng.normal(0, 1, 2000)
     x = 0.1 + e + 0.8 * np.concatenate([[0.0], e[:-1]])
-    assert apt.sharpe_ratio(x, lags=6).std_errors[0] > 1.3 * apt.sharpe_ratio(x).std_errors[0]
+    assert apt.sharpe_ratio(x, lags=6).std_errors()[0] > 1.3 * apt.sharpe_ratio(x).std_errors()[0]
 
 
 def test_sharpe_ratio_names_columns_and_drops_missing_values_per_column() -> None:
@@ -85,3 +88,16 @@ def test_sharpe_input_validation() -> None:
         apt.sharpe_ratio([0.1, 0.2])
     with pytest.raises(ValueError, match="two single"):
         apt.sharpe_test(np.column_stack([x, y]), y)
+
+
+def test_sharpe_result_shares_the_estimates_interface_and_keeps_its_confidence_level() -> None:
+    rng = np.random.default_rng(5)
+    x = 0.01 + 0.04 * rng.standard_normal((400, 2))
+    res = apt.sharpe_ratio(x, confidence_level=0.9)
+    se = res.std_errors()
+    np.testing.assert_allclose(res.tstats(), res.sharpe_ratios / se)
+    np.testing.assert_allclose(res.conf_int()[:, 1] - res.sharpe_ratios, stats.norm.ppf(0.95) * se)
+    np.testing.assert_allclose(
+        res.conf_int(confidence_level=0.99)[:, 1] - res.sharpe_ratios, stats.norm.ppf(0.995) * se
+    )
+    assert list(res.to_frame().columns) == ["sharpe_ratio", "std_errors", "lower", "upper"]

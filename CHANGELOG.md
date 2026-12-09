@@ -6,7 +6,7 @@ From 1.0 the public API follows semantic versioning; see [Stability](https://cus
 
 Breaking changes, so that the API can stay stable from 1.0 (see the conventions in `CONTRIBUTING.md`):
 
-- Names follow statsmodels, linearmodels and scipy: every function takes the test assets first, `fn(test_assets, factors)` (`fn(test_assets, benchmarks)` for spanning tests); `seed` is `rng` (an integer or a NumPy `Generator`); `level` is `confidence_level`; `TwoPassResult` has `risk_premia`, `rsquared`, `std_errors(kind)`, `tstats(kind)` and new `pvalues(kind)` and `conf_int(kind)`; `HJResult.lambdas` is `params`; `SharpeResult` has `sharpe_ratios`, `std_errors` and `conf_int()`; `premia_test`'s third argument is `risk_premia`.
+- Names follow statsmodels, linearmodels and scipy: every function takes the test assets first, `fn(test_assets, factors)` (`fn(test_assets, benchmarks)` for spanning tests); `seed` is `rng` (an integer or a NumPy `Generator`); `level` is `confidence_level`; `TwoPassResult` has `risk_premia`, `rsquared`, `std_errors(kind)`, `tstats(kind)` and new `pvalues(kind)` and `conf_int(kind)`; `HJResult.lambdas` is `params`; `SharpeResult` has `sharpe_ratios` and, like the other estimates, `std_errors()`, `tstats()`, `pvalues()` and `conf_int()`; `premia_test`'s third argument is `risk_premia`.
 - Every option is keyword-only: data (`factors`, `test_assets`, `gamma`, `grid`, ...) are the only positional arguments. For example `fama_macbeth(f, r, "gls")` is now `fama_macbeth(f, r, weighting="gls")`, and `adjust_pvalues(p, "by")` is `adjust_pvalues(p, method="by")`.
 - `hj_distance(factors, returns, ...)`: `returns` is renamed `test_assets`, like every other function.
 - `BayesAlphaResult.sh_max` is renamed `max_sharpe`.

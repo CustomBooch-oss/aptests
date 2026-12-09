@@ -180,7 +180,7 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
     out["bayes/capm_vs_ff3.bf"], out["bayes/capm_vs_ff3.post"] = b.bayes_factor, b.posterior_null
     sr = apt.sharpe_ratio(ff5, lags=3)
     for j in range(5):
-        out[f"sharpe/ff5/{j}.sr"], out[f"sharpe/ff5/{j}.se"] = sr.sharpe_ratios[j], sr.std_errors[j]
+        out[f"sharpe/ff5/{j}.sr"], out[f"sharpe/ff5/{j}.se"] = sr.sharpe_ratios[j], sr.std_errors()[j]
     put("sharpe_test/hml_vs_mkt", apt.sharpe_test(ff5[:, 2], ff5[:, 0], lags=3))
     pvals = np.array(
         [out[k] for k in sorted(out) if k.startswith("rbeta/ff5/p25_ind17") and k.endswith(".p")]

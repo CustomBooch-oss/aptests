@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -11,6 +11,7 @@ from scipy import stats
 
 from ._common import (
     Array,
+    Estimates,
     Lags,
     TestResult,
     _two_d,
@@ -27,21 +28,27 @@ __all__ = ["SharpeResult", "sharpe_ratio", "sharpe_test"]
 
 
 @dataclass(frozen=True)
-class SharpeResult:
-    """Sharpe ratios of several return series, with delta-method standard errors and intervals."""
+class SharpeResult(Estimates):
+    """Sharpe ratios of several return series, with delta-method standard errors and intervals.
+
+    ``cov`` maps ``"robust"`` (the only type) to a diagonal matrix of the squared standard errors:
+    each series is estimated on its own, so covariances between the ratios are not estimated (use
+    ``sharpe_test`` to compare two). ``std_errors()``, ``tstats()`` (against zero) and ``pvalues()``
+    use it; ``conf_int()`` uses ``confidence_level`` unless given another.
+    """
 
     names: list[str]
     sharpe_ratios: Array
-    std_errors: Array
+    cov: dict[str, Array]
     confidence_level: float
+    _default_kind: ClassVar[str] = "robust"
 
-    def conf_int(self) -> Array:
-        """Confidence intervals for the Sharpe ratios as an array of shape (N, 2) with columns
-        lower and upper."""
-        z = stats.norm.ppf(0.5 + self.confidence_level / 2)
-        lower = self.sharpe_ratios - z * self.std_errors
-        upper = self.sharpe_ratios + z * self.std_errors
-        return np.column_stack([lower, upper])
+    def _estimates(self) -> Array:
+        return self.sharpe_ratios
+
+    def conf_int(self, kind: str | None = None, confidence_level: float | None = None) -> Array:
+        """Confidence intervals for the Sharpe ratios, shape (N, 2): lower and upper bounds."""
+        return super().conf_int(kind, self.confidence_level if confidence_level is None else confidence_level)
 
     def to_frame(self) -> Any:
         """The Sharpe ratios, standard errors and interval bounds as a pandas DataFrame, one row per
@@ -50,7 +57,7 @@ class SharpeResult:
         ci = self.conf_int()
         data = {
             "sharpe_ratio": self.sharpe_ratios,
-            "std_error": self.std_errors,
+            "std_errors": self.std_errors(),
             "lower": ci[:, 0],
             "upper": ci[:, 1],
         }
@@ -61,12 +68,11 @@ class SharpeResult:
         width = max(len(n) for n in self.names) + 2
         pct = f"{100 * self.confidence_level:g}%"
         ci = self.conf_int()
-        lines = [f"{'':{width}s}{'sharpe':>10s}{'se':>10s}{pct + ' interval':>24s}"]
+        se = self.std_errors()
+        lines = [f"{'':{width}s}{'sharpe':>10s}{'std error':>11s}{pct + ' interval':>24s}"]
         for i, name in enumerate(self.names):
             ci_str = f"[{ci[i, 0]:.4f}, {ci[i, 1]:.4f}]"
-            lines.append(
-                f"{name:{width}s}{self.sharpe_ratios[i]:10.4f}{self.std_errors[i]:10.4f}{ci_str:>24s}"
-            )
+            lines.append(f"{name:{width}s}{self.sharpe_ratios[i]:10.4f}{se[i]:11.4f}{ci_str:>24s}")
         return "\n".join(lines)
 
 
@@ -106,8 +112,7 @@ def sharpe_ratio(
             raise ValueError(f"returns column {names[i]} needs at least three observations")
         s, h, grad = _moments(xi)
         sr[i], se[i] = s[0], np.sqrt(grad @ _long_run(h, lags) @ grad / xi.shape[0])
-    stats.norm.ppf(0.5 + confidence_level / 2)
-    return SharpeResult(names, sr, se, confidence_level)
+    return SharpeResult(names, sr, {"robust": np.diag(se**2)}, confidence_level)
 
 
 def sharpe_test(
