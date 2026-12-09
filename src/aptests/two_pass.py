@@ -232,13 +232,36 @@ def fama_macbeth(
         return res
     draws = np.array(
         [
-            fama_macbeth(r[ix], f[ix], weighting=weighting, intercept=intercept).risk_premia
+            _estimates(f[ix], r[ix], weighting, intercept)[-1]  # the premia only, without the checks
             for ix in _bootstrap.block_indices(len(r), bootstrap, lags, np.random.default_rng(rng))
         ]
     )
     p = len(res.risk_premia)
     covs = {**res.cov, "bootstrap": np.cov(draws.T, ddof=1).reshape(p, p)}
     return replace(res, cov=covs, bootstrap_draws=draws)
+
+
+def _estimates(f: Array, r: Array, weighting: str, intercept: bool) -> tuple[Array, ...]:
+    """Both passes: mean returns, centred returns and factors, V_f, its inverse, betas, first-pass
+    residuals, X, W, (X'WX)^-1, A and the premia gamma = A mean(R)."""
+    t, n = r.shape
+    mu_r = r.mean(axis=0)
+    rc, fc = r - mu_r, f - f.mean(axis=0)
+    v_f = fc.T @ fc / t
+    v_f_inv = np.linalg.inv(v_f)
+    betas = (rc.T @ fc / t) @ v_f_inv  # (N, K)
+    eps = rc - fc @ betas.T  # first-pass residuals
+    x = np.hstack([np.ones((n, 1)), betas]) if intercept else betas
+    w = np.linalg.inv(rc.T @ rc / t) if weighting == "gls" else np.eye(n)
+    if np.linalg.matrix_rank(x) < x.shape[1]:
+        raise ValueError(
+            "the betas are collinear"
+            + (" with the intercept" if intercept else "")
+            + ", so the risk premia are not identified (see rank_test)"
+        )
+    xwx_inv = np.linalg.inv(x.T @ w @ x)
+    a = xwx_inv @ x.T @ w  # (P, N), gamma = A mean(R)
+    return mu_r, rc, fc, v_f, v_f_inv, betas, eps, x, w, xwx_inv, a, a @ mu_r
 
 
 def _two_pass(
@@ -263,25 +286,8 @@ def _two_pass(
             raise ValueError(f"GLS weights need T > N to invert the return covariance; got T={t}, N={n}")
         check_returns(r, "test_assets")
 
-    mu_r, mu_f = r.mean(axis=0), f.mean(axis=0)
-    rc, fc = r - mu_r, f - mu_f
-    v_f = fc.T @ fc / t
-    v_f_inv = np.linalg.inv(v_f)
-    betas = (rc.T @ fc / t) @ v_f_inv  # (N, K)
-    eps = rc - fc @ betas.T  # first-pass residuals
+    mu_r, rc, fc, v_f, v_f_inv, betas, eps, x, w, xwx_inv, a, gamma = _estimates(f, r, weighting, intercept)
     sigma = eps.T @ eps / t
-
-    x = np.hstack([np.ones((n, 1)), betas]) if intercept else betas
-    w = np.linalg.inv(rc.T @ rc / t) if weighting == "gls" else np.eye(n)
-    if np.linalg.matrix_rank(x) < p:
-        raise ValueError(
-            "the betas are collinear"
-            + (" with the intercept" if intercept else "")
-            + ", so the risk premia are not identified (see rank_test)"
-        )
-    xwx_inv = np.linalg.inv(x.T @ w @ x)
-    a = xwx_inv @ x.T @ w  # (P, N), gamma = A mean(R)
-    gamma = a @ mu_r
     e = mu_r - x @ gamma
     gamma1 = gamma[1:] if intercept else gamma
 

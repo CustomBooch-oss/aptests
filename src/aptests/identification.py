@@ -6,7 +6,7 @@ from typing import Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
-from scipy import integrate, stats
+from scipy import integrate, special, stats
 
 from . import _bootstrap
 from ._common import (
@@ -23,7 +23,7 @@ from ._common import (
     paired,
     residual_cov,
 )
-from .two_pass import _long_run
+from .two_pass import _long_run, nw_bandwidth
 
 __all__ = ["beta_test", "premia_confidence_set", "premia_test", "rank_test"]
 
@@ -36,10 +36,11 @@ def _sym_power(a: Array, power: float) -> Array:
     return out
 
 
-def _betas(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array, Array]:
-    """OLS betas ``B`` (N x K), residuals, factor covariance and the long-run covariance of
-    ``sqrt(T) vec(B_hat - B)`` (column-stacked), robust to heteroskedasticity and, with ``lags``,
-    autocorrelation."""
+def _betas(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array, Array, int]:
+    """OLS betas ``B`` (N x K), residuals ``e``, factor covariance, ``a = (f_t - f_bar)' V_f^-1``
+    (T x K) and the lag. ``sqrt(T) vec(B_hat - B)`` (column-stacked) has the long-run covariance of
+    the rows ``kron(a_t, e_t)``; callers take only the blocks or projections they need, which is
+    linear in those rows. ``"auto"`` is the Newey-West 1994 lag of the full rows."""
     t = f.shape[0]
     fc = f - f.mean(axis=0)
     rc = r - r.mean(axis=0)
@@ -48,8 +49,9 @@ def _betas(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array, Array]:
     b = (rc.T @ fc / t) @ v_f_inv
     e = rc - fc @ b.T
     a = fc @ v_f_inv  # T x K
-    h = (a[:, :, None] * e[:, None, :]).reshape(t, -1)  # rows: kron(V_f^-1 f_t, e_t)
-    return b, e, v_f, _long_run(h, lags)
+    if lags == "auto":  # the rows kron(a_t, e_t) sum to (sum a_t)(sum e_t)
+        lags = nw_bandwidth((a.sum(axis=1) * e.sum(axis=1))[:, None])
+    return b, e, v_f, a, int(lags)
 
 
 def _check(t: int, k: int, n: int, test: str) -> None:
@@ -57,14 +59,15 @@ def _check(t: int, k: int, n: int, test: str) -> None:
         raise ValueError(f"{test} needs T > N + K + 1; got T={t}, K={k}, N={n}")
 
 
-def _wald(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array]:
-    """Robust Wald statistics of ``beta_k = 0`` for every factor, with the betas and residuals."""
-    t, n = r.shape
-    b, e, _, s = _betas(f, r, lags)
-    out = np.empty(f.shape[1])
-    for j in range(f.shape[1]):
-        block = slice(j * n, (j + 1) * n)
-        out[j] = t * b[:, j] @ np.linalg.solve(s[block, block], b[:, j])
+def _wald(f: Array, r: Array, lags: Lags, only: int | None = None) -> tuple[Array, Array, Array]:
+    """Robust Wald statistics of ``beta_k = 0`` for every factor (or factor ``only``; the others
+    are NaN), with the betas and residuals."""
+    t = r.shape[0]
+    b, e, _, a, lags = _betas(f, r, lags)
+    out = np.full(f.shape[1], np.nan)
+    for j in range(f.shape[1]) if only is None else (only,):
+        s = _long_run(a[:, j : j + 1] * e, lags)  # block j of the long-run covariance
+        out[j] = t * b[:, j] @ np.linalg.solve(s, b[:, j])
     return out, b, e
 
 
@@ -148,7 +151,7 @@ def beta_test(
                 b_null[:, j] = 0.0
                 base = fc @ b_null.T
                 signs = _bootstrap.sign_weights(t, bootstrap, lags, rng)
-                draws = np.array([_wald(f, base + e * w[:, None], lags)[0][j] for w in signs])
+                draws = np.array([_wald(f, base + e * w[:, None], lags, j)[0][j] for w in signs])
                 pvals.append(_bootstrap.pvalue(float(wald[j]), draws))
             dist, df = _bootstrap.label("wild", bootstrap), ()
         else:
@@ -182,17 +185,16 @@ def _kp(f: Array, r: Array, lags: Lags) -> tuple[float, Array, Array]:
     """Kleibergen-Paap statistic of ``rank(B) = K - 1``, the closest reduced-rank betas (in the
     metric of the statistic) and the residuals."""
     t, k = f.shape
-    b, e, v_f, s = _betas(f, r, lags)
+    b, e, v_f, a, lags = _betas(f, r, lags)
     sigma = e.T @ e / t
     left, right = _sym_power(sigma, -0.5), _sym_power(v_f, 0.5)
     theta = left @ b @ right
-    transform = np.kron(right, left)  # vec(left B right) = (right' kron left) vec(B); right symmetric
-    v_theta = transform @ s @ transform.T
     u, sv, vt = np.linalg.svd(theta, full_matrices=True)
     u2, v_k = u[:, k - 1 :], vt[-1]
     lam = u2.T @ theta @ v_k
-    m = np.kron(v_k[None, :], u2.T)
-    omega = m @ v_theta @ m.T
+    # vec(left B right) = (right kron left) vec(B), so kron(v_k', u2') vec(.) of the rows
+    # kron(a_t, e_t) is (a_t' right v_k) u2' left e_t
+    omega = _long_run((a @ (right @ v_k))[:, None] * (e @ (u2.T @ left).T), lags)
     stat = float(t * lam @ np.linalg.solve(omega, lam))
     b_null = b - sv[k - 1] * _sym_power(sigma, 0.5) @ np.outer(u[:, k - 1], v_k) @ _sym_power(v_f, -0.5)
     return stat, b_null, e
@@ -268,7 +270,7 @@ def rank_test(
 
 def _ar(f: Array, r: Array, gamma: Array, lags: Lags) -> float:
     t = f.shape[0]
-    b, e, v_f, _ = _betas(f, r, 0)
+    b, e, v_f, _, _ = _betas(f, r, 0)
     err = r.mean(axis=0) - b @ gamma
     w = (f - f.mean(axis=0)) @ np.linalg.solve(v_f, gamma)
     h = (r - r.mean(axis=0)) - e * w[:, None]  # influence of R_bar - B_hat gamma
@@ -317,9 +319,17 @@ def _clr_pvalue(clr: float, rank: float, n: int) -> float:
     top = clr + rank  # beyond it the chi2(n - 1) part alone exceeds clr
     tail = stats.chi2.sf(top, n - 1)
     upper = min(top, float(stats.chi2.isf(1e-17, n - 1)))  # past it the chi2(n - 1) density is negligible
-    body, _ = integrate.quad(
-        lambda b: stats.chi2.pdf(b, n - 1) * stats.chi2.sf(clr * (top - b) / top, 1), 0.0, upper, limit=200
-    )
+    half = (n - 1) / 2
+    log_norm = special.gammaln(half) + half * np.log(2.0)
+
+    def integrand(
+        b: float,
+    ) -> float:  # chi2(n - 1) density times chi2(1) survival; scipy.special is ~20x faster
+        return float(
+            np.exp(special.xlogy(half - 1, b) - b / 2 - log_norm) * special.chdtrc(1, clr * (top - b) / top)
+        )
+
+    body, _ = integrate.quad(integrand, 0.0, upper, limit=200)
     return float(min(1.0, body + tail))
 
 

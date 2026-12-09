@@ -22,6 +22,7 @@ Added:
 Changed:
 
 - `aptests.__version__` is read from the installed package metadata, so the version is set only in pyproject.toml; a test checks that CITATION.cff matches it, and the PyPI publish workflow runs the test suite before it builds.
+- Faster, with the same results (the stored real-data results are unchanged): the robust `beta_test` bootstrap about 2x, the `rank_test` bootstrap about 1.5x and the `fama_macbeth` bootstrap about 3x (each draw now computes only the long-run covariance blocks or the premia it needs), and the CLR p-value about 6x (`premia_confidence_set(..., method="clr")` over 101 points: 0.29 s to 0.05 s).
 - Python 3.11 or newer: Python 3.10 reached its end of life in October 2026 (see the stability policy). Python 3.15 is now tested.
 
 Fixed:
