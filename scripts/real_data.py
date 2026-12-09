@@ -1,0 +1,190 @@
+"""Run every method on real data from Kenneth French's data library and compare with stored results.
+
+    python scripts/real_data.py            # compare with tests/data/real_data_results.json
+    python scripts/real_data.py --write    # store the current results
+
+The data are downloaded on first use into ~/.cache/aptests/french (override with APTESTS_CACHE);
+nothing from the library is stored in this repository, only the results computed from it. The
+library revises its data from time to time: when the downloaded data differ from those the stored
+results came from (their SHA-256 is stored too), the comparison is loose, and exact otherwise.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import os
+import sys
+import urllib.request
+import zipfile
+from pathlib import Path
+
+import numpy as np
+
+import aptests as apt
+
+BASE = "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/"
+FILES = {
+    "ff3": "F-F_Research_Data_Factors_CSV.zip",
+    "ff5": "F-F_Research_Data_5_Factors_2x3_CSV.zip",
+    "mom": "F-F_Momentum_Factor_CSV.zip",
+    "p25": "25_Portfolios_5x5_CSV.zip",
+    "ind17": "17_Industry_Portfolios_CSV.zip",
+}
+START, END = 196307, 202312
+RESULTS = Path(__file__).parents[1] / "tests" / "data" / "real_data_results.json"
+
+
+def _cache() -> Path:
+    path = Path(os.environ.get("APTESTS_CACHE", Path.home() / ".cache" / "aptests")) / "french"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _download(name: str) -> bytes:
+    target = _cache() / name
+    if not target.exists():
+        req = urllib.request.Request(BASE + name, headers={"User-Agent": "aptests-validation"})
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            target.write_bytes(resp.read())
+    return target.read_bytes()
+
+
+def _first_monthly_table(name: str) -> tuple[list[str], np.ndarray, np.ndarray]:
+    """First table of a library CSV (monthly; value-weighted for portfolios): columns, YYYYMM, values."""
+    raw = zipfile.ZipFile(io.BytesIO(_download(name)))
+    text = raw.read(raw.namelist()[0]).decode("latin-1").splitlines()
+    start = next(
+        i
+        for i, line in enumerate(text)
+        if line.startswith(",") and i + 1 < len(text) and text[i + 1].split(",")[0].strip().isdigit()
+    )
+    columns = [c.strip() for c in text[start].split(",")[1:]]
+    dates, rows = [], []
+    for line in text[start + 1 :]:
+        cells = [c.strip() for c in line.split(",")]
+        if not cells[0].isdigit() or len(cells[0]) != 6:
+            break
+        dates.append(int(cells[0]))
+        rows.append([float(c) for c in cells[1:]])
+    return columns, np.array(dates), np.array(rows) / 100.0
+
+
+def load() -> tuple[dict[str, np.ndarray], dict[str, list[str]], str]:
+    """Monthly data from START to END, in decimals: factors, portfolios (excess) and the risk-free rate."""
+    tables = {key: _first_monthly_table(name) for key, name in FILES.items()}
+    dates = np.arange(0)
+    for i, (_, d, _) in enumerate(tables.values()):
+        dates = d if i == 0 else np.intersect1d(dates, d)
+    dates = dates[(dates >= START) & (dates <= END)]
+    cols, out = {}, {}
+    for key, (c, d, v) in tables.items():
+        cols[key], out[key] = c, v[np.isin(d, dates)]
+    rf = out["ff3"][:, cols["ff3"].index("RF")]
+    data = {
+        "rf": rf,
+        "mkt": out["ff3"][:, [0]],
+        "ff3": out["ff3"][:, :3],
+        "ff5": out["ff5"][:, :5],
+        "carhart": np.hstack([out["ff3"][:, :3], out["mom"][:, :1]]),
+        "p25": out["p25"] - rf[:, None],
+        "ind17": out["ind17"] - rf[:, None],
+    }
+    data["p25_ind17"] = np.hstack([data["p25"], data["ind17"]])
+    digest = hashlib.sha256(b"".join(np.ascontiguousarray(v).tobytes() for v in data.values())).hexdigest()
+    return data, cols, digest
+
+
+def results(d: dict[str, np.ndarray]) -> dict[str, float]:
+    """Every method's main numbers, under names that do not depend on the API's names."""
+    out: dict[str, float] = {}
+
+    def put(key: str, res: apt.TestResult) -> None:
+        out[key + ".stat"], out[key + ".p"] = res.statistic, res.pvalue
+
+    models = {"capm": d["mkt"], "ff3": d["ff3"], "ff5": d["ff5"], "carhart": d["carhart"]}
+    for aname in ["p25", "p25_ind17"]:
+        r = d[aname]
+        gross = 1.0 + r + d["rf"][:, None]
+        for mname, f in models.items():
+            tag = f"{mname}/{aname}"
+            put(f"grs/{tag}", apt.grs(f, r))
+            put(f"py/{tag}", apt.pesaran_yamagata(f, r))
+            b = apt.bayes_alpha_test(f, r)
+            out[f"bayes/{tag}.bf"], out[f"bayes/{tag}.post"] = b.bayes_factor, b.posterior_null
+            for j, res in enumerate(apt.beta_test(f, r)):
+                put(f"beta/{tag}/{j}", res)
+            for j, res in enumerate(apt.beta_test(f, r, robust=True, lags=3)):
+                put(f"rbeta/{tag}/{j}", res)
+            put(f"rank/{tag}", apt.rank_test(f, r))
+            for weighting in ["ols", "gls"]:
+                fm = apt.fama_macbeth(f, r, weighting=weighting, lags=3)
+                for j, g in enumerate(fm.gamma):
+                    out[f"fm_{weighting}/{tag}/{j}.gamma"] = g
+                    for kind in apt.SE_TYPES:
+                        out[f"fm_{weighting}/{tag}/{j}.se_{kind}"] = fm.se(kind)[j]
+                out[f"fm_{weighting}/{tag}.r2"] = fm.r2
+            fm = apt.fama_macbeth(f, r)
+            put(f"premia/{tag}", apt.premia_test(f, r, fm.gamma[1:], lags=3))
+            hj = apt.hj_distance(f, gross, lags=3)
+            out[f"hj/{tag}.dist"] = hj.distance
+            put(f"hj/{tag}", hj.test)
+            for j, lam in enumerate(hj.lambdas):
+                out[f"hj/{tag}/{j}.lambda"] = lam
+        put(f"rank_boot/ff3/{aname}", apt.rank_test(d["ff3"], r, bootstrap=199, seed=0))
+
+    ff5 = d["ff5"]
+    put("hk/ff3_rmw_cma", apt.huberman_kandel(ff5[:, :3], ff5[:, 3:]))
+    f1, f2 = apt.step_down(ff5[:, :3], ff5[:, 3:])
+    put("f1/ff3_rmw_cma", f1)
+    put("f2/ff3_rmw_cma", f2)
+    put("km/ff3_rmw_cma", apt.kempf_memmel(ff5[:, :3], ff5[:, 3:]))
+    b = apt.bayes_alpha_test(d["mkt"], d["ff3"][:, 1:])
+    out["bayes/capm_vs_ff3.bf"], out["bayes/capm_vs_ff3.post"] = b.bayes_factor, b.posterior_null
+    sr = apt.sharpe_ratio(ff5, lags=3)
+    for j in range(5):
+        out[f"sharpe/ff5/{j}.sr"], out[f"sharpe/ff5/{j}.se"] = sr.sharpe[j], sr.se[j]
+    put("sharpe_test/hml_vs_mkt", apt.sharpe_test(ff5[:, 2], ff5[:, 0], lags=3))
+    pvals = np.array(
+        [out[k] for k in sorted(out) if k.startswith("rbeta/ff5/p25_ind17") and k.endswith(".p")]
+    )
+    for method in ["bonferroni", "holm", "bh", "by"]:
+        for j, v in enumerate(apt.adjust_pvalues(pvals, method=method)):
+            out[f"adjust/{method}/{j}"] = v
+    return {k: float(v) for k, v in out.items()}
+
+
+def compare(new: dict[str, float], stored: dict[str, float], rtol: float, atol: float) -> list[str]:
+    bad = [k for k in sorted(set(new) | set(stored)) if k not in new or k not in stored]
+    for k in sorted(set(new) & set(stored)):
+        if not np.isclose(new[k], stored[k], rtol=rtol, atol=atol):
+            bad.append(f"{k}: {stored[k]!r} -> {new[k]!r}")
+    return bad
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--write", action="store_true")
+    args = parser.parse_args()
+    data, _, digest = load()
+    new = results(data)
+    if args.write:
+        RESULTS.parent.mkdir(parents=True, exist_ok=True)
+        payload = {"sample": [START, END], "data_sha256": digest, "results": new}
+        RESULTS.write_text(json.dumps(payload, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+        print(f"stored {len(new)} results from data {digest[:12]}")
+        return 0
+    stored = json.loads(RESULTS.read_text(encoding="utf-8"))
+    same_data = stored["data_sha256"] == digest
+    rtol, atol = (1e-9, 1e-12) if same_data else (0.05, 1e-3)
+    bad = compare(new, stored["results"], rtol, atol)
+    print(f"{len(new)} results, data {'unchanged' if same_data else 'revised'}; {len(bad)} differ")
+    for line in bad[:50]:
+        print("  ", line)
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
