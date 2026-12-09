@@ -11,6 +11,8 @@ Asset-pricing tests in Python: the standard checks of a factor model, validated 
 | What are the factor risk premia, with honest standard errors? | `fama_macbeth`: Fama-MacBeth, Shanken, robust and misspecification-robust (Kan-Robotti-Shanken) errors, OLS or GLS |
 | Is a factor useless, or are the premia not identified? | `beta_test` (exact F, or robust Wald), `rank_test` (Kleibergen-Paap rank test of `[1, B]`), `premia_test` and `premia_confidence_set` (Anderson-Rubin-type premia test, valid for weak factors) |
 | How far is a linear SDF from pricing the assets? | `hj_distance`: Hansen-Jagannathan distance and the Jagannathan-Wang test |
+| Is one Sharpe ratio higher than another, and how precise is each? | `sharpe_ratio` (robust confidence intervals), `sharpe_test` (Ledoit-Wolf test of a difference) |
+| Many factors or strategies tested at once? | `adjust_pvalues`: Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli |
 | How strongly do the data favour the model, given a prior on mispricing? | `bayes_alpha_test`: Barillas-Shanken (2018) Bayes factor and posterior probability; also compares nested models |
 
 **Documentation: [custombooch-oss.github.io/aptests](https://custombooch-oss.github.io/aptests/)**, with a guide to choosing a test, worked examples and the API reference.
@@ -97,6 +99,9 @@ Fast versions of these checks run in `tests/` on every commit. The full-size sim
 - **Bayesian alpha test.** `bayes_alpha_test` reproduces Barillas and Shanken's CAPM-versus-FF3 example (Bayes factor 0.13, posterior 11.6%). For one asset its closed form matches numerical integration of the stated priors to `1e-6`.
 - **Useless factors and identification.** For one asset, `beta_test` equals the squared OLS t-statistic and its robust version equals statsmodels' HC0 and HAC Wald statistics. The exact F test has uniform p-values under the null. `rank_test` with one factor equals the robust beta test, is unchanged by rescaling or combining factors and (with `intercept=True`) by which asset comes last, and in simulations rejects identified models and accepts useless and level factors. Its robust version over-rejects with many assets (about 10% to 17% at the 5% level with N = 25, T = 720). `premia_test` at zero, for one asset, equals the squared t-statistic of the mean, does not depend on which asset comes last, and in simulations keeps its size (5% to 7% at 5%) whether the factor's betas are strong, weak or zero.
 - **HJ distance.** The distance matches direct numerical minimisation. The Imhof p-values match the exact chi-square and simulated weighted sums. The Jagannathan-Wang test's size is 5.2% at the 5% level at `T = 3000`; it over-rejects slightly in small samples, as reported in the literature.
+- **Bootstrap.** In simulations with N = 25 and T = 720, the wild-bootstrap p-values of the robust beta test and the rank test rejected a true null 3.5% to 4.3% of the time at the 5% level, against 10% to 17% for the chi-square p-values, with the same power against identified models. The block bootstrap of the HJ test rejected 3.6% of the time at T = 300 (asymptotic: 5.6%).
+- **Sharpe ratios.** With `lags=0`, `sharpe_test` equals R's PeerPerformance 2.4.1 `sharpeTesting(x, y, control = list(hac = FALSE, ttype = 1))` up to its `T - 1` divisor (to `1e-12`). The standard error of `sharpe_ratio` matches the textbook `sqrt((1 + SR^2/2) / T)` for normal returns, the 95% interval covers the true ratio 92% to 98% of the time for t(5) returns, and `sharpe_test` keeps its size for correlated fat-tailed series with equal ratios.
+- **Multiple testing.** `adjust_pvalues` matches statsmodels' `multipletests` (Bonferroni, Holm, `fdr_bh`, `fdr_by`) to `1e-12`.
 
 ### Differences from spantest
 
@@ -125,6 +130,17 @@ If you use aptests in research, please cite it: DOI [10.5281/zenodo.24988722](ht
 - Cragg and Donald (1997), Inferring the rank of a matrix, *Journal of Econometrics*.
 - Gospodinov, Kan and Robotti (2014), Misspecification-robust inference in linear asset-pricing models with irrelevant risk factors, *Review of Financial Studies*.
 - Gospodinov, Kan and Robotti (2017), Spurious inference in reduced-rank asset-pricing models, *Econometrica*.
+- Anderson and Rubin (1949), Estimation of the parameters of a single equation in a complete system of stochastic equations, *Annals of Mathematical Statistics*.
+- Kleibergen (2009), Tests of risk premia in linear factor models, *Journal of Econometrics*.
+- Hall and Horowitz (1996), Bootstrap critical values for tests based on generalized-method-of-moments estimators, *Econometrica*.
+- Lo (2002), The statistics of Sharpe ratios, *Financial Analysts Journal*.
+- Jobson and Korkie (1981), Performance hypothesis testing with the Sharpe and Treynor measures, *Journal of Finance*.
+- Memmel (2003), Performance hypothesis testing with the Sharpe ratio, *Finance Letters*.
+- Ledoit and Wolf (2008), Robust performance hypothesis testing with the Sharpe ratio, *Journal of Empirical Finance*.
+- Holm (1979), A simple sequentially rejective multiple test procedure, *Scandinavian Journal of Statistics*.
+- Benjamini and Hochberg (1995), Controlling the false discovery rate: a practical and powerful approach to multiple testing, *Journal of the Royal Statistical Society B*.
+- Benjamini and Yekutieli (2001), The control of the false discovery rate in multiple testing under dependency, *Annals of Statistics*.
+- Harvey, Liu and Zhu (2016), ... and the cross-section of expected returns, *Review of Financial Studies*.
 - Imhof (1961), Computing the distribution of quadratic forms in normal variables, *Biometrika*.
 
 ## Status

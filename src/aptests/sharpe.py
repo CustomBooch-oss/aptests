@@ -1,0 +1,102 @@
+"""Inference on Sharpe ratios: confidence intervals and the test of a difference."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from numpy.typing import ArrayLike
+from scipy import stats
+
+from ._common import Array, TestResult, _two_d, as_matrix, column_names, paired
+from .two_pass import _long_run
+
+__all__ = ["SharpeResult", "sharpe_ratio", "sharpe_test"]
+
+
+@dataclass(frozen=True)
+class SharpeResult:
+    """Sharpe ratios of several return series, with delta-method standard errors and intervals."""
+
+    names: list[str]
+    sharpe: Array
+    se: Array
+    lower: Array
+    upper: Array
+    level: float
+
+    def summary(self) -> str:
+        """A text table of the Sharpe ratios, standard errors and confidence intervals."""
+        width = max(len(n) for n in self.names) + 2
+        pct = f"{100 * self.level:g}%"
+        lines = [f"{'':{width}s}{'sharpe':>10s}{'se':>10s}{pct + ' interval':>24s}"]
+        for i, name in enumerate(self.names):
+            ci = f"[{self.lower[i]:.4f}, {self.upper[i]:.4f}]"
+            lines.append(f"{name:{width}s}{self.sharpe[i]:10.4f}{self.se[i]:10.4f}{ci:>24s}")
+        return "\n".join(lines)
+
+
+def _moments(x: Array) -> tuple[Array, Array, Array]:
+    """Sharpe ratios of the columns of ``x``, the influence rows of (mean, E[x^2]), and the gradient."""
+    mu, m2 = x.mean(axis=0), (x**2).mean(axis=0)
+    var = m2 - mu**2
+    if np.any(var <= 0):
+        raise ValueError("a return series has zero variance")
+    h = np.hstack([x - mu, x**2 - m2])
+    grad = np.concatenate([m2 / var**1.5, -mu / (2 * var**1.5)])
+    return mu / np.sqrt(var), h, grad
+
+
+def sharpe_ratio(
+    returns: ArrayLike, level: float = 0.95, lags: int = 0, dropna: bool = False
+) -> SharpeResult:
+    r"""Sharpe ratio of each column of ``returns``, with a robust confidence interval.
+
+    ``returns`` should be excess returns. The Sharpe ratio \(\hat\mu / \hat\sigma\) is per period
+    (multiply by \(\sqrt{12}\) for monthly data to annualise, if the returns are not autocorrelated).
+    Its standard error comes from the delta method applied to the mean and the second moment, with a
+    Newey-West covariance with ``lags`` (Lo 2002). It is valid for non-normal and, with ``lags``,
+    autocorrelated returns. For i.i.d. normal returns it is close to
+    \(\sqrt{(1 + \widehat{SR}^2/2)/T}\).
+
+    With ``dropna``, each column's missing values are dropped separately.
+    """
+    if not 0 < level < 1:
+        raise ValueError("level must be between 0 and 1")
+    if lags < 0:
+        raise ValueError("lags must be non-negative")
+    x = _two_d(returns, "returns") if dropna else as_matrix(returns, "returns")
+    names = column_names(returns, x.shape[1], "series")
+    sr, se = np.empty(x.shape[1]), np.empty(x.shape[1])
+    for i in range(x.shape[1]):
+        xi = x[np.isfinite(x[:, i]), i : i + 1]
+        if xi.shape[0] < 3:
+            raise ValueError(f"returns column {names[i]} needs at least three observations")
+        s, h, grad = _moments(xi)
+        sr[i], se[i] = s[0], np.sqrt(grad @ _long_run(h, lags) @ grad / xi.shape[0])
+    z = stats.norm.ppf(0.5 + level / 2)
+    return SharpeResult(names, sr, se, sr - z * se, sr + z * se, level)
+
+
+def sharpe_test(returns1: ArrayLike, returns2: ArrayLike, lags: int = 0, dropna: bool = False) -> TestResult:
+    r"""Test that two return series have the same Sharpe ratio (Ledoit and Wolf 2008).
+
+    The statistic is \(z = (\widehat{SR}_1 - \widehat{SR}_2)/\text{se}\), standard normal under the
+    null, with the standard error from the delta method applied to the two means and second moments
+    and a Newey-West covariance with ``lags``. Unlike the Jobson-Korkie and Memmel test, it is valid
+    for fat-tailed and, with ``lags``, autocorrelated returns. Ledoit and Wolf use a prewhitened
+    kernel with an automatic bandwidth, and a studentised bootstrap for small samples; here the
+    bandwidth is ``lags``. ``returns1`` and ``returns2`` are excess returns over the same periods.
+    """
+    if lags < 0:
+        raise ValueError("lags must be non-negative")
+    a, b = paired(returns1, returns2, "returns1", "returns2", dropna)
+    if a.shape[1] != 1 or b.shape[1] != 1:
+        raise ValueError("sharpe_test compares two single return series")
+    sr, h, grad = _moments(np.hstack([a, b]))
+    grad = grad * np.array([1.0, -1.0, 1.0, -1.0])  # gradient of SR_1 - SR_2
+    se = np.sqrt(grad @ _long_run(h, lags) @ grad / a.shape[0])
+    z = float((sr[0] - sr[1]) / se)
+    return TestResult(
+        "Sharpe ratio difference", z, float(2 * stats.norm.sf(abs(z))), "normal", (), "SR_1 = SR_2"
+    )

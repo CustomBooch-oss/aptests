@@ -3,13 +3,16 @@
 Spanning and alpha tests (GRS, Kan-Zhou, Huberman-Kandel, Kempf-Memmel, Pesaran-Yamagata),
 two-pass cross-sectional regressions with Shanken and misspecification-robust standard errors, and
 the Hansen-Jagannathan distance with the Jagannathan-Wang test, the Barillas-Shanken Bayesian
-alpha test, and tests for useless factors and identification.
+alpha test, tests for useless factors and identification, Sharpe-ratio inference, and
+multiple-testing adjustments.
 """
 
 from ._common import TestResult
 from .bayes import BayesAlphaResult, bayes_alpha_test
 from .identification import beta_test, premia_confidence_set, premia_test, rank_test
+from .multiple import adjust_pvalues
 from .sdf import HJResult, hj_distance, weighted_chi2_sf
+from .sharpe import SharpeResult, sharpe_ratio, sharpe_test
 from .spanning import (
     grs,
     huberman_kandel,
@@ -26,8 +29,10 @@ __version__ = "0.2.0"
 __all__ = [
     "BayesAlphaResult",
     "HJResult",
+    "SharpeResult",
     "TestResult",
     "TwoPassResult",
+    "adjust_pvalues",
     "bayes_alpha_test",
     "beta_test",
     "fama_macbeth",
@@ -41,6 +46,8 @@ __all__ = [
     "premia_confidence_set",
     "premia_test",
     "rank_test",
+    "sharpe_ratio",
+    "sharpe_test",
     "step_down",
     "weighted_chi2_sf",
 ]

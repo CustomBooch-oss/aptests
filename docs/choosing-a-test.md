@@ -32,6 +32,7 @@ First check that the premia are identified: a factor with no betas, or betas tha
 |---|---|
 | Does each factor have betas, or is it useless? | [`beta_test`](guide/identification.md#does-every-factor-have-betas-beta_test) |
 | Are the premia identified as a whole? | [`rank_test`](guide/identification.md#are-the-premia-identified-rank_test) |
+| Is the premium equal to a given value, even if the betas are weak? | [`premia_test`, `premia_confidence_set`](guide/identification.md#testing-premia-when-identification-is-weak-premia_test) |
 
 ## "Is this smaller model as good as the bigger one?"
 
@@ -45,3 +46,11 @@ The test assets drop out of this comparison (Barillas and Shanken 2018), so you 
 ## "How far is my SDF from pricing the assets?"
 
 Use [`hj_distance`](guide/hj-distance.md). The Hansen-Jagannathan distance compares models with different factors on the same assets, and comes with a specification test.
+
+## "Is this strategy's Sharpe ratio really higher?"
+
+Use [`sharpe_ratio`](guide/sharpe.md) for each ratio's confidence interval, and [`sharpe_test`](guide/sharpe.md#comparing-two-ratios-sharpe_test) to test that two ratios are equal.
+
+## "I tested many factors or strategies. Which results survive?"
+
+Adjust the p-values with [`adjust_pvalues`](guide/multiple-testing.md): Holm to control the chance of any false positive, Benjamini-Yekutieli to control the share of false discoveries.

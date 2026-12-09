@@ -29,6 +29,8 @@ nav:
       - Useless factors and identification: guide/identification.md
       - Hansen-Jagannathan distance: guide/hj-distance.md
       - Bayesian alpha test: guide/bayesian.md
+      - Sharpe ratios: guide/sharpe.md
+      - Multiple testing and the factor zoo: guide/multiple-testing.md
   - "Example: Fama-French 25 portfolios": fama-french.md
   - How it is validated: validation.md
   - API reference: api.md

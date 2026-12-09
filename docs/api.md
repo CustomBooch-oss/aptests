@@ -48,6 +48,18 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.weighted_chi2_sf
 
+## Sharpe ratios
+
+::: aptests.sharpe_ratio
+
+::: aptests.SharpeResult
+
+::: aptests.sharpe_test
+
+## Multiple testing
+
+::: aptests.adjust_pvalues
+
 ## Bayesian
 
 ::: aptests.bayes_alpha_test
