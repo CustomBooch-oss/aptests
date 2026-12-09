@@ -343,3 +343,34 @@ def test_kleibergen_kong_zhan_size_claims_hold_with_fixed_factors() -> None:
     assert all(0.025 < v / reps < 0.08 for v in exact.values()), exact
     assert far_chi2 / reps > 0.5  # the chi-square FAR fails with N close to T
     assert abs(fm_chi2 - exact["fm_lm"]) / reps < 0.025  # FM-LM barely depends on N (their Theorem 6)
+
+
+def test_clr_conditional_pvalue_matches_monte_carlo_of_its_limiting_distribution() -> None:
+    # Independent of the numerical integration in aptests: simulate Kleibergen's (2009) limit
+    # given the rank statistic, GLS-LM ~ chi2(1) and JGLS ~ chi2(n - 1) independent.
+    from aptests.identification import _kleibergen
+
+    rng = np.random.default_rng(9)
+    n_assets = 8
+    sims = rng.chisquare(1, 400_000), rng.chisquare(n_assets - 2, 400_000)
+    # Weak betas (p-values 0.38, 0.90, 0.097) and strong betas (0.011, 0.75, 0.003).
+    cases = []
+    for t, low, high, sd, gammas in [
+        (120, 0.2, 0.8, 0.03, (0.0, 0.01, 0.03)),
+        (240, 0.8, 1.5, 0.02, (0.0, 0.004, 0.01)),
+    ]:
+        f = 0.04 * rng.standard_normal((t, 1))
+        r = 0.004 + f @ rng.uniform(low, high, (1, n_assets)) + sd * rng.standard_normal((t, n_assets))
+        cases += [(f, r, gamma) for gamma in gammas]
+    for f, r, gamma in cases:
+        res = apt.premia_test(r, f, [gamma], method="clr")
+        s = _kleibergen(f, r[:, :-1] - r[:, -1:], np.array([gamma]))
+        lm, j = sims
+        far = lm + j
+        clr = 0.5 * (far - s["rank"] + np.sqrt((far + s["rank"]) ** 2 - 4 * s["rank"] * j))
+        p_mc = float(np.mean(clr >= res.statistic))
+        assert abs(res.pvalue - p_mc) < 4 * np.sqrt(p_mc * (1 - p_mc) / clr.size) + 1e-4, (
+            gamma,
+            res.pvalue,
+            p_mc,
+        )

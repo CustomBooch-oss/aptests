@@ -155,3 +155,58 @@ def test_sharpe_test_refuses_factor_sets_spanning_the_same_factors() -> None:
     f, _ = _panel(4, 200)
     with pytest.raises(ValueError, match="span the same factors"):
         apt.sharpe_model_test(f[:, :2], f[:, :2] @ np.array([[1.0, 1.0], [0.0, 2.0]]))
+
+
+def _rsquared_from_moments(theta: np.ndarray, n: int, k: int, cols: list[int], gls: bool) -> float:
+    """Cross-sectional R-squared (intercept included) as a function of the sample moments
+    E[r], E[f], E[r f'], E[f f'] (and E[r r'] for GLS), written without aptests' code."""
+    mu_r, mu_f = theta[:n], theta[n : n + k]
+    erf = theta[n + k : n + k + n * k].reshape(n, k)
+    eff = theta[n + k + n * k : n + k + n * k + k * k].reshape(k, k)
+    cov_rf, cov_ff = erf - np.outer(mu_r, mu_f), eff - np.outer(mu_f, mu_f)
+    beta = cov_rf[:, cols] @ np.linalg.inv(cov_ff[np.ix_(cols, cols)])
+    w = np.eye(n)
+    if gls:
+        w = np.linalg.inv(theta[n + k + n * k + k * k :].reshape(n, n) - np.outer(mu_r, mu_r))
+    x = np.column_stack([np.ones(n), beta])
+    e = mu_r - x @ np.linalg.solve(x.T @ w @ x, x.T @ w @ mu_r)
+    e0 = mu_r - np.sum(w @ mu_r) / np.sum(w)
+    return float(1 - (e @ w @ e) / (e0 @ w @ e0))
+
+
+@pytest.mark.parametrize("weighting", ["ols", "gls"])
+@pytest.mark.parametrize("lags", [0, 3])
+def test_non_nested_rsquared_test_equals_the_delta_method_on_sample_moments(
+    weighting: str, lags: int
+) -> None:
+    # An outside check that shares no code or algebra with aptests: both R-squared written as
+    # functions of sample moments, numerical gradients, and the moments' (Newey-West) covariance.
+    rng = np.random.default_rng(3)
+    t, n, k = 600, 12, 3
+    g = 0.005 + 0.04 * rng.standard_normal((t, k))
+    b = rng.uniform(-0.5, 1.5, (n, k))
+    noise = 0.02 * rng.standard_normal((t, n)) + 0.002 * rng.standard_normal(n)
+    r = 0.002 + b @ np.array([0.006, 0.003, -0.002]) + (g - g.mean(0)) @ b.T + noise
+    gls = weighting == "gls"
+    parts = [r, g, np.einsum("ti,tj->tij", r, g).reshape(t, -1), np.einsum("ti,tj->tij", g, g).reshape(t, -1)]
+    m = np.hstack([*parts, np.einsum("ti,tj->tij", r, r).reshape(t, -1)] if gls else parts)
+    theta = m.mean(axis=0)
+
+    def diff(th: np.ndarray) -> float:
+        return _rsquared_from_moments(th, n, k, [0, 1], gls) - _rsquared_from_moments(th, n, k, [0, 2], gls)
+
+    grad = np.empty_like(theta)
+    for i in range(theta.size):
+        h = 1e-6 * max(abs(theta[i]), 1e-4)
+        up, down = theta.copy(), theta.copy()
+        up[i] += h
+        down[i] -= h
+        grad[i] = (diff(up) - diff(down)) / (2 * h)
+    d = m - theta
+    s = d.T @ d / t
+    for j in range(1, lags + 1):
+        gam = d[j:].T @ d[:-j] / t
+        s += (1 - j / (lags + 1)) * (gam + gam.T)
+    z = diff(theta) / np.sqrt(grad @ s @ grad / t)
+    res = apt.rsquared_test(r, g[:, [0, 1]], g[:, [0, 2]], weighting=weighting, lags=lags)
+    assert res.statistic == pytest.approx(z, rel=1e-7)
