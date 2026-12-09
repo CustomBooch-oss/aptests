@@ -270,3 +270,30 @@ def test_traded_premia_test_has_roughly_correct_size_and_power() -> None:
         p_false.append(apt.traded_premia_test(0.004 * beta + f @ beta + e, f)[0].pvalue)  # premium too large
     assert 0.02 <= np.mean(np.array(p_true) < 0.05) <= 0.09
     assert np.mean(np.array(p_false) < 0.05) > 0.5
+
+
+def test_residual_factor_check_is_the_top_eigenvalue_share_of_the_residual_covariance() -> None:
+    rng = np.random.default_rng(3)
+    f = 0.04 * rng.standard_normal((400, 3))
+    r = f @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((400, 10))
+    res = apt.residual_factor_check(r, f[:, :1], n_components=2)
+    x = np.column_stack([np.ones(400), f[:, 0]])
+    e = r - x @ np.linalg.lstsq(x, r, rcond=None)[0]
+    lam = np.sort(np.linalg.eigvalsh(np.cov(e.T)))[::-1]
+    raw = np.sort(np.linalg.eigvalsh(np.cov(r.T)))[::-1]
+    assert res.share == pytest.approx(lam[:2].sum() / lam.sum())
+    assert res.raw_share == pytest.approx(raw[:2].sum() / raw.sum())
+    assert res.eigenvalues == pytest.approx(lam * 399 / 400)
+    # The true factors leave no structure; a useless factor leaves all of it.
+    assert apt.residual_factor_check(r, f).share < 0.4
+    useless = apt.residual_factor_check(r, rng.standard_normal((400, 1)))
+    assert useless.share == pytest.approx(useless.raw_share, abs=0.02)
+    assert "residuals" in res.summary()
+
+
+def test_residual_factor_check_refuses_a_bad_number_of_components() -> None:
+    f, r = _panel(200)
+    with pytest.raises(ValueError, match="less than the"):
+        apt.residual_factor_check(r, f, n_components=r.shape[1])
+    with pytest.raises(TypeError, match="integer"):
+        apt.residual_factor_check(r, f, n_components=2.0)  # type: ignore[arg-type]

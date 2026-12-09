@@ -50,6 +50,10 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.TwoPassResult
 
+::: aptests.residual_factor_check
+
+::: aptests.ResidualFactorResult
+
 ## Model comparison
 
 ::: aptests.rsquared_test
@@ -73,6 +77,10 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 ::: aptests.hj_distance
 
 ::: aptests.HJResult
+
+::: aptests.hj_factor_selection
+
+::: aptests.FactorSelectionResult
 
 ::: aptests.sdf_gmm
 

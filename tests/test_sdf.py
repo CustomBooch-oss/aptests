@@ -245,3 +245,43 @@ def test_sdf_gmm_refuses_samples_too_short_for_its_j_test() -> None:
     with pytest.raises(ValueError, match="T > N - P"):
         apt.sdf_gmm(r, f)
     assert apt.sdf_gmm(r[:, :7], f).test.df == (5,)
+
+
+def _gross_panel(seed: int, t: int = 600) -> tuple[np.ndarray, np.ndarray]:
+    """Gross returns on 12 assets priced by a strong factor, with mispricing, and a useless factor."""
+    rng = np.random.default_rng(seed)
+    f = 0.008 + 0.04 * rng.standard_normal((t, 1))
+    r = 1.004 + 1.2 * f @ rng.uniform(0.6, 1.4, (1, 12)) + 0.02 * rng.standard_normal((t, 12))
+    return r + rng.uniform(-0.002, 0.002, 12), np.c_[f, rng.standard_normal(t)]
+
+
+def test_factor_selection_drops_the_least_significant_factor_until_the_rest_pass_bonferroni() -> None:
+    r, f = _gross_panel(3)
+    res = apt.hj_factor_selection(r, f, confidence_level=0.9)
+    keep, steps = [0, 1], []
+    while keep:  # the procedure by hand, from hj_distance
+        t = apt.hj_distance(r, f[:, keep]).tstats("misspecification_robust")[1:]
+        steps.append(dict(zip([f"factor_{j}" for j in keep], t, strict=True)))
+        weak = [i for i, v in enumerate(t) if 2 * stats.norm.sf(abs(v)) > 0.1 / 2]
+        if not weak:
+            break
+        keep.pop(min(weak, key=lambda i: abs(t[i])))
+    assert res.kept == [f"factor_{j}" for j in keep] == ["factor_0"]
+    assert res.dropped == ["factor_1"] and res.threshold == pytest.approx(0.05)
+    assert [list(s) for s in res.steps] == [list(s) for s in steps]
+    np.testing.assert_allclose(
+        [v for s in res.steps for v in s.values()], [v for s in steps for v in s.values()]
+    )
+    assert res.hj_distance is not None and res.hj_distance.names == ["const", "factor_0"]
+    frame = res.to_frame()
+    assert list(frame["kept"]) == [True, False] and frame.loc["factor_1", "dropped_at_step"] == 1
+
+
+def test_factor_selection_can_drop_every_factor_and_checks_the_level() -> None:
+    rng = np.random.default_rng(5)
+    r = 1.005 + 0.03 * rng.standard_normal((300, 8))
+    res = apt.hj_factor_selection(r, rng.standard_normal((300, 2)))
+    assert res.kept == [] and res.hj_distance is None and len(res.dropped) == 2
+    assert "Kept: none" in res.summary()
+    with pytest.raises(ValueError, match="level must be between 0 and 1"):
+        apt.hj_factor_selection(r, rng.standard_normal((300, 2)), confidence_level=1.5)

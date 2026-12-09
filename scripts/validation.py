@@ -181,11 +181,117 @@ def factor_means_size(reps: int = 10000) -> None:
             check(all(0.035 < v < 0.065 for v in size.values()), f"factor_means size T={t} N={n} K={k}")
 
 
+def gkr_selection(reps: int = 10000) -> None:
+    """hj_factor_selection in a design like Gospodinov, Kan and Robotti (2014), Table 4: gross returns on 25
+    assets, f1 and f2 priced, f3 correlated with the returns but unpriced (SDF coefficient 0), f4 useless
+    (independent of everything). Correctly specified (the SDF prices the assets exactly) and misspecified
+    (pricing errors added, f3's pseudo-true coefficient kept at 0). Survival rates of each factor with the
+    misspecification-robust t-tests (the procedure) and with the usual robust t-tests."""
+    from scipy import optimize
+
+    n, mu, sd = 25, np.array([0.006, 0.004, 0.002, 0.0]), np.array([0.045, 0.03, 0.03, 1.0])
+    rng = np.random.default_rng(11)
+    beta = np.c_[rng.uniform(0.5, 1.5, n), rng.uniform(-0.5, 1.0, n), rng.uniform(-0.5, 1.0, n), np.zeros(n)]
+    sig_f, sig_e = np.diag(sd**2), 0.02**2 * (0.7 * np.eye(n) + 0.3)
+    chol, gam = np.linalg.cholesky(sig_e), np.array([-3.0, -4.0, 0.0, 0.0])
+    a_exact = (1 - beta @ sig_f @ gam) / (1 / 1.003) - beta @ mu  # E[R m] = 1 with E[m] = 1/1.003
+    shift = 0.002 * rng.standard_normal(n)
+
+    def pseudo_true(a: np.ndarray) -> tuple[np.ndarray, float]:
+        mr = a + beta @ mu
+        u = beta @ sig_f @ beta.T + sig_e + np.outer(mr, mr)
+        b = np.c_[mr, np.outer(mr, mu[:3]) + beta[:, :3] @ sig_f[:3, :3]]  # E[R (1, f1, f2, f3)']
+        g = np.linalg.solve(b.T @ np.linalg.solve(u, b), b.T @ np.linalg.solve(u, np.ones(n)))
+        err = b @ g - 1
+        return g, float(np.sqrt(err @ np.linalg.solve(u, err)))
+
+    def by_hand(
+        r: np.ndarray, f: np.ndarray, kind: str
+    ) -> list[int]:  # the same procedure, any standard errors
+        keep = [0, 1, 2, 3]
+        while keep:
+            t = apt.hj_distance(r, f[:, keep]).tstats(kind)[1:]
+            weak = [i for i, v in enumerate(t) if 2 * stats.norm.sf(abs(v)) > 0.05 / 4]
+            if not weak:
+                return keep
+            keep.pop(min(weak, key=lambda i: abs(t[i])))
+        return keep
+
+    print(f"Gospodinov-Kan-Robotti selection, f1 f2 priced, f3 unpriced, f4 useless, N={n}, {reps} samples")
+    for misspecified in (False, True):
+        a = a_exact
+        if misspecified:
+            c = optimize.brentq(lambda c: pseudo_true(a_exact + shift + c * beta[:, 2])[0][3], -0.05, 0.05)
+            a = a_exact + shift + c * beta[:, 2]
+        g, delta = pseudo_true(a)
+        label = "misspecified" if misspecified else "correct"
+        print(f"  {label}: SDF coefficients {np.round(g, 3)}, HJ distance {delta:.3f}")
+        for t in (200, 600, 1000):
+            draw = np.random.default_rng(100 + t + misspecified)
+            kept = {"m": np.zeros(4), "c": np.zeros(4)}
+            wrong = {"m": 0, "c": 0}
+            for _ in range(reps):
+                f = mu + sd * draw.standard_normal((t, 4))
+                r = a + f @ beta.T + draw.standard_normal((t, n)) @ chol.T
+                res = apt.hj_factor_selection(r, f)
+                for key, k in (("m", [int(x[-1]) for x in res.kept]), ("c", by_hand(r, f, "robust"))):
+                    kept[key][k] += 1
+                    wrong[key] += bool({2, 3} & set(k))
+            m, c = kept["m"] / reps, kept["c"] / reps
+            print(
+                f"    T={t}: misspecification-robust {np.round(m, 3)}, "
+                f"an irrelevant factor kept {wrong['m'] / reps:.3f}; "
+                f"usual {np.round(c, 3)}, {wrong['c'] / reps:.3f}"
+            )
+            check(wrong["m"] / reps < 0.05, f"GKR selection keeps an irrelevant factor rarely, T={t}")
+            if misspecified and t >= 600:
+                check(
+                    c[3] > 0.2 and m[3] < 0.05,
+                    f"GKR useless factor: usual t keeps it, robust t drops it, T={t}",
+                )
+
+
+def kz_residual_check(reps: int = 10000) -> None:
+    """residual_factor_check in a design like Kleibergen and Zhan (2015), Panels 1 and 2: 25 assets, T = 141,
+    three priced factors with flat market betas; the second pass uses one, two or three of the true factors
+    or one, two or three useless ones (independent noise). Medians of the OLS R-squared and of the residual
+    share of the three largest components, over the replications."""
+    n, t = 25, 141
+    rng = np.random.default_rng(7)
+    beta = np.c_[rng.uniform(0.9, 1.2, n), rng.uniform(-0.3, 1.3, n), rng.uniform(-0.4, 0.9, n)]
+    sd, lam = np.array([0.085, 0.055, 0.055]), np.array([0.015, 0.008, 0.012])
+    chol, mu = np.linalg.cholesky(0.03**2 * (0.8 * np.eye(n) + 0.2)), 0.01 + beta @ lam
+    out: dict[str, list[tuple[float, float, float]]] = {}
+    for _ in range(reps):
+        f = sd * rng.standard_normal((t, 3))
+        r = mu + f @ beta.T + rng.standard_normal((t, n)) @ chol.T
+        u = rng.standard_normal((t, 3))
+        for k in (1, 2, 3):
+            for kind, g in (("true", f[:, :k]), ("useless", u[:, :k])):
+                c = apt.residual_factor_check(r, g)
+                out.setdefault(f"{k} {kind}", []).append(
+                    (apt.fama_macbeth(r, g).rsquared, c.share, c.raw_share)
+                )
+    med = {key: np.median(np.array(v), axis=0) for key, v in out.items()}
+    print(f"Kleibergen-Zhan residual check, {reps} replications (medians):")
+    for key, (r2, share, raw) in med.items():
+        print(f"  {key:10s} R^2 {r2:.3f}  residual share {share:.3f}  returns share {raw:.3f}")
+    check(med["1 true"][1] > med["2 true"][1] > med["3 true"][1], "true factors lower the residual share")
+    check(med["3 true"][1] < 0.5, "three true factors leave a residual share below 0.5")
+    check(
+        all(abs(med[f"{k} useless"][1] - med[f"{k} useless"][2]) < 0.01 for k in (1, 2, 3)),
+        "useless factors leave the residual share at the returns' share",
+    )
+    check(med["3 useless"][0] > med["1 true"][0], "three useless factors beat one true factor on R^2 (KZ)")
+
+
 if __name__ == "__main__":
     spanning_size()
     jackknife_convergence()
     hj_size()
     premia_size()
     factor_means_size()
+    gkr_selection()
+    kz_residual_check()
     print(f"{len(FAILED)} checks failed: {FAILED}" if FAILED else "all checks passed")
     sys.exit(1 if FAILED else 0)

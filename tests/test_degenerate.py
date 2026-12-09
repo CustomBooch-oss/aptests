@@ -60,6 +60,8 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "alphas": lambda r, f: apt.alphas(r, f, lags=2),
     "fama_macbeth gls": lambda r, f: apt.fama_macbeth(r, f, weighting="gls"),
     "hj_distance": lambda r, f: apt.hj_distance(r, f),
+    "hj_factor_selection": lambda r, f: apt.hj_factor_selection(r, f),
+    "residual_factor_check": lambda r, f: apt.residual_factor_check(r, f),
     "sdf_gmm": lambda r, f: apt.sdf_gmm(r, f),
     "sdf_gmm gls": lambda r, f: apt.sdf_gmm(r, f, weighting="gls", intercept=False),
     "rsquared_test": lambda r, f: apt.rsquared_test(r, *_first_and_rest(f)),
@@ -152,6 +154,7 @@ def test_results_are_the_same_in_percent_and_in_decimal_units() -> None:
         if name in (
             "hj_distance",
             "hj_distance_test",
+            "hj_factor_selection",
             "evaluate",
             "premia_test",
             "premia_test gls_lm",

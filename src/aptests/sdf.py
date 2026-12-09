@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 import numpy as np
@@ -17,14 +17,24 @@ from ._common import (
     TestResult,
     as_matrix,
     check_lags,
+    check_level,
     check_regressors,
     check_returns,
     column_names,
     paired,
+    pandas_module,
 )
 from .two_pass import _long_run
 
-__all__ = ["HJResult", "SDFResult", "hj_distance", "sdf_gmm", "weighted_chi2_sf"]
+__all__ = [
+    "FactorSelectionResult",
+    "HJResult",
+    "SDFResult",
+    "hj_distance",
+    "hj_factor_selection",
+    "sdf_gmm",
+    "weighted_chi2_sf",
+]
 
 
 def _ruben_cdf(x: float, w: Array, terms: int = 400) -> float | None:
@@ -276,6 +286,92 @@ class SDFResult(Estimates):
             f"GMM SDF, m = 1 - b'(f - Ef) (T = {self.nobs})\n"
             f"Coefficients: {coefs}\nImplied risk premia: {premia}\n{self.test}"
         )
+
+
+@dataclass(frozen=True)
+class FactorSelectionResult:
+    r"""The factors kept by the Gospodinov, Kan and Robotti (2014) sequential selection, the factors
+    dropped (in the order they were dropped), each step's misspecification-robust t-statistics of
+    the SDF coefficients (``steps``: one ``{factor: t}`` dictionary per estimated model, the
+    constant left out) and the final model's ``hj_distance`` (``None`` when every factor is dropped).
+    """
+
+    kept: list[str]
+    dropped: list[str]
+    steps: list[dict[str, float]]
+    threshold: float
+    hj_distance: HJResult | None
+    names: list[str]
+
+    def summary(self) -> str:
+        """A text summary: the factors kept, the factors dropped and the Bonferroni level."""
+        kept = ", ".join(self.kept) or "none"
+        dropped = ", ".join(self.dropped) or "none"
+        return (
+            f"Gospodinov-Kan-Robotti factor selection (each |t| compared at p <= {self.threshold:.4g})\n"
+            f"Kept: {kept}\nDropped, in order: {dropped}"
+        )
+
+    def to_frame(self) -> Any:
+        """One row per factor: whether it was kept, the step at which it was dropped and its last
+        misspecification-robust t-statistic (a pandas DataFrame; needs pandas)."""
+        pd = pandas_module()
+        rows = []
+        for name in self.names:
+            seen = [i for i, step in enumerate(self.steps) if name in step]
+            rows.append(
+                {
+                    "kept": name in self.kept,
+                    "dropped_at_step": None if name in self.kept else seen[-1] + 1,
+                    "tstat": self.steps[seen[-1]][name],
+                }
+            )
+        return pd.DataFrame(rows, index=self.names)
+
+
+def hj_factor_selection(
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    confidence_level: float = 0.95,
+    prices: ArrayLike | None = None,
+    lags: Lags = 0,
+    dropna: bool = False,
+) -> FactorSelectionResult:
+    r"""Gospodinov, Kan and Robotti (2014) sequential selection of the factors of the HJ-distance SDF.
+
+    In a misspecified model, a useless factor (one uncorrelated with the returns) makes the usual
+    t-test of its SDF coefficient reject far too often, so the factor looks priced, and it makes the
+    inference on the other coefficients unreliable. The misspecification-robust t-statistic
+    (``hj_distance(...).tstats("misspecification_robust")``) stays valid, conservatively when a
+    useless factor is present. The procedure fits ``hj_distance`` with all K factors, drops the
+    factor with the smallest \(|t|\) among those not significant at the Bonferroni level
+    \((1 - \text{confidence\_level}) / K\), refits, and stops when every remaining factor is
+    significant or none is left. The constant is always kept. Dropping one factor at a time keeps
+    the others when only a combination of them is useless.
+
+    A factor is dropped when its coefficient is not significant, whether it is useless or useful
+    but unpriced; ``rank_test`` asks the separate question of whether the betas identify the
+    premia. ``lags`` and ``prices`` are as in ``hj_distance``.
+    """
+    check_level(confidence_level)
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    names = column_names(factors, f.shape[1], "factor")
+    threshold = (1.0 - confidence_level) / len(names)
+    keep, dropped, steps = list(range(len(names))), [], []
+    res: HJResult | None = None
+    while keep:
+        res = hj_distance(r, f[:, keep], prices=prices, lags=lags)
+        tstats = res.tstats("misspecification_robust")[1:]
+        steps.append({names[j]: float(v) for j, v in zip(keep, tstats, strict=True)})
+        weak = [i for i, v in enumerate(tstats) if 2 * stats.norm.sf(abs(v)) > threshold]
+        if not weak:
+            break
+        dropped.append(names[keep.pop(min(weak, key=lambda i: abs(tstats[i])))])
+        res = None
+    if res is not None:
+        res = replace(res, names=["const", *(names[j] for j in keep)])
+    return FactorSelectionResult([names[j] for j in keep], dropped, steps, threshold, res, names)
 
 
 def sdf_gmm(

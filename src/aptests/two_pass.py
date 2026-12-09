@@ -22,9 +22,18 @@ from ._common import (
     column_names,
     paired,
     pandas_module,
+    residual_cov,
 )
 
-__all__ = ["TwoPassResult", "csrt", "fama_macbeth", "rsquared_value_test", "traded_premia_test"]
+__all__ = [
+    "ResidualFactorResult",
+    "TwoPassResult",
+    "csrt",
+    "fama_macbeth",
+    "residual_factor_check",
+    "rsquared_value_test",
+    "traded_premia_test",
+]
 
 SE_TYPES = ("fama_macbeth", "shanken", "robust", "misspecification_robust")
 
@@ -501,3 +510,66 @@ def traded_premia_test(
             )
         )
     return tuple(out)
+
+
+@dataclass(frozen=True)
+class ResidualFactorResult:
+    r"""How much factor structure the factors leave in the test assets' first-pass residuals.
+
+    ``share`` is the fraction of the residual variation (the trace of the residual covariance)
+    explained by its largest ``n_components`` eigenvalues, the FACCHECK of Kleibergen and Zhan
+    (2015); ``raw_share`` is the same fraction for the demeaned returns themselves. ``eigenvalues``
+    are those of the residual covariance, in descending order.
+    """
+
+    share: float
+    raw_share: float
+    eigenvalues: Array
+    n_components: int
+    nobs: int
+
+    def summary(self) -> str:
+        """The two shares, with the Kleibergen-Zhan reading."""
+        return (
+            f"Kleibergen-Zhan residual factor check, {self.n_components} components, T = {self.nobs}, "
+            f"N = {len(self.eigenvalues)}\n"
+            f"Share of variation in the largest components: residuals {self.share:.1%}, "
+            f"returns {self.raw_share:.1%}\n"
+            "A residual share close to the returns' share means the factors explain little of the "
+            "factor structure, and a high second-pass R^2 is then no evidence for the model."
+        )
+
+
+def residual_factor_check(
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    n_components: int = 3,
+    dropna: bool = False,
+) -> ResidualFactorResult:
+    r"""Kleibergen-Zhan (2015) check for factor structure left in the first-pass residuals.
+
+    The test assets are regressed on a constant and the factors, and
+
+    \[ \text{share} = \frac{\lambda_1 + \dots + \lambda_k}{\lambda_1 + \dots + \lambda_N} \]
+
+    with \(\lambda_1 \ge \dots \ge \lambda_N\) the eigenvalues of the residual covariance and
+    \(k\) = ``n_components``. Kleibergen and Zhan (2015) show that when the factors are only weakly
+    correlated with the true factors, the factor structure the factors miss stays in the residuals
+    and the OLS second-pass R-squared converges to a random variable that can be large even for
+    useless factors. A large ``share``, near the returns' own ``raw_share``, warns that a high
+    R-squared says little; for 25 portfolios they suggest that values of about 0.5-0.6 or less let
+    the R-squared be read at face value. The share is a descriptive statistic, not a test.
+    """
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    check_regressors(f, "factors")
+    check_returns(r, "test_assets")
+    t, n = r.shape
+    if isinstance(n_components, bool) or not isinstance(n_components, int | np.integer):
+        raise TypeError(f"n_components must be an integer, got {type(n_components).__name__}")
+    if not 1 <= n_components < n:
+        raise ValueError(f"n_components must be at least 1 and less than the {n} test assets")
+    ones = np.ones((t, 1))
+    raw, res = (np.linalg.eigvalsh(residual_cov(r, x))[::-1] for x in (ones, np.hstack([ones, f])))
+    k = int(n_components)
+    return ResidualFactorResult(float(res[:k].sum() / res.sum()), float(raw[:k].sum() / raw.sum()), res, k, t)

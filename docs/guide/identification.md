@@ -7,6 +7,12 @@ So before reading [`fama_macbeth`](fama-macbeth.md) premia, check two things:
 1. **Does every factor have betas?** `beta_test`
 2. **Are the premia identified as a whole?** `rank_test`
 
+Three different questions are easy to conflate, and each has its own test:
+
+- **Is the factor identified?** Its betas are not all zero, and the betas with the intercept have full rank: `beta_test` and `rank_test`. A factor can be economically important and still too weakly identified for conventional inference.
+- **Is the factor priced?** Its risk premium \(\gamma_1\) in \(E[R] = \gamma_0 + B\gamma_1\) is not zero: `premia_test`, valid whether or not the factor is identified.
+- **Does the factor improve the model's pricing?** Its coefficient in the SDF is not zero, so dropping it would raise the pricing errors (the HJ distance), given the other factors: the misspecification-robust t-tests of [`hj_distance`](hj-distance.md), and `hj_factor_selection`, which applies them one factor at a time. A factor can be priced without improving the model when the other factors already span its premium.
+
 ```python
 import numpy as np
 import aptests as apt

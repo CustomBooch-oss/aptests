@@ -56,6 +56,20 @@ On the Fama-French 25 portfolios with the three-factor model, the market premium
 
 `rsquared_value_test(test_assets, factors, null="one")` tests that the OLS \(R^2\) is 1 (the model prices the assets exactly), and `null="zero"` that it is 0 (the factors explain none of the cross-section), as in Kan, Robotti and Shanken (2013). Their statistics, \(T(1 - \hat R^2)\) and \(T\hat R^2\), converge to weighted sums of \(\chi^2_1\) variables, and the p-values come from `weighted_chi2_sf`. Both are robust to heteroskedasticity and, with `lags`, autocorrelation, and both apply to the OLS regression with an intercept. In 1,000 simulations with \(N = 10\) and one factor, they rejected a true null 3.8% to 5.1% of the time at the 5% level with \(T = 240\) and \(T = 600\). On French's 25 portfolios the three-factor model's \(R^2\) is significantly below 1 (p = 3e-5) and above 0 (p = 0.04).
 
+## Is a high R-squared real? `residual_factor_check`
+
+Kleibergen and Zhan (2015) show that when the factors are only weakly correlated with the true factors, the factor structure they miss stays in the first-pass residuals, and the OLS cross-sectional \(R^2\) converges to a random variable that can be large even for useless factors. Their check is the share of the residual variation in the largest principal components:
+
+```python
+chk = apt.residual_factor_check(portfolios, factors)  # n_components=3
+print(chk.share, chk.raw_share)  # residuals, and the demeaned returns themselves
+print(chk.summary())
+```
+
+`share` is \((\lambda_1 + \lambda_2 + \lambda_3) / (\lambda_1 + \dots + \lambda_N)\) for the eigenvalues of the residual covariance; `raw_share` is the same for the returns. A residual share near the returns' share means the factors explain little of the factor structure, so a high \(R^2\) is no evidence for the model; for 25 portfolios Kleibergen and Zhan suggest that a share of about 0.5-0.6 or less lets the \(R^2\) be read at face value. It is a descriptive statistic, not a test. On French's 25 portfolios (1963-2023) the three largest components hold 93% of the returns' variation, 79% of the residual variation with the market alone and 43% with the three Fama-French factors (Kleibergen and Zhan report 82% and 38% for 1952-2001).
+
+In 10,000 simulations in their design (25 assets, T = 141, three priced factors), the median residual share was 77%, 57% and 35% with one, two and three true factors, and 94%, the returns' own share, with one to three useless factors, while the median \(R^2\) with three useless factors (0.43) exceeded that with one true factor (0.05).
+
 ## Does a traded factor price itself? `traded_premia_test`
 
 A traded factor is itself a portfolio, so its premium should equal its mean excess return. Lewellen, Nagel and Shanken (2010) make this their first prescription: a model whose market premium is far from the mean market return is suspect, however high its \(R^2\). `traded_premia_test(test_assets, factors)` tests \(\gamma_k = E[f_k]\) for each factor, with the misspecification-robust variance (and `lags`). Read only the results for traded factors, and consider including the factors among the test assets, as they recommend. In simulations with \(T = 600\) it rejected a true null 5% of the time at the 5% level.

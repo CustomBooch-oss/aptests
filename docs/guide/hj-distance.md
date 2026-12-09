@@ -31,6 +31,20 @@ print(res.test.pvalue)  # Jagannathan-Wang test of delta = 0
 
 `res.params` holds \(\hat\lambda\); `res.std_errors(kind)`, `res.tstats(kind)`, `res.pvalues(kind)` and `res.conf_int(kind)` give inference with `kind = "misspecification_robust"` (the default, valid when the SDF does not price the assets exactly, Kan and Robotti 2009; Gospodinov, Kan and Robotti 2014) or `"robust"` (correctly specified SDF). Both are robust to heteroskedasticity and, with `lags`, autocorrelation. The misspecification-robust errors match the leave-one-out jackknife within 0.3% at T = 2000; on a misspecified model the `"robust"` errors were 8% to 29% too small.
 
+## Choosing the factors: `hj_factor_selection`
+
+A useless factor does more damage in the SDF than in a regression. Gospodinov, Kan and Robotti (2014) show that in a misspecified model the `"robust"` t-statistic of a useless factor's coefficient rejects far too often, so the factor looks as if it improves the model, and that the factor also distorts the estimates and t-statistics of the other coefficients. The misspecification-robust t-statistic stays valid (conservative when a useless factor is present), so they select factors with it, one at a time:
+
+```python
+res = apt.hj_factor_selection(gross, factors)
+print(res.summary())  # factors kept, factors dropped in order
+res.to_frame()  # each factor's last t-statistic and the step at which it was dropped
+```
+
+The procedure fits `hj_distance` with all K factors, drops the factor with the smallest \(|t|\) among those not significant at the Bonferroni level \((1 - \text{confidence\_level})/K\), refits, and stops when every remaining factor is significant or none is left. The constant always stays. `res.steps` holds each model's t-statistics, and `res.hj_distance` the final model (`None` if every factor was dropped). Dropping one factor at a time keeps useful factors when only a combination of them is useless.
+
+Why the misspecification-robust t-statistics matter: in 10,000 simulations like Gospodinov, Kan and Robotti's Table 4 (gross returns on 25 assets, two priced factors, one factor correlated with the returns but unpriced and one useless factor), with a misspecified model the procedure kept the useless factor 0.9% to 1.3% of the time at T = 200, 600 and 1000, while the same procedure with the usual robust t-statistics kept it 20%, 40% and 52% of the time, more often as T grows. When the model is correctly specified both kept it about 1% of the time. The priced factors survived more often as T grew (with misspecification, 64% and 16% at T = 600, 83% and 28% at T = 1000).
+
 ## The specification test
 
 Under the null \(\delta = 0\), \(T\hat\delta^2\) converges to a weighted sum of \(N - K - 1\) independent \(\chi^2_1\) variables (Jagannathan and Wang 1996), not to a \(\chi^2\). The weights are in `res.weights`, and the p-value comes from Imhof's (1961) exact inversion, also available as `weighted_chi2_sf`.

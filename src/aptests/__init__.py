@@ -18,7 +18,15 @@ from .compare import hj_distance_test, rsquared_test, sharpe_model_test
 from .evaluate import Evaluation, evaluate
 from .identification import beta_test, premia_confidence_set, premia_test, rank_test
 from .multiple import adjust_pvalues
-from .sdf import HJResult, SDFResult, hj_distance, sdf_gmm, weighted_chi2_sf
+from .sdf import (
+    FactorSelectionResult,
+    HJResult,
+    SDFResult,
+    hj_distance,
+    hj_factor_selection,
+    sdf_gmm,
+    weighted_chi2_sf,
+)
 from .sharpe import SharpeResult, sharpe_ratio, sharpe_test
 from .spanning import (
     AlphaResult,
@@ -32,7 +40,16 @@ from .spanning import (
     step_down,
 )
 from .three_pass import ThreePassResult, giglio_xiu
-from .two_pass import SE_TYPES, TwoPassResult, csrt, fama_macbeth, rsquared_value_test, traded_premia_test
+from .two_pass import (
+    SE_TYPES,
+    ResidualFactorResult,
+    TwoPassResult,
+    csrt,
+    fama_macbeth,
+    residual_factor_check,
+    rsquared_value_test,
+    traded_premia_test,
+)
 
 # One source for the version: pyproject.toml, read from the installed package metadata.
 __version__ = _metadata.version("aptests")
@@ -42,7 +59,9 @@ __all__ = [
     "AlphaResult",
     "BayesAlphaResult",
     "Evaluation",
+    "FactorSelectionResult",
     "HJResult",
+    "ResidualFactorResult",
     "SDFResult",
     "SharpeResult",
     "TestResult",
@@ -59,6 +78,7 @@ __all__ = [
     "grs",
     "hj_distance",
     "hj_distance_test",
+    "hj_factor_selection",
     "huberman_kandel",
     "kan_zhou_f1",
     "kan_zhou_f2",
@@ -67,6 +87,7 @@ __all__ = [
     "premia_confidence_set",
     "premia_test",
     "rank_test",
+    "residual_factor_check",
     "rsquared_test",
     "rsquared_value_test",
     "sdf_gmm",

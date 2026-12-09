@@ -126,6 +126,9 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
             for j, se in enumerate(fm_auto.std_errors()):
                 out[f"fm_ols_auto/{tag}/{j}.se"] = se
             put(f"py/{tag}", apt.pesaran_yamagata(r, f))
+            kz = apt.residual_factor_check(r, f)
+            out[f"kzcheck/{tag}.share"], out[f"kzcheck/{tag}.raw"] = kz.share, kz.raw_share
+            out[f"hjsel/{tag}.kept"] = len(apt.hj_factor_selection(gross, f).kept)
             b = apt.bayes_alpha_test(r, f)
             out[f"bayes/{tag}.bf"], out[f"bayes/{tag}.post"] = b.bayes_factor, b.posterior_null
             for j, res in enumerate(apt.beta_test(r, f)):
