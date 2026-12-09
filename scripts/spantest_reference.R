@@ -16,5 +16,7 @@ for (cs in cases) {
     lines <- c(lines, sprintf('  "%s/%s": {"stat": %.17g, "pval": %.17g}', cs, tn, out$stat, out$pval))
   }
 }
+lines <- c(sprintf('  "_provenance": {"generated": "%s", "spantest": "%s", "R": "%s"}',
+                   Sys.Date(), packageVersion("spantest"), getRversion()), lines)
 writeLines(c("{", paste(lines, collapse = ",\n"), "}"), "tests/data/spantest_reference.json")
 cat(sprintf("spantest %s: %d values\n", packageVersion("spantest"), length(lines)))

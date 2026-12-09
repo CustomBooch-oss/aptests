@@ -12,7 +12,10 @@ for values at 0 lags the script runs a temporary copy with that one setting chan
 
 from __future__ import annotations
 
+import datetime
+import hashlib
 import json
+import platform
 import shutil
 import sys
 import tempfile
@@ -86,7 +89,22 @@ def main() -> None:
     def real(x: object) -> list[float]:
         return [float(v) for v in np.real(np.asarray(x, dtype=complex)).ravel()]
 
-    out = {}
+    import scipy
+
+    # Which code and versions produced the values: the reference file can be checked against a
+    # later copy of Thimme's code without rerunning it.
+    out: dict[str, dict[str, object]] = {
+        "_provenance": {
+            "generated": datetime.date.today().isoformat(),
+            "source_sha256": {
+                py.name: hashlib.sha256(py.read_bytes()).hexdigest()
+                for py in sorted(Path(sys.argv[1]).glob("*.py"))
+            },
+            "python": platform.python_version(),
+            "numpy": np.__version__,
+            "scipy": scipy.__version__,
+        }
+    }
     for seed in (3, 4):
         r, f = panel(seed)
         out[str(seed)] = {

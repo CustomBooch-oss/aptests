@@ -15,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
 from thimme_reference import panel
 
 REF = json.loads((Path(__file__).parent / "data" / "thimme_reference.json").read_text(encoding="utf-8"))
+PROVENANCE = REF.pop("_provenance")
 
 
 @pytest.mark.parametrize("seed", sorted(REF))
@@ -118,3 +119,10 @@ def test_giglio_xiu_matches_thimme(seed: str) -> None:
         np.testing.assert_allclose(res.risk_premia, ref[key + "_premia"], rtol=1e-12)
         np.testing.assert_allclose(res.std_errors(), ref[key + "_se"], rtol=1e-12)
         assert res.rsquared == pytest.approx(ref[key + "_rsquared"][0], rel=1e-12)
+
+
+def test_reference_files_record_the_code_and_versions_that_made_them() -> None:
+    assert len(PROVENANCE["source_sha256"]["Omnibus.py"]) == 64
+    assert {"generated", "python", "numpy", "scipy"} <= PROVENANCE.keys()
+    span = json.loads((Path(__file__).parent / "data" / "spantest_reference.json").read_text())["_provenance"]
+    assert {"generated", "spantest", "R"} <= span.keys()

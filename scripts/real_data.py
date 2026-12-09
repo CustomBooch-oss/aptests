@@ -235,7 +235,19 @@ def main() -> int:
     new = results(data)
     if args.write:
         RESULTS.parent.mkdir(parents=True, exist_ok=True)
-        payload = {"sample": [START, END], "data_sha256": digest, "results": new}
+        import scipy
+
+        payload = {
+            "sample": [START, END],
+            "data_sha256": digest,
+            "versions": {
+                "aptests": apt.__version__,
+                "python": sys.version.split()[0],
+                "numpy": np.__version__,
+                "scipy": scipy.__version__,
+            },
+            "results": new,
+        }
         RESULTS.write_text(json.dumps(payload, indent=1, sort_keys=True) + "\n", encoding="utf-8")
         print(f"stored {len(new)} results from data {digest[:12]}")
         return 0

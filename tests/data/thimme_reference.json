@@ -1,4 +1,26 @@
 {
+ "_provenance": {
+  "generated": "2026-12-09",
+  "source_sha256": {
+   "block_bootstrap.py": "f5fb1387c089ceee05664b1a6a3289bc5ec533ecd1d1d2a0512828d1e7807d93",
+   "Boot_make_figures.py": "8e0353b9b8f37c9384dba4cd9909fe6da9a2731747a38df4222cec2aa42a534c",
+   "Boot_method.py": "f46de782c435e519f138c72e41b56b13303718ae99d3a34b386dff9f09a6f570",
+   "cdfchic.py": "2d3115bbfcaf23fb14178247969e6b9a552b6ab2a8729b32866e415d07c4a2d7",
+   "FMB_coefficients.py": "64152c122b53d2a9a55b2a6b625eef4d02d75a5c3c9903af422ade9af67f320d",
+   "hac_var.py": "07637b4ab289b92e0cebedbfe87200b9bdbd03fa8f44bc66f0c55c8b7ffae3d2",
+   "linchi2.py": "b7b3c5cdc26938d278bf5baa5845dbc7b03ded117ed5ad23d45bd4a32f6aa786",
+   "Manipulate_returns.py": "ae57be503f615753beff9e88f8cb584482484c12ec5388077dd6cd30c6f8d17c",
+   "MC_make_tables.py": "c215486c121766756828d09bf20c20e4099d2ee03be6ceffb4682045fa1fe621",
+   "MC_method.py": "448118981d939d3583fd8e1e0492129ced992be12b1552913c5a51a3fb46117c",
+   "nw.py": "fed7458c285f4aff869768e321ec7fa2c785c27dd765c6901ed99d31d30c3ebb",
+   "Omnibus.py": "eb0e6e29edd82d440b1cdba0fc9eb31b7c5f1a5b3e4f2906181290b63cd0109b",
+   "replication.py": "fc953b8d96e4f50c23d5d51d2bbc09aab6aca8ddd169dfca1b212fb107f98de7",
+   "Table_horse_race.py": "1246038d0acc290dad7bcc3ab7cdfc89a6098fbfa087a3453596edb900f8aedc"
+  },
+  "python": "3.12.16",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1"
+ },
  "3": {
   "se_fama_macbeth": [
    0.0019800762411076797,

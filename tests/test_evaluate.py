@@ -43,6 +43,20 @@ def test_evaluate_collects_the_same_results_as_the_individual_tests() -> None:
         assert part in text
 
 
+def test_evaluate_notes_when_the_premia_may_not_be_identified_and_when_the_rank_test_may_over_reject() -> (
+    None
+):
+    f, r = _model(300, 6)
+    useless = np.random.default_rng(1).standard_normal((300, 1))
+    text = apt.evaluate(r, np.hstack([f, useless])).summary()
+    assert "the beta test for factor_2 and the rank test do not reject" in text
+    assert "premia_test" in text
+    assert "may not be identified" not in apt.evaluate(r, f).summary()
+    f, r = _model(300, 25)
+    assert "over-rejects with many test assets" in apt.evaluate(r, f).summary()
+    assert "over-rejects with many test assets" not in apt.evaluate(r, f, bootstrap=19, rng=0).summary()
+
+
 def test_evaluate_reports_why_a_test_could_not_run() -> None:
     f, r = _model(30, 40)
     ev = apt.evaluate(r, f)

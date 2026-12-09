@@ -14,6 +14,8 @@ Added:
 - `fama_macbeth(..., bootstrap=, rng=)`: Burnside's (2011) bootstrap of the risk premia, resampling periods; adds the `"bootstrap"` standard errors, percentile intervals from `conf_int("bootstrap")`, and `TwoPassResult.bootstrap_draws`.
 - Figures: `TwoPassResult.plot()` (realised against fitted mean returns), `AlphaResult.plot()` (alphas with confidence intervals) and `SDFResult.plot()` (pricing errors), black and white, returning the matplotlib Axes; matplotlib is an optional extra, `pip install "aptests[plot]"`. `SDFResult.asset_names` labels the pricing errors.
 - `evaluate` and its report add the equal-beta tests, the KRS R-squared tests, a table of tests of the risk premia (Wald and traded-factor tests) and a GMM SDF table; `bootstrap` now also gives bootstrap premia. New `Evaluation` fields: `equal_beta_test`, `rsquared_value_test`, `traded_premia_test`, `sdf_gmm`. The HJ tables move from Tables 5-6 to 7-8.
+- The `evaluate` report says in the notes to the identification table when a beta test or the rank test does not reject at 5% (the premia may not be identified; `premia_test` stays valid), and when the rank test's chi-square p-value is used with 25 or more assets, where it over-rejects. These are report notes, not Python warnings.
+- The reference values record their provenance: the SHA-256 of Thimme's code and the Python, NumPy and SciPy versions in `thimme_reference.json`, the spantest and R versions in `spantest_reference.json`, and the package versions next to the data hash in `real_data_results.json`.
 - `aptests report --bootstrap N --seed S`.
 - `TestResult.distribution` can be `"conditional"`.
 

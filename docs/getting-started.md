@@ -60,7 +60,7 @@ Every test returns a `TestResult` with the same fields:
 
 ## Every check at once
 
-`evaluate` runs the alpha tests (GRS, Pesaran-Yamagata, Shanken's CSRT, Barillas-Shanken), the identification tests, Fama-MacBeth with every standard error and, given the risk-free rate, the HJ distance, and prints one report laid out like the tables of a journal article. A test that cannot run on the data (GRS with more assets than periods, for example) is listed with the reason.
+`evaluate` runs the alpha tests (GRS, Pesaran-Yamagata, Shanken's CSRT, Barillas-Shanken), the identification tests, Fama-MacBeth with every standard error and, given the risk-free rate, the HJ distance, and prints one report laid out like the tables of a journal article. A test that cannot run on the data (GRS with more assets than periods, for example) is listed with the reason. The notes to the tables also say when a result limits what the others show: when a beta test or the rank test does not reject, the risk premia may not be identified, and the identification-robust `premia_test` is the one to read.
 
 ```python
 import numpy as np

@@ -117,6 +117,28 @@ class Evaluation:
             + ([("Equal-beta test", equal)] if isinstance(equal, str) else [(x.name, x) for x in equal])
             + [("Kleibergen-Paap rank test", self.rank_test)],
         )
+        rank = self.rank_test
+        weak = [] if isinstance(betas, str) else [x.name.split(", ", 1)[1] for x in betas if x.pvalue > 0.05]
+        unranked = not isinstance(rank, str) and rank.pvalue > 0.05
+        if weak or unranked:
+            which = f"the beta test for {', '.join(weak)}" if weak else ""
+            which += " and " if weak and unranked else ""
+            which += "the rank test" if unranked else ""
+            verb = "do" if weak and unranked else "does"
+            ident.notes.insert(
+                -1,
+                f"At the 5% level, {which} {verb} not reject: the risk premia may not be identified, and "
+                "their Fama-MacBeth t-statistics can then look significant far more often than they "
+                "should (Kan and Zhang 1999; Gospodinov, Kan and Robotti 2014). premia_test and "
+                "premia_confidence_set remain valid without identification.",
+            )
+        if not isinstance(rank, str) and rank.distribution == "chi2" and self.n_assets >= 25:
+            ident.notes.insert(
+                -1,
+                "The rank test's chi-square p-value over-rejects with many test assets (10% to 17% at "
+                "the 5% level with 25 assets and T = 720 in simulations), so a p-value near 5% is in "
+                "doubt; evaluate(..., bootstrap=999) gives wild-bootstrap p-values.",
+            )
         fm = self.fama_macbeth
         traded = self.traded_premia_test
         premia_tests = report.results_table(
