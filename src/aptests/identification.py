@@ -71,6 +71,31 @@ def _wald(f: Array, r: Array, lags: Lags, only: int | None = None) -> tuple[Arra
     return out, b, e
 
 
+def _wald_draws(e: Array, a: Array, z: Array, j: int, signs: Array) -> Array:
+    """``_wald`` of factor ``j`` (``lags = 0``) for each row ``w`` of wild-bootstrap ``signs`` (draws x T).
+
+    With the factors fixed and column ``j`` of the null betas zero, the bootstrap betas of factor ``j``
+    are ``(a_j e)' w / T`` and the residuals ``u - Z Z'u``, ``u = w e``, with ``Z`` an orthonormal basis of
+    ``[1, f - f_bar]``. As ``w_t^2 = 1``, with ``D = diag(a_j^2)``, ``X = Z'u`` and ``P = Z'Du`` (both
+    linear in ``w``) the long-run covariance is ``(e'De - P'X - X'P + X'Z'DZ X) / T``: no regression is rerun.
+    """
+    t, n = e.shape
+    m = z.shape[1]
+    d = a[:, j] ** 2
+    ze = (z[:, :, None] * e[:, None, :]).reshape(t, m * n)  # rows: vec(z_t e_t')
+    x = (signs @ ze).reshape(-1, m, n)
+    px = np.swapaxes((signs @ (ze * d[:, None])).reshape(-1, m, n), 1, 2) @ x
+    s = (
+        (e * d[:, None]).T @ e
+        - px
+        - np.swapaxes(px, 1, 2)
+        + np.swapaxes(x, 1, 2) @ ((z * d[:, None]).T @ z) @ x
+    ) / t
+    b = signs @ (a[:, j : j + 1] * e) / t
+    out: Array = t * np.sum(b * np.linalg.solve(s, b[:, :, None])[:, :, 0], axis=1)
+    return out
+
+
 def beta_test(
     test_assets: ArrayLike,
     factors: ArrayLike,
@@ -145,13 +170,18 @@ def beta_test(
         if bootstrap:
             rng = np.random.default_rng(rng)
             fc = f - f.mean(axis=0)
+            a = _betas(f, r, 0)[3]
+            z = np.linalg.qr(np.column_stack([np.ones(t), fc]))[0]
             pvals = []
             for j in range(k):
                 b_null = b.copy()
                 b_null[:, j] = 0.0
                 base = fc @ b_null.T
                 signs = _bootstrap.sign_weights(t, bootstrap, lags, rng)
-                draws = np.array([_wald(f, base + e * w[:, None], lags, j)[0][j] for w in signs])
+                if lags == 0:  # exact shortcut, ~6x faster
+                    draws = _wald_draws(e, a, z, j, signs)
+                else:
+                    draws = np.array([_wald(f, base + e * w[:, None], lags, j)[0][j] for w in signs])
                 pvals.append(_bootstrap.pvalue(float(wald[j]), draws))
             dist, df = _bootstrap.label("wild", bootstrap), ()
         else:

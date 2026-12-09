@@ -374,3 +374,19 @@ def test_clr_conditional_pvalue_matches_monte_carlo_of_its_limiting_distribution
             res.pvalue,
             p_mc,
         )
+
+
+def test_beta_bootstrap_shortcut_equals_rerunning_the_regression_for_each_draw() -> None:
+    from aptests import identification
+
+    f, r = _panel(31, 150, _betas(31, 5, 2))
+    _, b, e = identification._wald(f, r, 0)
+    fc = f - f.mean(axis=0)
+    a = identification._betas(f, r, 0)[3]
+    z = np.linalg.qr(np.column_stack([np.ones(len(f)), fc]))[0]
+    signs = np.random.default_rng(0).choice([-1.0, 1.0], size=(20, len(f)))
+    for j in range(2):
+        b_null = b.copy()
+        b_null[:, j] = 0.0
+        loop = [identification._wald(f, fc @ b_null.T + e * w[:, None], 0)[0][j] for w in signs]
+        np.testing.assert_allclose(identification._wald_draws(e, a, z, j, signs), loop, rtol=1e-12)
