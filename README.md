@@ -1,6 +1,6 @@
 # aptests
 
-[![PyPI](https://img.shields.io/pypi/v/aptests)](https://pypi.org/project/aptests/) [![CI](https://github.com/CustomBooch-oss/aptests/actions/workflows/ci.yml/badge.svg)](https://github.com/CustomBooch-oss/aptests/actions/workflows/ci.yml) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24988722.svg)](https://doi.org/10.5281/zenodo.24988722)
+[![PyPI](https://img.shields.io/pypi/v/aptests?cacheSeconds=3600)](https://pypi.org/project/aptests/) [![CI](https://github.com/CustomBooch-oss/aptests/actions/workflows/ci.yml/badge.svg)](https://github.com/CustomBooch-oss/aptests/actions/workflows/ci.yml) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24988722.svg)](https://doi.org/10.5281/zenodo.24988722)
 
 Asset-pricing tests in Python: the standard checks of a factor model, validated against R, published identities and simulation.
 
