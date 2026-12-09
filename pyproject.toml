@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "aptests"
-version = "0.2.0"
-description = "Asset-pricing tests in Python: GRS and spanning tests, Fama-MacBeth with Shanken and misspecification-robust errors, Hansen-Jagannathan distance."
+version = "1.0.0"
+description = "Asset-pricing tests in Python: GRS and spanning tests, Fama-MacBeth with Shanken and misspecification-robust errors, model comparison, HJ distance, weak-factor tests."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -13,10 +13,16 @@ requires-python = ">=3.10"
 dependencies = ["numpy>=1.23", "scipy>=1.9"]
 keywords = ["asset pricing", "finance", "econometrics", "GRS", "Fama-MacBeth", "spanning test", "Hansen-Jagannathan"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Science/Research",
     "Intended Audience :: Financial and Insurance Industry",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
     "Topic :: Office/Business :: Financial :: Investment",
     "Topic :: Scientific/Engineering :: Mathematics",
     "Typing :: Typed",

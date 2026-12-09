@@ -1,0 +1,21 @@
+# Stability
+
+From version 1.0, aptests follows [semantic versioning](https://semver.org/).
+
+## What is the public API
+
+Everything listed in the [API reference](api.md): the functions and result classes exported from `aptests`, their arguments, and the attributes and methods of the results. Names that start with an underscore, and modules imported directly (`aptests.two_pass`, ...), are not public.
+
+## What a release may change
+
+- **Patch (1.0.x):** bug fixes only. A fix may change a number when the old one was wrong; the changelog says which, and why.
+- **Minor (1.x):** new functions, new keyword-only options with defaults that keep the old behaviour, new result attributes.
+- **Major (2.0):** removing or renaming anything public, changing a default, or changing what a function returns.
+
+Before anything public is removed, it is deprecated for at least one minor release, with a `DeprecationWarning` that names the replacement.
+
+## What is not covered
+
+- The text of `summary()`, `to_markdown()` and `__repr__` output, and of error messages: read the attributes, not the printed text.
+- Results in the last few digits. Statistics are checked against independent references to about `1e-12` (see [How it is validated](validation.md)), but a new NumPy, SciPy or BLAS may move the last digits.
+- Python and dependency floors: a minor release may drop a Python version that has reached its end of life, and raise the NumPy or SciPy floor to match.

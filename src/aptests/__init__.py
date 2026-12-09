@@ -26,7 +26,7 @@ from .spanning import (
 )
 from .two_pass import SE_TYPES, TwoPassResult, csrt, fama_macbeth
 
-__version__ = "0.2.0"
+__version__ = "1.0.0"
 
 __all__ = [
     "SE_TYPES",

@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.0.0 (unreleased)
+
+From 1.0 the public API follows semantic versioning; see [Stability](https://custombooch-oss.github.io/aptests/stability/).
 
 Breaking changes, so that the API can stay stable from 1.0 (see the conventions in `CONTRIBUTING.md`):
 
