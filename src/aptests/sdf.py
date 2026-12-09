@@ -8,7 +8,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy import integrate
 
-from ._common import Array, TestResult, as_matrix, paired
+from ._common import Array, TestResult, as_matrix, column_names, paired
 from .two_pass import _long_run
 
 __all__ = ["HJResult", "hj_distance", "weighted_chi2_sf"]
@@ -62,10 +62,23 @@ class HJResult:
     test: TestResult
     weights: Array
     nobs: int
+    names: list[str]
+
+    def summary(self) -> str:
+        """A text summary: the distance, the SDF coefficients and the specification test."""
+        coefs = "  ".join(f"{n} = {v:.4g}" for n, v in zip(self.names, self.lambdas, strict=True))
+        return (
+            f"Hansen-Jagannathan distance = {self.distance:.4f} (T = {self.nobs})\n"
+            f"SDF coefficients: {coefs}\n{self.test}"
+        )
 
 
 def hj_distance(
-    factors: ArrayLike, returns: ArrayLike, prices: ArrayLike | None = None, lags: int = 0
+    factors: ArrayLike,
+    returns: ArrayLike,
+    prices: ArrayLike | None = None,
+    lags: int = 0,
+    dropna: bool = False,
 ) -> HJResult:
     r"""Hansen and Jagannathan (1997) distance of the linear SDF \(m_t = \lambda_0 + \lambda_1' f_t\).
 
@@ -86,7 +99,7 @@ def hj_distance(
     where \(D = E[R_t Y_t']\) with \(Y_t = [1, f_t']'\), and \(S\) is the covariance of
     \(R_t m_t - q\) (Newey-West with ``lags``). The p-value comes from Imhof's (1961) inversion.
     """
-    f, r = paired(factors, returns, "factors", "returns")
+    f, r = paired(factors, returns, "factors", "returns", dropna)
     t, k = f.shape
     n = r.shape[1]
     if n <= k + 1:
@@ -123,4 +136,6 @@ def hj_distance(
         (n - k - 1,),
         "delta = 0",
     )
-    return HJResult(float(np.sqrt(delta2)), lam, test, weights, t)
+    return HJResult(
+        float(np.sqrt(delta2)), lam, test, weights, t, ["const", *column_names(factors, k, "factor")]
+    )

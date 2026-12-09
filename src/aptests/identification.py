@@ -6,7 +6,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy import stats
 
-from ._common import Array, TestResult, logdet, paired, residual_cov
+from ._common import Array, TestResult, column_names, logdet, paired, residual_cov
 from .two_pass import _long_run
 
 __all__ = ["beta_test", "rank_test"]
@@ -43,7 +43,7 @@ def _check(t: int, k: int, n: int, test: str) -> None:
 
 
 def beta_test(
-    factors: ArrayLike, test_assets: ArrayLike, robust: bool = False, lags: int = 0
+    factors: ArrayLike, test_assets: ArrayLike, robust: bool = False, lags: int = 0, dropna: bool = False
 ) -> tuple[TestResult, ...]:
     r"""Test, factor by factor, that all test assets have zero beta on it (a useless factor).
 
@@ -75,9 +75,10 @@ def beta_test(
         raise ValueError("lags must be non-negative")
     if lags and not robust:
         raise ValueError("lags applies only with robust=True")
-    f, r = paired(factors, test_assets, "factors", "test_assets")
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     _check(t, k, n, "beta_test")
+    names = column_names(factors, k, "factor")
     out = []
     if robust:
         b, _, _, s = _betas(f, r, lags)
@@ -86,7 +87,7 @@ def beta_test(
             stat = float(t * b[:, j] @ np.linalg.solve(s[block, block], b[:, j]))
             out.append(
                 TestResult(
-                    f"robust beta test, factor_{j}",
+                    f"robust beta test, {names[j]}",
                     stat,
                     float(stats.chi2.sf(stat, n)),
                     "chi2",
@@ -103,14 +104,14 @@ def beta_test(
         stat = float(d2 / n * np.expm1(dropped - full))
         out.append(
             TestResult(
-                f"beta test, factor_{j}", stat, float(stats.f.sf(stat, n, d2)), "F", (n, d2), "beta = 0"
+                f"beta test, {names[j]}", stat, float(stats.f.sf(stat, n, d2)), "F", (n, d2), "beta = 0"
             )
         )
     return tuple(out)
 
 
 def rank_test(
-    factors: ArrayLike, test_assets: ArrayLike, intercept: bool = True, lags: int = 0
+    factors: ArrayLike, test_assets: ArrayLike, intercept: bool = True, lags: int = 0, dropna: bool = False
 ) -> TestResult:
     r"""Test that the betas have reduced rank, so the risk premia are not identified.
 
@@ -141,7 +142,7 @@ def rank_test(
     """
     if lags < 0:
         raise ValueError("lags must be non-negative")
-    f, r = paired(factors, test_assets, "factors", "test_assets")
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     if intercept:
         if r.shape[1] < 2:
             raise ValueError("rank_test with intercept=True needs at least two test assets")

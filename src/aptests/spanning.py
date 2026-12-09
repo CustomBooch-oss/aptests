@@ -51,7 +51,7 @@ def _check_dims(t: int, k: int, n: int, need: int, test: str) -> None:
         raise ValueError(f"{test} needs T - K - N >= {need}; got T={t}, K={k}, N={n}")
 
 
-def kan_zhou_f1(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
+def kan_zhou_f1(benchmarks: ArrayLike, test_assets: ArrayLike, dropna: bool = False) -> TestResult:
     r"""F test of \(\alpha = 0\): the benchmarks span the means of the test assets.
 
     \[ F_1 = \frac{T - K - N}{N}\left(\frac{|\hat\Sigma_1|}{|\hat\Sigma|} - 1\right) \sim F(N,\ T - K - N), \]
@@ -60,7 +60,7 @@ def kan_zhou_f1(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
     the test assets on the benchmarks with and without a constant. It equals the
     Gibbons-Ross-Shanken statistic (see ``grs``).
     """
-    r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets")
+    r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets", dropna)
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
     _check_dims(t, k, n, 1, "kan_zhou_f1")
     full, no_alpha, _, _ = _sigmas(r1, r2)
@@ -69,7 +69,7 @@ def kan_zhou_f1(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
     return TestResult("Kan-Zhou F1", float(stat), float(stats.f.sf(stat, n, d2)), "F", (n, d2), "alpha = 0")
 
 
-def grs(factors: ArrayLike, test_assets: ArrayLike) -> TestResult:
+def grs(factors: ArrayLike, test_assets: ArrayLike, dropna: bool = False) -> TestResult:
     r"""Gibbons, Ross and Shanken (1989) test that all test-asset alphas are zero.
 
     \[ \text{GRS} = \frac{T - N - K}{N}\,
@@ -80,7 +80,7 @@ def grs(factors: ArrayLike, test_assets: ArrayLike) -> TestResult:
     and \(\hat\mu\) the factor means. The factors must be traded excess returns for \(\alpha = 0\) to
     mean the model prices the assets.
     """
-    f, r = paired(factors, test_assets, "factors", "test_assets")
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     _check_dims(t, k, n, 1, "grs")
     x = np.hstack([np.ones((t, 1)), f])
@@ -98,7 +98,7 @@ def grs(factors: ArrayLike, test_assets: ArrayLike) -> TestResult:
     return TestResult("GRS", stat, float(stats.f.sf(stat, n, d2)), "F", (n, d2), "alpha = 0")
 
 
-def kan_zhou_f2(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
+def kan_zhou_f2(benchmarks: ArrayLike, test_assets: ArrayLike, dropna: bool = False) -> TestResult:
     r"""F test of \(\delta = 0\) given \(\alpha = 0\).
 
     The null is that the test assets cannot improve the benchmarks' global minimum-variance
@@ -111,7 +111,7 @@ def kan_zhou_f2(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
     \(\delta = \mathbf 1_N - \beta' \mathbf 1_K = 0\), and \(\hat\Sigma_1\) under \(\alpha = 0\)
     alone. Together with ``kan_zhou_f1`` it forms the step-down test of ``step_down``.
     """
-    r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets")
+    r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets", dropna)
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
     _check_dims(t, k, n, 0, "kan_zhou_f2")
     _, no_alpha, restricted, _ = _sigmas(r1, r2)
@@ -122,7 +122,7 @@ def kan_zhou_f2(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
     )
 
 
-def huberman_kandel(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
+def huberman_kandel(benchmarks: ArrayLike, test_assets: ArrayLike, dropna: bool = False) -> TestResult:
     r"""Huberman and Kandel (1987) joint test of \(\alpha = 0\) and \(\delta = 0\) (mean-variance spanning).
 
     With \(U = |\hat\Sigma| / |\hat\Sigma_R|\), the unrestricted over the restricted residual
@@ -134,7 +134,7 @@ def huberman_kandel(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult
     \[ \text{HK} = \left(\frac{1}{U} - 1\right)\frac{T - K - 1}{2} \sim F(2,\ T - K - 1)
     \quad (N = 1). \]
     """
-    r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets")
+    r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets", dropna)
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
     _check_dims(t, k, n, 1, "huberman_kandel")
     full, _, restricted, _ = _sigmas(r1, r2)
@@ -150,7 +150,7 @@ def huberman_kandel(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult
     )
 
 
-def kempf_memmel(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
+def kempf_memmel(benchmarks: ArrayLike, test_assets: ArrayLike, dropna: bool = False) -> TestResult:
     r"""Kempf and Memmel (2006) test of \(\delta = 0\), with \(\alpha\) left free.
 
     The null is that adding the test assets does not change the global minimum-variance portfolio.
@@ -161,7 +161,7 @@ def kempf_memmel(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
     where \(\hat\Sigma_\delta\) is the MLE residual covariance under \(\delta = 0\) alone. Unlike
     ``kan_zhou_f2`` it does not condition on \(\alpha = 0\).
     """
-    r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets")
+    r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets", dropna)
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
     _check_dims(t, k, n, 1, "kempf_memmel")
     full, _, _, no_delta = _sigmas(r1, r2)
@@ -170,7 +170,9 @@ def kempf_memmel(benchmarks: ArrayLike, test_assets: ArrayLike) -> TestResult:
     return TestResult("Kempf-Memmel", float(stat), float(stats.f.sf(stat, n, d2)), "F", (n, d2), "delta = 0")
 
 
-def step_down(benchmarks: ArrayLike, test_assets: ArrayLike) -> tuple[TestResult, TestResult]:
+def step_down(
+    benchmarks: ArrayLike, test_assets: ArrayLike, dropna: bool = False
+) -> tuple[TestResult, TestResult]:
     r"""Kan and Zhou (2012) step-down spanning test: returns \((F_1, F_2)\).
 
     The two statistics are independent under the joint null, so rejecting spanning when \(F_1\)
@@ -178,11 +180,13 @@ def step_down(benchmarks: ArrayLike, test_assets: ArrayLike) -> tuple[TestResult
     the joint Huberman-Kandel test, a rejection says whether the means (\(F_1\)) or the
     minimum-variance portfolio (\(F_2\)) are what the benchmarks fail to span.
     """
-    return kan_zhou_f1(benchmarks, test_assets), kan_zhou_f2(benchmarks, test_assets)
+    return kan_zhou_f1(benchmarks, test_assets, dropna=dropna), kan_zhou_f2(
+        benchmarks, test_assets, dropna=dropna
+    )
 
 
 def pesaran_yamagata(
-    factors: ArrayLike, test_assets: ArrayLike, threshold_p: float | None = 0.05
+    factors: ArrayLike, test_assets: ArrayLike, threshold_p: float | None = 0.05, dropna: bool = False
 ) -> TestResult:
     r"""Pesaran and Yamagata (2024) test of \(\alpha = 0\) for many test assets (\(N\) may exceed \(T\)).
 
@@ -197,7 +201,7 @@ def pesaran_yamagata(
     every pair). \(J\) is standard normal under the null as \(N\) and \(T\) grow; the test is
     one-sided.
     """
-    f, r = paired(factors, test_assets, "factors", "test_assets")
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     v = t - k - 1
     if v <= 4:

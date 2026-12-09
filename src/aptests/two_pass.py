@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
 
-from ._common import Array, paired
+from ._common import Array, column_names, paired, pandas_module
 
 __all__ = ["TwoPassResult", "fama_macbeth"]
 
@@ -19,8 +19,10 @@ SE_TYPES = ("fama_macbeth", "shanken", "robust", "misspecification_robust")
 class TwoPassResult:
     r"""Estimates of a two-pass cross-sectional regression \(E[R] = \gamma_0 + B\gamma_1\).
 
-    ``names`` labels ``gamma`` (``"const"`` first when an intercept is fitted, then ``factor_0``,
-    ...). ``cov`` maps each standard-error type to the \(P \times P\) covariance matrix of ``gamma``:
+    ``names`` labels ``gamma``: ``"const"`` first when an intercept is fitted, then the factors'
+    column names (``factor_0``, ... for unnamed input). ``asset_names`` labels the rows of ``betas``
+    and ``pricing_errors``. ``cov`` maps each standard-error type to the \(P \times P\) covariance
+    matrix of ``gamma``:
 
     - ``"fama_macbeth"``: time-series variance of the per-period estimates; ignores that \(B\) is
       estimated.
@@ -41,6 +43,7 @@ class TwoPassResult:
     r2: float
     weighting: str
     nobs: int
+    asset_names: list[str]
 
     def se(self, kind: str = "misspecification_robust") -> Array:
         """Standard errors of ``gamma`` for one of the covariance types in ``SE_TYPES``."""
@@ -49,6 +52,30 @@ class TwoPassResult:
     def tstat(self, kind: str = "misspecification_robust") -> Array:
         """t-statistics ``gamma / se(kind)`` for one of the covariance types in ``SE_TYPES``."""
         return self.gamma / self.se(kind)
+
+    def to_frame(self) -> Any:
+        """The estimates as a pandas DataFrame: ``gamma``, then ``se_<kind>`` and ``t_<kind>`` for
+        every standard-error type, one row per name in ``names``."""
+        pd = pandas_module()
+        data: dict[str, Array] = {"gamma": self.gamma}
+        for kind in SE_TYPES:
+            data[f"se_{kind}"] = self.se(kind)
+            data[f"t_{kind}"] = self.tstat(kind)
+        return pd.DataFrame(data, index=self.names)
+
+    def summary(self) -> str:
+        """A text table of the estimates and their t-statistics under each standard-error type."""
+        width = max(len(n) for n in self.names) + 2
+        lines = [
+            f"Two-pass cross-sectional regression ({self.weighting.upper()} weights), "
+            f"T = {self.nobs}, N = {len(self.asset_names)}, cross-sectional R^2 = {self.r2:.3f}",
+            "t-statistics by standard-error type:",
+            f"{'':{width}s}{'gamma':>12s}" + "".join(f"{k:>24s}" for k in SE_TYPES),
+        ]
+        for i, name in enumerate(self.names):
+            ts = "".join(f"{self.tstat(k)[i]:24.2f}" for k in SE_TYPES)
+            lines.append(f"{name:{width}s}{self.gamma[i]:12.4g}{ts}")
+        return "\n".join(lines)
 
 
 def _long_run(h: Array, lags: int) -> Array:
@@ -67,6 +94,7 @@ def fama_macbeth(
     weighting: Literal["ols", "gls"] = "ols",
     intercept: bool = True,
     lags: int = 0,
+    dropna: bool = False,
 ) -> TwoPassResult:
     r"""Two-pass cross-sectional regression of mean returns on full-sample betas.
 
@@ -88,7 +116,7 @@ def fama_macbeth(
     GLS, the estimated weight matrix), which is the asymptotic variance of Kan, Robotti and Shanken
     (2013) and remains valid when the model does not price the assets exactly.
     """
-    f, r = paired(factors, test_assets, "factors", "test_assets")
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k = f.shape
     n = r.shape[1]
     p = k + int(intercept)
@@ -151,6 +179,8 @@ def fama_macbeth(
         e0 = mu_r
     r2 = 1.0 - float(e @ w @ e) / float(e0 @ w @ e0)
 
-    names = (["const"] if intercept else []) + [f"factor_{i}" for i in range(k)]
+    names = (["const"] if intercept else []) + column_names(factors, k, "factor")
     covs = {"fama_macbeth": cov_fm, "shanken": cov_sh, "robust": cov_rob, "misspecification_robust": cov_mis}
-    return TwoPassResult(names, gamma, covs, betas, e, r2, weighting, t)
+    return TwoPassResult(
+        names, gamma, covs, betas, e, r2, weighting, t, column_names(test_assets, n, "asset")
+    )

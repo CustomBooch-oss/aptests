@@ -19,9 +19,9 @@ Every function takes **two return panels with periods in rows**:
 
 Both must cover the same `T` periods, in the same order.
 
-**Input types.** Anything `numpy.asarray` accepts: NumPy arrays, pandas DataFrames, Polars DataFrames and lists. A single series (1-D) is treated as one column. Column names are not carried through, so outputs refer to factors by position (`factor_0`, `factor_1`, ...) in the order you passed them.
+**Input types.** Anything `numpy.asarray` accepts: NumPy arrays, pandas DataFrames, Polars DataFrames and lists. A single series (1-D) is treated as one column. Column names of pandas and Polars frames (and the name of a pandas Series) are carried through to the results; plain arrays get `factor_0`, `factor_1`, ... and `asset_0`, ....
 
-**Missing values** raise an error rather than being silently dropped. Align and clean the panels first, for example with `df.dropna()` on a frame that holds both.
+**Missing values** raise an error rather than being silently dropped. Pass `dropna=True` to any function to drop the periods where either panel has a missing value, or align and clean the panels yourself first.
 
 **Units.**
 
@@ -56,7 +56,7 @@ Every test returns a `TestResult` with the same fields:
 | `df` | its degrees of freedom |
 | `null` | the null hypothesis in words, e.g. `"alpha = 0"` |
 
-`fama_macbeth`, `hj_distance` and `bayes_alpha_test` return richer result objects, described in their guides.
+`fama_macbeth`, `hj_distance` and `bayes_alpha_test` return richer result objects, described in their guides. Each has a `summary()` that prints a readable report, and `fama_macbeth`'s result also has `to_frame()`, which returns the estimates, standard errors and t-statistics as a pandas DataFrame.
 
 ## With pandas
 
@@ -74,5 +74,5 @@ portfolios = pd.DataFrame(
 
 aligned = pd.concat([factors, portfolios], axis=1, join="inner").dropna()
 res = apt.fama_macbeth(aligned[["mkt", "hml"]], aligned.drop(columns=["mkt", "hml"]))
-print(dict(zip(["const", "mkt", "hml"], res.gamma)))
+print(res.summary())  # rows are labelled const, mkt, hml
 ```

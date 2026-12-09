@@ -29,6 +29,16 @@ class BayesAlphaResult:
     wald: float
     nobs: int
 
+    def summary(self) -> str:
+        """A text summary of the Bayes factor, the posterior probability and the prior."""
+        return (
+            f"Barillas-Shanken Bayesian alpha test (T = {self.nobs})\n"
+            f"Bayes factor (null / alternative) = {self.bayes_factor:.4g}, "
+            f"posterior probability of the null = {self.posterior_null:.3f}\n"
+            f"prior: k = {self.k:.4g} (k0 = {self.k0:.4g}), factor Sharpe ratio = {self.factor_sharpe:.3f}, "
+            f"prior maximum Sharpe ratio = {self.sh_max:.3f}"
+        )
+
 
 def _log_ml(wald: float, t: int, k_factors: int, n: int, a: float, k: float) -> float:
     """Log marginal likelihood, up to a constant shared by all values of ``k``.
@@ -49,6 +59,7 @@ def bayes_alpha_test(
     k: float | None = None,
     k0: float = 0.0,
     prior_null: float = 0.5,
+    dropna: bool = False,
 ) -> BayesAlphaResult:
     r"""Barillas and Shanken (2018) Bayesian test that the factors price the test assets.
 
@@ -76,7 +87,7 @@ def bayes_alpha_test(
     The model probabilities over many non-nested models in their Section 3 are not offered: Chib,
     Zeng and Zhao (2020) show that those comparisons are not well defined under these priors.
     """
-    f, r = paired(factors, test_assets, "factors", "test_assets")
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, kf = f.shape
     n = r.shape[1]
     if t - n - kf < 1:
