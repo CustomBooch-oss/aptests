@@ -51,7 +51,7 @@ def test_evaluate_reports_why_a_test_could_not_run() -> None:
     assert isinstance(ev.hj_distance, str)
     text = ev.summary()
     assert "GRS could not be computed: grs needs T - K - N" in text
-    assert "Table 5. Hansen-Jagannathan distance\nNotes: Could not be computed: pass risk_free" in text
+    assert "Table 7. Hansen-Jagannathan distance\nNotes: Could not be computed: pass risk_free" in text
 
 
 def test_evaluate_keeps_names_passes_the_bootstrap_on_and_checks_missing_values() -> None:

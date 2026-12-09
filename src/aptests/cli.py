@@ -53,6 +53,14 @@ def _parser() -> argparse.ArgumentParser:
     rep.add_argument("--percent", action="store_true", help="the files are in percent (as Kenneth French's)")
     rep.add_argument("--lags", default="0", help="Newey-West lags: an integer or 'auto' (default 0)")
     rep.add_argument("--dropna", action="store_true", help="drop dates with missing values")
+    rep.add_argument(
+        "--bootstrap",
+        type=int,
+        default=0,
+        metavar="N",
+        help="N bootstrap draws for the risk premia, the rank test and the HJ test (default 0: none)",
+    )
+    rep.add_argument("--seed", type=int, help="random seed for the bootstrap, for reproducible reports")
     rep.add_argument("-o", "--output", help="write the report to this file (.html, .md or .txt)")
     rep.add_argument("--no-color", action="store_true", help="never highlight significant results")
     return parser
@@ -199,6 +207,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         lags: Lags = "auto" if args.lags == "auto" else int(args.lags)
     except ValueError:
         parser.error(f"--lags must be an integer or 'auto'; got {args.lags!r}")
+    if args.bootstrap < 0:
+        parser.error("--bootstrap must be a non-negative number of draws")
+    if args.bootstrap and lags == "auto":
+        parser.error("--bootstrap needs an integer --lags (its block length), not 'auto'")
     paths = (args.test_assets, args.factors)
     try:
         (assets, codes_a), (factors, codes_f) = _read(pd, paths[0]), _read(pd, paths[1])
@@ -260,7 +272,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     if args.total_returns:
         assets = assets.sub(risk_free, axis=0)
     try:
-        result = evaluate(assets, factors * scale, risk_free=risk_free, lags=lags, dropna=args.dropna)
+        result = evaluate(
+            assets,
+            factors * scale,
+            risk_free=risk_free,
+            lags=lags,
+            dropna=args.dropna,
+            bootstrap=args.bootstrap,
+            rng=args.seed,
+        )
     except (TypeError, ValueError) as exc:
         parser.error(str(exc).replace("pass dropna=True", "pass --dropna"))
     if args.output:

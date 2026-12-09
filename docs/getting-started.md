@@ -90,7 +90,7 @@ aptests report portfolios.csv factors.csv --percent --risk-free RF --total-retur
 aptests report portfolios.csv factors.csv --percent --risk-free RF --total-returns --factor-columns Mkt-RF,SMB,HML -o ff3.html
 ```
 
-`--lags` takes an integer or `auto`, `--dropna` drops dates with missing values, and `aptests report --help` lists every option. `python -m aptests` is the same command.
+`--lags` takes an integer or `auto`, `--dropna` drops dates with missing values, `--bootstrap 999 --seed 1` adds bootstrap results (premia, rank test, HJ test) that are the same on every run, and `aptests report --help` lists every option. `python -m aptests` is the same command.
 
 What the command accepts, and what it refuses:
 

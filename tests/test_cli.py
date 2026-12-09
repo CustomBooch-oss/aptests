@@ -75,6 +75,8 @@ def test_report_command_writes_the_format_the_file_name_asks_for(tmp_path: Path)
     ("extra", "message"),
     [
         (["--lags", "two"], "--lags must be an integer"),
+        (["--bootstrap", "-5"], "--bootstrap must be a non-negative"),
+        (["--bootstrap", "9", "--lags", "auto"], "--bootstrap needs an integer --lags"),
         (["--risk-free", "Rf"], "--risk-free column 'Rf'"),
         (["--total-returns"], "--total-returns needs --risk-free"),
         (["--factor-columns", "Mkt-RF,HML"], "--factor-columns not in"),
@@ -292,3 +294,27 @@ def test_report_command_explains_an_output_path_it_cannot_write(tmp_path: Path, 
         with pytest.raises(SystemExit):
             _report(a, b, "-o", str(out))
         assert message in capsys.readouterr().err
+
+
+def test_report_command_adds_reproducible_bootstrap_results(tmp_path: Path) -> None:
+    a, b, *_ = _files(tmp_path)
+    texts = []
+    for name in ("one.txt", "two.txt"):
+        main(
+            [
+                "report",
+                str(a),
+                str(b),
+                "--risk-free",
+                "RF",
+                "--bootstrap",
+                "19",
+                "--seed",
+                "3",
+                "-o",
+                str(tmp_path / name),
+            ]
+        )
+        texts.append((tmp_path / name).read_text(encoding="utf-8"))
+    assert texts[0] == texts[1]
+    assert "Bootstrap" in texts[0] and "bootstrap, 19 draws" in texts[0]

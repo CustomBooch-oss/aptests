@@ -17,9 +17,9 @@ from . import _bootstrap, report
 from ._common import Lags, TestResult, check_lags, check_regressors, check_same_index, paired
 from .bayes import BayesAlphaResult, bayes_alpha_test
 from .identification import beta_test, rank_test
-from .sdf import HJResult, hj_distance
+from .sdf import HJResult, SDFResult, hj_distance, sdf_gmm
 from .spanning import AlphaResult, alphas, grs, pesaran_yamagata
-from .two_pass import SE_TYPES, TwoPassResult, csrt, fama_macbeth
+from .two_pass import TwoPassResult, csrt, fama_macbeth, rsquared_value_test, traded_premia_test
 
 __all__ = ["Evaluation", "evaluate"]
 
@@ -30,7 +30,9 @@ _SE_LABELS = {
     "shanken": "Shanken",
     "robust": "Robust",
     "misspecification_robust": "Misspec.-robust",
+    "bootstrap": "Bootstrap",
 }
+NOT_RUN = "not computed"
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,10 @@ class Evaluation:
     rank_test: TestResult | str
     fama_macbeth: TwoPassResult | str
     hj_distance: HJResult | str
+    equal_beta_test: tuple[TestResult, ...] | str = NOT_RUN
+    rsquared_value_test: tuple[TestResult, ...] | str = NOT_RUN
+    traded_premia_test: tuple[TestResult, ...] | str = NOT_RUN
+    sdf_gmm: SDFResult | str = NOT_RUN
 
     def _alpha_table(self) -> report.Table:
         a = self.alphas
@@ -85,9 +91,16 @@ class Evaluation:
         )
 
     def _tables(self) -> list[report.Table]:
+        rsq = self.rsquared_value_test
+        rsq_one, rsq_zero = (rsq, rsq) if isinstance(rsq, str) else rsq
         alpha = report.results_table(
             "Tests of zero pricing errors",
-            [("GRS", self.grs), ("Pesaran-Yamagata", self.pesaran_yamagata), ("Shanken CSRT", self.csrt)],
+            [
+                ("GRS", self.grs),
+                ("Pesaran-Yamagata", self.pesaran_yamagata),
+                ("Shanken CSRT", self.csrt),
+                ("KRS R^2 = 1", rsq_one),
+            ],
         )
         b = self.bayes_alpha_test
         alpha.notes.insert(
@@ -97,26 +110,47 @@ class Evaluation:
             else f"Barillas-Shanken (2018) Bayes factor for alpha = 0 against unrestricted alphas: "
             f"{b.bayes_factor:.3g}; posterior probability of alpha = 0: {b.posterior_null:.3g}.",
         )
-        betas = self.beta_test
+        betas, equal = self.beta_test, self.equal_beta_test
         ident = report.results_table(
             "Tests of identification",
             ([("Beta test", betas)] if isinstance(betas, str) else [(x.name, x) for x in betas])
+            + ([("Equal-beta test", equal)] if isinstance(equal, str) else [(x.name, x) for x in equal])
             + [("Kleibergen-Paap rank test", self.rank_test)],
         )
         fm = self.fama_macbeth
+        traded = self.traded_premia_test
+        premia_tests = report.results_table(
+            "Tests of the risk premia",
+            [
+                ("Wald, all premia zero", fm if isinstance(fm, str) else fm.wald_test()),
+                ("KRS R^2 = 0", rsq_zero),
+            ]
+            + (
+                [("Traded-factor premium test", traded)]
+                if isinstance(traded, str)
+                else [(x.name, x) for x in traded]
+            ),
+        )
+        premia_tests.notes.insert(
+            -1,
+            "The Wald test uses misspecification-robust standard errors. The traded-factor test "
+            "(Lewellen, Nagel and Shanken 2010) compares each premium with the factor's mean excess "
+            "return; it applies only to traded factors.",
+        )
         if isinstance(fm, str):
             premia = report.Table("Fama-MacBeth risk premia", notes=[f"Could not be computed: {fm}."])
         else:
+            kinds = list(fm.cov)
             x = np.column_stack([np.ones(len(fm.betas)), fm.betas]) if fm.names[0] == "const" else fm.betas
             fitted = x @ fm.risk_premia
             premia = report.Table(
                 "Fama-MacBeth risk premia",
-                ("", "Estimate", *(_SE_LABELS[k] for k in SE_TYPES)),
+                ("", "Estimate", *(_SE_LABELS[k] for k in kinds)),
                 [
                     (
                         "Constant" if n == "const" else n,
                         f"{fm.risk_premia[i]:.4f}",
-                        *(f"({fm.tstats(k)[i]:.2f})" for k in SE_TYPES),
+                        *(f"({fm.tstats(k)[i]:.2f})" for k in kinds),
                     )
                     for i, n in enumerate(fm.names)
                 ],
@@ -124,10 +158,12 @@ class Evaluation:
                     f"Two-pass cross-sectional regression with {fm.weighting.upper()} weights on "
                     f"{len(fm.asset_names)} test assets. t-statistics in parentheses, by type of standard "
                     "error: Fama-MacBeth (1973), Shanken (1992), heteroskedasticity-robust (GMM), and "
-                    "misspecification-robust (Kan, Robotti and Shanken 2013). Cross-sectional R^2 = "
-                    f"{fm.rsquared:.3f} (standard error {fm.rsquared_std_error:.3f})."
+                    "misspecification-robust (Kan, Robotti and Shanken 2013)"
+                    + (", and from the bootstrap of Burnside (2011)" if "bootstrap" in kinds else "")
+                    + f". Cross-sectional R^2 = {fm.rsquared:.3f} "
+                    f"(standard error {fm.rsquared_std_error:.3f})."
                 ],
-                group=("t-statistic", 2, len(SE_TYPES)),
+                group=("t-statistic", 2, len(kinds)),
                 figure=report.scatter_svg(fitted, fitted + fm.pricing_errors, fm.asset_names),
                 caption="Realised against fitted mean excess returns of the test assets. Fitted values "
                 "are from the two-pass regression in Table 4; the dashed line is the 45-degree line, and "
@@ -156,7 +192,27 @@ class Evaluation:
                     ],
                 ),
             ]
-        return [self._alpha_table(), alpha, ident, premia, *sdf]
+        g = self.sdf_gmm
+        if isinstance(g, str):
+            gmm = report.Table("GMM stochastic discount factor", notes=[f"Could not be computed: {g}."])
+        else:
+            t_mis, t_rob = g.tstats(), g.tstats("robust")
+            gmm = report.Table(
+                "GMM stochastic discount factor",
+                ("", "Estimate", "Misspec.-robust", "Robust"),
+                [
+                    ("Common pricing error" if n == "alpha" else n, f"{v:.4f}", f"({a:.2f})", f"({b:.2f})")
+                    for n, v, a, b in zip(g.names, g.params, t_mis, t_rob, strict=True)
+                ],
+                [
+                    "SDF m = 1 - b'(f - Ef) estimated by GMM on the excess returns with identity weights "
+                    "and a common pricing error (Cochrane 2005; Burnside 2011). t-statistics in parentheses, "
+                    "from misspecification-robust (Gospodinov, Kan and Robotti 2014) and robust standard "
+                    f"errors. {g.test}.",
+                ],
+                group=("t-statistic", 2, 2),
+            )
+        return [self._alpha_table(), alpha, ident, premia, premia_tests, gmm, *sdf]
 
     def _meta(self) -> list[str]:
         fm = self.fama_macbeth
@@ -239,12 +295,16 @@ def evaluate(
     - ``alphas``: each test asset's alpha, with the Fama and French (2015) summary statistics;
     - alpha tests: ``grs``, ``pesaran_yamagata``, ``csrt`` and ``bayes_alpha_test`` with its default prior;
     - identification: ``beta_test`` for each factor and ``rank_test``;
-    - ``fama_macbeth`` risk premia with every standard error type;
+    - ``fama_macbeth`` risk premia with every standard error type, the Wald test that they are
+      zero, ``rsquared_value_test`` (R-squared 1 and 0) and ``traded_premia_test``;
+    - ``beta_test`` with ``null="equal"`` among the identification tests;
+    - ``sdf_gmm``, the GMM estimate of the SDF;
     - ``hj_distance``, only if ``risk_free`` (the per-period risk-free rate, in the same units) is
       given, since it needs gross returns: ``1 + test_assets + risk_free``.
 
     ``lags`` goes to the tests with Newey-West errors (``alphas``, ``rank_test``, ``fama_macbeth``,
-    ``hj_distance``), and ``bootstrap`` and ``rng`` to ``rank_test`` and ``hj_distance``. A test
+    ``hj_distance``, ``sdf_gmm``, the R-squared and traded-factor tests), and ``bootstrap`` and
+    ``rng`` to ``rank_test``, ``hj_distance`` and ``fama_macbeth``. A test
     that cannot run on these data (for example GRS with more assets than periods) is reported with
     the reason instead of a result. ``show()`` prints the report, ``summary()``, ``to_markdown()``
     and ``to_html()`` return it, and ``save(path)`` writes it to a file.
@@ -278,6 +338,17 @@ def evaluate(
         rank_test=_run(
             lambda: rank_test(test_assets, factors, lags=lags, dropna=dropna, bootstrap=bootstrap, rng=rng)
         ),
-        fama_macbeth=_run(lambda: fama_macbeth(test_assets, factors, lags=lags, dropna=dropna)),
+        fama_macbeth=_run(
+            lambda: fama_macbeth(test_assets, factors, lags=lags, dropna=dropna, bootstrap=bootstrap, rng=rng)
+        ),
         hj_distance=hj,
+        equal_beta_test=_run(lambda: beta_test(test_assets, factors, null="equal", dropna=dropna)),
+        rsquared_value_test=_run(
+            lambda: tuple(
+                rsquared_value_test(test_assets, factors, null=null, lags=lags, dropna=dropna)
+                for null in ("one", "zero")
+            )
+        ),
+        traded_premia_test=_run(lambda: traded_premia_test(test_assets, factors, lags=lags, dropna=dropna)),
+        sdf_gmm=_run(lambda: sdf_gmm(test_assets, factors, lags=lags, dropna=dropna)),
     )
