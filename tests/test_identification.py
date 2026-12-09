@@ -292,3 +292,21 @@ def test_kleibergen_method_validation() -> None:
         apt.premia_test(r[:, :2], f, [0.1], method="jgls")
     with pytest.raises(ValueError, match="method must be"):
         apt.premia_confidence_set(r, f, [0.0], method="jgls")
+
+
+def test_equal_beta_test_is_exact_and_rejects_dispersed_betas() -> None:
+    rng = np.random.default_rng(31)
+    t, n = 30, 6
+    p = []
+    for _ in range(2000):
+        f = rng.standard_normal((t, 2))
+        r = f @ np.array([[0.8] * n, rng.uniform(0.5, 1.5, n)]) + rng.standard_normal((t, n))
+        p.append(apt.beta_test(r, f, null="equal")[0].pvalue)  # first factor: equal betas
+    assert stats.kstest(p, "uniform").pvalue > 0.01
+    f = rng.standard_normal((240, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, n)) + 0.3 * rng.standard_normal((240, n))
+    res = apt.beta_test(r, f, null="equal")
+    assert res[0].pvalue < 1e-6 and res[0].name == "Equal-beta test, factor_0"
+    assert res[0].df == (n - 1, 240 - 2 - (n - 1))
+    shifted = apt.beta_test(r + 0.7 * f[:, :1], f, null="equal")  # same beta added to every asset
+    assert shifted[0].statistic == pytest.approx(res[0].statistic)

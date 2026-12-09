@@ -36,6 +36,12 @@ def test_grs_and_robust_beta_test_match_thimme(seed: str) -> None:
     assert apt.grs(r, f).statistic == pytest.approx(ref["grs"][0], rel=1e-12)
     stats = [res.statistic for res in apt.beta_test(r, f, robust=True, lags=3)]
     np.testing.assert_allclose(stats, ref["beta_wald_nw3"], rtol=1e-12)
+    stats = [res.statistic for res in apt.beta_test(r, f, null="equal", robust=True, lags=3)]
+    np.testing.assert_allclose(stats, ref["equal_beta_wald_nw3"], rtol=1e-12)
+    # The exact F version is (T - K - n) / n times his i.i.d. Wald statistic over T, n = N - 1.
+    t, n, k = r.shape[0], r.shape[1] - 1, f.shape[1]
+    stats = [res.statistic * n * t / (t - k - n) for res in apt.beta_test(r, f, null="equal")]
+    np.testing.assert_allclose(stats, ref["equal_beta_wald_iid"], rtol=1e-12)
 
 
 @pytest.mark.parametrize("seed", sorted(REF))
@@ -82,3 +88,20 @@ def test_gmm_sdf_matches_thimme(seed: str) -> None:
     # Without the common pricing error and with W = I only b is compared: Thimme's standard error
     # transposes one factor of the sandwich, (a'D)^-1 a'Sa (a'D)^-1, which matters with the mean block.
     np.testing.assert_allclose(apt.sdf_gmm(r, f, intercept=False).params, ref["sdf_ols_noint_b"], rtol=1e-12)
+
+
+@pytest.mark.parametrize("seed", sorted(REF))
+def test_krs_rsquared_tests_and_premia_wald_test_match_thimme(seed: str) -> None:
+    r, f = panel(int(seed))
+    ref = REF[seed]
+    # His p-value routine fails on these inputs; his statistics and weights are compared instead.
+    one = apt.rsquared_value_test(r, f, lags=3)
+    assert one.statistic == pytest.approx(-ref["rsquared_one_stat_nw3"][0], rel=1e-12)
+    weights = -np.array(ref["rsquared_one_weights_nw3"])
+    assert one.pvalue == pytest.approx(apt.weighted_chi2_sf(one.statistic, weights), rel=1e-8)
+    zero = apt.rsquared_value_test(r, f, null="zero", lags=3)
+    assert zero.statistic == pytest.approx(ref["rsquared_zero_stat_nw3"][0], rel=1e-12)
+    weights = np.array(ref["rsquared_zero_weights_nw3"])
+    assert zero.pvalue == pytest.approx(apt.weighted_chi2_sf(zero.statistic, weights), rel=1e-8)
+    wald = apt.fama_macbeth(r, f, lags=3).wald_test("robust")
+    assert wald.statistic == pytest.approx(ref["wald_premia_robust_nw3"][0], rel=1e-12)

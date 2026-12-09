@@ -43,6 +43,7 @@ OPTIONS = {
     "rng",
     # method-specific options
     "threshold_p",
+    "null",
     "sharpe_multiple",
     "k",
     "k0",
@@ -118,6 +119,8 @@ def _results() -> list[apt.TestResult]:
         *apt.step_down(r, f),
         *apt.beta_test(r, f),
         *apt.beta_test(r, f, robust=True),
+        *apt.beta_test(r, f, null="equal"),
+        *apt.beta_test(r, f, null="equal", robust=True),
         *apt.beta_test(r, f, robust=True, bootstrap=9, rng=0),
         apt.rank_test(r, f),
         apt.rank_test(r, f, bootstrap=9, rng=0),
@@ -131,6 +134,9 @@ def _results() -> list[apt.TestResult]:
         apt.hj_distance(1 + r, f, bootstrap=9, rng=0).test,
         apt.sdf_gmm(r, f).test,
         apt.sharpe_test(r[:, 0], r[:, 1]),
+        apt.rsquared_value_test(r, f),
+        apt.rsquared_value_test(r, f, null="zero"),
+        apt.fama_macbeth(r, f).wald_test(),
     ]
     return out
 

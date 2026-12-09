@@ -40,6 +40,8 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.csrt
 
+::: aptests.rsquared_value_test
+
 ::: aptests.TwoPassResult
 
 ## Model comparison

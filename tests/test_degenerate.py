@@ -39,6 +39,7 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "bayes_alpha_test": lambda r, f: apt.bayes_alpha_test(r, f),
     "beta_test": lambda r, f: apt.beta_test(r, f),
     "beta_test robust": lambda r, f: apt.beta_test(r, f, robust=True),
+    "beta_test equal": lambda r, f: apt.beta_test(r, f, null="equal"),
     "rank_test": lambda r, f: apt.rank_test(r, f),
     "rank_test no intercept": lambda r, f: apt.rank_test(r, f, intercept=False),
     "premia_test": lambda r, f: apt.premia_test(r, f, np.full(np.shape(f)[1], 0.005)),
@@ -49,6 +50,8 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "fama_macbeth": lambda r, f: apt.fama_macbeth(r, f),
     "csrt": lambda r, f: apt.csrt(r, f),
     "csrt robust": lambda r, f: apt.csrt(r, f, robust=True),
+    "rsquared_value_test": lambda r, f: apt.rsquared_value_test(r, f),
+    "rsquared_value_test zero": lambda r, f: apt.rsquared_value_test(r, f, null="zero"),
     "grs robust": lambda r, f: apt.grs(r, f, robust=True),
     "alphas": lambda r, f: apt.alphas(r, f, lags=2),
     "fama_macbeth gls": lambda r, f: apt.fama_macbeth(r, f, weighting="gls"),
@@ -61,7 +64,8 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
 }
 # Which calls must refuse data where a test asset is constant, duplicated or equal to a factor.
 # The others are well defined there: a risk-free asset in HJ, factors used as test assets in
-# Fama-MacBeth and the premia test, duplicated assets in Pesaran-Yamagata.
+# Fama-MacBeth and the premia test, duplicated assets in Pesaran-Yamagata, a constant asset (beta 0)
+# in the equal-beta test.
 NEEDS_INVERTIBLE_RESIDUALS = {
     "grs",
     "kan_zhou_f1",
@@ -210,6 +214,8 @@ def test_options_of_the_wrong_type_raise_type_error(call: Callable[[], Any]) -> 
         (lambda: apt.hj_distance(1 + R, F, prices=np.zeros(N)), "prices"),
         (lambda: apt.hj_distance(1 + R[:, :1] + 1e-12 * R, F), "singular"),
         (lambda: apt.sdf_gmm(R, F, weighting="iv"), "weighting"),
+        (lambda: apt.beta_test(R, F, null="one"), "null"),
+        (lambda: apt.beta_test(R[:, :1], F, null="equal"), "at least 2"),
         (lambda: apt.sdf_gmm(R[:, :3], F), "more test assets than parameters"),
         (lambda: apt.sdf_gmm(R[:5], F[:5], weighting="gls"), "T > N"),
         (lambda: apt.sdf_gmm(R[:, :1] + np.arange(N) / 1000, F), "not identified"),

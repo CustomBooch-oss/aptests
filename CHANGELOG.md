@@ -6,7 +6,14 @@ Added:
 
 - `premia_test(..., method=)` and `premia_confidence_set(..., method=)`: Kleibergen's (2009) tests of the risk premia besides the default Anderson-Rubin-type test: GLS-LM and FM-LM (K degrees of freedom, so more power with many assets), JGLS and JFM (whether the model prices the assets at the given premia) and, for one factor, the conditional likelihood ratio test (CLR, with a conditional p-value computed by numerical integration). They assume i.i.d. errors and use the exact distributions under normality of Kleibergen, Kong and Zhan (2023) where they exist: `"grs_far"` (exact F version of the factor AR test, Kleibergen and Zhan 2020), JGLS and FM-LM. Checked against Julian Thimme's code to 1e-11; see the validation page.
 - `sdf_gmm` and `SDFResult`: GMM estimate of the linear SDF m = 1 - b'(f - Ef) on excess returns (Cochrane 2005, ch. 13), with Burnside's (2011) common pricing error (`intercept=True`, the default), OLS or GLS weights (W = I or the inverse return covariance, Gospodinov, Kan and Robotti 2014), `"robust"` and `"misspecification_robust"` standard errors, the implied risk premia and the J test. Checked against Thimme's code and the textbook GMM formulas; see the validation page.
+- `beta_test(..., null="equal")`: test that every asset has the same beta on a factor (Burnside 2016), exact F or robust Wald, with the bootstrap.
+- `rsquared_value_test`: Kan, Robotti and Shanken's (2013) tests that the OLS cross-sectional R-squared is 1 or 0.
+- `TwoPassResult.wald_test(kind)`: Wald test that all factor risk premia are zero.
 - `TestResult.distribution` can be `"conditional"`.
+
+Fixed:
+
+- `weighted_chi2_sf` (and so the Jagannathan-Wang and other weighted chi-square p-values) no longer emits an `IntegrationWarning` for very small statistics: it is exact for equal weights and uses Ruben's (1962) series in the lower tail.
 
 ## 1.0.0 (2026-12-09)
 

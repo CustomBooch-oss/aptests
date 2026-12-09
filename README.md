@@ -11,8 +11,9 @@ Asset-pricing tests in Python: the standard checks of a factor model, validated 
 | Do the factors price these portfolios (all alphas zero)? | `grs` (exact F, or robust Wald), `kan_zhou_f1`, `pesaran_yamagata` (many assets, `N` can exceed `T`) |
 | Do the benchmark assets span the test assets' mean-variance frontier? | `huberman_kandel` (exact F, or GMM Wald robust to non-normality), `step_down` (`kan_zhou_f1` then `kan_zhou_f2`), `kempf_memmel` |
 | What are the factor risk premia, with honest standard errors? | `fama_macbeth`: Fama-MacBeth, Shanken, robust and misspecification-robust (Kan-Robotti-Shanken) errors, OLS or GLS, and the standard error of the cross-sectional R-squared; `csrt`: Shanken's cross-sectional test that the pricing errors are zero |
-| Is a factor useless, or are the premia not identified? | `beta_test` (exact F, or robust Wald), `rank_test` (Kleibergen-Paap rank test of `[1, B]`), `premia_test` and `premia_confidence_set` (Anderson-Rubin-type premia test, valid for weak factors, and Kleibergen's GLS-LM, FM-LM, J and CLR tests with exact small-sample versions) |
+| Is a factor useless, or are the premia not identified? | `beta_test` (zero or equal betas; exact F, or robust Wald), `rank_test` (Kleibergen-Paap rank test of `[1, B]`), `premia_test` and `premia_confidence_set` (Anderson-Rubin-type premia test, valid for weak factors, and Kleibergen's GLS-LM, FM-LM, J and CLR tests with exact small-sample versions) |
 | Which of two models prices the assets better? | `rsquared_test` (cross-sectional R-squared, Kan-Robotti-Shanken), `hj_distance_test` (HJ distance, Kan-Robotti), `sharpe_model_test` (maximum Sharpe ratio of traded factors, Barillas-Kan-Robotti-Shanken); nested or non-nested |
+| Is the cross-sectional R-squared 1, or 0? Are all premia zero? | `rsquared_value_test` (Kan-Robotti-Shanken), `TwoPassResult.wald_test` |
 | How far is a linear SDF from pricing the assets? | `hj_distance`: Hansen-Jagannathan distance, the Jagannathan-Wang test, and misspecification-robust standard errors of the SDF coefficients |
 | What are the SDF loadings b in m = 1 - b'(f - Ef)? | `sdf_gmm`: GMM on excess returns (Cochrane), with Burnside's common pricing error, OLS or GLS weights, misspecification-robust standard errors (Gospodinov-Kan-Robotti) and the J test |
 | Is one Sharpe ratio higher than another, and how precise is each? | `sharpe_ratio` (robust confidence intervals), `sharpe_test` (Ledoit-Wolf test of a difference) |
@@ -145,6 +146,8 @@ If you use aptests in research, please cite it: DOI [10.5281/zenodo.24988722](ht
 - Fama and MacBeth (1973), Risk, return, and equilibrium: empirical tests, *Journal of Political Economy*.
 - Shanken (1992), On the estimation of beta-pricing models, *Review of Financial Studies*.
 - Kan, Robotti and Shanken (2013), Pricing model performance and the two-pass cross-sectional regression methodology, *Journal of Finance*.
+- Burnside (2016), Identification and inference in linear stochastic discount factor models with excess returns, *Journal of Financial Econometrics*.
+- Ruben (1962), Probability content of regions under spherical normal distributions, IV: the distribution of homogeneous and non-homogeneous quadratic functions of normal variables, *Annals of Mathematical Statistics*.
 - Cochrane (2005), *Asset Pricing*, revised edition, Princeton University Press.
 - Burnside (2011), The cross section of foreign currency risk premia and consumption growth risk: comment, *American Economic Review*.
 - Hansen and Jagannathan (1997), Assessing specification errors in stochastic discount factor models, *Journal of Finance*.

@@ -72,13 +72,14 @@ def beta_test(
     test_assets: ArrayLike,
     factors: ArrayLike,
     *,
+    null: Literal["zero", "equal"] = "zero",
     robust: bool = False,
     lags: Lags = 0,
     dropna: bool = False,
     bootstrap: int = 0,
     rng: int | np.random.Generator | None = None,
 ) -> tuple[TestResult, ...]:
-    r"""Test, factor by factor, that all test assets have zero beta on it (a useless factor).
+    r"""Test, factor by factor, that all test assets have zero beta on it (a useless factor), or equal betas.
 
     Kan and Zhang (1999) show that a factor whose betas are all zero can still look priced in
     two-pass regressions. A factor whose betas are not significantly different from zero should
@@ -106,18 +107,34 @@ def beta_test(
     multiplied by random signs (shared across assets in a period, and over blocks of
     ``lags + 1`` periods).
 
+    With ``null="equal"`` the null is instead \(eta_{1k} = \dots = eta_{Nk}\): a factor on
+    which every asset loads alike cannot explain why their mean returns differ, so its premium is
+    not identified from the cross-section with an intercept (Burnside 2016). The tests are the
+    ones above applied to the \(N - 1\) differences \(R_{1t} - R_{it}\), whose betas are all
+    zero exactly when the betas are equal; with ``robust=False`` the statistic is
+    \(F(N - 1,\ T - K - N + 1)\) and does not depend on which asset is subtracted.
+
     Returns one result per factor, in the order of the columns of ``factors``.
     """
+    if null not in ("zero", "equal"):
+        raise ValueError("null must be 'zero' or 'equal'")
     check_lags(lags)
     _bootstrap.check_draws(bootstrap)
     if (lags or bootstrap) and not robust:
         raise ValueError("lags and bootstrap apply only with robust=True")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    if null == "equal":
+        if r.shape[1] < 2:
+            raise ValueError("beta_test with null='equal' needs at least 2 test assets")
+        r = r[:, :1] - r[:, 1:]
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     _check(t, k, n, "beta_test")
     check_regressors(f, "factors")
     check_assets(f, r, "test_assets", "factors")
     names = column_names(factors, k, "factor")
+    label, hypothesis = (
+        ("beta test", "beta = 0") if null == "zero" else ("equal-beta test", "beta_1 = ... = beta_N")
+    )
     out = []
     if robust:
         wald, b, e = _wald(f, r, lags)
@@ -139,7 +156,7 @@ def beta_test(
             dist, df = "chi2", (n,)
         for j in range(k):
             out.append(
-                TestResult(f"Robust beta test, {names[j]}", float(wald[j]), pvals[j], dist, df, "beta = 0")
+                TestResult(f"Robust {label}, {names[j]}", float(wald[j]), pvals[j], dist, df, hypothesis)
             )
         return tuple(out)
     x = np.hstack([np.ones((t, 1)), f])
@@ -150,7 +167,12 @@ def beta_test(
         stat = float(d2 / n * np.expm1(dropped - full))
         out.append(
             TestResult(
-                f"Beta test, {names[j]}", stat, float(stats.f.sf(stat, n, d2)), "F", (n, d2), "beta = 0"
+                f"{label.capitalize()}, {names[j]}",
+                stat,
+                float(stats.f.sf(stat, n, d2)),
+                "F",
+                (n, d2),
+                hypothesis,
             )
         )
     return tuple(out)

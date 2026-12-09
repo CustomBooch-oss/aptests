@@ -133,6 +133,12 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
             for j, res in enumerate(apt.beta_test(r, f, robust=True, lags=3)):
                 put(f"rbeta/{tag}/{j}", res)
             put(f"rank/{tag}", apt.rank_test(r, f))
+            for j, res in enumerate(apt.beta_test(r, f, null="equal")):
+                put(f"ebeta/{tag}/{j}", res)
+            for j, res in enumerate(apt.beta_test(r, f, null="equal", robust=True, lags=3)):
+                put(f"rebeta/{tag}/{j}", res)
+            for null in ["one", "zero"]:
+                put(f"rsq_{null}/{tag}", apt.rsquared_value_test(r, f, null=null, lags=3))
             for weighting in ["ols", "gls"]:
                 fm = apt.fama_macbeth(r, f, weighting=weighting, lags=3)
                 for j, g in enumerate(fm.risk_premia):
@@ -141,6 +147,8 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
                         out[f"fm_{weighting}/{tag}/{j}.se_{kind}"] = fm.std_errors(kind)[j]
                 out[f"fm_{weighting}/{tag}.r2"] = fm.rsquared
                 out[f"fm_{weighting}/{tag}.r2_std_error"] = fm.rsquared_std_error
+                for kind in apt.SE_TYPES:
+                    put(f"fm_{weighting}_wald_{kind}/{tag}", fm.wald_test(kind))
             fm = apt.fama_macbeth(r, f)
             put(f"premia/{tag}", apt.premia_test(r, f, fm.risk_premia[1:], lags=3))
             for method in ["grs_far", "gls_lm", "jgls", "fm_lm", "jfm"] + (

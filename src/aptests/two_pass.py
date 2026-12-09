@@ -22,7 +22,7 @@ from ._common import (
     pandas_module,
 )
 
-__all__ = ["TwoPassResult", "csrt", "fama_macbeth"]
+__all__ = ["TwoPassResult", "csrt", "fama_macbeth", "rsquared_value_test"]
 
 SE_TYPES = ("fama_macbeth", "shanken", "robust", "misspecification_robust")
 
@@ -86,6 +86,20 @@ class TwoPassResult(Estimates):
             ts = "".join(f"{self.tstats(k)[i]:24.2f}" for k in SE_TYPES)
             lines.append(f"{name:{width}s}{self.risk_premia[i]:12.4g}{ts}")
         return "\n".join(lines)
+
+    def wald_test(self, kind: str | None = None) -> TestResult:
+        r"""Wald test that all factor risk premia are zero, \(\gamma_1 = 0\), with the covariance
+        ``cov[kind]`` (by default ``"misspecification_robust"``):
+        \(\hat\gamma_1' \hat V^{-1} \hat\gamma_1 \sim \chi^2_K\). The intercept, if any, is left out."""
+        kind = kind or self._default_kind
+        self.std_errors(kind)  # validates kind
+        j = slice(len(self.names) - self.betas.shape[1], None)
+        g, v = self.risk_premia[j], self.cov[kind][j, j]
+        stat = float(g @ np.linalg.solve(v, g))
+        k = len(g)
+        return TestResult(
+            "Wald test of the risk premia", stat, float(stats.chi2.sf(stat, k)), "chi2", (k,), "gamma_1 = 0"
+        )
 
 
 def nw_bandwidth(h: Array) -> int:
@@ -314,4 +328,72 @@ def csrt(
     stat = q * (t - n + 1) / df
     return TestResult(
         "CSRT", stat, float(stats.f.sf(stat, df, t - n + 1)), "F", (float(df), float(t - n + 1)), null
+    )
+
+
+def rsquared_value_test(
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    null: Literal["one", "zero"] = "one",
+    lags: Lags = 0,
+    dropna: bool = False,
+) -> TestResult:
+    r"""Kan, Robotti and Shanken's (2013) tests that the OLS cross-sectional R-squared is 1 or 0.
+
+    The model is the OLS two-pass regression with an intercept, as in ``fama_macbeth``, and
+    \(\hat Q_0 = \hat e_0'\hat e_0\) is the dispersion of the mean returns around their average.
+
+    ``null="one"``: the model prices the assets exactly. \(T(1 - \hat R^2) = T\hat e'\hat e /
+    \hat Q_0\) converges to \(\sum_i \xi_i \chi^2_{1,i}\), where \(\xi_i\) are the eigenvalues of
+    \(\hat S / \hat Q_0\) and \(\hat S\) is the covariance of \(P_\perp' R_t\, y_t\), the moments of
+    ``csrt``. It is the specification test in the OLS metric, where ``csrt`` weights by
+    \(\hat S^{-1}\).
+
+    ``null="zero"``: the factors explain none of the cross-section of mean returns
+    (\(\gamma_1 = 0\)). \(T\hat R^2\) converges to \(\sum_i \xi_i \chi^2_{1,i}\), where \(\xi_i\)
+    are the eigenvalues of \(H_{22}^{-1} \hat V_{22} / \hat Q_0\); \(H_{22}\) is the factor block of
+    \((X'X)^{-1}\) and \(\hat V_{22}\) the misspecification-robust asymptotic covariance of
+    \(\hat\gamma_1\) evaluated under the null.
+
+    Both are robust to heteroskedasticity and, with ``lags``, autocorrelation; the p-values come
+    from ``weighted_chi2_sf``.
+    """
+    from .sdf import weighted_chi2_sf
+
+    if null not in ("one", "zero"):
+        raise ValueError("null must be 'one' or 'zero'")
+    check_lags(lags)
+    res = fama_macbeth(test_assets, factors, dropna=dropna)
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    t, n = r.shape
+    k = f.shape[1]
+    if n <= k + 1:
+        raise ValueError(f"rsquared_value_test needs N > K + 1 test assets; got N={n}, K={k}")
+    x = np.hstack([np.ones((n, 1)), res.betas])
+    rc, fc = r - r.mean(axis=0), f - f.mean(axis=0)
+    e0 = r.mean(axis=0) - r.mean()
+    q0 = float(e0 @ e0)
+    if null == "one":
+        p_perp = linalg.null_space(x.T)
+        y = 1.0 - fc @ np.linalg.solve(fc.T @ fc / t, res.risk_premia[1:])
+        g = (r @ p_perp) * y[:, None]
+        mat = _long_run(g - g.mean(axis=0), lags) / q0
+        stat, hypothesis = t * (1.0 - res.rsquared), "R^2 = 1"
+    else:
+        xx_inv = np.linalg.inv(x.T @ x)
+        z = np.hstack([np.zeros((t, 1)), np.linalg.solve(fc.T @ fc / t, fc.T).T])
+        h = rc @ (xx_inv @ x.T).T + (z @ xx_inv) * (rc @ res.pricing_errors)[:, None]
+        v = _long_run(h - h.mean(axis=0), lags)[1:, 1:]
+        root = np.linalg.cholesky(np.linalg.inv(xx_inv[1:, 1:]))
+        mat = root.T @ v @ root / q0
+        stat, hypothesis = t * res.rsquared, "R^2 = 0"
+    weights = np.clip(np.linalg.eigvalsh(0.5 * (mat + mat.T)), 0.0, None)
+    return TestResult(
+        "Kan-Robotti-Shanken R-squared test",
+        float(stat),
+        weighted_chi2_sf(float(stat), weights),
+        "weighted chi2",
+        (len(weights),),
+        hypothesis,
     )

@@ -50,10 +50,20 @@ def main() -> None:
         "Lambda0 == 0 and", "(np.ndim(Lambda0) == 0 and Lambda0 == 0) and"
     )
     (lag0 / "OmnibusKZ.py").write_text(kz, encoding="utf-8")
+    # KRS R^2 tests: its p-value routine fails on these weights, so this copy returns the weights
+    # and the statistic it would pass to that routine; the test computes the p-value from them.
+    old = "        ans['pval'] = linchi2.linchi2_func(T*(R2i-1),xi) # p-val for specification test"
+    assert src.count(old) == 1
+    r2 = src.replace(old, "        ans['xi'] = xi; ans['stat'] = T*(R2i-1)")
+    old0 = "        ans['pval'] = 1-linchi2.linchi2_func(T*R2i,xi)"
+    assert r2.count(old0) == 2  # R^2 = 0 tests (5.12, 5.13)
+    r2 = r2.replace(old0, "        ans['xi'] = xi; ans['stat'] = T*R2i")
+    (lag0 / "OmnibusR2.py").write_text(r2, encoding="utf-8")
     sys.path[:0] = [sys.argv[1], str(lag0)]
     from Omnibus import omnibus  # type: ignore[import-not-found]
     from Omnibus0 import omnibus as omnibus0  # type: ignore[import-not-found]
     from OmnibusKZ import omnibus as omnibus_kz  # type: ignore[import-not-found]
+    from OmnibusR2 import omnibus as omnibus_r2  # type: ignore[import-not-found]
 
     def real(x: object) -> list[float]:
         return [float(v) for v in np.real(np.asarray(x, dtype=complex)).ravel()]
@@ -67,8 +77,15 @@ def main() -> None:
             "se_gmm_nw3": real(omnibus(r, f, 3.04)["SE"]),
             "se_krs_nw3": real(omnibus(r, f, 3.07)["SE"]),
             "se_rsquared_nw3": real(omnibus(r, f, 5.14)["SE"]),
+            "rsquared_one_stat_nw3": real(omnibus_r2(r, f, 5.11)["stat"]),
+            "rsquared_one_weights_nw3": real(omnibus_r2(r, f, 5.11)["xi"]),
+            "rsquared_zero_stat_nw3": real(omnibus_r2(r, f, 5.12)["stat"]),
+            "rsquared_zero_weights_nw3": real(omnibus_r2(r, f, 5.12)["xi"]),
+            "wald_premia_robust_nw3": real(omnibus(r, f, 5.16)["Test"]),
             "grs": real(omnibus(r, f, 4.01)["Test"]),
             "beta_wald_nw3": real(omnibus(r, f, 1.02)["Test"]),
+            "equal_beta_wald_iid": real(omnibus(r, f, 1.04)["Test"]),
+            "equal_beta_wald_nw3": real(omnibus(r, f, 1.05)["Test"]),
             "grs_wald_nw3": real(omnibus(r, f, 4.03)["Test"]),
             "csrt_q_nw3": real(omnibus(r, f, 5.09)["Test"]),
             "csrt_q_iid": real(omnibus0(r, f, 5.10)["Test"]),

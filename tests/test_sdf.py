@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pytest
 from scipy import optimize, stats
@@ -218,3 +220,19 @@ def test_gmm_sdf_rejects_mispricing_and_reports_premia() -> None:
     assert "GMM J test" in res.summary()
     assert apt.sdf_gmm(r + np.linspace(-0.01, 0.01, 8), f).test.pvalue < 1e-4
     assert apt.sdf_gmm(r, f, lags=3).test.statistic != res.test.statistic
+
+
+@pytest.mark.parametrize("weights", [[1.0, 2.0], [0.1, 5.0], [1.0, 1.0, 3.0], [0.01, 0.02, 10.0]])
+def test_weighted_chi2_is_accurate_and_quiet_for_small_statistics(weights: list[float]) -> None:
+    w = np.array(weights)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for x in (1e-8, 1e-6, 1e-4, 1e-2, 0.3, 1.0):
+            p = apt.weighted_chi2_sf(x * w.max(), w)
+            # sum w Z^2 lies between w_min and w_max times a chi2(n)
+            n = len(w)
+            assert stats.chi2.sf(x * w.max() / w.min(), n) <= p <= stats.chi2.sf(x, n)
+    # Ruben's series (lower tail) and Imhof's inversion (upper tail) agree where they meet
+    xs = np.linspace(0.5, 3.0, 26) * w.sum()
+    p = np.array([apt.weighted_chi2_sf(x, w) for x in xs])
+    assert np.all(np.diff(p) < 0) and np.max(np.abs(np.diff(p, 2))) < 0.02

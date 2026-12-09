@@ -27,11 +27,31 @@ from .two_pass import _long_run
 __all__ = ["HJResult", "SDFResult", "hj_distance", "sdf_gmm", "weighted_chi2_sf"]
 
 
+def _ruben_cdf(x: float, w: Array, terms: int = 400) -> float | None:
+    r"""\(P(\sum_i w_i Z_i^2 \le x)\) by Ruben's (1962) series of \(\chi^2\) distribution functions,
+    or ``None`` if it has not converged to 1e-15 after ``terms`` terms."""
+    beta, n = float(w.min()), w.size
+    q = 1.0 - beta / w
+    g = np.array([0.5 * float(np.sum(q**j)) for j in range(terms)])
+    coef = np.empty(terms)
+    coef[0] = float(np.prod(np.sqrt(beta / w)))
+    total, mass = coef[0] * float(stats.chi2.cdf(x / beta, n)), coef[0]
+    for k in range(1, terms):
+        coef[k] = float(g[k:0:-1] @ coef[:k]) / k
+        mass += coef[k]
+        cdf_k = float(stats.chi2.cdf(x / beta, n + 2 * k))
+        total += coef[k] * cdf_k
+        if (1.0 - mass) * cdf_k < 1e-15:  # the remaining terms weigh 1 - mass, each below cdf_k
+            return float(total)
+    return None
+
+
 def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
     r"""Survival function of a weighted sum of independent \(\chi^2_1\) variables (Imhof 1961).
 
     Returns \(P\left(\sum_i w_i Z_i^2 > x\right)\) for independent standard normal \(Z_i\) and
-    weights \(w_i \ge 0\).
+    weights \(w_i \ge 0\): exactly for equal weights, by Ruben's (1962) series in the lower tail,
+    and otherwise by Imhof's (1961) inversion.
     """
     w = np.asarray(weights, dtype=np.float64).ravel()
     if w.size == 0 or not np.all(np.isfinite(w)) or np.any(w < 0.0):
@@ -43,6 +63,11 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
         return float(x < 0.0)
     if x <= 0.0:
         return 1.0
+    if w.max() - w.min() <= 1e-12 * w.max():  # equal weights: a scaled chi-square, exactly
+        return float(stats.chi2.sf(x / w.mean(), w.size))
+    lower = _ruben_cdf(x, w)
+    if lower is not None and lower < 0.5:  # small x, where Imhof's integral converges slowly
+        return 1.0 - lower
 
     # sin(theta(u)) with theta = a(u) - x u / 2 and a(u) = sum(arctan(w u)) / 2, which is smooth.
     def a(u: float) -> float:

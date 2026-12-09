@@ -37,6 +37,10 @@ With `robust=True` it is a Wald test with heteroskedasticity-robust (and, with `
 
 A factor that fails to reject is a warning: its risk premium is not identified, and its t-statistic means little.
 
+### Equal betas: `null="equal"`
+
+A factor on which every asset has the same beta fails in a second way: with an intercept in the cross-sectional regression, its beta column is collinear with the constant, so it cannot explain why mean returns differ (Burnside 2016). `beta_test(test_assets, factors, null="equal")` tests \(\beta_{1k} = \dots = \beta_{Nk}\) for each factor: it runs the tests above on the \(N - 1\) differences \(R_1 - R_i\), whose betas are all zero exactly when the betas are equal. The F version is exact, \(F(N - 1, T - K - N + 1)\), and does not depend on which asset is subtracted; `robust=True`, `lags` and `bootstrap` work as above. The market factor is the usual suspect on size and value portfolios, whose market betas are all close to one; on French's 25 portfolios the test still rejects equal betas decisively (p < 1e-40 in the three-factor model).
+
 ## Are the premia identified? `rank_test`
 
 Even when every factor has betas, the premia can still be unidentified. A factor whose betas are the same for every asset is collinear with the intercept, and two factors can have betas that are linear combinations of each other. What matters is that \([\mathbf 1_N, B]\) has full column rank \(K + 1\).

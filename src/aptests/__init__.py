@@ -26,7 +26,7 @@ from .spanning import (
     pesaran_yamagata,
     step_down,
 )
-from .two_pass import SE_TYPES, TwoPassResult, csrt, fama_macbeth
+from .two_pass import SE_TYPES, TwoPassResult, csrt, fama_macbeth, rsquared_value_test
 
 __version__ = "1.0.0"
 
@@ -59,6 +59,7 @@ __all__ = [
     "premia_test",
     "rank_test",
     "rsquared_test",
+    "rsquared_value_test",
     "sdf_gmm",
     "sharpe_model_test",
     "sharpe_ratio",

@@ -150,3 +150,40 @@ def test_automatic_lags_work_through_the_public_functions() -> None:
         apt.rank_test(r, f, lags="auto", bootstrap=9)
     with pytest.raises(TypeError, match="'auto'"):
         apt.fama_macbeth(r, f, lags="three")  # type: ignore[arg-type]
+
+
+def test_wald_test_of_the_premia_is_the_squared_t_statistic_for_one_factor() -> None:
+    rng = np.random.default_rng(41)
+    f = 0.005 + 0.04 * rng.standard_normal((300, 1))
+    r = 0.002 + f @ rng.uniform(0.5, 1.5, (1, 8)) + 0.02 * rng.standard_normal((300, 8))
+    res = apt.fama_macbeth(r, f)
+    for kind in apt.SE_TYPES:
+        assert res.wald_test(kind).statistic == pytest.approx(res.tstats(kind)[1] ** 2)
+    assert res.wald_test().df == (1,) and res.wald_test().null == "gamma_1 = 0"
+    noint = apt.fama_macbeth(r, f, intercept=False)
+    assert noint.wald_test().statistic == pytest.approx(noint.tstats()[0] ** 2)
+    with pytest.raises(ValueError, match="unknown standard-error type"):
+        res.wald_test("hac")
+
+
+def _krs_economy(
+    rng: np.random.Generator, gamma: float, t: int = 600, n: int = 10
+) -> tuple[np.ndarray, np.ndarray]:
+    beta = rng.uniform(0.5, 1.5, (1, n))
+    f = 0.04 * rng.standard_normal((t, 1))
+    return 0.003 + gamma * beta + f @ beta + 0.03 * rng.standard_normal((t, n)), f
+
+
+def test_krs_rsquared_tests_have_roughly_correct_size() -> None:
+    rng = np.random.default_rng(42)
+    one = [apt.rsquared_value_test(*_krs_economy(rng, 0.005)).pvalue for _ in range(300)]
+    zero = [apt.rsquared_value_test(*_krs_economy(rng, 0.0), null="zero").pvalue for _ in range(300)]
+    assert 0.02 <= np.mean(np.array(one) < 0.05) <= 0.10
+    assert 0.02 <= np.mean(np.array(zero) < 0.05) <= 0.10
+    r, f = _krs_economy(rng, 0.01)
+    assert apt.rsquared_value_test(r, f, null="zero").pvalue < 1e-3
+    assert apt.rsquared_value_test(r + np.linspace(-0.01, 0.01, 10), f).pvalue < 1e-3
+    with pytest.raises(ValueError, match="null"):
+        apt.rsquared_value_test(r, f, null="half")
+    with pytest.raises(ValueError, match="N > K"):
+        apt.rsquared_value_test(r[:, :2], f)
