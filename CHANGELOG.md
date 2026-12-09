@@ -19,6 +19,8 @@ Fixes found by stress-testing every function on degenerate data:
 - Pandas inputs with different indexes raise instead of being paired by position.
 - `weighted_chi2_sf` refuses negative weights, which it silently dropped; `hj_distance` refuses all-zero prices and singular second-moment matrices; `bayes_alpha_test` no longer overflows for very large Bayes factors.
 - Non-integer `lags` or `bootstrap` raise a `TypeError` with a clear message; `std_errors(kind)` raises a `ValueError` naming the valid types for an unknown one; `pesaran_yamagata` checks `threshold_p`.
+- Complex input raises a `TypeError` instead of silently dropping the imaginary part, and `Evaluation.save` to a directory says so.
+- `aptests report` refuses, with a message, input it used to misread: files of different frequencies (quarterly against monthly, or day-first dates such as 01/02/2000 read as days), a row with fewer fields than the header, a first line of numbers instead of column names, a factors column named like the risk-free rate without `--risk-free`, and an empty or repeated `--factor-columns`. It reads Excel's "Unicode text" (UTF-16) files, says when a file is a folder or not text, and reports an output path it cannot write instead of a traceback.
 
 Added:
 
