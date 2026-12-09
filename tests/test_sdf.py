@@ -236,3 +236,12 @@ def test_weighted_chi2_is_accurate_and_quiet_for_small_statistics(weights: list[
     xs = np.linspace(0.5, 3.0, 26) * w.sum()
     p = np.array([apt.weighted_chi2_sf(x, w) for x in xs])
     assert np.all(np.diff(p) < 0) and np.max(np.abs(np.diff(p, 2))) < 0.02
+
+
+def test_sdf_gmm_refuses_samples_too_short_for_its_j_test() -> None:
+    rng = np.random.default_rng(6)
+    f = 0.04 * rng.standard_normal((8, 1))
+    r = f @ rng.uniform(0.5, 1.5, (1, 10)) + 0.02 * rng.standard_normal((8, 10))
+    with pytest.raises(ValueError, match="T > N - P"):
+        apt.sdf_gmm(r, f)
+    assert apt.sdf_gmm(r[:, :7], f).test.df == (5,)

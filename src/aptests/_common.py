@@ -99,6 +99,13 @@ def paired(r1: ArrayLike, r2: ArrayLike, n1: str, n2: str, dropna: bool = False)
     return _check_finite(a, n1), _check_finite(b, n2)
 
 
+def _collinear(z: Array) -> bool:
+    """Whether the columns of ``z`` are collinear or so nearly that results lose accuracy: a
+    condition number above 1e5 (stress tests lost three digits at about 1e6)."""
+    s = np.linalg.svd(z, compute_uv=False)
+    return len(s) < z.shape[1] or bool(s[-1] <= 1e-5 * s[0])
+
+
 def check_regressors(f: Array, name: str) -> None:
     """Raise if a column of ``f`` is constant or the columns are collinear (with the intercept)."""
     if f.shape[0] < 2:
@@ -106,9 +113,8 @@ def check_regressors(f: Array, name: str) -> None:
     sd = f.std(axis=0)
     for j in np.flatnonzero(sd <= 1e-12 * np.abs(f).max(axis=0)):
         raise ValueError(f"{name} column {j} is constant, so it is collinear with the intercept")
-    z = (f - f.mean(axis=0)) / sd
-    if np.linalg.matrix_rank(z) < f.shape[1]:
-        raise ValueError(f"{name} are collinear: a column is a linear combination of the others")
+    if _collinear((f - f.mean(axis=0)) / sd):
+        raise ValueError(f"{name} are collinear (or nearly): a column is a linear combination of the others")
 
 
 def check_assets(f: Array, r: Array, name: str, regressors: str, joint: bool = True) -> None:
@@ -120,9 +126,9 @@ def check_assets(f: Array, r: Array, name: str, regressors: str, joint: bool = T
     sd_e = e.std(axis=0)
     for j in np.flatnonzero(sd_e <= 1e-8 * r.std(axis=0)):
         raise ValueError(f"{name} column {j} is constant or an exact combination of the {regressors}")
-    if joint and r.shape[1] > 1 and np.linalg.matrix_rank(e / sd_e) < r.shape[1]:
+    if joint and r.shape[1] > 1 and _collinear(e / sd_e):
         raise ValueError(
-            f"{name} are collinear: a column is an exact combination of the others and the {regressors}"
+            f"{name} are collinear (or nearly): a column is a combination of the others and the {regressors}"
         )
 
 
@@ -131,8 +137,8 @@ def check_returns(r: Array, name: str) -> None:
     sd = r.std(axis=0)
     for j in np.flatnonzero(sd <= 1e-12 * np.abs(r).max(axis=0)):
         raise ValueError(f"{name} column {j} is constant")
-    if r.shape[1] > 1 and np.linalg.matrix_rank((r - r.mean(axis=0)) / sd) < r.shape[1]:
-        raise ValueError(f"{name} are collinear: a column is a linear combination of the others")
+    if r.shape[1] > 1 and _collinear((r - r.mean(axis=0)) / sd):
+        raise ValueError(f"{name} are collinear (or nearly): a column is a linear combination of the others")
 
 
 Lags = int | Literal["auto"]
@@ -200,6 +206,13 @@ def residual_cov(y: Array, x: Array | None) -> Array:
     """MLE (divide by T) covariance of the residuals of an OLS of ``y`` on ``x`` (``None``: no regressors)."""
     if x is None:
         e = y
+    elif np.all(x[:, 0] == 1):
+        # Centre the other regressors: the same residuals, without the cancellation between the
+        # constant and regressors whose mean is large relative to their variation.
+        z, e = x[:, 1:] - x[:, 1:].mean(axis=0), y - y.mean(axis=0)
+        if z.shape[1]:
+            coef, *_ = np.linalg.lstsq(z, e, rcond=None)
+            e = e - z @ coef
     else:
         coef, *_ = np.linalg.lstsq(x, y, rcond=None)
         e = y - x @ coef

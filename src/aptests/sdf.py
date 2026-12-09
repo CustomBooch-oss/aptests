@@ -319,6 +319,9 @@ def sdf_gmm(
     if n <= p:
         raise ValueError(f"sdf_gmm needs more test assets than parameters: N={n} <= {p}")
     check_lags(lags)
+    if t <= n - p:
+        # The pricing errors' covariance then has rank T - 1 < N - P, the J test's degrees of freedom.
+        raise ValueError(f"sdf_gmm needs T > N - P for its J test; got T={t}, N={n}, P={p}")
     check_regressors(f, "factors")
     rc, fc = r - r.mean(axis=0), f - f.mean(axis=0)
     if weighting == "gls":

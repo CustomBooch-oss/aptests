@@ -26,6 +26,9 @@ Changed:
 
 Fixed:
 
+- The exact `beta_test` (zero and equal betas) and the likelihood-ratio spanning tests lost accuracy when a regressor's mean was large relative to its variation (the statistic changed by 92% with factors shifted by 1e6): the regressors are now centred, which leaves the residuals unchanged.
+- Nearly collinear factors, test assets or returns are refused once their condition number exceeds 1e5 (a correlation of about 1 - 5e-11 between two series). Before, they were accepted up to machine precision, and results lost three or more digits beyond a condition number of about 1e6.
+- `sdf_gmm` refuses samples with T <= N - P, where its J test's covariance cannot have the rank its degrees of freedom assume.
 - `weighted_chi2_sf` (and so the Jagannathan-Wang and other weighted chi-square p-values) no longer emits an `IntegrationWarning` for very small statistics: it is exact for equal weights and uses Ruben's (1962) series in the lower tail.
 
 ## 1.0.0 (2026-12-09)

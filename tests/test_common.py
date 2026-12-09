@@ -97,3 +97,14 @@ def test_to_frame_explains_that_it_needs_pandas(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(common.importlib, "import_module", missing)
     with pytest.raises(ImportError, match="pip install pandas"):
         common.pandas_module()
+
+
+def test_nearly_collinear_factors_are_refused_before_results_lose_accuracy() -> None:
+    rng = np.random.default_rng(7)
+    f1, z = 0.04 * rng.standard_normal((2, 240))
+    r = np.outer(f1, np.ones(8)) + 0.02 * rng.standard_normal((240, 8))
+    exact = apt.grs(r, np.column_stack([f1, z])).statistic
+    # (f1, f1 + e z) spans the same space as (f1, z), so GRS is the same until the check refuses.
+    assert np.isclose(apt.grs(r, np.column_stack([f1, f1 + 1e-4 * z])).statistic, exact, rtol=1e-6)
+    with pytest.raises(ValueError, match="collinear"):
+        apt.grs(r, np.column_stack([f1, f1 + 1e-7 * z]))

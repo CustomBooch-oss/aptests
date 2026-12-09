@@ -310,3 +310,13 @@ def test_equal_beta_test_is_exact_and_rejects_dispersed_betas() -> None:
     assert res[0].df == (n - 1, 240 - 2 - (n - 1))
     shifted = apt.beta_test(r + 0.7 * f[:, :1], f, null="equal")  # same beta added to every asset
     assert shifted[0].statistic == pytest.approx(res[0].statistic)
+
+
+def test_exact_beta_tests_do_not_depend_on_a_large_factor_mean() -> None:
+    rng = np.random.default_rng(5)
+    f = 0.04 * rng.standard_normal((240, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((240, 8))
+    for null in ("zero", "equal"):
+        base = [x.statistic for x in apt.beta_test(r, f, null=null)]
+        shifted = [x.statistic for x in apt.beta_test(r, f + 1e6, null=null)]
+        np.testing.assert_allclose(shifted, base, rtol=1e-6)
