@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import numpy as np
 import pytest
+import statsmodels.api as sm
 
 import aptests as apt
 
@@ -71,3 +74,84 @@ def test_models_spanning_the_same_factors_are_refused() -> None:
     f, r = _panel(4, 200)
     with pytest.raises(ValueError, match="span the same factors"):
         apt.rsquared_test(r, f[:, :2], f[:, :2] @ np.array([[1.0, 1.0], [0.0, 2.0]]))
+
+
+def _jackknife_se(stat: Callable[[np.ndarray], float], t: int) -> float:
+    keep = np.ones(t, dtype=bool)
+    loo = []
+    for i in range(t):
+        keep[i] = False
+        loo.append(stat(keep))
+        keep[i] = True
+    d = np.asarray(loo)
+    return float(np.sqrt((t - 1) / t * np.sum((d - d.mean()) ** 2)))
+
+
+def _theta2(f: np.ndarray) -> float:
+    mu = f.mean(axis=0)
+    fc = f - mu
+    return float(mu @ np.linalg.solve(fc.T @ fc / len(f), mu))
+
+
+def test_non_nested_sharpe_test_standard_error_matches_the_jackknife() -> None:
+    rng = np.random.default_rng(5)
+    f = 0.004 + 0.04 * rng.standard_t(6, (600, 3)) / np.sqrt(1.5)
+    f[:, 1] += 0.3 * f[:, 0]
+    a, b = f[:, :2], f[:, [2]]
+    z = apt.sharpe_model_test(a, b).statistic
+    se = _jackknife_se(lambda k: _theta2(a[k]) - _theta2(b[k]), len(f))
+    assert z == pytest.approx((_theta2(a) - _theta2(b)) / se, rel=0.03)
+    assert apt.sharpe_model_test(b, a).statistic == pytest.approx(-z, rel=1e-12)
+
+
+@pytest.mark.parametrize("lags", [0, 3])
+def test_nested_sharpe_test_is_the_robust_wald_test_of_the_extra_alpha(lags: int) -> None:
+    rng = np.random.default_rng(6)
+    f = 0.004 + 0.04 * rng.standard_normal((500, 2)) * (1 + np.abs(rng.standard_normal((500, 1))))
+    kw = (
+        {"cov_type": "HC0"}
+        if lags == 0
+        else {"cov_type": "HAC", "cov_kwds": {"maxlags": lags, "use_correction": False}}
+    )
+    ols = sm.OLS(f[:, 1], sm.add_constant(f[:, 0])).fit(**kw)
+    res = apt.sharpe_model_test(f[:, [0]], f, lags=lags)
+    assert res.statistic == pytest.approx(ols.tvalues[0] ** 2, rel=1e-10)
+    assert res.df == (1.0,)
+
+
+def _hj_closed_form(r: np.ndarray, f: np.ndarray) -> tuple[np.ndarray, float]:
+    """lambda and delta^2 of the HJ distance in closed form (fast enough for a jackknife)."""
+    t = len(r)
+    d = r.T @ np.hstack([np.ones((t, 1)), f]) / t
+    g = r.T @ r / t
+    lam = np.linalg.solve(d.T @ np.linalg.solve(g, d), d.T @ np.linalg.solve(g, np.ones(r.shape[1])))
+    e = d @ lam - 1.0
+    return lam, float(e @ np.linalg.solve(g, e))
+
+
+def test_non_nested_hj_test_standard_error_matches_the_jackknife() -> None:
+    f, r = _panel(7, 500)
+    r = 1.005 + r
+
+    def d2(rows: np.ndarray, cols: list[int]) -> float:
+        return _hj_closed_form(r[rows], f[rows][:, cols])[1]
+
+    every = np.ones(len(r), dtype=bool)
+    z = apt.hj_distance_test(r, f[:, :2], f[:, 1:]).statistic
+    se = _jackknife_se(lambda k: d2(k, [0, 1]) - d2(k, [1, 2]), len(r))
+    assert z == pytest.approx((d2(every, [0, 1]) - d2(every, [1, 2])) / se, rel=0.03)
+
+
+def test_nested_hj_test_is_the_wald_test_of_the_extra_sdf_coefficient() -> None:
+    f, r = _panel(8, 400)
+    r = 1.005 + r
+    res = apt.hj_distance_test(r, f[:, [1]], f[:, [0, 1]], lags=2)
+    fit = apt.hj_distance(r, f[:, [0, 1]], lags=2)
+    lam, var = fit.params[1], fit.cov["misspecification_robust"][1, 1]
+    assert res.statistic == pytest.approx(lam**2 / var, rel=1e-12)
+
+
+def test_sharpe_test_refuses_factor_sets_spanning_the_same_factors() -> None:
+    f, _ = _panel(4, 200)
+    with pytest.raises(ValueError, match="span the same factors"):
+        apt.sharpe_model_test(f[:, :2], f[:, :2] @ np.array([[1.0, 1.0], [0.0, 2.0]]))

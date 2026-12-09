@@ -7,12 +7,11 @@ from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
-from scipy import stats
 
 from ._common import (
     Array,
+    Estimates,
     check_lags,
-    check_level,
     check_regressors,
     check_returns,
     column_names,
@@ -26,7 +25,7 @@ SE_TYPES = ("fama_macbeth", "shanken", "robust", "misspecification_robust")
 
 
 @dataclass(frozen=True)
-class TwoPassResult:
+class TwoPassResult(Estimates):
     r"""Estimates of a two-pass cross-sectional regression \(E[R] = \gamma_0 + B\gamma_1\).
 
     ``names`` labels ``risk_premia``: ``"const"`` first when an intercept is fitted, then the factors'
@@ -55,34 +54,8 @@ class TwoPassResult:
     nobs: int
     asset_names: list[str]
 
-    def std_errors(self, kind: str = "misspecification_robust") -> Array:
-        """Standard errors of ``risk_premia`` for one of the covariance types in ``SE_TYPES``."""
-        if kind not in self.cov:
-            raise ValueError(f"unknown standard-error type {kind!r}; use one of {', '.join(SE_TYPES)}")
-        return np.sqrt(np.diag(self.cov[kind]))
-
-    def tstats(self, kind: str = "misspecification_robust") -> Array:
-        """t-statistics ``risk_premia / std_errors(kind)`` for one of the covariance types in ``SE_TYPES``."""
-        return self.risk_premia / self.std_errors(kind)
-
-    def pvalues(self, kind: str = "misspecification_robust") -> Array:
-        """Two-sided normal p-values for ``risk_premia`` using ``tstats(kind)``."""
-        t = self.tstats(kind)
-        return 2 * stats.norm.sf(np.abs(t))
-
-    def conf_int(self, kind: str = "misspecification_robust", confidence_level: float = 0.95) -> Array:
-        """Confidence intervals for ``risk_premia``.
-
-        Returns an array of shape (P, 2) with lower and upper bounds
-        ``risk_premia -/+ z * std_errors(kind)`` where
-        ``z = stats.norm.ppf(0.5 + confidence_level / 2)``.
-        """
-        check_level(confidence_level)
-        z = stats.norm.ppf(0.5 + confidence_level / 2)
-        se = self.std_errors(kind)
-        lower = self.risk_premia - z * se
-        upper = self.risk_premia + z * se
-        return np.column_stack((lower, upper))
+    def _estimates(self) -> Array:
+        return self.risk_premia
 
     def to_frame(self) -> Any:
         """The estimates as a pandas DataFrame: ``risk_premia``, then ``std_errors_<kind>`` and

@@ -133,6 +133,8 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
             put(f"hj/{tag}", hj.test)
             for j, lam in enumerate(hj.params):
                 out[f"hj/{tag}/{j}.lambda"] = lam
+                for kind in hj.cov:
+                    out[f"hj/{tag}/{j}.se_{kind}"] = hj.std_errors(kind)[j]
         put(f"rank_boot/ff3/{aname}", apt.rank_test(r, d["ff3"], bootstrap=199, rng=0))
         mkt_mom = d["carhart"][:, [0, 3]]
         for weighting in ["ols", "gls"]:
@@ -144,6 +146,11 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
                 f"r2_{weighting}/ff3_vs_mkt_mom/{aname}",
                 apt.rsquared_test(r, d["ff3"], mkt_mom, weighting=weighting, lags=3),
             )
+        gross = 1.0 + r + d["rf"][:, None]
+        put(
+            f"hjcmp/ff5_first3_vs_ff5/{aname}", apt.hj_distance_test(gross, d["ff5"][:, :3], d["ff5"], lags=3)
+        )
+        put(f"hjcmp/ff3_vs_mkt_mom/{aname}", apt.hj_distance_test(gross, d["ff3"], mkt_mom, lags=3))
 
     ff5 = d["ff5"]
     put("hk/ff3_rmw_cma", apt.huberman_kandel(ff5[:, 3:], ff5[:, :3]))
@@ -151,6 +158,9 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
     put("f1/ff3_rmw_cma", f1)
     put("f2/ff3_rmw_cma", f2)
     put("km/ff3_rmw_cma", apt.kempf_memmel(ff5[:, 3:], ff5[:, :3]))
+    put("hk_robust/ff3_rmw_cma", apt.huberman_kandel(ff5[:, 3:], ff5[:, :3], robust=True, lags=3))
+    put("srcmp/ff5_first3_vs_ff5", apt.sharpe_model_test(ff5[:, :3], ff5, lags=3))
+    put("srcmp/ff3_vs_mkt_mom", apt.sharpe_model_test(d["ff3"], d["carhart"][:, [0, 3]], lags=3))
     b = apt.bayes_alpha_test(d["ff3"][:, 1:], d["mkt"])
     out["bayes/capm_vs_ff3.bf"], out["bayes/capm_vs_ff3.post"] = b.bayes_factor, b.posterior_null
     sr = apt.sharpe_ratio(ff5, lags=3)

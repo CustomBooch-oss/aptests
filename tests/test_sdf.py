@@ -97,3 +97,33 @@ def test_bootstrap_hj_test_has_roughly_correct_size_and_rejects_a_wrong_sdf() ->
     assert wrong.distribution == "block bootstrap, 99 draws"
     lagged = apt.hj_distance(r, f, lags=2, bootstrap=49, rng=0).test
     assert lagged.statistic == apt.hj_distance(r, f, lags=2).test.statistic
+
+
+def test_misspecification_robust_errors_of_the_sdf_coefficients_match_the_jackknife() -> None:
+    rng = np.random.default_rng(12)
+    t = 800
+    f = 0.01 + 0.05 * rng.standard_normal((t, 2))
+    r = (
+        1.005
+        + 0.01 * rng.standard_normal(8)
+        + f @ rng.uniform(0.5, 1.5, (2, 8))
+        + 0.03 * rng.standard_normal((t, 8))
+    )
+    res = apt.hj_distance(r, f)
+    keep = np.ones(t, dtype=bool)
+    loo = []
+    for i in range(t):
+        keep[i] = False
+        d_, g_ = (
+            r[keep].T @ np.hstack([np.ones((t - 1, 1)), f[keep]]) / (t - 1),
+            r[keep].T @ r[keep] / (t - 1),
+        )
+        loo.append(np.linalg.solve(d_.T @ np.linalg.solve(g_, d_), d_.T @ np.linalg.solve(g_, np.ones(8))))
+        keep[i] = True
+    d = np.asarray(loo) - np.mean(loo, axis=0)
+    jackknife = np.sqrt(np.diag((t - 1) / t * d.T @ d))
+    np.testing.assert_allclose(res.std_errors(), jackknife, rtol=0.03)
+    assert np.all(res.std_errors("robust") < res.std_errors())  # misspecified: robust alone is too small
+    assert res.conf_int().shape == (3, 2)
+    with pytest.raises(ValueError, match="misspecification_robust"):
+        res.std_errors("shanken")

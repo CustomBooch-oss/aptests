@@ -8,6 +8,7 @@ from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
+from scipy import stats
 
 Array = NDArray[np.float64]
 
@@ -140,6 +141,36 @@ def check_lags(lags: int) -> None:
 def check_level(level: float) -> None:
     if not 0 < level < 1:
         raise ValueError("level must be between 0 and 1")
+
+
+class Estimates:
+    """``std_errors``, ``tstats``, ``pvalues`` and ``conf_int`` from a result's ``cov`` dictionary."""
+
+    cov: dict[str, Array]
+
+    def _estimates(self) -> Array:
+        raise NotImplementedError
+
+    def std_errors(self, kind: str = "misspecification_robust") -> Array:
+        """Standard errors of the estimates for one of the covariance types in ``cov``."""
+        if kind not in self.cov:
+            raise ValueError(f"unknown standard-error type {kind!r}; use one of {', '.join(self.cov)}")
+        return np.sqrt(np.diag(self.cov[kind]))
+
+    def tstats(self, kind: str = "misspecification_robust") -> Array:
+        """t-statistics: the estimates divided by ``std_errors(kind)``."""
+        return self._estimates() / self.std_errors(kind)
+
+    def pvalues(self, kind: str = "misspecification_robust") -> Array:
+        """Two-sided normal p-values of ``tstats(kind)``."""
+        return 2 * stats.norm.sf(np.abs(self.tstats(kind)))
+
+    def conf_int(self, kind: str = "misspecification_robust", confidence_level: float = 0.95) -> Array:
+        """Normal confidence intervals, shape (P, 2): the estimates -/+ z ``std_errors(kind)``."""
+        check_level(confidence_level)
+        z = stats.norm.ppf(0.5 + confidence_level / 2)
+        est, se = self._estimates(), self.std_errors(kind)
+        return np.column_stack((est - z * se, est + z * se))
 
 
 def column_names(x: object, n: int, prefix: str) -> list[str]:

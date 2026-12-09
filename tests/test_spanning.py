@@ -5,6 +5,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import statsmodels.api as sm
 from scipy import stats
 
 import aptests as apt
@@ -123,3 +124,22 @@ def test_input_validation() -> None:
         apt.pesaran_yamagata(r2[:7], r1[:7])
     with pytest.raises(ValueError, match="2-D"):
         apt.grs(np.zeros((2, 2, 2)), r1)
+
+
+@pytest.mark.parametrize("lags", [0, 3])
+def test_robust_huberman_kandel_matches_the_statsmodels_wald_test_for_one_asset(lags: int) -> None:
+    rng = np.random.default_rng(5)
+    f = 0.005 + 0.04 * rng.standard_normal((600, 2))
+    r = 0.001 + f @ np.array([0.6, 0.5]) + 0.02 * (1 + 5 * np.abs(f[:, 0])) * rng.standard_normal(600)
+    kw = (
+        {"cov_type": "HC0"}
+        if lags == 0
+        else {"cov_type": "HAC", "cov_kwds": {"maxlags": lags, "use_correction": False}}
+    )
+    ols = sm.OLS(r, sm.add_constant(f)).fit(**kw)
+    wald = ols.wald_test((np.array([[1, 0, 0], [0, 1, 1]]), np.array([0, 1])), scalar=True).statistic
+    res = apt.huberman_kandel(r, f, robust=True, lags=lags)
+    assert res.statistic == pytest.approx(float(wald), rel=1e-10)
+    assert (res.distribution, res.df) == ("chi2", (2.0,))
+    with pytest.raises(ValueError, match="robust=True"):
+        apt.huberman_kandel(r, f, lags=lags + 1)

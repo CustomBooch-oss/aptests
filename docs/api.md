@@ -40,6 +40,10 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.rsquared_test
 
+::: aptests.sharpe_model_test
+
+::: aptests.hj_distance_test
+
 ## Useless factors and identification
 
 ::: aptests.beta_test

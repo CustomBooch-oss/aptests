@@ -33,11 +33,30 @@ where the standard error comes from the influence functions of the two sample R-
 
 Limitation: if both models price the assets exactly, or the factors they do not share have zero premia in both, the non-nested statistic is not normal; Kan, Robotti and Shanken test those cases first. `aptests` does not run those pre-tests.
 
+## Comparing by Sharpe ratio: `sharpe_model_test`
+
+For models of traded factors, Barillas, Kan, Robotti and Shanken (2020) compare the highest squared Sharpe ratio each model's factors attain, \(\theta^2 = \mu'V^{-1}\mu\). The test assets play no role, so `sharpe_model_test(factors1, factors2)` takes only the two factor sets (excess returns).
+
+- Nested models: the Sharpe ratios are equal exactly when the extra factors have zero alpha on the smaller model's factors. The test is the robust Wald test of those alphas (with `lags`, Newey-West); `grs(extra, smaller)` is its exact version under normal i.i.d. returns.
+- Non-nested models: a z test with the influence function \(\phi_t = 2u_t - u_t^2 + \theta^2\), \(u_t = \mu'V^{-1}(f_t - \mu)\). With small Sharpe ratios and a few hundred periods it is conservative.
+
+## Comparing by HJ distance: `hj_distance_test`
+
+Kan and Robotti (2009) compare two linear SDFs by their Hansen-Jagannathan distances on the same test assets (gross returns, or payoffs with `prices`). A positive statistic means the first model has the larger distance.
+
+- Nested models: the Wald test that the extra factors' SDF coefficients are zero, with their misspecification-robust covariance (`HJResult.cov`, see [the HJ distance guide](hj-distance.md)).
+- Non-nested models: a z test with the influence function of \(\hat\delta^2\); because \(\hat\lambda\) minimises the distance, its estimation error drops out.
+
+The same limitation as for the R-squared test applies to both: the non-nested z test is not normal when the models overlap and the factors they do not share add nothing in either model.
+
 ## What has been checked
 
 - The non-nested standard error matches the leave-one-out jackknife (within 1% at T = 500 and 0.3% at T = 2000, OLS and GLS).
 - In simulations the nested test rejected 4.5% to 5.8% of true nulls at the 5% level (T = 600 and 3000).
 - The non-nested test rejected 5.6% to 6.4% with GLS; with OLS it over-rejected (11% at T = 600, 8% at T = 3000, 6% at T = 12000) in a design where the R-squared were very imprecisely estimated (12 assets): treat borderline OLS p-values with care.
+
+- The non-nested standard errors of `sharpe_model_test` and `hj_distance_test` match the jackknife within 0.5% (T = 1500). The nested Sharpe test equals statsmodels' HC0 and HAC Wald tests of the extra factor's alpha to 1e-12.
+- In symmetric simulations with equal population values, the non-nested Sharpe and HJ tests rejected 5.5% and 4.5% of true nulls at the 5% level with T = 3000 (2.5% and 3.0% at T = 600 with monthly Sharpe ratios of 0.125); the nested HJ test 4.2% to 4.5%.
 
 ## On real data
 
@@ -46,6 +65,8 @@ Kenneth French's 25 size/book-to-market portfolios, 1963-07 to 2023-12, `lags=3`
 - The first three five-factor columns against all five (nested): OLS chi2(2) = 5.96, p = 0.051; GLS 5.74, p = 0.057.
 - FF3 against market plus momentum (non-nested): OLS z = 1.52, p = 0.13; GLS z = 1.46, p = 0.15.
 - Sample OLS R-squared: FF3 0.63, market plus momentum 0.25. A large gap in sample R-squared is not significant with 25 portfolios.
+- Maximum Sharpe ratio, first three five-factor columns against all five (nested): chi2(2) = 31.6, p = 1e-7, so RMW and CMA raise the attainable Sharpe ratio. FF3 against market plus momentum: z = -0.50, p = 0.62.
+- HJ distance on the 25 portfolios (gross returns): first three five-factor columns against all five, chi2(2) = 2.88, p = 0.24; FF3 against market plus momentum, z = -1.42, p = 0.15.
 
 Note: French's three-factor and five-factor files define SMB differently, so FF3 and FF5 from the two files are not nested; take nested subsets from one file.
 

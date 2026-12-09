@@ -43,7 +43,7 @@ For nested models of traded factors (for example CAPM inside FF3), ask whether t
 
 The test assets drop out of this comparison (Barillas and Shanken 2018), so you do not need them.
 
-To compare two models by how well they price the same test assets, nested or not and with traded or non-traded factors, use [`rsquared_test`](guide/model-comparison.md): it tests whether their cross-sectional R-squared are equal.
+To compare two models by how well they price the same test assets, nested or not and with traded or non-traded factors, use [`rsquared_test`](guide/model-comparison.md): it tests whether their cross-sectional R-squared are equal. [`hj_distance_test`](guide/model-comparison.md#comparing-by-hj-distance-hj_distance_test) compares two SDFs by their HJ distances, and [`sharpe_model_test`](guide/model-comparison.md#comparing-by-sharpe-ratio-sharpe_model_test) compares models of traded factors by the highest Sharpe ratio their factors attain, without test assets.
 
 ## "How far is my SDF from pricing the assets?"
 

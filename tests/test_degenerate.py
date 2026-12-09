@@ -46,6 +46,7 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "fama_macbeth gls": lambda r, f: apt.fama_macbeth(r, f, weighting="gls"),
     "hj_distance": lambda r, f: apt.hj_distance(r, f),
     "rsquared_test": lambda r, f: apt.rsquared_test(r, *_first_and_rest(f)),
+    "hj_distance_test": lambda r, f: apt.hj_distance_test(r, *_first_and_rest(f)),
     "evaluate": lambda r, f: apt.evaluate(r, f, risk_free=np.full(len(r), 0.002)),
 }
 # Which calls must refuse data where a test asset is constant, duplicated or equal to a factor.
@@ -128,7 +129,12 @@ def test_pandas_inputs_with_different_indexes_are_refused(name: str) -> None:
 
 def test_results_are_the_same_in_percent_and_in_decimal_units() -> None:
     for name, call in CALLS.items():
-        if name in ("hj_distance", "evaluate", "premia_test"):  # gross returns, and gamma, scale
+        if name in (
+            "hj_distance",
+            "hj_distance_test",
+            "evaluate",
+            "premia_test",
+        ):  # gross returns, and gamma, scale
             continue
         a, b = call(R, F), call(100 * R, 100 * F)
         for x, y in zip(a if isinstance(a, tuple) else [a], b if isinstance(b, tuple) else [b], strict=True):

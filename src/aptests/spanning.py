@@ -19,7 +19,17 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy import stats
 
-from ._common import Array, TestResult, check_assets, check_regressors, logdet, paired, residual_cov
+from ._common import (
+    Array,
+    TestResult,
+    check_assets,
+    check_lags,
+    check_regressors,
+    logdet,
+    paired,
+    residual_cov,
+)
+from .two_pass import _long_run
 
 __all__ = [
     "grs",
@@ -132,7 +142,14 @@ def kan_zhou_f2(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool =
     )
 
 
-def huberman_kandel(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool = False) -> TestResult:
+def huberman_kandel(
+    test_assets: ArrayLike,
+    benchmarks: ArrayLike,
+    *,
+    robust: bool = False,
+    lags: int = 0,
+    dropna: bool = False,
+) -> TestResult:
     r"""Huberman and Kandel (1987) joint test of \(\alpha = 0\) and \(\delta = 0\) (mean-variance spanning).
 
     With \(U = |\hat\Sigma| / |\hat\Sigma_R|\), the unrestricted over the restricted residual
@@ -143,10 +160,42 @@ def huberman_kandel(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bo
 
     \[ \text{HK} = \left(\frac{1}{U} - 1\right)\frac{T - K - 1}{2} \sim F(2,\ T - K - 1)
     \quad (N = 1). \]
+
+    These F tests assume normal i.i.d. residuals. With ``robust=True`` it is instead the GMM Wald
+    test of Kan and Zhou (2012), robust to non-normality and conditional heteroskedasticity (and,
+    with ``lags``, autocorrelation):
+
+    \[ W = T\, a(\hat\Theta)' \hat\Omega^{-1} a(\hat\Theta) \sim \chi^2(2N), \]
+
+    where \(a\) stacks \(\hat\alpha_i\) and \(1 - \sum_j \hat B_{ij}\) for each test asset and
+    \(\hat\Omega\) is their Newey-West asymptotic covariance from the OLS moments
+    \(\varepsilon_t \otimes [1, f_t']'\).
     """
+    check_lags(lags)
+    if lags and not robust:
+        raise ValueError("lags apply only with robust=True")
     r1, r2 = _spanning_inputs(benchmarks, test_assets, dropna)
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
     _check_dims(t, k, n, 1, "huberman_kandel")
+    if robust:
+        x = np.hstack([np.ones((t, 1)), r1])
+        sxx_inv = np.linalg.inv(x.T @ x / t)
+        theta = sxx_inv @ (x.T @ r2 / t)  # (K+1, N)
+        eps = r2 - x @ theta
+        a_mat = np.zeros((2, k + 1))
+        a_mat[0, 0], a_mat[1, 1:] = 1.0, -1.0
+        vals = (a_mat @ theta + np.array([[0.0], [1.0]])).T.ravel()  # alpha_i, 1 - sum_j B_ij per asset
+        # influence of each asset's two restrictions: eps_it x_t' Sxx^-1 A'
+        h = (eps[:, :, None] * (x @ sxx_inv @ a_mat.T)[:, None, :]).reshape(t, 2 * n)
+        w = float(t * vals @ np.linalg.solve(_long_run(h, lags), vals))
+        return TestResult(
+            "Robust Huberman-Kandel",
+            w,
+            float(stats.chi2.sf(w, 2 * n)),
+            "chi2",
+            (2.0 * n,),
+            "alpha = 0 and delta = 0",
+        )
     full, _, restricted, _ = _sigmas(r1, r2)
     log_inv_u = restricted - full
     if n == 1:

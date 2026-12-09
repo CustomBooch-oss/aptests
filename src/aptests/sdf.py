@@ -9,7 +9,16 @@ from numpy.typing import ArrayLike
 from scipy import integrate
 
 from . import _bootstrap
-from ._common import Array, TestResult, as_matrix, check_lags, check_regressors, column_names, paired
+from ._common import (
+    Array,
+    Estimates,
+    TestResult,
+    as_matrix,
+    check_lags,
+    check_regressors,
+    column_names,
+    paired,
+)
 from .two_pass import _long_run
 
 __all__ = ["HJResult", "hj_distance", "weighted_chi2_sf"]
@@ -55,8 +64,13 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
 
 
 @dataclass(frozen=True)
-class HJResult:
+class HJResult(Estimates):
     r"""Hansen-Jagannathan distance \(\delta\) of \(m_t = \lambda'[1, f_t']'\) and its specification test.
+
+    ``cov`` maps ``"robust"`` (heteroskedasticity- and, with ``lags``, autocorrelation-robust,
+    for a correctly specified SDF) and ``"misspecification_robust"`` (also valid when
+    \(\delta > 0\), Kan and Robotti 2009; Gospodinov, Kan and Robotti 2014) to the covariance of
+    ``params``; ``std_errors(kind)``, ``tstats``, ``pvalues`` and ``conf_int`` use it.
 
     ``weights`` are the eigenvalues \(\xi_i\) in the Jagannathan-Wang limit
     \(T\hat\delta^2 \to \sum_i \xi_i \chi^2_{1,i}\).
@@ -68,10 +82,17 @@ class HJResult:
     weights: Array
     nobs: int
     names: list[str]
+    cov: dict[str, Array]
+
+    def _estimates(self) -> Array:
+        return self.params
 
     def summary(self) -> str:
         """A text summary: the distance, the SDF coefficients and the specification test."""
-        coefs = "  ".join(f"{n} = {v:.4g}" for n, v in zip(self.names, self.params, strict=True))
+        se = self.std_errors()
+        coefs = "  ".join(
+            f"{n} = {v:.4g} (se {s:.3g})" for n, v, s in zip(self.names, self.params, se, strict=True)
+        )
         return (
             f"Hansen-Jagannathan distance = {self.distance:.4f} (T = {self.nobs})\n"
             f"SDF coefficients: {coefs}\n{self.test}"
@@ -166,7 +187,18 @@ def hj_distance(
         pval, dist, df = _bootstrap.pvalue(stat, draws), _bootstrap.label("block", bootstrap), ()
     else:
         pval, dist, df = weighted_chi2_sf(stat, weights), "weighted chi2", (n - k - 1,)
+    # Influence functions of lambda (first-order condition D'G^-1(D lambda - q) = 0, perturbing D
+    # and G). Correctly specified: -H D'G^-1 (e_t - e). Misspecified: adds the terms in xi = G^-1 e.
+    xi = g_inv @ err
+    psi_rob = -(e_t - err) @ g_inv @ d @ dgd_inv
+    psi_mis = (r @ (dgd_inv @ d.T @ g_inv).T) * m[:, None] + (y @ dgd_inv - r @ g_inv @ d @ dgd_inv) * (
+        r @ xi
+    )[:, None]
+    cov = {
+        "robust": _long_run(psi_rob - psi_rob.mean(axis=0), lags) / t,
+        "misspecification_robust": _long_run(psi_mis - psi_mis.mean(axis=0), lags) / t,
+    }
     test = TestResult("Jagannathan-Wang HJ", stat, pval, dist, df, "delta = 0")
     return HJResult(
-        float(np.sqrt(delta2)), lam, test, weights, t, ["const", *column_names(factors, k, "factor")]
+        float(np.sqrt(delta2)), lam, test, weights, t, ["const", *column_names(factors, k, "factor")], cov
     )
