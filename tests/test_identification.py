@@ -320,3 +320,26 @@ def test_exact_beta_tests_do_not_depend_on_a_large_factor_mean() -> None:
         base = [x.statistic for x in apt.beta_test(r, f, null=null)]
         shifted = [x.statistic for x in apt.beta_test(r, f + 1e6, null=null)]
         np.testing.assert_allclose(shifted, base, rtol=1e-6)
+
+
+def test_kleibergen_kong_zhan_size_claims_hold_with_fixed_factors() -> None:
+    # Their section 3.1: one factor, T = 55, 31 assets; factors fixed (Assumption 2).
+    from aptests.identification import _kleibergen
+
+    rng = np.random.default_rng(21)
+    t, n, reps = 55, 31, 600
+    b = rng.uniform(0.5, 2.0, n)
+    f = rng.standard_normal((t, 1))
+    f -= f.mean()
+    exact = dict.fromkeys(("grs_far", "jgls", "fm_lm"), 0)
+    far_chi2 = fm_chi2 = 0
+    for _ in range(reps):
+        r = 1.0 + 2.0 * b + f @ b[None, :] + rng.standard_normal((t, n))
+        for m in exact:
+            exact[m] += apt.premia_test(r, f, [2.0], method=m).pvalue < 0.05
+        s = _kleibergen(f, r[:, :-1] - r[:, -1:], np.array([2.0]))
+        far_chi2 += stats.chi2.sf(s["far"], n - 1) < 0.05
+        fm_chi2 += stats.chi2.sf(s["fm_lm"], 1) < 0.05
+    assert all(0.025 < v / reps < 0.08 for v in exact.values()), exact
+    assert far_chi2 / reps > 0.5  # the chi-square FAR fails with N close to T
+    assert abs(fm_chi2 - exact["fm_lm"]) / reps < 0.025  # FM-LM barely depends on N (their Theorem 6)

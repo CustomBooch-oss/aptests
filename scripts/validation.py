@@ -86,9 +86,77 @@ def hj_size(reps: int = 2000) -> None:
             check(0.035 < np.mean(v < 0.05) < 0.07, f"HJ size T={t}")
 
 
+def premia_size(reps: int = 2000) -> None:
+    """premia_test size. (1) Kleibergen, Kong and Zhan (2023), section 3.1: one factor, T = 55,
+    31 assets, factors held fixed (their Assumption 2): the exact versions keep their size and the
+    chi-square versions of FAR and JGLS over-reject. (2) A traded factor drawn afresh in each sample
+    and tested at its true mean: the i.i.d. methods, which condition on the factors, over-reject;
+    the robust "ar" does not."""
+    from scipy import stats as st
+
+    from aptests.identification import _kleibergen
+
+    rng = np.random.default_rng(21)
+    t, n = 55, 31
+    b = rng.uniform(0.5, 2.0, n)
+    chol = np.linalg.cholesky(np.eye(n) + 0.09 * (a := rng.standard_normal((n, n))) @ a.T)
+    f = rng.standard_normal((t, 1))
+    f -= f.mean()
+    exact = {"grs_far": 0, "jgls": 0, "fm_lm": 0}
+    asym = {"far": 0, "jgls": 0, "fm_lm": 0}
+    for _ in range(reps):
+        r = 1.0 + 2.0 * b + f @ b[None, :] + rng.standard_normal((t, n)) @ chol.T
+        for m in exact:
+            exact[m] += apt.premia_test(r, f, [2.0], method=m).pvalue < 0.05
+        s = _kleibergen(f, r[:, :-1] - r[:, -1:], np.array([2.0]))
+        asym["far"] += st.chi2.sf(s["far"], n - 1) < 0.05
+        asym["jgls"] += st.chi2.sf(s["far"] - s["gls_lm"], n - 2) < 0.05
+        asym["fm_lm"] += st.chi2.sf(s["fm_lm"], 1) < 0.05
+    print(f"Kleibergen-Kong-Zhan design, T={t}, N={n}, fixed factor, {reps} samples")
+    print(
+        "  exact:",
+        {k: v / reps for k, v in exact.items()},
+        " chi-square:",
+        {k: v / reps for k, v in asym.items()},
+    )
+    for m, v in exact.items():
+        check(0.035 < v / reps < 0.065, f"KKZ exact {m} size")
+    check(asym["far"] / reps > 0.5 and asym["jgls"] / reps > 0.5, "KKZ chi-square FAR and JGLS over-reject")
+    check(abs(asym["fm_lm"] - exact["fm_lm"]) / reps < 0.02, "KKZ FM-LM chi-square close to exact")
+
+    methods = ("ar", "grs_far", "gls_lm", "jgls", "fm_lm", "jfm", "clr")
+    b = rng.uniform(0.8, 1.3, 25)
+    print(f"Traded factor (mean 0.005, sd 0.045), T=600, N=25, tested at its true mean, {reps // 2} samples")
+    for fixed in (False, True):
+        rej = dict.fromkeys(methods, 0)
+        for _ in range(reps // 2):
+            g = 0.005 + 0.045 * rng.standard_normal((600, 1))
+            if fixed:
+                g += 0.005 - g.mean()
+            r = 0.001 + g @ b[None, :] + 0.02 * rng.standard_normal((600, 25))
+            for m in methods:
+                rej[m] += apt.premia_test(r, g, [0.005], method=m).pvalue < 0.05
+        size = {m: v / (reps // 2) for m, v in rej.items()}
+        print(f"  {'sample mean fixed at 0.005' if fixed else 'factor drawn afresh       '}: {size}")
+        check(size["ar"] < 0.08, "AR size, traded factor")
+        if fixed:
+            check(all(v < 0.10 for v in size.values()), "i.i.d. methods with the factor mean fixed")
+    print(f"  GLS-LM at T=4000, {reps // 4} samples:")
+    for fixed in (False, True):
+        rej = 0
+        for _ in range(reps // 4):
+            g = 0.005 + 0.045 * rng.standard_normal((4000, 1))
+            if fixed:
+                g += 0.005 - g.mean()
+            r = 0.001 + g @ b[None, :] + 0.02 * rng.standard_normal((4000, 25))
+            rej += apt.premia_test(r, g, [0.005], method="gls_lm").pvalue < 0.05
+        print(f"    {'sample mean fixed' if fixed else 'drawn afresh     '}: {rej / (reps // 4):.3f}")
+
+
 if __name__ == "__main__":
     spanning_size()
     jackknife_convergence()
     hj_size()
+    premia_size()
     print(f"{len(FAILED)} checks failed: {FAILED}" if FAILED else "all checks passed")
     sys.exit(1 if FAILED else 0)

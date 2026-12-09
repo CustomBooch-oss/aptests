@@ -26,6 +26,7 @@ Changed:
 
 Fixed:
 
+- Documented that the i.i.d. methods of `premia_test` and `premia_confidence_set` treat the factors as fixed (Kleibergen, Kong and Zhan 2023, Assumption 2), so they over-reject a traded factor's true premium (GLS-LM and CLR 24%, JFM 10%, GRS-FAR 9% at the 5% level in simulations), and that the default `"ar"` over-rejects when N is large relative to T. The statistics are unchanged; `scripts/validation.py` reproduces the figures and the size simulation of that paper.
 - Date and text columns of Polars and pandas frames raise a `TypeError` naming them. Before, Polars turned a date column into a number of days and it was read as a return series. The docs and the README (new Known limitations section) say that rows are paired by position.
 - The exact `beta_test` (zero and equal betas) and the likelihood-ratio spanning tests lost accuracy when a regressor's mean was large relative to its variation (the statistic changed by 92% with factors shifted by 1e6): the regressors are now centred, which leaves the residuals unchanged.
 - Nearly collinear factors, test assets or returns are refused once their condition number exceeds 1e5 (a correlation of about 1 - 5e-11 between two series). Before, they were accepted up to machine precision, and results lost three or more digits beyond a condition number of about 1e6.

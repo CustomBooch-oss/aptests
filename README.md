@@ -29,6 +29,7 @@ Depends only on NumPy and SciPy. Inputs are anything `numpy.asarray` accepts (Nu
 
 - Rows are paired by position: row t of the test assets goes with row t of the factors. pandas inputs must have equal indexes, or aptests raises an error; NumPy arrays and Polars frames have no index, so sort and align them by date first. Date and text columns are refused, not read as returns: drop them (with pandas, put the dates in the index).
 - Asymptotic versions of some tests over-reject in short samples or with many test assets (for example the rank test's chi-square p-values: 10% to 17% at the 5% level with 25 assets and T = 720). The guides give the figures, and the affected tests offer exact or bootstrap p-values.
+- The i.i.d. methods of `premia_test` (all but the default `"ar"`) treat the factors as fixed, as the papers behind them do; for traded factors they over-reject a true premium (up to 24% at the 5% level in simulations). The identification guide gives the figures and the alternatives.
 - Some results are checked against one outside implementation only, and a few (the CLR test, `rsquared_test`) against none; the [validation page](https://custombooch-oss.github.io/aptests/validation/) lists every check.
 
 ## Install
