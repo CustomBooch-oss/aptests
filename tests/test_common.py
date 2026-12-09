@@ -21,7 +21,7 @@ def test_results_use_the_column_names_of_pandas_input() -> None:
     res = apt.fama_macbeth(f, p)
     assert res.names == ["const", "Mkt-RF", "HML"]
     assert res.asset_names == ["P0", "P1", "P2", "P3", "P4"]
-    assert [b.name for b in apt.beta_test(f, p)] == ["beta test, Mkt-RF", "beta test, HML"]
+    assert [b.name for b in apt.beta_test(f, p)] == ["Beta test, Mkt-RF", "Beta test, HML"]
     assert apt.hj_distance(f, 1 + p).names == ["const", "Mkt-RF", "HML"]
 
 
@@ -64,7 +64,7 @@ def test_missing_values_raise_unless_dropna_and_all_missing_raises_even_then() -
 def test_a_test_result_prints_as_one_readable_line() -> None:
     res = apt.TestResult("GRS", 3.79, 2.57e-9, "F", (25, 698), "alpha = 0")
     assert str(res) == "GRS: 3.79 ~ F(25, 698), p = 2.57e-09 (null: alpha = 0)"
-    assert str(apt.TestResult("PY", 1.5, 0.07, "N(0,1)", (), "alpha = 0")).startswith("PY: 1.5 ~ N(0,1), p")
+    assert str(apt.TestResult("PY", 1.5, 0.07, "normal", (), "alpha = 0")).startswith("PY: 1.5 ~ normal, p")
 
 
 def test_to_frame_holds_estimates_standard_errors_and_t_statistics() -> None:

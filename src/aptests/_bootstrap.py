@@ -8,6 +8,8 @@ from ._common import Array
 
 
 def check_draws(bootstrap: int) -> None:
+    if isinstance(bootstrap, bool) or not isinstance(bootstrap, int | np.integer):
+        raise TypeError(f"bootstrap must be an integer number of draws, got {type(bootstrap).__name__}")
     if bootstrap < 0:
         raise ValueError("bootstrap must be a non-negative number of draws")
 

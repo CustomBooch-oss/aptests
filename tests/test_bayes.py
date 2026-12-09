@@ -70,8 +70,8 @@ def test_wald_statistic_and_k_follow_the_definitions() -> None:
     res = apt.bayes_alpha_test(f, r, sharpe_multiple=1.5)
     grs = apt.grs(f, r)
     assert res.wald == pytest.approx(grs.statistic * 6 * 300 / (300 - 6 - 2))
-    assert res.sh_max == pytest.approx(1.5 * res.factor_sharpe)
-    assert res.k == pytest.approx((res.sh_max**2 - res.factor_sharpe**2) / 6)
+    assert res.max_sharpe == pytest.approx(1.5 * res.factor_sharpe)
+    assert res.k == pytest.approx((res.max_sharpe**2 - res.factor_sharpe**2) / 6)
 
 
 def test_bayes_factor_falls_as_the_wald_statistic_rises() -> None:

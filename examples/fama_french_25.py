@@ -72,9 +72,9 @@ def main() -> None:
 
     res = apt.fama_macbeth(ff3, excess)
     print("Fama-MacBeth risk premia, FF3 (monthly %); t-statistics by standard-error type")
-    print(f"{'':6s}{'gamma':>8s}" + "".join(f"{k:>24s}" for k in apt.two_pass.SE_TYPES))
+    print(f"{'':6s}{'gamma':>8s}" + "".join(f"{k:>24s}" for k in apt.SE_TYPES))
     for i, name in enumerate(["const", "Mkt-RF", "SMB", "HML"]):
-        ts = "".join(f"{res.tstat(k)[i]:24.2f}" for k in apt.two_pass.SE_TYPES)
+        ts = "".join(f"{res.tstat(k)[i]:24.2f}" for k in apt.SE_TYPES)
         print(f"{name:6s}{100 * res.gamma[i]:8.3f}{ts}")
     print(f"cross-sectional R^2 = {res.r2:.2f}\n")
 

@@ -23,11 +23,12 @@ from .spanning import (
     pesaran_yamagata,
     step_down,
 )
-from .two_pass import TwoPassResult, fama_macbeth
+from .two_pass import SE_TYPES, TwoPassResult, fama_macbeth
 
 __version__ = "0.2.0"
 
 __all__ = [
+    "SE_TYPES",
     "BayesAlphaResult",
     "Evaluation",
     "HJResult",

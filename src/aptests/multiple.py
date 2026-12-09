@@ -12,7 +12,9 @@ from ._common import Array
 __all__ = ["adjust_pvalues"]
 
 
-def adjust_pvalues(pvalues: ArrayLike, method: Literal["bonferroni", "holm", "bh", "by"] = "holm") -> Array:
+def adjust_pvalues(
+    pvalues: ArrayLike, *, method: Literal["bonferroni", "holm", "bh", "by"] = "holm"
+) -> Array:
     r"""Adjust p-values for multiple testing; reject where the adjusted p-value is below the level.
 
     - ``"bonferroni"``: \(\min(1, M p_i)\). Controls the family-wise error rate (the chance of

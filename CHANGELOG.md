@@ -2,11 +2,30 @@
 
 ## Unreleased
 
+Breaking changes, so that the API can stay stable from 1.0 (see the conventions in `CONTRIBUTING.md`):
+
+- Every option is keyword-only: data (`factors`, `test_assets`, `gamma`, `grid`, ...) are the only positional arguments. For example `fama_macbeth(f, r, "gls")` is now `fama_macbeth(f, r, weighting="gls")`, and `adjust_pvalues(p, "by")` is `adjust_pvalues(p, method="by")`.
+- `hj_distance(factors, returns, ...)`: `returns` is renamed `test_assets`, like every other function.
+- `BayesAlphaResult.sh_max` is renamed `max_sharpe`.
+- `pesaran_yamagata` reports its distribution as `"normal"` (was `"N(0,1)"`), and the beta tests are named `"Beta test, <factor>"` and `"Robust beta test, <factor>"`.
+
+Fixes found by stress-testing every function on degenerate data:
+
+- Constant or collinear factors, and test assets that are constant, duplicated or exactly spanned by the factors, now raise a `ValueError` that names the problem. Before, the spanning tests returned numbers for a constant benchmark, `kan_zhou_f1` returned a negative F when a test asset equalled a factor, and `grs` returned 6.6e31 for a constant test asset. Other functions raised a bare "Singular matrix" error.
+- `fama_macbeth` refuses betas that are exactly collinear with the intercept, and GLS weights when T <= N.
+- Pandas inputs with different indexes raise instead of being paired by position.
+- `weighted_chi2_sf` refuses negative weights, which it silently dropped; `hj_distance` refuses all-zero prices and singular second-moment matrices; `bayes_alpha_test` no longer overflows for very large Bayes factors.
+- Non-integer `lags` or `bootstrap` raise a `TypeError` with a clear message; `TwoPassResult.se` raises a `ValueError` naming the valid types for an unknown one; `pesaran_yamagata` checks `threshold_p`.
+
+Added:
+
 - `beta_test`: per-factor test that all betas are zero (useless factor), exact F by default or robust Wald with `robust=True`.
 - `rank_test`: Kleibergen-Paap test that `[1, B]` (or `B`) has reduced rank, so the risk premia are not identified.
 - `premia_test` and `premia_confidence_set`: Anderson-Rubin-type test of the risk premia (Kleibergen 2009), valid for weak and useless factors; the confidence set inverts it for one factor.
 - `sharpe_ratio` (delta-method standard errors and confidence intervals, Lo 2002) and `sharpe_test` (Ledoit-Wolf 2008 test that two Sharpe ratios are equal), both with optional Newey-West `lags`.
 - `adjust_pvalues`: Bonferroni, Holm, Benjamini-Hochberg and Benjamini-Yekutieli adjustments for testing many factors or strategies.
+- `SE_TYPES` is exported; `SharpeResult.to_frame()`.
+- `CONTRIBUTING.md` with the naming and API conventions, enforced by `tests/test_api.py` and `tests/test_degenerate.py`.
 - `evaluate`: runs the alpha tests, the identification tests, Fama-MacBeth and (given `risk_free`) the HJ distance, and reports them in one `summary()`; a test that cannot run on the data is reported with the reason.
 - Bootstrap p-values (`bootstrap=` draws, `seed=`): wild bootstrap for `beta_test(robust=True)` and `rank_test`, block bootstrap for `hj_distance`.
 - Column names of pandas and Polars inputs (and named Series) are carried into the results; `summary()` on `TwoPassResult`, `HJResult`, `BayesAlphaResult` and `SharpeResult`; `TwoPassResult.to_frame()` returns a pandas DataFrame; `str(TestResult)` is one readable line.

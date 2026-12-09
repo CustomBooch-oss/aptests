@@ -91,7 +91,7 @@ If this is the best of 20 candidates, its p-value must be read against the other
 ```python
 # say, 19 failed candidates and this one
 tried = np.concatenate([rng.uniform(size=19), [apt.grs(old, factors["new"]).pvalue]])
-print(apt.adjust_pvalues(tried, "by")[-1])  # adjusted p-value of the new factor
+print(apt.adjust_pvalues(tried, method="by")[-1])  # adjusted p-value of the new factor
 ```
 
 Harvey, Liu and Zhu (2016) suggest requiring a t-statistic above about 3 for a new factor, given how many have been tried in the literature.

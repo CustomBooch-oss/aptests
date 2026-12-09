@@ -9,7 +9,8 @@ from typing import TypeVar
 import numpy as np
 from numpy.typing import ArrayLike
 
-from ._common import TestResult, paired
+from . import _bootstrap
+from ._common import TestResult, check_lags, check_regressors, check_same_index, paired
 from .bayes import BayesAlphaResult, bayes_alpha_test
 from .identification import beta_test, rank_test
 from .sdf import HJResult, hj_distance
@@ -30,11 +31,11 @@ class Evaluation:
     n_assets: int
     grs: TestResult | str
     pesaran_yamagata: TestResult | str
-    bayes: BayesAlphaResult | str
-    beta_tests: tuple[TestResult, ...] | str
+    bayes_alpha_test: BayesAlphaResult | str
+    beta_test: tuple[TestResult, ...] | str
     rank_test: TestResult | str
     fama_macbeth: TwoPassResult | str
-    hj: HJResult | str
+    hj_distance: HJResult | str
 
     def summary(self) -> str:
         """A text report of every test."""
@@ -42,7 +43,7 @@ class Evaluation:
         def show(x: object, test: str) -> str:
             return f"  {test} not run: {x}" if isinstance(x, str) else f"  {x}"
 
-        b = self.bayes
+        b = self.bayes_alpha_test
         bayes = (
             show(b, "Barillas-Shanken")
             if isinstance(b, str)
@@ -58,7 +59,7 @@ class Evaluation:
             "",
             "Are the risk premia identified?",
         ]
-        betas = self.beta_tests
+        betas = self.beta_test
         lines += [show(betas, "beta test")] if isinstance(betas, str) else [f"  {b}" for b in betas]
         lines += [
             show(self.rank_test, "rank test"),
@@ -72,7 +73,7 @@ class Evaluation:
             else ["  " + line for line in fm.summary().splitlines()]
         )
         lines += ["", "Hansen-Jagannathan distance"]
-        hj = self.hj
+        hj = self.hj_distance
         lines += (
             [show(hj, "HJ distance")]
             if isinstance(hj, str)
@@ -91,11 +92,12 @@ def _run(fn: Callable[[], R]) -> R | str:
 def evaluate(
     factors: ArrayLike,
     test_assets: ArrayLike,
+    *,
     risk_free: ArrayLike | None = None,
     lags: int = 0,
+    dropna: bool = False,
     bootstrap: int = 0,
     seed: int | None = None,
-    dropna: bool = False,
 ) -> Evaluation:
     """Run the standard checks of a factor model on a set of test assets, and report them together.
 
@@ -113,12 +115,21 @@ def evaluate(
     that cannot run on these data (for example GRS with more assets than periods) is reported with
     the reason instead of a result. Call ``summary()`` on the result for a text report.
     """
+    check_lags(lags)
+    _bootstrap.check_draws(bootstrap)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    check_regressors(f, "factors")
     if risk_free is None:
         hj: HJResult | str = "pass risk_free, as it needs gross returns"
     else:
-        rf = np.asarray(risk_free, dtype=np.float64).reshape(-1, 1)
-        gross = 1.0 + np.asarray(test_assets, dtype=np.float64).reshape(rf.shape[0], -1) + rf
+        check_same_index(test_assets, risk_free, "test_assets", "risk_free")
+        rf = np.asarray(risk_free, dtype=np.float64)
+        excess = np.asarray(test_assets, dtype=np.float64)
+        if rf.size != excess.shape[0] or (rf.ndim == 2 and 1 not in rf.shape) or rf.ndim > 2:
+            raise ValueError(
+                f"risk_free must be one rate per period ({excess.shape[0]}); got shape {rf.shape}"
+            )
+        gross = 1.0 + excess.reshape(excess.shape[0], -1) + rf.reshape(-1, 1)
         hj = _run(
             lambda: hj_distance(factors, gross, lags=lags, dropna=dropna, bootstrap=bootstrap, seed=seed)
         )
@@ -128,11 +139,11 @@ def evaluate(
         n_assets=r.shape[1],
         grs=_run(lambda: grs(factors, test_assets, dropna=dropna)),
         pesaran_yamagata=_run(lambda: pesaran_yamagata(factors, test_assets, dropna=dropna)),
-        bayes=_run(lambda: bayes_alpha_test(factors, test_assets, dropna=dropna)),
-        beta_tests=_run(lambda: beta_test(factors, test_assets, dropna=dropna)),
+        bayes_alpha_test=_run(lambda: bayes_alpha_test(factors, test_assets, dropna=dropna)),
+        beta_test=_run(lambda: beta_test(factors, test_assets, dropna=dropna)),
         rank_test=_run(
             lambda: rank_test(factors, test_assets, lags=lags, dropna=dropna, bootstrap=bootstrap, seed=seed)
         ),
         fama_macbeth=_run(lambda: fama_macbeth(factors, test_assets, lags=lags, dropna=dropna)),
-        hj=hj,
+        hj_distance=hj,
     )

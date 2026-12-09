@@ -18,20 +18,20 @@ def test_evaluate_collects_the_same_results_as_the_individual_tests() -> None:
     ev = apt.evaluate(f, r, risk_free=rf, lags=2)
     assert ev.grs == apt.grs(f, r)
     assert ev.pesaran_yamagata == apt.pesaran_yamagata(f, r)
-    assert ev.beta_tests == apt.beta_test(f, r)
+    assert ev.beta_test == apt.beta_test(f, r)
     assert ev.rank_test == apt.rank_test(f, r, lags=2)
-    assert ev.bayes == apt.bayes_alpha_test(f, r)
+    assert ev.bayes_alpha_test == apt.bayes_alpha_test(f, r)
     assert not isinstance(ev.fama_macbeth, str)
     np.testing.assert_array_equal(ev.fama_macbeth.gamma, apt.fama_macbeth(f, r, lags=2).gamma)
-    assert not isinstance(ev.hj, str)
-    assert ev.hj.distance == apt.hj_distance(f, 1 + r + rf[:, None], lags=2).distance
+    assert not isinstance(ev.hj_distance, str)
+    assert ev.hj_distance.distance == apt.hj_distance(f, 1 + r + rf[:, None], lags=2).distance
     assert (ev.nobs, ev.n_factors, ev.n_assets) == (400, 2, 8)
     text = ev.summary()
     for part in [
         "GRS",
         "Pesaran-Yamagata",
         "Barillas-Shanken",
-        "beta test",
+        "Beta test",
         "Kleibergen-Paap",
         "misspecification_robust",
         "Jagannathan-Wang",
@@ -44,7 +44,7 @@ def test_evaluate_reports_why_a_test_could_not_run() -> None:
     ev = apt.evaluate(f, r)
     assert isinstance(ev.grs, str) and "T - K - N" in ev.grs
     assert not isinstance(ev.pesaran_yamagata, str)
-    assert isinstance(ev.hj, str)
+    assert isinstance(ev.hj_distance, str)
     assert "GRS not run" in ev.summary() and "HJ distance not run" in ev.summary()
 
 
@@ -53,7 +53,7 @@ def test_evaluate_keeps_names_passes_the_bootstrap_on_and_checks_missing_values(
     f, r = _model(300, 6)
     factors = pd.DataFrame(f, columns=["mkt", "smb"])
     ev = apt.evaluate(factors, r, bootstrap=49, seed=1)
-    assert "beta test, mkt" in ev.summary()
+    assert "Beta test, mkt" in ev.summary()
     assert not isinstance(ev.rank_test, str) and "bootstrap" in ev.rank_test.distribution
     r[0, 0] = np.nan
     with pytest.raises(ValueError, match="dropna"):

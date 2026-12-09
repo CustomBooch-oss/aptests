@@ -76,7 +76,7 @@ def test_sharpe_input_validation() -> None:
         apt.sharpe_ratio(x, lags=-1)
     with pytest.raises(ValueError, match="lags"):
         apt.sharpe_test(x, y, lags=-1)
-    with pytest.raises(ValueError, match="zero variance"):
+    with pytest.raises(ValueError, match="constant"):
         apt.sharpe_ratio(np.ones(10))
     with pytest.raises(ValueError, match="three observations"):
         apt.sharpe_ratio([0.1, 0.2])

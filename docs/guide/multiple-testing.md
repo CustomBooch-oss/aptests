@@ -10,7 +10,7 @@ import aptests as apt
 
 pvalues = np.array([0.0001, 0.004, 0.019, 0.03, 0.04, 0.2, 0.5])
 for method in ["bonferroni", "holm", "bh", "by"]:
-    print(method, apt.adjust_pvalues(pvalues, method).round(3))
+    print(method, apt.adjust_pvalues(pvalues, method=method).round(3))
 ```
 
 | Method | Controls | When to use it |
@@ -27,7 +27,7 @@ from scipy import stats
 
 t_stats = np.array([2.1, 2.5, 3.2, 1.4, 4.0])  # say, Fama-MacBeth t-statistics of five candidate factors
 p = 2 * stats.norm.sf(np.abs(t_stats))
-print(apt.adjust_pvalues(p, "by") < 0.05)
+print(apt.adjust_pvalues(p, method="by") < 0.05)
 ```
 
 Two caveats:

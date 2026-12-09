@@ -123,7 +123,7 @@ def test_input_validation() -> None:
         apt.rank_test(f, r[:, :2])
     with pytest.raises(ValueError, match="two test assets"):
         apt.rank_test(f[:, :1], r[:, :1])
-    with pytest.raises(np.linalg.LinAlgError, match="positive definite"):
+    with pytest.raises(ValueError, match="collinear"):
         apt.rank_test(f, np.c_[r, r[:, :1]], intercept=False)
 
 

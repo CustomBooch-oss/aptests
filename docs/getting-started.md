@@ -52,7 +52,7 @@ Every test returns a `TestResult` with the same fields:
 | `name` | which test, e.g. `"GRS"` |
 | `statistic` | the test statistic |
 | `pvalue` | p-value under the null |
-| `distribution` | the reference distribution (`"F"`, `"N(0,1)"`, `"weighted chi2"`) |
+| `distribution` | the reference distribution (`"F"`, `"chi2"`, `"normal"`, `"weighted chi2"`, or a bootstrap such as `"wild bootstrap, 999 draws"`) |
 | `df` | its degrees of freedom |
 | `null` | the null hypothesis in words, e.g. `"alpha = 0"` |
 

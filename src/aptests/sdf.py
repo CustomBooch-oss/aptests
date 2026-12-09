@@ -9,7 +9,7 @@ from numpy.typing import ArrayLike
 from scipy import integrate
 
 from . import _bootstrap
-from ._common import Array, TestResult, as_matrix, column_names, paired
+from ._common import Array, TestResult, as_matrix, check_lags, check_regressors, column_names, paired
 from .two_pass import _long_run
 
 __all__ = ["HJResult", "hj_distance", "weighted_chi2_sf"]
@@ -21,7 +21,11 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
     Returns \(P\left(\sum_i w_i Z_i^2 > x\right)\) for independent standard normal \(Z_i\) and
     weights \(w_i \ge 0\).
     """
-    w = np.asarray(weights, dtype=np.float64)
+    w = np.asarray(weights, dtype=np.float64).ravel()
+    if w.size == 0 or not np.all(np.isfinite(w)) or np.any(w < 0.0):
+        raise ValueError("weights must be a non-empty array of non-negative numbers")
+    if not np.isfinite(x):
+        raise ValueError("x must be a finite number")
     w = w[w > 0.0]
     if w.size == 0:
         return float(x < 0.0)
@@ -76,7 +80,8 @@ class HJResult:
 
 def hj_distance(
     factors: ArrayLike,
-    returns: ArrayLike,
+    test_assets: ArrayLike,
+    *,
     prices: ArrayLike | None = None,
     lags: int = 0,
     dropna: bool = False,
@@ -107,18 +112,30 @@ def hj_distance(
     pricing errors recentred at their sample values so that the null holds in the resamples
     (Hall and Horowitz 1996).
     """
+    check_lags(lags)
     _bootstrap.check_draws(bootstrap)
-    f, r = paired(factors, returns, "factors", "returns", dropna)
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k = f.shape
     n = r.shape[1]
     if n <= k + 1:
-        raise ValueError(f"need N > K + 1 assets to test the SDF; got N={n}, K={k}")
+        raise ValueError(f"hj_distance needs N > K + 1 test assets; got N={n}, K={k}")
     q = np.ones(n) if prices is None else as_matrix(prices, "prices").ravel()
     if q.shape != (n,):
         raise ValueError(f"prices must have one entry per asset ({n})")
+    if not np.any(q):
+        raise ValueError(
+            "prices are all zero, so the SDF m = 0 prices the assets trivially; use gross returns, prices 1"
+        )
+    check_regressors(f, "factors")
     y = np.hstack([np.ones((t, 1)), f])
     d = r.T @ y / t
     g = r.T @ r / t
+    evals, evecs = np.linalg.eigh(g)
+    if evals[0] <= 1e-12 * evals[-1]:
+        raise ValueError(
+            "the second-moment matrix of test_assets is singular: a column is a combination of the "
+            "others, or N >= T"
+        )
     g_inv = np.linalg.inv(g)
     dgd_inv = np.linalg.inv(d.T @ g_inv @ d)
     lam = dgd_inv @ d.T @ g_inv @ q
@@ -128,13 +145,12 @@ def hj_distance(
     m = y @ lam
     e_t = r * m[:, None] - q
     s = _long_run(e_t - e_t.mean(axis=0), lags)
-    evals, evecs = np.linalg.eigh(g)
     g_isqrt = evecs @ np.diag(evals**-0.5) @ evecs.T
     proj = np.eye(n) - g_isqrt @ d @ dgd_inv @ d.T @ g_isqrt
     s_vals, s_vecs = np.linalg.eigh(s)
     s_sqrt = s_vecs @ np.diag(np.sqrt(np.clip(s_vals, 0.0, None))) @ s_vecs.T
     mat = s_sqrt @ g_isqrt @ proj @ g_isqrt @ s_sqrt
-    weights = np.sort(np.linalg.eigvalsh(0.5 * (mat + mat.T)))[::-1][: n - k - 1]
+    weights = np.clip(np.sort(np.linalg.eigvalsh(0.5 * (mat + mat.T)))[::-1][: n - k - 1], 0.0, None)
 
     stat = t * delta2
     df: tuple[float, ...]

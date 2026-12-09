@@ -1,0 +1,141 @@
+"""The public API follows the conventions in CONTRIBUTING.md."""
+
+from __future__ import annotations
+
+import dataclasses
+import inspect
+import re
+
+import numpy as np
+import pytest
+
+import aptests as apt
+
+FUNCTIONS = {n: o for n in apt.__all__ if inspect.isfunction(o := getattr(apt, n))}
+RESULTS = {n: o for n in apt.__all__ if inspect.isclass(o := getattr(apt, n)) and n != "TestResult"}
+
+DATA = {
+    "factors",
+    "benchmarks",
+    "test_assets",
+    "returns",
+    "returns1",
+    "returns2",
+    "pvalues",
+    "gamma",
+    "grid",
+    "x",
+    "weights",
+}
+OPTIONS = {
+    "intercept",
+    "weighting",
+    "robust",
+    "level",
+    "method",
+    "risk_free",
+    "prices",
+    "lags",
+    "dropna",
+    "bootstrap",
+    "seed",
+    # method-specific options
+    "threshold_p",
+    "sharpe_multiple",
+    "k",
+    "k0",
+    "prior_null",
+}
+TAIL = ["lags", "dropna", "bootstrap", "seed"]
+ABBREVIATIONS = {"se", "df", "cov", "r2", "nobs", "pvalue"}
+DISTRIBUTIONS = re.compile(r"^(F|chi2|normal|weighted chi2|(wild|block) bootstrap, \d+ draws)$")
+
+
+@pytest.mark.parametrize("name", sorted(FUNCTIONS))
+def test_data_arguments_are_positional_and_options_keyword_only(name: str) -> None:
+    params = inspect.signature(FUNCTIONS[name]).parameters.values()
+    positional = [p.name for p in params if p.kind is p.POSITIONAL_OR_KEYWORD]
+    keyword = [p.name for p in params if p.kind is p.KEYWORD_ONLY]
+    assert set(positional) <= DATA, positional
+    assert set(keyword) <= OPTIONS, keyword
+    assert all(p.default is inspect.Parameter.empty for p in params if p.name in positional)
+    tail = [k for k in keyword if k in TAIL]
+    assert tail == [k for k in TAIL if k in keyword], "options end with lags, dropna, bootstrap, seed"
+    assert keyword[len(keyword) - len(tail) :] == tail
+
+
+def test_panels_come_in_the_conventional_order() -> None:
+    for name, fn in FUNCTIONS.items():
+        args = list(inspect.signature(fn).parameters)
+        if "test_assets" in args:
+            assert args[0] in ("factors", "benchmarks") and args[1] == "test_assets", name
+
+
+def test_shared_options_have_the_conventional_defaults() -> None:
+    defaults = {"lags": 0, "dropna": False, "bootstrap": 0, "seed": None, "level": 0.95, "intercept": True}
+    for name, fn in FUNCTIONS.items():
+        for p in inspect.signature(fn).parameters.values():
+            if p.name in defaults:
+                assert p.default == defaults[p.name], (name, p.name)
+
+
+@pytest.mark.parametrize("name", sorted(RESULTS))
+def test_result_classes_are_frozen_dataclasses_with_a_summary(name: str) -> None:
+    cls = RESULTS[name]
+    assert name.endswith("Result") or name == "Evaluation"
+    assert dataclasses.is_dataclass(cls) and cls.__dataclass_params__.frozen  # type: ignore[attr-defined]
+    assert callable(getattr(cls, "summary", None))
+    for field in dataclasses.fields(cls):
+        words = field.name.split("_")
+        assert field.name == field.name.lower(), field.name
+        if field.name in FUNCTIONS:  # holds that function's result
+            continue
+        short = [w for w in words if len(w) <= 2 and w not in {"k0", "k", "n", "to"}]
+        assert set(short) <= ABBREVIATIONS, field.name
+
+
+def _results() -> list[apt.TestResult]:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((240, 6))
+    out = [
+        apt.grs(f, r),
+        apt.pesaran_yamagata(f, r),
+        apt.huberman_kandel(f, r),
+        apt.kempf_memmel(f, r),
+        *apt.step_down(f, r),
+        *apt.beta_test(f, r),
+        *apt.beta_test(f, r, robust=True),
+        *apt.beta_test(f, r, robust=True, bootstrap=9, seed=0),
+        apt.rank_test(f, r),
+        apt.rank_test(f, r, bootstrap=9, seed=0),
+        apt.premia_test(f, r, [0.005, 0.005]),
+        apt.hj_distance(f, 1 + r).test,
+        apt.hj_distance(f, 1 + r, bootstrap=9, seed=0).test,
+        apt.sharpe_test(r[:, 0], r[:, 1]),
+    ]
+    return out
+
+
+def test_test_results_use_the_conventional_labels() -> None:
+    for res in _results():
+        assert DISTRIBUTIONS.match(res.distribution), res.distribution
+        assert res.name[0].isupper(), res.name
+        assert res.null and res.null.isascii(), res.null
+        assert isinstance(res.statistic, float) and isinstance(res.pvalue, float)
+        assert all(isinstance(d, int | float) for d in res.df)
+        assert (res.df == ()) == (res.distribution == "normal" or "bootstrap" in res.distribution)
+
+
+def test_every_public_name_is_documented_in_the_api_reference() -> None:
+    from pathlib import Path
+
+    api = (Path(__file__).parents[1] / "docs" / "api.md").read_text(encoding="utf-8")
+    missing = [n for n in apt.__all__ if n != "SE_TYPES" and f"::: aptests.{n}\n" not in api + "\n"]
+    assert not missing
+
+
+def test_every_public_function_has_a_one_sentence_summary() -> None:
+    for name, fn in FUNCTIONS.items():
+        first = (fn.__doc__ or "").strip().splitlines()[0]
+        assert first.endswith(".") and len(first) <= 110, name

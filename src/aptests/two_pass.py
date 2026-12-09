@@ -8,7 +8,7 @@ from typing import Any, Literal
 import numpy as np
 from numpy.typing import ArrayLike
 
-from ._common import Array, column_names, paired, pandas_module
+from ._common import Array, check_lags, check_regressors, check_returns, column_names, paired, pandas_module
 
 __all__ = ["TwoPassResult", "fama_macbeth"]
 
@@ -47,6 +47,8 @@ class TwoPassResult:
 
     def se(self, kind: str = "misspecification_robust") -> Array:
         """Standard errors of ``gamma`` for one of the covariance types in ``SE_TYPES``."""
+        if kind not in self.cov:
+            raise ValueError(f"unknown standard-error type {kind!r}; use one of {', '.join(SE_TYPES)}")
         return np.sqrt(np.diag(self.cov[kind]))
 
     def tstat(self, kind: str = "misspecification_robust") -> Array:
@@ -91,6 +93,7 @@ def _long_run(h: Array, lags: int) -> Array:
 def fama_macbeth(
     factors: ArrayLike,
     test_assets: ArrayLike,
+    *,
     weighting: Literal["ols", "gls"] = "ols",
     intercept: bool = True,
     lags: int = 0,
@@ -123,11 +126,15 @@ def fama_macbeth(
     if weighting not in ("ols", "gls"):
         raise ValueError("weighting must be 'ols' or 'gls'")
     if n < p:
-        raise ValueError(f"need at least as many test assets as parameters: N={n} < {p}")
+        raise ValueError(f"fama_macbeth needs at least as many test assets as parameters: N={n} < {p}")
     if t <= k + 1:
-        raise ValueError(f"need T > K + 1 periods; got T={t}, K={k}")
-    if lags < 0:
-        raise ValueError("lags must be non-negative")
+        raise ValueError(f"fama_macbeth needs T > K + 1; got T={t}, K={k}")
+    check_lags(lags)
+    check_regressors(f, "factors")
+    if weighting == "gls":
+        if t <= n:
+            raise ValueError(f"GLS weights need T > N to invert the return covariance; got T={t}, N={n}")
+        check_returns(r, "test_assets")
 
     mu_r, mu_f = r.mean(axis=0), f.mean(axis=0)
     rc, fc = r - mu_r, f - mu_f
@@ -139,6 +146,12 @@ def fama_macbeth(
 
     x = np.hstack([np.ones((n, 1)), betas]) if intercept else betas
     w = np.linalg.inv(rc.T @ rc / t) if weighting == "gls" else np.eye(n)
+    if np.linalg.matrix_rank(x) < p:
+        raise ValueError(
+            "the betas are collinear"
+            + (" with the intercept" if intercept else "")
+            + ", so the risk premia are not identified (see rank_test)"
+        )
     xwx_inv = np.linalg.inv(x.T @ w @ x)
     a = xwx_inv @ x.T @ w  # (P, N), gamma = A mean(R)
     gamma = a @ mu_r

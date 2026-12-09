@@ -7,7 +7,19 @@ from numpy.typing import ArrayLike
 from scipy import stats
 
 from . import _bootstrap
-from ._common import Array, TestResult, column_names, logdet, paired, residual_cov
+from ._common import (
+    Array,
+    TestResult,
+    check_assets,
+    check_lags,
+    check_level,
+    check_regressors,
+    check_returns,
+    column_names,
+    logdet,
+    paired,
+    residual_cov,
+)
 from .two_pass import _long_run
 
 __all__ = ["beta_test", "premia_confidence_set", "premia_test", "rank_test"]
@@ -56,6 +68,7 @@ def _wald(f: Array, r: Array, lags: int) -> tuple[Array, Array, Array]:
 def beta_test(
     factors: ArrayLike,
     test_assets: ArrayLike,
+    *,
     robust: bool = False,
     lags: int = 0,
     dropna: bool = False,
@@ -92,14 +105,15 @@ def beta_test(
 
     Returns one result per factor, in the order of the columns of ``factors``.
     """
-    if lags < 0:
-        raise ValueError("lags must be non-negative")
+    check_lags(lags)
     _bootstrap.check_draws(bootstrap)
     if (lags or bootstrap) and not robust:
         raise ValueError("lags and bootstrap apply only with robust=True")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     _check(t, k, n, "beta_test")
+    check_regressors(f, "factors")
+    check_assets(f, r, "test_assets", "factors")
     names = column_names(factors, k, "factor")
     out = []
     if robust:
@@ -122,7 +136,7 @@ def beta_test(
             dist, df = "chi2", (n,)
         for j in range(k):
             out.append(
-                TestResult(f"robust beta test, {names[j]}", float(wald[j]), pvals[j], dist, df, "beta = 0")
+                TestResult(f"Robust beta test, {names[j]}", float(wald[j]), pvals[j], dist, df, "beta = 0")
             )
         return tuple(out)
     x = np.hstack([np.ones((t, 1)), f])
@@ -133,7 +147,7 @@ def beta_test(
         stat = float(d2 / n * np.expm1(dropped - full))
         out.append(
             TestResult(
-                f"beta test, {names[j]}", stat, float(stats.f.sf(stat, n, d2)), "F", (n, d2), "beta = 0"
+                f"Beta test, {names[j]}", stat, float(stats.f.sf(stat, n, d2)), "F", (n, d2), "beta = 0"
             )
         )
     return tuple(out)
@@ -162,6 +176,7 @@ def _kp(f: Array, r: Array, lags: int) -> tuple[float, Array, Array]:
 def rank_test(
     factors: ArrayLike,
     test_assets: ArrayLike,
+    *,
     intercept: bool = True,
     lags: int = 0,
     dropna: bool = False,
@@ -198,10 +213,12 @@ def rank_test(
     residuals multiplied by random signs, shared across assets in a period and over blocks of
     ``lags + 1`` periods.
     """
-    if lags < 0:
-        raise ValueError("lags must be non-negative")
+    check_lags(lags)
     _bootstrap.check_draws(bootstrap)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    check_regressors(f, "factors")
+    if r.shape[0] > r.shape[1] + f.shape[1] + 1:
+        check_assets(f, r, "test_assets", "factors")
     if intercept:
         if r.shape[1] < 2:
             raise ValueError("rank_test with intercept=True needs at least two test assets")
@@ -237,6 +254,9 @@ def _premia_inputs(
     factors: ArrayLike, test_assets: ArrayLike, intercept: bool, dropna: bool
 ) -> tuple[Array, Array, int]:
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    check_regressors(f, "factors")
+    if r.shape[0] > r.shape[1]:
+        check_returns(r, "test_assets")
     if intercept:
         if r.shape[1] < 2:
             raise ValueError("premia tests with intercept=True need at least two test assets")
@@ -250,6 +270,7 @@ def premia_test(
     factors: ArrayLike,
     test_assets: ArrayLike,
     gamma: ArrayLike,
+    *,
     intercept: bool = True,
     lags: int = 0,
     dropna: bool = False,
@@ -273,12 +294,13 @@ def premia_test(
     when the data cannot pin a premium down. It also rejects when the model misprices the assets
     at every \(\gamma\), so an empty confidence set is evidence of misspecification.
     """
-    if lags < 0:
-        raise ValueError("lags must be non-negative")
+    check_lags(lags)
     f, r, n = _premia_inputs(factors, test_assets, intercept, dropna)
     g = np.atleast_1d(np.asarray(gamma, dtype=np.float64))
     if g.shape != (f.shape[1],):
         raise ValueError(f"gamma needs one premium per factor ({f.shape[1]}); got shape {g.shape}")
+    if not np.all(np.isfinite(g)):
+        raise ValueError("gamma contains NaN or infinite values")
     stat = _ar(f, r, g, lags)
     null = "gamma_1 = " + ", ".join(f"{v:g}" for v in g)
     return TestResult("Anderson-Rubin premia test", stat, float(stats.chi2.sf(stat, n)), "chi2", (n,), null)
@@ -288,6 +310,7 @@ def premia_confidence_set(
     factors: ArrayLike,
     test_assets: ArrayLike,
     grid: ArrayLike,
+    *,
     level: float = 0.95,
     intercept: bool = True,
     lags: int = 0,
@@ -300,14 +323,14 @@ def premia_confidence_set(
     when the factor's betas are too small to identify its premium, and empty when no premium makes
     the model price the assets. Choose a ``grid`` wide enough to show which.
     """
-    if not 0 < level < 1:
-        raise ValueError("level must be between 0 and 1")
-    if lags < 0:
-        raise ValueError("lags must be non-negative")
+    check_level(level)
+    check_lags(lags)
+    values = np.asarray(grid, dtype=np.float64).ravel()
+    if values.size == 0 or not np.all(np.isfinite(values)):
+        raise ValueError("grid must be a non-empty array of finite values")
     f, r, n = _premia_inputs(factors, test_assets, intercept, dropna)
     if f.shape[1] != 1:
         raise ValueError("premia_confidence_set handles one-factor models; use premia_test for more")
-    values = np.asarray(grid, dtype=np.float64).ravel()
     crit = stats.chi2.ppf(level, n)
     keep = np.array([_ar(f, r, np.array([v]), lags) <= crit for v in values], dtype=bool)
     out: Array = values[keep]

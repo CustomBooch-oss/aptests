@@ -6,8 +6,9 @@ from dataclasses import dataclass
 
 import numpy as np
 from numpy.typing import ArrayLike
+from scipy.special import expit
 
-from ._common import paired
+from ._common import check_assets, check_regressors, paired
 
 __all__ = ["BayesAlphaResult", "bayes_alpha_test"]
 
@@ -24,7 +25,7 @@ class BayesAlphaResult:
     posterior_null: float
     k: float
     k0: float
-    sh_max: float
+    max_sharpe: float
     factor_sharpe: float
     wald: float
     nobs: int
@@ -36,7 +37,7 @@ class BayesAlphaResult:
             f"Bayes factor (null / alternative) = {self.bayes_factor:.4g}, "
             f"posterior probability of the null = {self.posterior_null:.3f}\n"
             f"prior: k = {self.k:.4g} (k0 = {self.k0:.4g}), factor Sharpe ratio = {self.factor_sharpe:.3f}, "
-            f"prior maximum Sharpe ratio = {self.sh_max:.3f}"
+            f"prior maximum Sharpe ratio = {self.max_sharpe:.3f}"
         )
 
 
@@ -55,6 +56,7 @@ def _log_ml(wald: float, t: int, k_factors: int, n: int, a: float, k: float) -> 
 def bayes_alpha_test(
     factors: ArrayLike,
     test_assets: ArrayLike,
+    *,
     sharpe_multiple: float = 1.25,
     k: float | None = None,
     k0: float = 0.0,
@@ -91,11 +93,13 @@ def bayes_alpha_test(
     t, kf = f.shape
     n = r.shape[1]
     if t - n - kf < 1:
-        raise ValueError(f"need T - N - K >= 1; got T={t}, K={kf}, N={n}")
+        raise ValueError(f"bayes_alpha_test needs T - N - K >= 1; got T={t}, K={kf}, N={n}")
     if not 0.0 < prior_null < 1.0:
         raise ValueError("prior_null must lie strictly between 0 and 1")
     if k0 < 0.0:
         raise ValueError("k0 must be non-negative")
+    check_regressors(f, "factors")
+    check_assets(f, r, "test_assets", "factors")
 
     mu = f.mean(axis=0)
     fc = f - mu
@@ -109,18 +113,22 @@ def bayes_alpha_test(
     if k is None:
         if sharpe_multiple <= 1.0:
             raise ValueError("sharpe_multiple must exceed 1 (the prior maximum Sharpe ratio exceeds Sh(F))")
-        sh_max = sharpe_multiple * np.sqrt(sh2)
-        k = (sh_max**2 - sh2) / n
+        if sh2 < 1e-16:
+            raise ValueError("the factors have zero mean, so sharpe_multiple sets no prior; pass k instead")
+        max_sharpe = sharpe_multiple * np.sqrt(sh2)
+        k = (max_sharpe**2 - sh2) / n
     else:
         if k <= 0.0:
             raise ValueError("k must be positive")
-        sh_max = float(np.sqrt(sh2 + n * k))
+        max_sharpe = float(np.sqrt(sh2 + n * k))
     if k0 >= k:
         raise ValueError("k0 must be smaller than k")
 
     a = (1.0 + sh2) / t
     log_bf = _log_ml(wald, t, kf, n, a, k0) - _log_ml(wald, t, kf, n, a, k)
-    bf = float(np.exp(log_bf))
-    odds = bf * prior_null / (1.0 - prior_null)
-    posterior = float(odds / (1.0 + odds)) if np.isfinite(odds) else 1.0
-    return BayesAlphaResult(bf, posterior, float(k), float(k0), float(sh_max), float(np.sqrt(sh2)), wald, t)
+    with np.errstate(over="ignore"):
+        bf = float(np.exp(log_bf))
+    posterior = float(expit(log_bf + np.log(prior_null / (1.0 - prior_null))))
+    return BayesAlphaResult(
+        bf, posterior, float(k), float(k0), float(max_sharpe), float(np.sqrt(sh2)), wald, t
+    )

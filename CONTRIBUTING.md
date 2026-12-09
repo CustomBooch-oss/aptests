@@ -1,0 +1,74 @@
+# Contributing
+
+Issues and pull requests are welcome. Every new method needs a check against an outside reference (another package, a published example, an exact identity or a simulation of its size) before it is merged. The validation page lists the checks for the existing ones.
+
+Run the checks that CI runs:
+
+```bash
+pip install -e ".[test]" ruff mypy mkdocs-material "mkdocstrings[python]"
+ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --strict
+```
+
+`tests/test_api.py` enforces most of the conventions below.
+
+## Conventions
+
+### Function names
+
+- A test known by its authors is named after them: `grs`, `kan_zhou_f1`, `huberman_kandel`, `pesaran_yamagata`, `fama_macbeth`.
+- Any other test ends in `_test` and names what it tests: `beta_test`, `rank_test`, `premia_test`, `sharpe_test`, `bayes_alpha_test`.
+- An estimator is named after the quantity it returns: `hj_distance`, `sharpe_ratio`, `premia_confidence_set`. A helper is a verb: `adjust_pvalues`, `evaluate`.
+
+### Arguments
+
+- **Data first, positional.** The data come first, in this order:
+  1. `factors` (`benchmarks` in the spanning tests, where any assets can play the role);
+  2. `test_assets`;
+  3. any other data the method cannot run without (`gamma`, `grid`).
+
+  A function of one panel takes `returns`, one of two series takes `returns1, returns2`, and `adjust_pvalues` takes `pvalues`.
+- **Everything else is keyword-only**, after `*`, so options can be added or reordered without breaking calls.
+- **Option names are shared**: the same name always means the same thing.
+
+  | Name | Meaning | Default |
+  | :--- | :--- | :--- |
+  | `intercept` | fit a zero-beta rate (`gamma_0`) | `True` |
+  | `weighting` | `"ols"` or `"gls"` | `"ols"` |
+  | `robust` | heteroskedasticity-robust version of a test | `False` |
+  | `level` | confidence level, between 0 and 1 | `0.95` |
+  | `method` | which variant of a procedure | function-specific |
+  | `risk_free`, `prices` | the risk-free rate per period; asset prices | `None` |
+  | `lags` | Newey-West lags (integer, 0 = none) | `0` |
+  | `dropna` | drop periods with missing values instead of raising | `False` |
+  | `bootstrap` | number of bootstrap draws (integer, 0 = no bootstrap) | `0` |
+  | `seed` | seed for the bootstrap | `None` |
+
+- **Option order**: options specific to the method first, then `lags`, `dropna`, `bootstrap`, `seed`.
+- **Units**: returns are decimals per period (0.01 = 1%). They are excess returns unless the argument says gross (`hj_distance` takes gross returns).
+- **Pandas** inputs are paired by position and must have equal indexes. Column names are carried into the results.
+
+### Results
+
+- A single hypothesis test returns a `TestResult`, and a test run once per factor returns a tuple of them. Anything richer returns a frozen dataclass named `<Thing>Result` with a `summary()` method. A result that holds a table (one row per factor or series) also has `to_frame()`.
+- **Field names** are full words in snake_case. The only abbreviations are `se`, `df`, `cov`, `r2`, `nobs` and `pvalue`. Labels for rows are `names` (and `asset_names`), and counts are `n_<things>` or `nobs`. A field that holds another function's result is named after that function, as in `Evaluation.hj_distance`.
+- **`TestResult.name`**: the authors' names and the test for a test known by its authors (`"Kleibergen-Paap rank test"`, `"Ledoit-Wolf Sharpe ratio test"`). Otherwise use a sentence-case description, with the factor after a comma when there is one per factor (`"Beta test, mkt"`).
+- **`TestResult.distribution`** is one of `"F"`, `"chi2"`, `"normal"`, `"weighted chi2"` or `"<kind> bootstrap, <B> draws"`. `df` holds its degrees of freedom: `()` when there are none.
+- **`TestResult.null`** states the null in the paper's notation, in ASCII (`"alpha = 0"`, `"rank([1, B]) = K"`).
+
+### Errors
+
+- Raise `ValueError` for bad values or degenerate data and `TypeError` for a wrong type. The message names the argument (`"lags must be non-negative"`) or the function (`"grs needs T - K - N >= 1; got ..."`) and, where it can, says what to do.
+- Bad input never escapes as `LinAlgError`, `FloatingPointError` or `KeyError`. Valid input never returns NaN or emits a warning.
+- Every function checks its data before using it:
+  - shapes, and the same number of periods (and index) in every panel;
+  - finite values, unless `dropna=True`;
+  - factors that are constant or collinear;
+  - test assets that would make a matrix singular: constant, collinear, or exactly spanned by the factors.
+
+  `tests/test_degenerate.py` checks this for every function.
+
+### Docstrings and tests
+
+- Docstrings are raw strings (`r"""..."""`) with LaTeX in `\( \)` and `\[ \]`. The first line is one sentence. Cite papers as "Author (year)", and add them to the README references.
+- There is one test file per module. Test names are sentences that state the behaviour (`test_rank_test_with_intercept_does_not_depend_on_which_asset_comes_last`).
+- Every python block in `docs/` runs in the test suite and is formatted by `ruff format`.
