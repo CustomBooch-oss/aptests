@@ -26,7 +26,7 @@ from .spanning import (
     pesaran_yamagata,
     step_down,
 )
-from .two_pass import SE_TYPES, TwoPassResult, csrt, fama_macbeth, rsquared_value_test
+from .two_pass import SE_TYPES, TwoPassResult, csrt, fama_macbeth, rsquared_value_test, traded_premia_test
 
 __version__ = "1.0.0"
 
@@ -65,5 +65,6 @@ __all__ = [
     "sharpe_ratio",
     "sharpe_test",
     "step_down",
+    "traded_premia_test",
     "weighted_chi2_sf",
 ]

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 import numpy as np
@@ -24,7 +24,7 @@ from ._common import (
     pandas_module,
 )
 
-__all__ = ["TwoPassResult", "csrt", "fama_macbeth", "rsquared_value_test"]
+__all__ = ["TwoPassResult", "csrt", "fama_macbeth", "rsquared_value_test", "traded_premia_test"]
 
 SE_TYPES = ("fama_macbeth", "shanken", "robust", "misspecification_robust")
 
@@ -217,6 +217,25 @@ def fama_macbeth(
     ``"bootstrap"`` covariance and percentile intervals to the result.
     """
     _bootstrap.check_draws(bootstrap)
+    res, f, r, _, _ = _two_pass(test_assets, factors, weighting, intercept, lags, dropna)
+    if not bootstrap:
+        return res
+    draws = np.array(
+        [
+            fama_macbeth(r[ix], f[ix], weighting=weighting, intercept=intercept).risk_premia
+            for ix in _bootstrap.block_indices(len(r), bootstrap, lags, np.random.default_rng(rng))
+        ]
+    )
+    p = len(res.risk_premia)
+    covs = {**res.cov, "bootstrap": np.cov(draws.T, ddof=1).reshape(p, p)}
+    return replace(res, cov=covs, bootstrap_draws=draws)
+
+
+def _two_pass(
+    test_assets: ArrayLike, factors: ArrayLike, weighting: str, intercept: bool, lags: Lags, dropna: bool
+) -> tuple[TwoPassResult, Array, Array, Array, Array]:
+    """``fama_macbeth`` without the bootstrap; also returns the data and the robust and
+    misspecification-robust influence functions of the premia (rows)."""
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k = f.shape
     n = r.shape[1]
@@ -294,18 +313,10 @@ def fama_macbeth(
 
     names = (["const"] if intercept else []) + column_names(factors, k, "factor")
     covs = {"fama_macbeth": cov_fm, "shanken": cov_sh, "robust": cov_rob, "misspecification_robust": cov_mis}
-    draws = None
-    if bootstrap:
-        draws = np.array(
-            [
-                fama_macbeth(r[ix], f[ix], weighting=weighting, intercept=intercept).risk_premia
-                for ix in _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng))
-            ]
-        )
-        covs["bootstrap"] = np.cov(draws.T, ddof=1).reshape(p, p)
-    return TwoPassResult(
-        names, gamma, covs, betas, e, r2, r2_se, weighting, t, column_names(test_assets, n, "asset"), draws
+    res = TwoPassResult(
+        names, gamma, covs, betas, e, r2, r2_se, weighting, t, column_names(test_assets, n, "asset")
     )
+    return res, f, r, h_robust, h_mis
 
 
 def csrt(
@@ -428,3 +439,49 @@ def rsquared_value_test(
         (len(weights),),
         hypothesis,
     )
+
+
+def traded_premia_test(
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    weighting: Literal["ols", "gls"] = "ols",
+    intercept: bool = True,
+    lags: Lags = 0,
+    dropna: bool = False,
+) -> tuple[TestResult, ...]:
+    r"""Test, factor by factor, that a traded factor's risk premium equals its mean excess return.
+
+    A traded factor prices itself, so its two-pass premium \(\gamma_k\) should equal
+    \(E[f_k]\) (Lewellen, Nagel and Shanken 2010, prescription 1; Kan, Robotti and Shanken 2013).
+    The statistic is
+
+    \[ W_k = \frac{(\hat\gamma_k - \bar f_k)^2}{\widehat{\mathrm{Var}}(\hat\gamma_k - \bar f_k)}
+    \sim \chi^2_1, \]
+
+    with the misspecification-robust variance of ``fama_macbeth`` extended to \(\bar f_k\)
+    (Newey-West with ``lags``). Only the results for traded factors (excess returns) are
+    meaningful; Lewellen, Nagel and Shanken also recommend including the factors among the test
+    assets.
+
+    Returns one result per factor, in the order of the columns of ``factors``.
+    """
+    res, f, _, _, h_mis = _two_pass(test_assets, factors, weighting, intercept, lags, dropna)
+    t, k = f.shape
+    out = []
+    for j, name in enumerate(column_names(factors, k, "factor")):
+        i = j + int(intercept)
+        h = h_mis[:, i] - (f[:, j] - f[:, j].mean())
+        d = float(res.risk_premia[i] - f[:, j].mean())
+        stat = d * d / (_long_run(h[:, None] - h.mean(), lags)[0, 0] / t)
+        out.append(
+            TestResult(
+                f"Traded-factor premium test, {name}",
+                stat,
+                float(stats.chi2.sf(stat, 1)),
+                "chi2",
+                (1,),
+                "gamma_k = E[f_k]",
+            )
+        )
+    return tuple(out)

@@ -137,6 +137,8 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
                 put(f"ebeta/{tag}/{j}", res)
             for j, res in enumerate(apt.beta_test(r, f, null="equal", robust=True, lags=3)):
                 put(f"rebeta/{tag}/{j}", res)
+            for j, res in enumerate(apt.traded_premia_test(r, f, lags=3)):
+                put(f"traded/{tag}/{j}", res)
             for null in ["one", "zero"]:
                 put(f"rsq_{null}/{tag}", apt.rsquared_value_test(r, f, null=null, lags=3))
             for weighting in ["ols", "gls"]:

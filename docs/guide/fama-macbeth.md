@@ -56,6 +56,10 @@ On the Fama-French 25 portfolios with the three-factor model, the market premium
 
 `rsquared_value_test(test_assets, factors, null="one")` tests that the OLS \(R^2\) is 1 (the model prices the assets exactly), and `null="zero"` that it is 0 (the factors explain none of the cross-section), as in Kan, Robotti and Shanken (2013). Their statistics, \(T(1 - \hat R^2)\) and \(T\hat R^2\), converge to weighted sums of \(\chi^2_1\) variables, and the p-values come from `weighted_chi2_sf`. Both are robust to heteroskedasticity and, with `lags`, autocorrelation, and both apply to the OLS regression with an intercept. In 1,000 simulations with \(N = 10\) and one factor, they rejected a true null 3.8% to 5.1% of the time at the 5% level with \(T = 240\) and \(T = 600\). On French's 25 portfolios the three-factor model's \(R^2\) is significantly below 1 (p = 3e-5) and above 0 (p = 0.04).
 
+## Does a traded factor price itself? `traded_premia_test`
+
+A traded factor is itself a portfolio, so its premium should equal its mean excess return. Lewellen, Nagel and Shanken (2010) make this their first prescription: a model whose market premium is far from the mean market return is suspect, however high its \(R^2\). `traded_premia_test(test_assets, factors)` tests \(\gamma_k = E[f_k]\) for each factor, with the misspecification-robust variance (and `lags`). Read only the results for traded factors, and consider including the factors among the test assets, as they recommend. In simulations with \(T = 600\) it rejected a true null 5% of the time at the 5% level.
+
 ## Are all the premia zero? `wald_test`
 
 `res.wald_test(kind)` is the Wald test that all the factors' premia are zero, \(\gamma_1 = 0\), with any of the four covariances (by default the misspecification-robust one): \(\hat\gamma_1' \hat V^{-1} \hat\gamma_1 \sim \chi^2_K\). With one factor it is the squared t-statistic.

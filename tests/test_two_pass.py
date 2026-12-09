@@ -221,3 +221,52 @@ def test_bootstrap_percentile_intervals_cover_the_true_premium() -> None:
         lo, hi = apt.fama_macbeth(r, f, bootstrap=99, rng=rng).conf_int("bootstrap")[1]
         covered.append(lo <= gamma <= hi)
     assert 0.85 <= np.mean(covered) <= 1.0
+
+
+def _weighted_gap(r: np.ndarray, f: np.ndarray, p: np.ndarray, weighting: str, intercept: bool) -> np.ndarray:
+    """gamma_k - mean(f_k) of the two-pass regression with every sample moment weighted by p."""
+    rc, fc = r - p @ r, f - p @ f
+    betas = ((rc * p[:, None]).T @ fc) @ np.linalg.inv((fc * p[:, None]).T @ fc)
+    x = np.hstack([np.ones((r.shape[1], 1)), betas]) if intercept else betas
+    w = np.linalg.inv((rc * p[:, None]).T @ rc) if weighting == "gls" else np.eye(r.shape[1])
+    gamma = np.linalg.solve(x.T @ w @ x, x.T @ w @ (p @ r))
+    return gamma[int(intercept) :] - p @ f
+
+
+@pytest.mark.parametrize("weighting", ["ols", "gls"])
+@pytest.mark.parametrize("intercept", [True, False])
+def test_traded_premia_test_uses_the_variance_of_the_numerical_influence_functions(
+    weighting: str, intercept: bool
+) -> None:
+    rng = np.random.default_rng(46)
+    t, eps = 300, 1e-6
+    f = 0.006 + 0.045 * rng.standard_normal((t, 2))
+    r = (
+        0.003 * rng.standard_normal(8)
+        + f @ rng.uniform(0.3, 1.5, (2, 8))
+        + 0.03 * rng.standard_normal((t, 8))
+    )
+    base = np.full(t, 1 / t)
+    gap = _weighted_gap(r, f, base, weighting, intercept)
+    psi = np.array(
+        [
+            (_weighted_gap(r, f, (1 - eps) * base + eps * one, weighting, intercept) - gap) / eps
+            for one in np.eye(t)
+        ]
+    )
+    expected = gap**2 / (np.diag(psi.T @ psi) / t**2)
+    res = apt.traded_premia_test(r, f, weighting=weighting, intercept=intercept)
+    np.testing.assert_allclose([x.statistic for x in res], expected, rtol=1e-4)
+
+
+def test_traded_premia_test_has_roughly_correct_size_and_power() -> None:
+    rng = np.random.default_rng(47)
+    p_true, p_false = [], []
+    for _ in range(300):
+        beta = rng.uniform(0.5, 1.5, (1, 10))
+        f = 0.006 + 0.045 * rng.standard_normal((600, 1))
+        e = 0.03 * rng.standard_normal((600, 10))
+        p_true.append(apt.traded_premia_test(f @ beta + e, f)[0].pvalue)  # E[R] = beta E[f]
+        p_false.append(apt.traded_premia_test(0.004 * beta + f @ beta + e, f)[0].pvalue)  # premium too large
+    assert 0.02 <= np.mean(np.array(p_true) < 0.05) <= 0.09
+    assert np.mean(np.array(p_false) < 0.05) > 0.5

@@ -50,6 +50,7 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "fama_macbeth": lambda r, f: apt.fama_macbeth(r, f),
     "csrt": lambda r, f: apt.csrt(r, f),
     "csrt robust": lambda r, f: apt.csrt(r, f, robust=True),
+    "traded_premia_test": lambda r, f: apt.traded_premia_test(r, f),
     "rsquared_value_test": lambda r, f: apt.rsquared_value_test(r, f),
     "rsquared_value_test zero": lambda r, f: apt.rsquared_value_test(r, f, null="zero"),
     "grs robust": lambda r, f: apt.grs(r, f, robust=True),
