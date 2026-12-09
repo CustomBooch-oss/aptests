@@ -36,6 +36,10 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.TwoPassResult
 
+## Model comparison
+
+::: aptests.rsquared_test
+
 ## Useless factors and identification
 
 ::: aptests.beta_test

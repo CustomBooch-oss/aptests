@@ -1,176 +1,95 @@
-
 # Getting started
-
-
 
 ## Install
 
-
-
 ```bash
-
 pip install aptests
-
 ```
-
-
 
 It needs Python 3.10 or newer, NumPy and SciPy.
 
-
-
 ## What the functions expect
-
-
 
 Every function takes **two return panels with periods in rows**:
 
-
-
 | Argument | Shape | Typically |
-
 |---|---|---|
-
 | `test_assets` (or `returns`) | `T x N` | portfolios or stocks to be priced |
-
 | `factors` (or `benchmarks`) | `T x K` | factor returns, e.g. Mkt-RF, SMB, HML |
-
-
 
 Both must cover the same `T` periods, in the same order.
 
-
-
 **Input types.** Anything `numpy.asarray` accepts: NumPy arrays, pandas DataFrames, Polars DataFrames and lists. A single series (1-D) is treated as one column. Column names of pandas and Polars frames (and the name of a pandas Series) are carried through to the results; plain arrays get `factor_0`, `factor_1`, ... and `asset_0`, ....
-
-
 
 **Missing values** raise an error rather than being silently dropped. Pass `dropna=True` to any function to drop the periods where either panel has a missing value, or align and clean the panels yourself first.
 
-
-
 **Units.**
 
-
-
 - Use **excess returns** (returns minus the risk-free rate) for the alpha tests, the Bayesian test and `fama_macbeth`. With excess returns and traded factors, "all alphas are zero" means the model prices the assets.
-
 - Use **returns** (not excess returns) for the spanning tests `huberman_kandel`, `step_down`, `kan_zhou_f2` and `kempf_memmel`. Their minimum-variance part is about portfolios whose weights sum to one, which needs raw returns.
-
 - Use **gross returns** (1 + return) for `hj_distance`, whose default prices are 1.
-
 - Decimals (0.01 for 1%) are the safe default. The alpha and spanning test statistics do not depend on the units, but risk premia, standard errors and the HJ distance do.
-
-
 
 ## Your first test
 
-
-
 ```python
 import numpy as np
-
 import aptests as apt
 
-
 rng = np.random.default_rng(0)
-
 T = 240
-
 factors = 0.005 + 0.04 * rng.standard_normal((T, 3))
-
 portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((T, 10))
 
-
 result = apt.grs(portfolios, factors)
-
 print(result)
 ```
 
-
-
 Every test returns a `TestResult` with the same fields:
 
-
-
 | Field | Meaning |
-
 |---|---|
-
 | `name` | which test, e.g. `"GRS"` |
-
 | `statistic` | the test statistic |
-
 | `pvalue` | p-value under the null |
-
 | `distribution` | the reference distribution (`"F"`, `"chi2"`, `"normal"`, `"weighted chi2"`, or a bootstrap such as `"wild bootstrap, 999 draws"`) |
-
 | `df` | its degrees of freedom |
-
 | `null` | the null hypothesis in words, e.g. `"alpha = 0"` |
-
-
 
 `fama_macbeth`, `hj_distance` and `bayes_alpha_test` return richer result objects, described in their guides. Each has a `summary()` that prints a readable report, and `fama_macbeth`'s result also has `to_frame()`, which returns the estimates, standard errors and t-statistics as a pandas DataFrame.
 
-
-
 ## Every check at once
-
-
 
 `evaluate` runs the alpha tests, the identification tests, Fama-MacBeth with every standard error and, given the risk-free rate, the HJ distance, and prints one report. A test that cannot run on the data (GRS with more assets than periods, for example) is listed with the reason.
 
-
-
 ```python
 import numpy as np
-
 import aptests as apt
 
-
 rng = np.random.default_rng(0)
-
 factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
-
 portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
 
-
 report = apt.evaluate(portfolios, factors, risk_free=np.full(240, 0.002))
-
 print(report.summary())
-
 report.grs.pvalue  # each result is also an attribute
 ```
 
-
-
 ## With pandas
-
-
 
 ```python
 import numpy as np
-
 import pandas as pd
-
 import aptests as apt
 
-
 rng = np.random.default_rng(1)
-
 dates = pd.period_range("2000-01", periods=180, freq="M")
-
 factors = pd.DataFrame(0.005 + 0.04 * rng.standard_normal((180, 2)), index=dates, columns=["mkt", "hml"])
-
 portfolios = pd.DataFrame(
     factors.to_numpy() @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((180, 6)), index=dates
 )
 
-
 aligned = pd.concat([factors, portfolios], axis=1, join="inner").dropna()
-
 res = apt.fama_macbeth(aligned.drop(columns=["mkt", "hml"]), aligned[["mkt", "hml"]])
-
 print(res.summary())  # rows are labelled const, mkt, hml
 ```

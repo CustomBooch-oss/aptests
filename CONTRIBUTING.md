@@ -26,7 +26,7 @@ ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --st
   2. `factors` (`benchmarks` in the spanning tests, where any assets can play the role);
   3. any other data the method cannot run without (`risk_premia`, `grid`).
 
-  A function of one panel takes `returns`, one of two series takes `returns1, returns2`, and `adjust_pvalues` takes `pvalues`.
+  A function of one panel takes `returns`, one of two series takes `returns1, returns2`, a comparison of two models takes `test_assets, factors1, factors2`, and `adjust_pvalues` takes `pvalues`.
 - **Everything else is keyword-only**, after `*`, so options can be added or reordered without breaking calls.
 - **Option names are shared**: the same name always means the same thing.
 

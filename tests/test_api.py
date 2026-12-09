@@ -16,6 +16,8 @@ RESULTS = {n: o for n in apt.__all__ if inspect.isclass(o := getattr(apt, n)) an
 
 DATA = {
     "factors",
+    "factors1",
+    "factors2",
     "benchmarks",
     "test_assets",
     "returns",
@@ -68,7 +70,7 @@ def test_panels_come_in_the_conventional_order() -> None:
     for name, fn in FUNCTIONS.items():
         args = list(inspect.signature(fn).parameters)
         if "test_assets" in args:
-            assert args[0] == "test_assets" and args[1] in ("factors", "benchmarks"), name
+            assert args[0] == "test_assets" and args[1] in ("factors", "benchmarks", "factors1"), name
 
 
 def test_shared_options_have_the_conventional_defaults() -> None:
@@ -140,6 +142,15 @@ def test_every_public_name_is_documented_in_the_api_reference() -> None:
     api = (Path(__file__).parents[1] / "docs" / "api.md").read_text(encoding="utf-8")
     missing = [n for n in apt.__all__ if n != "SE_TYPES" and f"::: aptests.{n}\n" not in api + "\n"]
     assert not missing
+
+
+def test_markdown_files_have_no_runs_of_blank_lines() -> None:
+    from pathlib import Path
+
+    root = Path(__file__).parents[1]
+    for path in [*root.glob("*.md"), *(root / "docs").rglob("*.md")]:
+        text = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
+        assert "\n\n\n" not in text and "\r" not in text, path.name
 
 
 def test_every_public_function_has_a_one_sentence_summary() -> None:

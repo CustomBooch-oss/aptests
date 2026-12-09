@@ -24,6 +24,8 @@ Added:
 - `rank_test`: Kleibergen-Paap test that `[1, B]` (or `B`) has reduced rank, so the risk premia are not identified.
 - `premia_test` and `premia_confidence_set`: Anderson-Rubin-type test of the risk premia (Kleibergen 2009), valid for weak and useless factors; the confidence set inverts it for one factor.
 - `sharpe_ratio` (delta-method standard errors and confidence intervals, Lo 2002) and `sharpe_test` (Ledoit-Wolf 2008 test that two Sharpe ratios are equal), both with optional Newey-West `lags`.
+- `rsquared_test`: Kan-Robotti-Shanken (2013) test that two models have the same cross-sectional R-squared; Wald test of the extra premia for nested models, influence-function z test for non-nested ones.
+- Testing: results on Kenneth French's data stored and compared on every change (`scripts/real_data.py`, data hashed, never stored); every function's results checked to be unchanged when assets or periods are reordered; CI on macOS and on the oldest supported numpy, scipy and pandas; a weekly job runs the full simulations, which now fail outside their bands.
 - `adjust_pvalues`: Bonferroni, Holm, Benjamini-Hochberg and Benjamini-Yekutieli adjustments for testing many factors or strategies.
 - `SE_TYPES` is exported; `SharpeResult.to_frame()`.
 - `CONTRIBUTING.md` with the naming and API conventions, enforced by `tests/test_api.py` and `tests/test_degenerate.py`.

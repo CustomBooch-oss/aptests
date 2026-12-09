@@ -18,6 +18,15 @@ RNG = np.random.default_rng(0)
 F = 0.005 + 0.04 * RNG.standard_normal((T, K))
 R = F @ RNG.uniform(0.5, 1.5, (K, N)) + 0.02 * RNG.standard_normal((T, N))
 
+
+def _first_and_rest(f: Any) -> tuple[Any, Any]:
+    """Split a factor panel into its first column and the others (two non-nested models)."""
+    if hasattr(f, "iloc"):
+        return f.iloc[:, :1], f.iloc[:, 1:]
+    f = np.asarray(f)
+    return f[:, :1], f[:, 1:]
+
+
 # Each takes (test_assets, factors) as excess returns.
 CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "grs": lambda r, f: apt.grs(r, f),
@@ -36,6 +45,7 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "fama_macbeth": lambda r, f: apt.fama_macbeth(r, f),
     "fama_macbeth gls": lambda r, f: apt.fama_macbeth(r, f, weighting="gls"),
     "hj_distance": lambda r, f: apt.hj_distance(r, f),
+    "rsquared_test": lambda r, f: apt.rsquared_test(r, *_first_and_rest(f)),
     "evaluate": lambda r, f: apt.evaluate(r, f, risk_free=np.full(len(r), 0.002)),
 }
 # Which calls must refuse data where a test asset is constant, duplicated or equal to a factor.

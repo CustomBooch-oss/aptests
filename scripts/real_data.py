@@ -134,6 +134,16 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
             for j, lam in enumerate(hj.params):
                 out[f"hj/{tag}/{j}.lambda"] = lam
         put(f"rank_boot/ff3/{aname}", apt.rank_test(r, d["ff3"], bootstrap=199, rng=0))
+        mkt_mom = d["carhart"][:, [0, 3]]
+        for weighting in ["ols", "gls"]:
+            put(
+                f"r2_{weighting}/ff5_first3_vs_ff5/{aname}",
+                apt.rsquared_test(r, d["ff5"][:, :3], d["ff5"], weighting=weighting, lags=3),
+            )
+            put(
+                f"r2_{weighting}/ff3_vs_mkt_mom/{aname}",
+                apt.rsquared_test(r, d["ff3"], mkt_mom, weighting=weighting, lags=3),
+            )
 
     ff5 = d["ff5"]
     put("hk/ff3_rmw_cma", apt.huberman_kandel(ff5[:, 3:], ff5[:, :3]))
