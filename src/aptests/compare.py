@@ -8,43 +8,20 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from scipy import stats
 
-from ._common import Array, TestResult, as_matrix, check_lags, check_regressors, check_same_index, paired
+from ._common import (
+    Array,
+    Lags,
+    TestResult,
+    as_matrix,
+    check_lags,
+    check_regressors,
+    check_same_index,
+    paired,
+)
 from .sdf import hj_distance
-from .two_pass import _long_run, fama_macbeth
+from .two_pass import _long_run, _rsquared_influence, fama_macbeth
 
 __all__ = ["hj_distance_test", "rsquared_test", "sharpe_model_test"]
-
-
-def _rsquared_influence(f: Array, r: Array, weighting: str, intercept: bool) -> tuple[float, Array]:
-    """Cross-sectional R^2 of a two-pass regression and its influence function, one row per period."""
-    t, n = r.shape
-    mu_r = r.mean(axis=0)
-    rc, fc = r - mu_r, f - f.mean(axis=0)
-    v_f_inv = np.linalg.inv(fc.T @ fc / t)
-    betas = (rc.T @ fc / t) @ v_f_inv
-    eps = rc - fc @ betas.T
-    gls = weighting == "gls"
-    w = np.linalg.inv(rc.T @ rc / t) if gls else np.eye(n)
-    x = np.hstack([np.ones((n, 1)), betas]) if intercept else betas
-    gamma = np.linalg.solve(x.T @ w @ x, x.T @ w @ mu_r)
-    e = mu_r - x @ gamma
-    ones = np.ones(n)
-    e0 = mu_r - ones * float(ones @ w @ mu_r) / float(ones @ w @ ones) if intercept else mu_r
-
-    # Envelope theorem: Q = e'We moves with the mean returns, the betas and (GLS) the estimated W.
-    def influence(err: Array, slopes: Array | None) -> tuple[float, Array]:
-        q = float(err @ w @ err)
-        u = rc @ (w @ err)
-        h = 2.0 * u
-        if slopes is not None:
-            h = h - 2.0 * (eps @ (w @ err)) * (fc @ (v_f_inv @ slopes))
-        if gls:
-            h = h - (u**2 - q)
-        return q, h
-
-    q, h_q = influence(e, gamma[1:] if intercept else gamma)
-    q0, h_q0 = influence(e0, None)
-    return 1.0 - q / q0, -h_q / q0 + q * h_q0 / q0**2
 
 
 def _sharpe_influence(f: Array) -> tuple[float, Array]:
@@ -70,7 +47,7 @@ def _hj_influence(r: Array, f: Array, q: Array, lam: Array) -> tuple[float, Arra
 
 
 def _pair_models(
-    test_assets: ArrayLike, factors1: ArrayLike, factors2: ArrayLike, lags: int, dropna: bool
+    test_assets: ArrayLike, factors1: ArrayLike, factors2: ArrayLike, lags: Lags, dropna: bool
 ) -> tuple[Array, Array, Array]:
     check_same_index(factors1, factors2, "factors1", "factors2")
     f1, r = paired(factors1, test_assets, "factors1", "test_assets", dropna)
@@ -107,7 +84,7 @@ def _wald(est: Array, cov: Array, name: str, null: str) -> TestResult:
     return TestResult(name, stat, float(stats.chi2.sf(stat, len(est))), "chi2", (float(len(est)),), null)
 
 
-def _z(v1: float, v2: float, h1: Array, h2: Array, lags: int, name: str, null: str, flat: str) -> TestResult:
+def _z(v1: float, v2: float, h1: Array, h2: Array, lags: Lags, name: str, null: str, flat: str) -> TestResult:
     se = float(np.sqrt(_long_run((h1 - h2)[:, None], lags)[0, 0] / len(h1)))
     if se <= 1e-12 * max(1.0, abs(v1), abs(v2)):
         raise ValueError(f"the difference has no sampling variation: {flat}")
@@ -122,7 +99,7 @@ def rsquared_test(
     *,
     weighting: Literal["ols", "gls"] = "ols",
     intercept: bool = True,
-    lags: int = 0,
+    lags: Lags = 0,
     dropna: bool = False,
 ) -> TestResult:
     r"""Test whether two factor models have the same cross-sectional \(R^2\) (Kan, Robotti and Shanken 2013).
@@ -177,7 +154,7 @@ def rsquared_test(
 
 
 def sharpe_model_test(
-    factors1: ArrayLike, factors2: ArrayLike, *, lags: int = 0, dropna: bool = False
+    factors1: ArrayLike, factors2: ArrayLike, *, lags: Lags = 0, dropna: bool = False
 ) -> TestResult:
     r"""Test whether two models of traded factors have the same maximum squared Sharpe ratio (BKRS 2020).
 
@@ -237,7 +214,7 @@ def hj_distance_test(
     factors2: ArrayLike,
     *,
     prices: ArrayLike | None = None,
-    lags: int = 0,
+    lags: Lags = 0,
     dropna: bool = False,
 ) -> TestResult:
     r"""Test whether two linear SDF models have the same Hansen-Jagannathan distance (Kan and Robotti 2009).

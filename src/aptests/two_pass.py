@@ -7,10 +7,13 @@ from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
+from scipy import linalg, stats
 
 from ._common import (
     Array,
     Estimates,
+    Lags,
+    TestResult,
     check_lags,
     check_regressors,
     check_returns,
@@ -19,7 +22,7 @@ from ._common import (
     pandas_module,
 )
 
-__all__ = ["TwoPassResult", "fama_macbeth"]
+__all__ = ["TwoPassResult", "csrt", "fama_macbeth"]
 
 SE_TYPES = ("fama_macbeth", "shanken", "robust", "misspecification_robust")
 
@@ -30,8 +33,9 @@ class TwoPassResult(Estimates):
 
     ``names`` labels ``risk_premia``: ``"const"`` first when an intercept is fitted, then the factors'
     column names (``factor_0``, ... for unnamed input). ``asset_names`` labels the rows of ``betas``
-    and ``pricing_errors``. ``cov`` maps each standard-error type to the \(P \times P\) covariance
-    matrix of ``risk_premia``:
+    and ``pricing_errors``. ``rsquared_std_error`` is the standard error of ``rsquared`` (Kan, Robotti and
+    Shanken 2013; valid when the model is misspecified, with ``lags`` Newey-West lags). ``cov`` maps
+    each standard-error type to the \(P \times P\) covariance matrix of ``risk_premia``:
 
     - ``"fama_macbeth"``: time-series variance of the per-period estimates; ignores that \(B\) is
       estimated.
@@ -50,6 +54,7 @@ class TwoPassResult(Estimates):
     betas: Array
     pricing_errors: Array
     rsquared: float
+    rsquared_std_error: float
     weighting: str
     nobs: int
     asset_names: list[str]
@@ -72,7 +77,8 @@ class TwoPassResult(Estimates):
         width = max(len(n) for n in self.names) + 2
         lines = [
             f"Two-pass cross-sectional regression ({self.weighting.upper()} weights), "
-            f"T = {self.nobs}, N = {len(self.asset_names)}, cross-sectional R^2 = {self.rsquared:.3f}",
+            f"T = {self.nobs}, N = {len(self.asset_names)}, "
+            f"cross-sectional R^2 = {self.rsquared:.3f} (se {self.rsquared_std_error:.3f})",
             "t-statistics by standard-error type:",
             f"{'':{width}s}{'risk_premia':>12s}" + "".join(f"{k:>24s}" for k in SE_TYPES),
         ]
@@ -82,14 +88,68 @@ class TwoPassResult(Estimates):
         return "\n".join(lines)
 
 
-def _long_run(h: Array, lags: int) -> Array:
-    """Newey-West long-run covariance of the mean-zero rows of ``h`` (``lags = 0``: plain)."""
+def nw_bandwidth(h: Array) -> int:
+    r"""Newey and West (1994) automatic lag for the Bartlett kernel, from the mean-zero rows of ``h``.
+
+    With \(\hat\sigma_j\) the autocovariances of \(w'h_t\) (\(w = \mathbf 1\)) up to
+    \(n = \lfloor 4 (T/100)^{2/9} \rfloor\), \(s_0 = \hat\sigma_0 + 2\sum_j \hat\sigma_j\),
+    \(s_1 = 2\sum_j j\hat\sigma_j\) and the lag is \(\lfloor 1.1447\,|s_1/s_0|^{2/3}\,T^{1/3}\rfloor\),
+    the bandwidth R's ``sandwich::bwNeweyWest`` computes without prewhitening.
+    """
     t = h.shape[0]
+    x = h.sum(axis=1)
+    n = int(4 * (t / 100) ** (2 / 9))
+    sig = np.array([x[: t - j] @ x[j:] / t for j in range(n + 1)])
+    s0 = sig[0] + 2 * sig[1:].sum()
+    if s0 <= 0:
+        return 0
+    s1 = 2 * float(np.arange(1, n + 1) @ sig[1:])
+    return int(min(1.1447 * abs(s1 / s0) ** (2 / 3) * t ** (1 / 3), t - 1))
+
+
+def _long_run(h: Array, lags: Lags) -> Array:
+    """Newey-West long-run covariance of the mean-zero rows of ``h`` (``lags = 0``: plain;
+    ``"auto"``: the Newey-West 1994 lag of ``h``)."""
+    t = h.shape[0]
+    if lags == "auto":
+        lags = nw_bandwidth(h)
     s: Array = h.T @ h / t
     for lag in range(1, min(lags, t - 1) + 1):
         g = h[lag:].T @ h[:-lag] / t
         s += (1.0 - lag / (lags + 1.0)) * (g + g.T)
     return s
+
+
+def _rsquared_influence(f: Array, r: Array, weighting: str, intercept: bool) -> tuple[float, Array]:
+    """Cross-sectional R^2 of a two-pass regression and its influence function, one row per period."""
+    t, n = r.shape
+    mu_r = r.mean(axis=0)
+    rc, fc = r - mu_r, f - f.mean(axis=0)
+    v_f_inv = np.linalg.inv(fc.T @ fc / t)
+    betas = (rc.T @ fc / t) @ v_f_inv
+    eps = rc - fc @ betas.T
+    gls = weighting == "gls"
+    w = np.linalg.inv(rc.T @ rc / t) if gls else np.eye(n)
+    x = np.hstack([np.ones((n, 1)), betas]) if intercept else betas
+    gamma = np.linalg.solve(x.T @ w @ x, x.T @ w @ mu_r)
+    e = mu_r - x @ gamma
+    ones = np.ones(n)
+    e0 = mu_r - ones * float(ones @ w @ mu_r) / float(ones @ w @ ones) if intercept else mu_r
+
+    # Envelope theorem: Q = e'We moves with the mean returns, the betas and (GLS) the estimated W.
+    def influence(err: Array, slopes: Array | None) -> tuple[float, Array]:
+        q = float(err @ w @ err)
+        u = rc @ (w @ err)
+        h = 2.0 * u
+        if slopes is not None:
+            h = h - 2.0 * (eps @ (w @ err)) * (fc @ (v_f_inv @ slopes))
+        if gls:
+            h = h - (u**2 - q)
+        return q, h
+
+    q, h_q = influence(e, gamma[1:] if intercept else gamma)
+    q0, h_q0 = influence(e0, None)
+    return 1.0 - q / q0, -h_q / q0 + q * h_q0 / q0**2
 
 
 def fama_macbeth(
@@ -98,7 +158,7 @@ def fama_macbeth(
     *,
     weighting: Literal["ols", "gls"] = "ols",
     intercept: bool = True,
-    lags: int = 0,
+    lags: Lags = 0,
     dropna: bool = False,
 ) -> TwoPassResult:
     r"""Two-pass cross-sectional regression of mean returns on full-sample betas.
@@ -193,9 +253,65 @@ def fama_macbeth(
     else:
         e0 = mu_r
     r2 = 1.0 - float(e @ w @ e) / float(e0 @ w @ e0)
+    _, h_r2 = _rsquared_influence(f, r, weighting, intercept)
+    r2_se = float(np.sqrt(_long_run(h_r2[:, None], lags)[0, 0] / t))
 
     names = (["const"] if intercept else []) + column_names(factors, k, "factor")
     covs = {"fama_macbeth": cov_fm, "shanken": cov_sh, "robust": cov_rob, "misspecification_robust": cov_mis}
     return TwoPassResult(
-        names, gamma, covs, betas, e, r2, weighting, t, column_names(test_assets, n, "asset")
+        names, gamma, covs, betas, e, r2, r2_se, weighting, t, column_names(test_assets, n, "asset")
+    )
+
+
+def csrt(
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    intercept: bool = True,
+    robust: bool = False,
+    lags: Lags = 0,
+    dropna: bool = False,
+) -> TestResult:
+    r"""Shanken's (1985) cross-sectional regression test that the model prices the test assets exactly.
+
+    The OLS two-pass pricing errors \(\hat e = \bar R - X\hat\gamma\) (\(X = [\mathbf 1, \hat B]\), or
+    \(\hat B\) without an intercept) lie in the \(N - P\) dimensions orthogonal to \(X\). With \(P_\perp\)
+    a basis of those dimensions,
+
+    \[ Q = \hat e' P_\perp \hat S^{-1} P_\perp' \hat e, \qquad
+        \hat S = \widehat{\mathrm{Var}}\big(P_\perp' R_t\, y_t\big), \quad
+        y_t = 1 - \hat\gamma_1' \hat V_f^{-1}(f_t - \bar f), \]
+
+    where \(y_t\) carries Shanken's correction for the estimated betas, as in Kan, Robotti and Shanken
+    (2013). By default the test is Shanken's finite-sample approximation
+    \(Q (T - N + 1)/(N - P) \sim F(N - P,\ T - N + 1)\) for i.i.d. normal returns. With ``robust=True``
+    it is \(TQ \sim \chi^2(N - P)\), with \(\hat S\) robust to heteroskedasticity and (with ``lags``)
+    autocorrelation.
+    """
+    check_lags(lags)
+    if lags and not robust:
+        raise ValueError("lags apply only with robust=True")
+    res = fama_macbeth(test_assets, factors, intercept=intercept, dropna=dropna)
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    t, n = r.shape
+    check_returns(r, "test_assets")
+    x = np.hstack([np.ones((n, 1)), res.betas]) if intercept else res.betas
+    df = n - x.shape[1]
+    if df < 1:
+        raise ValueError(f"csrt needs more test assets than parameters: N={n}, P={x.shape[1]}")
+    if not robust and t - n + 1 < 1:
+        raise ValueError(f"the finite-sample csrt needs T >= N; got T={t}, N={n}")
+    p_perp = linalg.null_space(x.T)  # (N, N - P), orthonormal
+    fc = f - f.mean(axis=0)
+    gamma1 = res.risk_premia[1:] if intercept else res.risk_premia
+    y = 1.0 - fc @ np.linalg.solve(fc.T @ fc / t, gamma1)
+    g = (r @ p_perp) * y[:, None]
+    e1 = p_perp.T @ res.pricing_errors
+    q = float(e1 @ np.linalg.solve(_long_run(g - g.mean(axis=0), lags), e1))
+    null = "the model prices the test assets exactly (pricing errors are zero)"
+    if robust:
+        return TestResult("Robust CSRT", t * q, float(stats.chi2.sf(t * q, df)), "chi2", (float(df),), null)
+    stat = q * (t - n + 1) / df
+    return TestResult(
+        "CSRT", stat, float(stats.f.sf(stat, df, t - n + 1)), "F", (float(df), float(t - n + 1)), null
     )

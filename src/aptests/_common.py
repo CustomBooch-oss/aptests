@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import importlib
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -131,9 +131,14 @@ def check_returns(r: Array, name: str) -> None:
         raise ValueError(f"{name} are collinear: a column is a linear combination of the others")
 
 
-def check_lags(lags: int) -> None:
+Lags = int | Literal["auto"]
+
+
+def check_lags(lags: Lags) -> None:
+    if lags == "auto":
+        return
     if isinstance(lags, bool) or not isinstance(lags, int | np.integer):
-        raise TypeError(f"lags must be an integer, got {type(lags).__name__}")
+        raise TypeError(f"lags must be an integer or 'auto', got {type(lags).__name__}")
     if lags < 0:
         raise ValueError("lags must be non-negative")
 

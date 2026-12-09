@@ -24,7 +24,7 @@ from .spanning import (
     pesaran_yamagata,
     step_down,
 )
-from .two_pass import SE_TYPES, TwoPassResult, fama_macbeth
+from .two_pass import SE_TYPES, TwoPassResult, csrt, fama_macbeth
 
 __version__ = "0.2.0"
 
@@ -39,6 +39,7 @@ __all__ = [
     "adjust_pvalues",
     "bayes_alpha_test",
     "beta_test",
+    "csrt",
     "evaluate",
     "fama_macbeth",
     "grs",

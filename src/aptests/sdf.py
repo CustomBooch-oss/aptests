@@ -12,6 +12,7 @@ from . import _bootstrap
 from ._common import (
     Array,
     Estimates,
+    Lags,
     TestResult,
     as_matrix,
     check_lags,
@@ -104,7 +105,7 @@ def hj_distance(
     factors: ArrayLike,
     *,
     prices: ArrayLike | None = None,
-    lags: int = 0,
+    lags: Lags = 0,
     dropna: bool = False,
     bootstrap: int = 0,
     rng: int | np.random.Generator | None = None,

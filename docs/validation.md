@@ -2,7 +2,7 @@
 
 Every method is checked against something outside aptests itself. Fast versions of these checks run in `tests/` on every commit. The full-size simulations that produced the figures below are in [`scripts/validation.py`](https://github.com/CustomBooch-oss/aptests/blob/main/scripts/validation.py).
 
-- **Independent implementation.** The Fama-MacBeth, Shanken, GMM (Newey-West) and Kan-Robotti-Shanken standard errors of `fama_macbeth`, the standard error of its cross-sectional R-squared, `grs` and the robust `beta_test` equal the values from Julian Thimme's code for "A Skeptical Appraisal of Robust Asset Pricing Tests" (Python version) to about `1e-15` (`scripts/thimme_reference.py` regenerates them from a local copy of that code, which aptests does not include).
+- **Independent implementation.** The Fama-MacBeth, Shanken, GMM (Newey-West) and Kan-Robotti-Shanken standard errors of `fama_macbeth`, the standard error of its cross-sectional R-squared, `grs` and the robust `beta_test` equal the values from Julian Thimme's code for "A Skeptical Appraisal of Robust Asset Pricing Tests" (Python version) to about `1e-15`, as do `csrt` (both versions) and `grs(robust=True)` (`scripts/thimme_reference.py` regenerates them from a local copy of that code, which aptests does not include).
 
 - **R reference.** `grs` and `pesaran_yamagata` match the CRAN package spantest 1.1.3 to about `1e-12` on five datasets (`scripts/spantest_reference.R` regenerates the values; no spantest code is used).
 - **Exact null distributions.** With i.i.d. normal residuals and `T = 20`, the p-values of `kan_zhou_f1`, `kan_zhou_f2`, `huberman_kandel` and `kempf_memmel` are uniform under the null (Kolmogorov-Smirnov), as exact F tests must be.

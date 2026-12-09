@@ -5,6 +5,7 @@ import pytest
 from scipy import stats
 
 import aptests as apt
+from aptests.two_pass import _long_run
 
 
 def _panel(
@@ -118,3 +119,34 @@ def test_pvalues_and_confidence_intervals_follow_from_the_standard_errors() -> N
     assert res.conf_int().shape == (len(res.names), 2)
     with pytest.raises(ValueError, match="level"):
         res.conf_int(confidence_level=1.5)
+
+
+def _ar1_series() -> list[np.ndarray]:
+    rng = np.random.default_rng(1)
+    out = []
+    for t, rho in ((120, 0.0), (600, 0.3), (600, 0.7), (2000, 0.5)):
+        e, x = rng.standard_normal(t), np.zeros(t)
+        for i in range(1, t):
+            x[i] = rho * x[i - 1] + e[i]
+        out.append(x)
+    return out
+
+
+def test_automatic_lags_match_r_sandwich() -> None:
+    # R 4.6.1, sandwich 3.1.3: lrvar(x, type = "Newey-West", prewhite = FALSE, adjust = FALSE)
+    r_values = [3.811225934587733e-03, 3.319401901311628e-03, 1.441634214055772e-02, 1.635752851261319e-03]
+    for x, expected in zip(_ar1_series(), r_values, strict=True):
+        h = (x - x.mean())[:, None]
+        assert _long_run(h, "auto")[0, 0] / len(x) == pytest.approx(expected, rel=1e-12)
+
+
+def test_automatic_lags_work_through_the_public_functions() -> None:
+    rng = np.random.default_rng(2)
+    f = 0.005 + 0.04 * rng.standard_normal((300, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((300, 6))
+    assert np.all(np.isfinite(apt.fama_macbeth(r, f, lags="auto").std_errors()))
+    assert np.isfinite(apt.rank_test(r, f, lags="auto").statistic)
+    with pytest.raises(ValueError, match="integer number of lags"):
+        apt.rank_test(r, f, lags="auto", bootstrap=9)
+    with pytest.raises(TypeError, match="'auto'"):
+        apt.fama_macbeth(r, f, lags="three")  # type: ignore[arg-type]

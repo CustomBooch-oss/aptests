@@ -6,13 +6,16 @@ from https://sites.google.com/site/julianthimme/code, unzip it, and run
 
     python scripts/thimme_reference.py <path to the Omnibus_python folder>
 
-Only its numbers are stored, in tests/data/thimme_reference.json. Its omnibus() fixes 3 Newey-West lags.
+Only its numbers are stored, in tests/data/thimme_reference.json. Its omnibus() fixes 3 Newey-West lags;
+for values at 0 lags the script runs a temporary copy with that one setting changed.
 """
 
 from __future__ import annotations
 
 import json
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -33,8 +36,15 @@ def panel(seed: int) -> tuple[np.ndarray, np.ndarray]:
 
 
 def main() -> None:
-    sys.path.insert(0, sys.argv[1])
+    lag0 = Path(tempfile.mkdtemp())
+    for py in Path(sys.argv[1]).glob("*.py"):
+        shutil.copy(py, lag0)
+    src = (lag0 / "Omnibus.py").read_text(encoding="utf-8")
+    assert src.count("    lags = 3 ") == 1
+    (lag0 / "Omnibus0.py").write_text(src.replace("    lags = 3 ", "    lags = 0 "), encoding="utf-8")
+    sys.path[:0] = [sys.argv[1], str(lag0)]
     from Omnibus import omnibus  # type: ignore[import-not-found]
+    from Omnibus0 import omnibus as omnibus0  # type: ignore[import-not-found]
 
     def real(x: object) -> list[float]:
         return [float(v) for v in np.real(np.asarray(x, dtype=complex)).ravel()]
@@ -50,8 +60,13 @@ def main() -> None:
             "se_rsquared_nw3": real(omnibus(r, f, 5.14)["SE"]),
             "grs": real(omnibus(r, f, 4.01)["Test"]),
             "beta_wald_nw3": real(omnibus(r, f, 1.02)["Test"]),
+            "grs_wald_nw3": real(omnibus(r, f, 4.03)["Test"]),
+            "csrt_q_nw3": real(omnibus(r, f, 5.09)["Test"]),
+            "csrt_q_iid": real(omnibus0(r, f, 5.10)["Test"]),
+            "csrt_p_finite_iid": real(omnibus0(r, f, 5.10)["pval"]),
         }
     OUT.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
+    shutil.rmtree(lag0)
     print(f"wrote {OUT}")
 
 

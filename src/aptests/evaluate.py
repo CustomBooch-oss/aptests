@@ -11,7 +11,7 @@ from numpy.random import Generator
 from numpy.typing import ArrayLike
 
 from . import _bootstrap
-from ._common import TestResult, check_lags, check_regressors, check_same_index, paired
+from ._common import Lags, TestResult, check_lags, check_regressors, check_same_index, paired
 from .bayes import BayesAlphaResult, bayes_alpha_test
 from .identification import beta_test, rank_test
 from .sdf import HJResult, hj_distance
@@ -95,7 +95,7 @@ def evaluate(
     factors: ArrayLike,
     *,
     risk_free: ArrayLike | None = None,
-    lags: int = 0,
+    lags: Lags = 0,
     dropna: bool = False,
     bootstrap: int = 0,
     rng: int | Generator | None = None,

@@ -21,6 +21,7 @@ from scipy import stats
 
 from ._common import (
     Array,
+    Lags,
     TestResult,
     check_assets,
     check_lags,
@@ -87,7 +88,14 @@ def kan_zhou_f1(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool =
     return TestResult("Kan-Zhou F1", float(stat), float(stats.f.sf(stat, n, d2)), "F", (n, d2), "alpha = 0")
 
 
-def grs(test_assets: ArrayLike, factors: ArrayLike, *, dropna: bool = False) -> TestResult:
+def grs(
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    robust: bool = False,
+    lags: Lags = 0,
+    dropna: bool = False,
+) -> TestResult:
     r"""Gibbons, Ross and Shanken (1989) test that all test-asset alphas are zero.
 
     \[ \text{GRS} = \frac{T - N - K}{N}\,
@@ -97,7 +105,15 @@ def grs(test_assets: ArrayLike, factors: ArrayLike, *, dropna: bool = False) -> 
     under i.i.d. normal residuals, with MLE \(\hat\Sigma\) (residuals) and \(\hat\Omega\) (factors),
     and \(\hat\mu\) the factor means. The factors must be traded excess returns for \(\alpha = 0\) to
     mean the model prices the assets.
+
+    With ``robust=True`` it is instead the Wald test \(T\hat\alpha'\hat V_\alpha^{-1}\hat\alpha \sim
+    \chi^2(N)\), where \(\hat V_\alpha\) is the heteroskedasticity- and (with ``lags``)
+    autocorrelation-robust GMM covariance of the OLS intercepts, from the moments
+    \(\varepsilon_t \otimes [1, f_t']'\).
     """
+    check_lags(lags)
+    if lags and not robust:
+        raise ValueError("lags apply only with robust=True")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     _check_dims(t, k, n, 1, "grs")
@@ -111,6 +127,10 @@ def grs(test_assets: ArrayLike, factors: ArrayLike, *, dropna: bool = False) -> 
     mu = f.mean(axis=0)
     fc = f - mu
     omega = fc.T @ fc / t
+    if robust:
+        w = 1.0 - fc @ np.linalg.solve(omega, mu)  # first row of (X'X/T)^-1 x_t
+        wald = float(t * alpha @ np.linalg.solve(_long_run(e * w[:, None], lags), alpha))
+        return TestResult("Robust GRS", wald, float(stats.chi2.sf(wald, n)), "chi2", (float(n),), "alpha = 0")
     quad = float(alpha @ np.linalg.solve(sigma, alpha))
     sharpe2 = float(mu @ np.linalg.solve(omega, mu))
     d2 = t - n - k
@@ -147,7 +167,7 @@ def huberman_kandel(
     benchmarks: ArrayLike,
     *,
     robust: bool = False,
-    lags: int = 0,
+    lags: Lags = 0,
     dropna: bool = False,
 ) -> TestResult:
     r"""Huberman and Kandel (1987) joint test of \(\alpha = 0\) and \(\delta = 0\) (mean-variance spanning).

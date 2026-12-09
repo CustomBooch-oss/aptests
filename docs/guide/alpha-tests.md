@@ -35,6 +35,8 @@ print(apt.grs(mispriced, factors).pvalue)  # tiny: the model is rejected
 
 `kan_zhou_f1` is the same statistic, reached through the spanning framework.
 
+**Robust version.** `grs(test_assets, factors, robust=True, lags=...)` replaces the F test with the Wald test \(T\hat\alpha'\hat V_\alpha^{-1}\hat\alpha \sim \chi^2(N)\), with the GMM covariance of the intercepts, robust to non-normal, heteroskedastic and (with `lags`) autocorrelated residuals. It needs more periods than the F test to be accurate.
+
 ## Many assets: Pesaran-Yamagata
 
 GRS needs \(T > N + K\) and inverts an \(N \times N\) covariance matrix. With hundreds of stocks, use `pesaran_yamagata`, which builds on the individual alpha t-statistics and corrects for cross-sectional dependence. It works when \(N\) exceeds \(T\).

@@ -111,6 +111,12 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
         for mname, f in models.items():
             tag = f"{mname}/{aname}"
             put(f"grs/{tag}", apt.grs(r, f))
+            put(f"grs_robust/{tag}", apt.grs(r, f, robust=True, lags=3))
+            put(f"csrt/{tag}", apt.csrt(r, f))
+            put(f"csrt_robust/{tag}", apt.csrt(r, f, robust=True, lags=3))
+            fm_auto = apt.fama_macbeth(r, f, lags="auto")
+            for j, se in enumerate(fm_auto.std_errors()):
+                out[f"fm_ols_auto/{tag}/{j}.se"] = se
             put(f"py/{tag}", apt.pesaran_yamagata(r, f))
             b = apt.bayes_alpha_test(r, f)
             out[f"bayes/{tag}.bf"], out[f"bayes/{tag}.post"] = b.bayes_factor, b.posterior_null
@@ -126,6 +132,7 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
                     for kind in apt.SE_TYPES:
                         out[f"fm_{weighting}/{tag}/{j}.se_{kind}"] = fm.std_errors(kind)[j]
                 out[f"fm_{weighting}/{tag}.r2"] = fm.rsquared
+                out[f"fm_{weighting}/{tag}.r2_std_error"] = fm.rsquared_std_error
             fm = apt.fama_macbeth(r, f)
             put(f"premia/{tag}", apt.premia_test(r, f, fm.risk_premia[1:], lags=3))
             hj = apt.hj_distance(gross, f, lags=3)

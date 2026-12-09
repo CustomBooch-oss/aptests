@@ -11,6 +11,7 @@ from scipy import stats
 
 from ._common import (
     Array,
+    Lags,
     TestResult,
     _two_d,
     as_matrix,
@@ -81,7 +82,7 @@ def _moments(x: Array) -> tuple[Array, Array, Array]:
 
 
 def sharpe_ratio(
-    returns: ArrayLike, *, confidence_level: float = 0.95, lags: int = 0, dropna: bool = False
+    returns: ArrayLike, *, confidence_level: float = 0.95, lags: Lags = 0, dropna: bool = False
 ) -> SharpeResult:
     r"""Sharpe ratio of each column of ``returns``, with a robust confidence interval.
 
@@ -110,7 +111,7 @@ def sharpe_ratio(
 
 
 def sharpe_test(
-    returns1: ArrayLike, returns2: ArrayLike, *, lags: int = 0, dropna: bool = False
+    returns1: ArrayLike, returns2: ArrayLike, *, lags: Lags = 0, dropna: bool = False
 ) -> TestResult:
     r"""Test that two return series have the same Sharpe ratio (Ledoit and Wolf 2008).
 

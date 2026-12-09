@@ -9,6 +9,7 @@ from scipy import stats
 from . import _bootstrap
 from ._common import (
     Array,
+    Lags,
     TestResult,
     check_assets,
     check_lags,
@@ -33,7 +34,7 @@ def _sym_power(a: Array, power: float) -> Array:
     return out
 
 
-def _betas(f: Array, r: Array, lags: int) -> tuple[Array, Array, Array, Array]:
+def _betas(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array, Array]:
     """OLS betas ``B`` (N x K), residuals, factor covariance and the long-run covariance of
     ``sqrt(T) vec(B_hat - B)`` (column-stacked), robust to heteroskedasticity and, with ``lags``,
     autocorrelation."""
@@ -54,7 +55,7 @@ def _check(t: int, k: int, n: int, test: str) -> None:
         raise ValueError(f"{test} needs T > N + K + 1; got T={t}, K={k}, N={n}")
 
 
-def _wald(f: Array, r: Array, lags: int) -> tuple[Array, Array, Array]:
+def _wald(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array]:
     """Robust Wald statistics of ``beta_k = 0`` for every factor, with the betas and residuals."""
     t, n = r.shape
     b, e, _, s = _betas(f, r, lags)
@@ -70,7 +71,7 @@ def beta_test(
     factors: ArrayLike,
     *,
     robust: bool = False,
-    lags: int = 0,
+    lags: Lags = 0,
     dropna: bool = False,
     bootstrap: int = 0,
     rng: int | np.random.Generator | None = None,
@@ -153,7 +154,7 @@ def beta_test(
     return tuple(out)
 
 
-def _kp(f: Array, r: Array, lags: int) -> tuple[float, Array, Array]:
+def _kp(f: Array, r: Array, lags: Lags) -> tuple[float, Array, Array]:
     """Kleibergen-Paap statistic of ``rank(B) = K - 1``, the closest reduced-rank betas (in the
     metric of the statistic) and the residuals."""
     t, k = f.shape
@@ -178,7 +179,7 @@ def rank_test(
     factors: ArrayLike,
     *,
     intercept: bool = True,
-    lags: int = 0,
+    lags: Lags = 0,
     dropna: bool = False,
     bootstrap: int = 0,
     rng: int | np.random.Generator | None = None,
@@ -241,7 +242,7 @@ def rank_test(
     return TestResult("Kleibergen-Paap rank test", stat, p, _bootstrap.label("wild", bootstrap), (), null)
 
 
-def _ar(f: Array, r: Array, gamma: Array, lags: int) -> float:
+def _ar(f: Array, r: Array, gamma: Array, lags: Lags) -> float:
     t = f.shape[0]
     b, e, v_f, _ = _betas(f, r, 0)
     err = r.mean(axis=0) - b @ gamma
@@ -272,7 +273,7 @@ def premia_test(
     risk_premia: ArrayLike,
     *,
     intercept: bool = True,
-    lags: int = 0,
+    lags: Lags = 0,
     dropna: bool = False,
 ) -> TestResult:
     r"""Test that the factor risk premia equal ``risk_premia``, valid even when they are weakly identified.
@@ -313,7 +314,7 @@ def premia_confidence_set(
     *,
     confidence_level: float = 0.95,
     intercept: bool = True,
-    lags: int = 0,
+    lags: Lags = 0,
     dropna: bool = False,
 ) -> Array:
     r"""Confidence set for the risk premium of a one-factor model, by inverting ``premia_test``.

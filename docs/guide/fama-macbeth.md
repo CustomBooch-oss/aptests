@@ -47,7 +47,15 @@ On the Fama-French 25 portfolios with the three-factor model, the market premium
 
 - `weighting="gls"` uses \(W = \hat V_R^{-1}\), the inverse sample covariance of returns. GLS estimates are more efficient when the model is right and more sensitive to misspecification. The robust errors account for \(W\) being estimated.
 - `intercept=False` drops the zero-beta rate. Use it with excess returns when the model implies a zero intercept.
-- `lags` sets Newey-West lags for the two robust covariances.
+- `lags` sets Newey-West lags for the two robust covariances. `lags="auto"` picks them by the Newey and West (1994) rule, as R's `sandwich::bwNeweyWest` does without prewhitening; every function with `lags` accepts it, except with `bootstrap`.
+
+## How precise is the R-squared?
+
+`res.rsquared_std_error` is the standard error of the cross-sectional \(R^2\) from Kan, Robotti and Shanken (2013), valid when the model is misspecified. It is usually large: on Kenneth French's 25 size/book-to-market portfolios (1963-2023) the OLS \(R^2\) of the three-factor model is 0.63 with a standard error of 0.16, and the five-factor model's 0.75 has 0.12. Lewellen, Nagel and Shanken (2010) make the same point: a high sample \(R^2\) on these portfolios says little. To compare two models' \(R^2\), use [`rsquared_test`](model-comparison.md).
+
+## Are the pricing errors zero? `csrt`
+
+`csrt(test_assets, factors)` is Shanken's (1985) cross-sectional regression test of the null that the model prices the test assets exactly. It uses the OLS pricing errors in the \(N - P\) dimensions orthogonal to \([\mathbf 1, \hat B]\), with Shanken's correction for estimated betas, and by default his finite-sample \(F(N - P, T - N + 1)\) approximation for normal returns. `csrt(..., robust=True, lags=...)` is the \(\chi^2(N - P)\) version of Kan, Robotti and Shanken (2013), robust to heteroskedasticity and autocorrelation; it over-rejects in short samples (9.5% at the 5% level with \(T = 120\), \(N = 10\); 6.6% at \(T = 600\)), where the F version rejected 5.1% and 6.2%. Unlike GRS it also applies to non-traded factors. On French's 25 portfolios it rejects the CAPM, the three-factor and the five-factor models (p = 6e-7, 1e-5 and 0.002).
 
 ## The Shanken correction, exactly
 

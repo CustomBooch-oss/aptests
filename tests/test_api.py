@@ -109,6 +109,9 @@ def _results() -> list[apt.TestResult]:
     r = f @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((240, 6))
     out = [
         apt.grs(r, f),
+        apt.grs(r, f, robust=True, lags=2),
+        apt.csrt(r, f),
+        apt.csrt(r, f, robust=True, lags=2),
         apt.pesaran_yamagata(r, f),
         apt.huberman_kandel(r, f),
         apt.kempf_memmel(r, f),

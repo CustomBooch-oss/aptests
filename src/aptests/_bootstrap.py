@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ._common import Array
+from ._common import Array, Lags
 
 
 def check_draws(bootstrap: int) -> None:
@@ -14,12 +14,14 @@ def check_draws(bootstrap: int) -> None:
         raise ValueError("bootstrap must be a non-negative number of draws")
 
 
-def sign_weights(t: int, draws: int, lags: int, rng: np.random.Generator) -> Array:
+def sign_weights(t: int, draws: int, lags: Lags, rng: np.random.Generator) -> Array:
     """Rademacher signs for a wild bootstrap, one per block of ``lags + 1`` periods (``draws x t``).
 
     The same sign multiplies every asset in a period, which keeps the cross-sectional dependence
     of the residuals; blocks keep their autocorrelation up to ``lags``.
     """
+    if not isinstance(lags, int | np.integer):
+        raise ValueError("the bootstrap needs an integer number of lags (its block length), not 'auto'")
     block = lags + 1
     n_blocks = -(-t // block)
     signs = rng.choice(np.array([-1.0, 1.0]), size=(draws, n_blocks))
@@ -27,8 +29,10 @@ def sign_weights(t: int, draws: int, lags: int, rng: np.random.Generator) -> Arr
     return out
 
 
-def block_indices(t: int, draws: int, lags: int, rng: np.random.Generator) -> np.ndarray:
+def block_indices(t: int, draws: int, lags: Lags, rng: np.random.Generator) -> np.ndarray:
     """Period indices for a circular block bootstrap with blocks of ``lags + 1`` (i.i.d. for 0)."""
+    if not isinstance(lags, int | np.integer):
+        raise ValueError("the bootstrap needs an integer number of lags (its block length), not 'auto'")
     block = lags + 1
     n_blocks = -(-t // block)
     starts = rng.integers(0, t, size=(draws, n_blocks))

@@ -34,6 +34,8 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.fama_macbeth
 
+::: aptests.csrt
+
 ::: aptests.TwoPassResult
 
 ## Model comparison
