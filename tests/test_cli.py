@@ -43,19 +43,19 @@ def test_report_command_matches_evaluate_on_the_shared_dates_in_decimals(tmp_pat
         risk_free=rf,
     )
     assert out == expected.summary() + "\n"
-    assert "300 periods" in out and "Beta test, Mkt-RF" in out and "RF" not in out.replace("Mkt-RF", "")
+    assert "T = 300" in out and "Beta test, Mkt-RF" in out and "RF" not in out.replace("Mkt-RF", "")
 
 
 def test_report_command_writes_the_format_the_file_name_asks_for(tmp_path: Path) -> None:
     a, b, *_ = _files(tmp_path)
     for name, start in [
         ("r.html", "<!DOCTYPE html>"),
-        ("r.md", "# Model evaluation"),
-        ("r.txt", "Model evaluation"),
+        ("r.md", "# Evaluation of a linear factor model"),
+        ("r.txt", "Evaluation of a linear factor model"),
     ]:
         main(["report", str(a), str(b), "--columns", "Mkt-RF", "--lags", "auto", "-o", str(tmp_path / name)])
         text = (tmp_path / name).read_text(encoding="utf-8")
-        assert text.startswith(start) and "1 factors" in text
+        assert text.startswith(start) and "1 factor: Mkt-RF" in text
 
 
 @pytest.mark.parametrize(
@@ -187,7 +187,7 @@ def test_report_command_reads_french_missing_codes_as_missing(tmp_path: Path, ca
         _report(a, b)
     err = capsys.readouterr().err
     assert "read 2 values of -99.99 or -999" in err and "pass --dropna" in err
-    assert "298 periods" in _report(a, b, "--dropna")
+    assert "T = 298" in _report(a, b, "--dropna")
 
 
 @pytest.mark.parametrize(

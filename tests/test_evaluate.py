@@ -33,7 +33,7 @@ def test_evaluate_collects_the_same_results_as_the_individual_tests() -> None:
         "Barillas-Shanken",
         "Beta test",
         "Kleibergen-Paap",
-        "misspecification_robust",
+        "misspecification-robust",
         "Jagannathan-Wang",
     ]:
         assert part in text
@@ -45,7 +45,9 @@ def test_evaluate_reports_why_a_test_could_not_run() -> None:
     assert isinstance(ev.grs, str) and "T - K - N" in ev.grs
     assert not isinstance(ev.pesaran_yamagata, str)
     assert isinstance(ev.hj_distance, str)
-    assert "GRS not run" in ev.summary() and "HJ distance not run" in ev.summary()
+    text = ev.summary()
+    assert "GRS could not be computed: grs needs T - K - N" in text
+    assert "Table 4. Hansen-Jagannathan distance\nNotes: Could not be computed: pass risk_free" in text
 
 
 def test_evaluate_keeps_names_passes_the_bootstrap_on_and_checks_missing_values() -> None:
@@ -69,7 +71,7 @@ def test_evaluate_runs_csrt_and_prints_highlights_only_on_a_terminal(capsys, mon
     plain = capsys.readouterr().out
     assert plain == ev.summary() + "\n" and "\x1b" not in plain
     ev.show(color=True)
-    assert "\x1b[1;33m" in capsys.readouterr().out
+    assert "\x1b[1m" in capsys.readouterr().out
     monkeypatch.setattr("sys.stdout.isatty", lambda: True)
     monkeypatch.setenv("NO_COLOR", "1")
     ev.show()

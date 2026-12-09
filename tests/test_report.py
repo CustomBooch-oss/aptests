@@ -1,58 +1,100 @@
 from __future__ import annotations
 
+import datetime
 import re
+
+import numpy as np
 
 from aptests import report
 from aptests._common import TestResult
 
-RES = TestResult("GRS", 2.5, 0.003, "F", (5, 100), "alpha = 0")
+GRS = TestResult("GRS", 2.5, 0.003, "F", (5, 100), "alpha = 0")
+BETA_A = TestResult("Beta test, mkt", 40.0, 0.2, "F", (5, 100), "beta = 0")
+BETA_B = TestResult("Beta test, smb", 3.0, 0.02, "F", (5, 100), "beta = 0")
 TABLES = [
-    report.results_table("Pricing <tests>", [("GRS", RES), ("Pesaran-Yamagata", "too few | periods")]),
+    report.results_table("Pricing <tests>", [("GRS", GRS), ("Pesaran-Yamagata", "too few | periods")]),
     report.Table(
         "Premia",
-        ("Name", "Estimate", "t robust"),
-        [("mkt", "0.005", "2.10"), ("smb_long_name", "-0.001", "-0.30")],
+        ("", "Estimate", "FM", "Robust"),
+        [("mkt", "0.0050", "(2.10)", "(2.00)"), ("smb_long_name", "-0.0010", "(-0.30)", "(-0.28)")],
+        ["R^2 = 0.66."],
+        group=("t-statistic", 2, 2),
     ),
-    report.Table("Empty", notes=["nothing ran"]),
+    report.Table("Empty", notes=["Could not be computed: no data."]),
 ]
 
 
-def test_text_report_right_aligns_numbers_and_lists_tests_that_did_not_run() -> None:
-    text = report.to_text("Title", TABLES)
+def test_tables_are_numbered_with_rules_and_notes_and_right_aligned_numbers() -> None:
+    text = report.to_text("Title", TABLES, meta=["2 factors", "T = 120"])
     lines = text.splitlines()
+    assert lines[:2] == ["Title", "2 factors; T = 120"]
+    assert "Table 1. Pricing <tests>" in lines and "Table 2. Premia" in lines and "Table 3. Empty" in lines
     premia = [line for line in lines if line.startswith(("mkt", "smb_long_name"))]
     assert len({len(line) for line in premia}) == 1  # numbers end in the same column
-    assert "Pesaran-Yamagata not run: too few | periods" in text
-    assert "GRS" in text and "F(5, 100)" in text and "0.0030" in text and "**" in text
-    assert "nothing ran" in text and "\x1b" not in text
+    assert "Notes: Could not be computed: no data." in lines and "\x1b" not in text
 
 
-def test_text_report_highlights_significance_only_when_asked() -> None:
+def test_test_tables_state_each_null_once_and_explain_tests_that_did_not_run() -> None:
+    t = report.results_table(
+        "Identification", [("Beta test, mkt", BETA_A), ("Beta test, smb", BETA_B), ("GRS", GRS)]
+    )
+    assert t.notes[0] == "Null hypotheses: beta = 0 (Beta test); alpha = 0 (GRS)."
+    assert t.notes[-1] == report.STARS_NOTE
+    assert [r[1] for r in t.rows] == ["40.00  ", "3.00* ", "2.50**"]  # stars in a fixed slot
+    text = report.to_text("Title", TABLES)
+    assert "Pesaran-Yamagata could not be computed: too few | periods." in text
+
+
+def test_text_report_shows_significant_statistics_in_bold_only_when_asked() -> None:
     plain = report.to_text("Title", TABLES)
-    coloured = report.to_text("Title", TABLES, color=True)
-    assert "\x1b[1;33m**\x1b[0m" in coloured
-    assert re.sub(r"\x1b\[[0-9;]*m", "", coloured) == plain
+    bold = report.to_text("Title", TABLES, color=True)
+    assert "\x1b[1m" in bold and re.sub(r"\x1b\[[0-9;]*m", "", bold) == plain
 
 
-def test_markdown_report_has_well_formed_tables_with_escaped_pipes() -> None:
-    md = report.to_markdown("Title", TABLES)
-    assert md.startswith("# Title\n") and "\n\n\n" not in md
-    rows = [line for line in md.splitlines() if line.startswith("|")]
-    # a cell's escaped pipe does not count as a column separator
-    assert {len(re.findall(r"(?<!\\)\|", r)) for r in rows[:4]} == {7}
-    assert "|:---|---:|:---|---:|:---|:---|" in md and "|:---|---:|---:|" in md
+def test_markdown_report_numbers_tables_and_escapes_pipes_and_stars() -> None:
+    md = report.to_markdown("Title", TABLES, meta=["2 factors"])
+    assert md.startswith("# Title\n\n2 factors.\n") and "\n\n\n" not in md
+    assert "**Table 1.** Pricing <tests>" in md and "**Table 3.** Empty" in md
+    assert "| GRS | 2.50\\*\\* | F(5, 100) | 0.0030 |" in md
+    assert "*Notes:* Null hypotheses: alpha = 0 (GRS)." in md and "|:---|---:|---:|---:|" in md
     piped = report.to_markdown("T", [report.Table("t", ("Name", "Estimate"), [("a|b", "1")])])
     assert "| a\\|b | 1 |" in piped
 
 
-def test_html_report_is_standalone_and_escapes_text() -> None:
-    page = report.to_html("Title & co", TABLES)
+def test_html_report_is_a_standalone_page_with_numbered_tables_and_figures() -> None:
+    svg = "<svg></svg>"
+    tables = [
+        *TABLES[:2],
+        report.Table("With figure", ("", "Estimate"), [("a", "1")], figure=svg, caption="cap"),
+    ]
+    page = report.to_html("Title & co", tables, meta=["2 factors"])
     assert page.startswith("<!DOCTYPE html>") and "http" not in page
-    assert "Pricing &lt;tests&gt;" in page and "Title &amp; co" in page
-    assert '<td class="sig">**</td>' in page and page.count("<table>") == 2
+    assert "<title>Title &amp; co</title>" in page and "Pricing &lt;tests&gt;" in page
+    assert "<b>Table 1.</b>" in page and "<b>Table 3.</b>" in page
+    assert '<td>2.50<sup class="stars">**</sup></td>' in page  # stars in a fixed slot
+    assert '<th class="group" colspan="2">t-statistic</th>' in page and "R<sup>2</sup> = 0.66" in page
+    assert f"<figure>{svg}<figcaption><b>Figure 1.</b> cap</figcaption></figure>" in page
+    assert "<svg" not in report.to_text("T", tables) and "<svg" not in report.to_markdown("T", tables)
+
+
+def test_markdown_and_html_end_with_the_version_and_date() -> None:
+    today = datetime.date.today().isoformat()
+    for page in [report.to_html("T", TABLES), report.to_markdown("T", TABLES)]:
+        assert "Computed with aptests " in page and today in page
+
+
+def test_chart_draws_every_asset_and_labels_the_largest_pricing_errors_without_overlap() -> None:
+    fitted = np.array([0.005, 0.006, 0.007, 0.008, 0.009, 0.0091])
+    realised = fitted + np.array([0.0, 0.0005, -0.004, 0.0001, 0.003, 0.0031])
+    svg = report.scatter_svg(fitted, realised, ["a", "b", "c<1>", "d", "e", "f"])
+    assert svg.count("<circle") == 6 and svg.count('class="lbl"') == 3
+    labels = re.findall(r'class="lbl" x="([\d.]+)" y="([\d.]+)">([^<]+)<', svg)
+    assert {n for *_, n in labels} == {"c&lt;1&gt;", "e", "f"}  # largest |error|, escaped
+    ys = sorted(float(y) for _, y, _ in labels[1:])  # e and f sit almost on top of each other
+    assert ys[1] - ys[0] >= 12
 
 
 def test_pvalues_switch_to_scientific_notation_below_one_in_ten_thousand() -> None:
     assert report.pvalue(0.01234) == "0.0123"
-    assert report.pvalue(3e-7) == "3.0e-07" and report.pvalue(0.0) == "< 1e-300"
+    assert report.pvalue(3e-7) == "3.0e-07" and report.pvalue(0.0) == "<1e-300"
     assert (report.stars(0.2), report.stars(0.03), report.stars(0.001)) == ("", "*", "**")

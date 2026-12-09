@@ -60,7 +60,7 @@ Every test returns a `TestResult` with the same fields:
 
 ## Every check at once
 
-`evaluate` runs the alpha tests (GRS, Pesaran-Yamagata, Shanken's CSRT, Barillas-Shanken), the identification tests, Fama-MacBeth with every standard error and, given the risk-free rate, the HJ distance, and prints one report as aligned tables. A test that cannot run on the data (GRS with more assets than periods, for example) is listed with the reason.
+`evaluate` runs the alpha tests (GRS, Pesaran-Yamagata, Shanken's CSRT, Barillas-Shanken), the identification tests, Fama-MacBeth with every standard error and, given the risk-free rate, the HJ distance, and prints one report laid out like the tables of a journal article. A test that cannot run on the data (GRS with more assets than periods, for example) is listed with the reason.
 
 ```python
 import numpy as np
@@ -71,15 +71,15 @@ factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
 portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
 
 report = apt.evaluate(portfolios, factors, risk_free=np.full(240, 0.002))
-report.show()  # in a terminal, significant results are highlighted
+report.show()
 report.grs.pvalue  # each result is also an attribute
 ```
 
-Stars mark p-values below 0.05 (`*`) and 0.01 (`**`). `show()` highlights them in colour only when it prints to a terminal and the `NO_COLOR` environment variable is unset; `show(color=False)` never does.
+The report has numbered tables: tests of zero pricing errors, tests of identification, Fama-MacBeth risk premia with t-statistics for each type of standard error, and the Hansen-Jagannathan distance with the SDF coefficients. Notes under each table state the null hypotheses, the standard errors used and any test that could not be computed. Stars mark significance at the 5% (`*`) and 1% (`**`) levels; on a terminal `show()` prints those statistics in bold unless the `NO_COLOR` environment variable is set, and `show(color=False)` never does.
 
 ### Saving the report
 
-`report.save("report.html")` writes a standalone HTML page (no outside resources, so it can be attached or archived), `report.save("report.md")` Markdown for a README or a pull request, and any other name plain text. `to_html()`, `to_markdown()` and `summary()` return the same reports as strings.
+`report.save("report.html")` writes a standalone HTML page in the same layout, with a figure of realised against fitted mean returns (no outside resources, so it can be attached, archived or printed), `report.save("report.md")` Markdown for a README or a pull request, and any other name plain text. `to_html()`, `to_markdown()` and `summary()` return the same reports as strings.
 
 ### From the command line
 

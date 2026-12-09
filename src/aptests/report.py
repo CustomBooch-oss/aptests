@@ -1,28 +1,42 @@
-"""Tables for reports: one layout, rendered as aligned terminal text, Markdown or HTML."""
+"""Reports in the layout of a journal article: numbered tables with notes and a numbered figure,
+rendered as plain text, Markdown or a standalone HTML page."""
 
 from __future__ import annotations
 
+import datetime
 import html
+import math
+import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from ._common import TestResult
+import numpy as np
 
-TEST_HEADERS = ("Test", "Statistic", "Distribution", "p-value", "", "Null")
-STARS_NOTE = "* p < 0.05, ** p < 0.01."
+from ._common import Array, TestResult
+
+TEST_HEADERS = ("Test", "Statistic", "Distribution", "p-value")
+STARS_NOTE = "* and ** denote significance at the 5% and 1% levels."
 
 
 @dataclass(frozen=True)
 class Table:
-    """A titled table of formatted cells, with notes printed under it."""
+    """A numbered table: caption, column headers, formatted cells and notes.
+
+    ``group`` labels a run of columns, as ``(label, first column, number of columns)``.
+    ``figure`` (SVG, HTML only) is drawn after the table as a numbered figure with ``caption``.
+    """
 
     title: str
     headers: tuple[str, ...] = ()
     rows: list[tuple[str, ...]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    group: tuple[str, int, int] | None = None
+    figure: str = ""
+    caption: str = ""
 
 
 def pvalue(p: float) -> str:
-    return "< 1e-300" if p == 0 else f"{p:.1e}" if p < 1e-4 else f"{p:.4f}"
+    return "<1e-300" if p == 0 else f"{p:.1e}" if p < 1e-4 else f"{p:.4f}"
 
 
 def stars(p: float) -> str:
@@ -31,100 +45,235 @@ def stars(p: float) -> str:
 
 def result_row(res: TestResult) -> tuple[str, ...]:
     dist = res.distribution + ("(" + ", ".join(f"{d:g}" for d in res.df) + ")" if res.df else "")
-    return (res.name, f"{res.statistic:.4g}", dist, pvalue(res.pvalue), stars(res.pvalue), res.null)
+    return (res.name, f"{res.statistic:.2f}{stars(res.pvalue):<2}", dist, pvalue(res.pvalue))
 
 
 def results_table(title: str, results: list[tuple[str, TestResult | str]]) -> Table:
-    """A table of tests; a test given as a string (why it did not run) becomes a note."""
+    """A table of tests. A test given as a string (why it did not run) is listed with a dash and the
+    reason goes into the notes; the null hypotheses are stated in the notes, as in a paper."""
     rows: list[tuple[str, ...]] = []
     notes: list[str] = []
+    nulls: dict[str, list[str]] = {}
     for name, res in results:
         if isinstance(res, str):
-            rows.append((name, "-", "-", "-", "", "not run"))
-            notes.append(f"{name} not run: {res}")
+            rows.append((name, "-", "-", "-"))
+            notes.append(f"{name} could not be computed: {res}.")
         else:
             rows.append(result_row(res))
+            test = res.name.split(",")[0]  # "Beta test, mkt" -> "Beta test"
+            if test not in nulls.setdefault(res.null, []):
+                nulls[res.null].append(test)
+    if nulls:
+        parts = [f"{null} ({', '.join(names)})" for null, names in nulls.items()]
+        notes.insert(0, "Null hypotheses: " + "; ".join(parts) + ".")
     return Table(title, TEST_HEADERS, rows, [*notes, STARS_NOTE])
 
 
-_NUMERIC = {"Statistic", "p-value", "Estimate", "Std. error"}
+def _right(i: int) -> bool:
+    return i > 0  # the first column holds labels, the others numbers or distributions
 
 
-def _right(header: str) -> bool:
-    return header in _NUMERIC or header.startswith("t ")
-
-
-def to_text(title: str, tables: list[Table], *, color: bool = False) -> str:
-    """Aligned plain text; with ``color``, ANSI bold yellow marks significant tests."""
-    out = [title, "=" * len(title)]
-    for t in tables:
-        out += ["", t.title, "-" * len(t.title)]
+def to_text(title: str, tables: list[Table], *, meta: Sequence[str] = (), color: bool = False) -> str:
+    """Aligned plain text; with ``color``, significance stars are shown in bold."""
+    out = [title]
+    if meta:
+        out.append("; ".join(meta))
+    for k, t in enumerate(tables, 1):
+        caption = f"Table {k}. {t.title}"
+        out += ["", caption]
         if t.rows:
-            widths = [max(len(h) or 2, *(len(r[i]) for r in t.rows)) for i, h in enumerate(t.headers)]
+            widths = [max(len(h), *(len(r[i]) for r in t.rows)) for i, h in enumerate(t.headers)]
+            rule = "-" * (sum(widths) + 2 * (len(widths) - 1))
 
-            def line(
-                cells: tuple[str, ...], widths: list[int] = widths, headers: tuple[str, ...] = t.headers
-            ) -> str:
+            def line(cells: tuple[str, ...], widths: list[int] = widths) -> str:
                 parts = []
-                for cell, w, h in zip(cells, widths, headers, strict=True):
-                    text = cell.rjust(w) if _right(h) else cell.ljust(w)
-                    if color and h == "" and cell:
-                        text = f"\x1b[1;33m{text}\x1b[0m"
+                for i, (cell, w) in enumerate(zip(cells, widths, strict=True)):
+                    text = cell.rjust(w) if _right(i) else cell.ljust(w)
+                    if color and cell.endswith("*"):
+                        text = f"\x1b[1m{text}\x1b[0m"
                     parts.append(text)
                 return "  ".join(parts).rstrip()
 
-            out.append(line(t.headers))
-            out.append("  ".join("-" * w for w in widths))
-            out += [line(r) for r in t.rows]
-        out += t.notes
+            out += [
+                rule.replace("-", "="),
+                line(t.headers),
+                rule,
+                *(line(r) for r in t.rows),
+                rule.replace("-", "="),
+            ]
+        if t.notes:
+            out.append("Notes: " + " ".join(t.notes))
     return "\n".join(out)
 
 
-def to_markdown(title: str, tables: list[Table]) -> str:
-    """GitHub-flavoured Markdown, one ``##`` section per table."""
+def _footer() -> str:
+    from importlib.metadata import PackageNotFoundError, version
+
+    try:
+        v = version("aptests")
+    except PackageNotFoundError:  # pragma: no cover - a source tree that was never installed
+        v = "(development)"
+    return f"Computed with aptests {v} on {datetime.date.today().isoformat()}."
+
+
+def to_markdown(title: str, tables: list[Table], *, meta: Sequence[str] = ()) -> str:
+    """Markdown: each table under a bold "Table k." caption, its notes in a paragraph below."""
     out = [f"# {title}"]
-    for t in tables:
-        out += ["", f"## {t.title}"]
+    if meta:
+        out += ["", "; ".join(meta) + "."]
+    for k, t in enumerate(tables, 1):
+        out += ["", f"**Table {k}.** {t.title}"]
         if t.rows:
-            esc = [tuple(c.replace("|", "\\|") for c in r) for r in [t.headers, *t.rows]]
+            esc = [tuple(c.replace("|", "\\|").replace("*", "\\*") for c in r) for r in [t.headers, *t.rows]]
             out += ["", "| " + " | ".join(esc[0]) + " |"]
-            out.append("|" + "|".join("---:" if _right(h) else ":---" for h in t.headers) + "|")
+            out.append("|" + "|".join("---:" if _right(i) else ":---" for i in range(len(t.headers))) + "|")
             out += ["| " + " | ".join(r) + " |" for r in esc[1:]]
         if t.notes:
-            out += ["", *(n + "  " for n in t.notes[:-1]), t.notes[-1]]
+            out += ["", "*Notes:* " + " ".join(t.notes).replace("*", "\\*")]
+    out += ["", f"*{_footer()}*"]
     return "\n".join(out) + "\n"
 
 
-_CSS = (
-    "body{font-family:system-ui,sans-serif;max-width:60rem;margin:2rem auto;padding:0 1rem;color:#222}"
-    "table{border-collapse:collapse;margin:.5rem 0}th,td{padding:.25rem .75rem;border-bottom:1px solid #ddd}"
-    "th{text-align:left}.num{text-align:right;font-variant-numeric:tabular-nums}"
-    "p.note{color:#555;margin:.2rem 0;font-size:.9rem}.sig{font-weight:bold;color:#b45309}"
-)
+def _ticks(lo: float, hi: float) -> list[float]:
+    raw = (hi - lo) / 5
+    mag = 10 ** math.floor(math.log10(raw))
+    step = next(m * mag for m in (1, 2, 2.5, 5, 10) if m * mag >= raw)
+    return [k * step for k in range(math.ceil(lo / step), math.floor(hi / step) + 1)]
 
 
-def to_html(title: str, tables: list[Table]) -> str:
-    """A standalone HTML page with no outside resources."""
+def scatter_svg(fitted: Array, realised: Array, names: Sequence[str]) -> str:
+    """Realised against fitted mean returns (in percent) with the 45-degree line, as an inline SVG
+    in black and white; the three largest pricing errors are labelled."""
+    x, y = 100 * np.asarray(fitted, dtype=float), 100 * np.asarray(realised, dtype=float)
+    lo, hi = float(min(x.min(), y.min())), float(max(x.max(), y.max()))
+    pad = (hi - lo) * 0.08 or 0.1
+    lo, hi = lo - pad, hi + pad
+    size, left, bottom, top, right = 380, 58, 46, 10, 10
+
+    def sx(v: float) -> float:
+        return left + (v - lo) / (hi - lo) * (size - left - right)
+
+    def sy(v: float) -> float:
+        return size - bottom - (v - lo) / (hi - lo) * (size - bottom - top)
+
     e = html.escape
+    x0, x1, y0, y1 = left, size - right, size - bottom, top
+    parts = [
+        f'<svg class="chart" viewBox="0 0 {size} {size}" role="img" '
+        'aria-label="Realised against fitted mean excess returns">',
+        f'<rect class="frame" x="{x0}" y="{y1}" width="{x1 - x0}" height="{y0 - y1}"/>',
+    ]
+    for t in _ticks(lo, hi):
+        label = f"{t:.3g}"
+        parts.append(f'<line class="tick" x1="{x0 - 4}" x2="{x0}" y1="{sy(t):.1f}" y2="{sy(t):.1f}"/>')
+        parts.append(f'<line class="tick" y1="{y0}" y2="{y0 + 4}" x1="{sx(t):.1f}" x2="{sx(t):.1f}"/>')
+        parts.append(f'<text x="{x0 - 7}" y="{sy(t) + 4:.1f}" text-anchor="end">{label}</text>')
+        parts.append(f'<text x="{sx(t):.1f}" y="{y0 + 17}" text-anchor="middle">{label}</text>')
+    parts.append(
+        f'<line class="diag" x1="{sx(lo):.1f}" y1="{sy(lo):.1f}" x2="{sx(hi):.1f}" y2="{sy(hi):.1f}"/>'
+    )
+    for a, b, n in zip(x, y, names, strict=True):
+        parts.append(
+            f'<circle class="pt" cx="{sx(a):.1f}" cy="{sy(b):.1f}" r="3.2"><title>{e(n)}</title></circle>'
+        )
+    placed: list[tuple[float, float]] = []
+    for i in np.argsort(-np.abs(y - x))[:3]:  # label the three largest pricing errors
+        lx, ly = sx(x[i]) + 6, sy(y[i]) - 5
+        while any(abs(ly - py) < 12 and abs(lx - px) < 70 for px, py in placed):
+            ly += 12  # move down until it no longer overlaps an earlier label
+        placed.append((lx, ly))
+        parts.append(f'<text class="lbl" x="{lx:.1f}" y="{ly:.1f}">{e(names[i])}</text>')
+    parts += [
+        f'<text x="{(x0 + x1) / 2}" y="{size - 8}" text-anchor="middle">Fitted mean excess return (%)</text>',
+        f'<text transform="translate(15 {(y0 + y1) / 2}) rotate(-90)" text-anchor="middle">'
+        "Realised mean excess return (%)</text>",
+        "</svg>",
+    ]
+    return "".join(parts)
+
+
+_CSS = """
+body{margin:0;background:#fff;color:#000;font:16px/1.45 "Times New Roman",Times,"Liberation Serif",serif}
+main{max-width:46rem;margin:0 auto;padding:3rem 1.5rem}
+h1{font-size:1.45rem;font-weight:bold;text-align:center;margin:0 0 .4rem}
+.meta{text-align:center;margin:0 0 2.2rem}
+.table{margin:0 0 2.2rem}
+.caption{margin:0 0 .4rem}
+.caption b{font-weight:bold}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+thead tr:first-child th{border-top:1.5px solid #000}
+thead tr:last-child th{border-bottom:.75px solid #000}
+tbody tr:last-child td{border-bottom:1.5px solid #000}
+th{font-weight:normal;padding:.3rem .55rem;text-align:right}
+th.group{text-align:center;border-bottom:.5px solid #000;padding-bottom:.15rem}
+td{padding:.22rem .55rem;text-align:right;white-space:nowrap}
+sup.stars{display:inline-block;width:1.1em;text-align:left}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+th:last-child,td:last-child{padding-right:0}
+.notes{font-size:.85rem;margin:.45rem 0 0;text-align:justify}
+.notes i{font-style:italic}
+figure{margin:0 0 2.2rem;text-align:center}
+figcaption{text-align:left;margin:.4rem 0 0}
+.fignotes{font-size:.85rem;text-align:justify}
+.chart{width:100%;max-width:380px;height:auto}
+.chart text{font:12px "Times New Roman",Times,serif;fill:#000}
+.chart .frame{fill:none;stroke:#000;stroke-width:.8}
+.chart .tick{stroke:#000;stroke-width:.8}
+.chart .diag{stroke:#000;stroke-width:.8;stroke-dasharray:4 3}
+.chart .pt{fill:none;stroke:#000;stroke-width:1}
+.chart .lbl{font-size:10.5px}
+footer{font-size:.8rem;text-align:center;margin-top:2.5rem}
+@media print{main{padding:0;max-width:none}.table,figure{break-inside:avoid}}
+"""
+
+
+def to_html(title: str, tables: list[Table], *, meta: Sequence[str] = ()) -> str:
+    """A standalone HTML page in the layout of a journal article: numbered tables with horizontal
+    rules and notes, and a numbered figure. It needs no outside resources and prints on A4."""
+
+    def e(text: str) -> str:
+        text = html.escape(text.rstrip()).replace("R^2", "R<sup>2</sup>")
+        return re.sub(r"\*{1,2}", lambda m: f"<sup>{m.group()}</sup>", text)  # significance stars
+
     out = [
         "<!DOCTYPE html>",
         '<html lang="en"><head><meta charset="utf-8">',
-        f"<title>{e(title)}</title><style>{_CSS}</style></head><body>",
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        f"<title>{html.escape(title)}</title><style>{_CSS}</style></head><body><main>",
         f"<h1>{e(title)}</h1>",
     ]
-    for t in tables:
-        out.append(f"<h2>{e(t.title)}</h2>")
+    if meta:
+        out.append(f'<p class="meta">{e("; ".join(meta))}</p>')
+    figures = 0
+    for k, t in enumerate(tables, 1):
+        out.append(f'<div class="table"><p class="caption"><b>Table {k}.</b> {e(t.title)}</p>')
         if t.rows:
-            out.append(
-                "<table><thead><tr>" + "".join(f"<th>{e(h)}</th>" for h in t.headers) + "</tr></thead><tbody>"
-            )
+            out.append("<table><thead>")
+            if t.group:
+                label, first, span = t.group
+                cells = ["<th></th>"] * first + [f'<th class="group" colspan="{span}">{e(label)}</th>']
+                cells += ["<th></th>"] * (len(t.headers) - first - span)
+                out.append("<tr>" + "".join(cells) + "</tr>")
+            out.append("<tr>" + "".join(f"<th>{e(h)}</th>" for h in t.headers) + "</tr></thead><tbody>")
+            stat = t.headers.index("Statistic") if "Statistic" in t.headers else -1
             for r in t.rows:
                 cells = []
-                for c, h in zip(r, t.headers, strict=True):
-                    cls = "num" if _right(h) else "sig" if h == "" and c else ""
-                    cells.append(f'<td class="{cls}">{e(c)}</td>' if cls else f"<td>{e(c)}</td>")
+                for i, c in enumerate(r):
+                    if i == stat:  # a fixed slot for the stars keeps the decimals aligned
+                        num = c.rstrip().rstrip("*")
+                        mark = c.rstrip()[len(num) :]
+                        cells.append(f'<td>{html.escape(num)}<sup class="stars">{mark}</sup></td>')
+                    else:
+                        cells.append(f"<td>{e(c)}</td>")
                 out.append("<tr>" + "".join(cells) + "</tr>")
             out.append("</tbody></table>")
-        out += [f'<p class="note">{e(n)}</p>' for n in t.notes]
-    out.append("</body></html>")
+        if t.notes:
+            out.append(f'<p class="notes"><i>Notes:</i> {e(" ".join(t.notes))}</p>')
+        out.append("</div>")
+        if t.figure:
+            figures += 1
+            out.append(
+                f"<figure>{t.figure}<figcaption><b>Figure {figures}.</b> {e(t.caption)}</figcaption></figure>"
+            )
+    out.append(f"<footer>{e(_footer())}</footer></main></body></html>")
     return "\n".join(out) + "\n"

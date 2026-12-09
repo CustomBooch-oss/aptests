@@ -308,7 +308,7 @@ def csrt(
     g = (r @ p_perp) * y[:, None]
     e1 = p_perp.T @ res.pricing_errors
     q = float(e1 @ np.linalg.solve(_long_run(g - g.mean(axis=0), lags), e1))
-    null = "the model prices the test assets exactly (pricing errors are zero)"
+    null = "pricing errors = 0"
     if robust:
         return TestResult("Robust CSRT", t * q, float(stats.chi2.sf(t * q, df)), "chi2", (float(df),), null)
     stat = q * (t - n + 1) / df

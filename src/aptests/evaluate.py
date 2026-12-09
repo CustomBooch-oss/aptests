@@ -25,6 +25,13 @@ __all__ = ["Evaluation", "evaluate"]
 
 R = TypeVar("R")
 
+_SE_LABELS = {
+    "fama_macbeth": "FM",
+    "shanken": "Shanken",
+    "robust": "Robust",
+    "misspecification_robust": "Misspec.-robust",
+}
+
 
 @dataclass(frozen=True)
 class Evaluation:
@@ -44,87 +51,118 @@ class Evaluation:
 
     def _tables(self) -> list[report.Table]:
         alpha = report.results_table(
-            "Do the factors price the test assets?",
-            [
-                ("GRS", self.grs),
-                ("Pesaran-Yamagata", self.pesaran_yamagata),
-                ("Shanken CSRT", self.csrt),
-            ],
+            "Tests of zero pricing errors",
+            [("GRS", self.grs), ("Pesaran-Yamagata", self.pesaran_yamagata), ("Shanken CSRT", self.csrt)],
         )
         b = self.bayes_alpha_test
         alpha.notes.insert(
             -1,
-            f"Barillas-Shanken not run: {b}"
+            f"Barillas-Shanken Bayesian test could not be computed: {b}."
             if isinstance(b, str)
-            else f"Barillas-Shanken Bayes factor (alpha = 0 / alpha free) = {b.bayes_factor:.3g}, "
-            f"posterior P(alpha = 0) = {b.posterior_null:.3g}",
+            else f"Barillas-Shanken (2018) Bayes factor for alpha = 0 against unrestricted alphas: "
+            f"{b.bayes_factor:.3g}; posterior probability of alpha = 0: {b.posterior_null:.3g}.",
         )
         betas = self.beta_test
         ident = report.results_table(
-            "Are the risk premia identified?",
+            "Tests of identification",
             ([("Beta test", betas)] if isinstance(betas, str) else [(x.name, x) for x in betas])
             + [("Kleibergen-Paap rank test", self.rank_test)],
         )
         fm = self.fama_macbeth
         if isinstance(fm, str):
-            premia = report.Table("Risk premia (Fama-MacBeth)", notes=[f"Fama-MacBeth not run: {fm}"])
+            premia = report.Table("Fama-MacBeth risk premia", notes=[f"Could not be computed: {fm}."])
         else:
+            x = np.column_stack([np.ones(len(fm.betas)), fm.betas]) if fm.names[0] == "const" else fm.betas
+            fitted = x @ fm.risk_premia
             premia = report.Table(
-                "Risk premia (Fama-MacBeth)",
-                ("Name", "Estimate", *(f"t {k}" for k in SE_TYPES)),
+                "Fama-MacBeth risk premia",
+                ("", "Estimate", *(_SE_LABELS[k] for k in SE_TYPES)),
                 [
-                    (n, f"{fm.risk_premia[i]:.4g}", *(f"{fm.tstats(k)[i]:.2f}" for k in SE_TYPES))
+                    (
+                        "Constant" if n == "const" else n,
+                        f"{fm.risk_premia[i]:.4f}",
+                        *(f"({fm.tstats(k)[i]:.2f})" for k in SE_TYPES),
+                    )
                     for i, n in enumerate(fm.names)
                 ],
                 [
-                    f"{fm.weighting.upper()} weights; cross-sectional R^2 = {fm.rsquared:.3f} "
-                    f"(std. error {fm.rsquared_std_error:.3f}). t-statistics by standard-error type; "
-                    "report misspecification_robust unless the model is believed exact."
+                    f"Two-pass cross-sectional regression with {fm.weighting.upper()} weights on "
+                    f"{len(fm.asset_names)} test assets. t-statistics in parentheses, by type of standard "
+                    "error: Fama-MacBeth (1973), Shanken (1992), heteroskedasticity-robust (GMM), and "
+                    "misspecification-robust (Kan, Robotti and Shanken 2013). Cross-sectional R^2 = "
+                    f"{fm.rsquared:.3f} (standard error {fm.rsquared_std_error:.3f})."
                 ],
+                group=("t-statistic", 2, len(SE_TYPES)),
+                figure=report.scatter_svg(fitted, fitted + fm.pricing_errors, fm.asset_names),
+                caption="Realised against fitted mean excess returns of the test assets. Fitted values "
+                "are from the two-pass regression in Table 3; the dashed line is the 45-degree line, and "
+                "the vertical distance from it is the pricing error. The three largest pricing errors "
+                "are labelled.",
             )
         hj = self.hj_distance
         if isinstance(hj, str):
-            sdf = [report.Table("Hansen-Jagannathan distance", notes=[f"HJ distance not run: {hj}"])]
+            sdf = [report.Table("Hansen-Jagannathan distance", notes=[f"Could not be computed: {hj}."])]
         else:
             se = hj.std_errors()
+            hj_table = report.results_table("Hansen-Jagannathan distance", [("", hj.test)])
+            hj_table.notes.insert(0, f"Sample distance: {hj.distance:.4f}.")
             sdf = [
-                report.results_table(f"Hansen-Jagannathan distance = {hj.distance:.4f}", [("", hj.test)]),
+                hj_table,
                 report.Table(
-                    "SDF coefficients",
-                    ("Name", "Estimate", "Std. error", "t misspecification_robust"),
+                    "Stochastic discount factor coefficients",
+                    ("", "Estimate", "Standard error", "t-statistic"),
                     [
-                        (n, f"{v:.4g}", f"{e:.3g}", f"{v / e:.2f}")
+                        ("Constant" if n == "const" else n, f"{v:.4f}", f"{e:.4f}", f"{v / e:.2f}")
                         for n, v, e in zip(hj.names, hj.params, se, strict=True)
+                    ],
+                    [
+                        "Linear SDF m = b0 + b'f estimated by minimising the HJ distance; "
+                        "misspecification-robust standard errors (Kan and Robotti 2009)."
                     ],
                 ),
             ]
         return [alpha, ident, premia, *sdf]
 
-    @property
-    def _title(self) -> str:
-        return f"Model evaluation: {self.n_factors} factors, {self.n_assets} test assets, {self.nobs} periods"
+    def _meta(self) -> list[str]:
+        fm = self.fama_macbeth
+        names = "" if isinstance(fm, str) else ": " + ", ".join(n for n in fm.names if n != "const")
+        k = self.n_factors
+        return [
+            f"{k} factor{'s' if k != 1 else ''}{names}",
+            f"{self.n_assets} test assets",
+            f"T = {self.nobs}",
+        ]
+
+    def _render(self, fmt: str, color: bool = False) -> str:
+        title, tables, meta = "Evaluation of a linear factor model", self._tables(), self._meta()
+        if fmt == "html":
+            return report.to_html(title, tables, meta=meta)
+        if fmt == "markdown":
+            return report.to_markdown(title, tables, meta=meta)
+        return report.to_text(title, tables, meta=meta, color=color)
 
     def summary(self) -> str:
-        """A text report of every test, as aligned tables."""
-        return report.to_text(self._title, self._tables())
+        """A text report: every test as numbered tables with notes."""
+        return self._render("text")
 
     def to_markdown(self) -> str:
         """The report as Markdown, one section per table."""
-        return report.to_markdown(self._title, self._tables())
+        return self._render("markdown")
 
     def to_html(self) -> str:
-        """The report as a standalone HTML page."""
-        return report.to_html(self._title, self._tables())
+        """The report as a standalone HTML page laid out like a journal article: numbered tables
+        and a figure of realised against fitted mean returns. It needs no outside resources."""
+        return self._render("html")
 
     def show(self, *, color: bool | None = None) -> None:
-        """Print the report; significant results are highlighted when the output is a terminal.
+        """Print the report; significant statistics are shown in bold when the output is a terminal.
 
-        ``color=None`` highlights only when standard output is a terminal and the ``NO_COLOR``
+        ``color=None`` uses bold only when standard output is a terminal and the ``NO_COLOR``
         environment variable is not set.
         """
         if color is None:
             color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
-        print(report.to_text(self._title, self._tables(), color=color))
+        print(self._render("text", color))
 
     def save(self, path: str | os.PathLike[str]) -> None:
         """Write the report to ``path``: HTML for ``.html``/``.htm``, Markdown for ``.md``, text otherwise."""
