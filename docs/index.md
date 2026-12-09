@@ -27,7 +27,7 @@ result = apt.grs(factors, portfolios)
 print(result.statistic, result.pvalue)
 ```
 
-New here? Start with [Getting started](getting-started.md), then [Which test do I need?](choosing-a-test.md).
+New here? Start with [Getting started](getting-started.md), then [Which test do I need?](choosing-a-test.md). Testing a factor of your own? Follow the [tutorial](tutorial-new-factor.md).
 
 ## Why use it
 

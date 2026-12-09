@@ -31,6 +31,7 @@ nav:
       - Bayesian alpha test: guide/bayesian.md
       - Sharpe ratios: guide/sharpe.md
       - Multiple testing and the factor zoo: guide/multiple-testing.md
+  - "Tutorial: testing a new factor": tutorial-new-factor.md
   - "Example: Fama-French 25 portfolios": fama-french.md
   - How it is validated: validation.md
   - API reference: api.md
