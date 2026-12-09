@@ -18,7 +18,7 @@ Fixes found by stress-testing every function on degenerate data:
 - `fama_macbeth` refuses betas that are exactly collinear with the intercept, and GLS weights when T <= N.
 - Pandas inputs with different indexes raise instead of being paired by position.
 - `weighted_chi2_sf` refuses negative weights, which it silently dropped; `hj_distance` refuses all-zero prices and singular second-moment matrices; `bayes_alpha_test` no longer overflows for very large Bayes factors.
-- Non-integer `lags` or `bootstrap` raise a `TypeError` with a clear message; `TwoPassResult.se` raises a `ValueError` naming the valid types for an unknown one; `pesaran_yamagata` checks `threshold_p`.
+- Non-integer `lags` or `bootstrap` raise a `TypeError` with a clear message; `std_errors(kind)` raises a `ValueError` naming the valid types for an unknown one; `pesaran_yamagata` checks `threshold_p`.
 
 Added:
 
@@ -44,7 +44,7 @@ Added:
 - `SE_TYPES` is exported; `SharpeResult.to_frame()`.
 - `CONTRIBUTING.md` with the naming and API conventions, enforced by `tests/test_api.py` and `tests/test_degenerate.py`.
 - `evaluate`: runs the alpha tests, the identification tests, Fama-MacBeth and (given `risk_free`) the HJ distance, and reports them in one `summary()`; a test that cannot run on the data is reported with the reason.
-- Bootstrap p-values (`bootstrap=` draws, `seed=`): wild bootstrap for `beta_test(robust=True)` and `rank_test`, block bootstrap for `hj_distance`.
+- Bootstrap p-values (`bootstrap=` draws, `rng=`): wild bootstrap for `beta_test(robust=True)` and `rank_test`, block bootstrap for `hj_distance`.
 - Column names of pandas and Polars inputs (and named Series) are carried into the results; `summary()` on `TwoPassResult`, `HJResult`, `BayesAlphaResult` and `SharpeResult`; `TwoPassResult.to_frame()` returns a pandas DataFrame; `str(TestResult)` is one readable line.
 - `dropna=True` on every test drops periods with missing values instead of raising.
 - Docs: guides to useless factors and identification, Sharpe ratios, and multiple testing; a tutorial on testing a new factor; the Fama-French example reports the identification tests.
