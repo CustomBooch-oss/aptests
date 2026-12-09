@@ -29,6 +29,7 @@ Added:
 - `hj_distance_test`: Kan-Robotti (2009) comparison of two linear SDFs by their HJ distances (Wald test of the extra SDF coefficients when nested, z test otherwise).
 - `HJResult.cov` with `std_errors(kind)`, `tstats`, `pvalues` and `conf_int`: robust and misspecification-robust standard errors of the SDF coefficients (Kan-Robotti 2009; Gospodinov-Kan-Robotti 2014). `summary()` shows them.
 - `huberman_kandel(robust=True, lags=...)`: Kan-Zhou (2012) GMM Wald spanning test, robust to non-normality, heteroskedasticity and (with `lags`) autocorrelation.
+- Testing: two-pass standard errors, the R-squared standard error, GRS and the robust beta test are checked against Julian Thimme's independent implementation (to 1e-15).
 - Testing: results on Kenneth French's data stored and compared on every change (`scripts/real_data.py`, data hashed, never stored); every function's results checked to be unchanged when assets or periods are reordered; CI on macOS and on the oldest supported numpy, scipy and pandas; a weekly job runs the full simulations, which now fail outside their bands.
 - `adjust_pvalues`: Bonferroni, Holm, Benjamini-Hochberg and Benjamini-Yekutieli adjustments for testing many factors or strategies.
 - `SE_TYPES` is exported; `SharpeResult.to_frame()`.
