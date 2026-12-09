@@ -127,3 +127,94 @@ def test_misspecification_robust_errors_of_the_sdf_coefficients_match_the_jackkn
     assert res.conf_int().shape == (3, 2)
     with pytest.raises(ValueError, match="misspecification_robust"):
         res.std_errors("shanken")
+
+
+def _priced(t: int, rng: np.random.Generator, n: int = 8, b: float = 3.0) -> tuple[np.ndarray, np.ndarray]:
+    """Excess returns that m = 1 - b (f - Ef) prices exactly in population: E[R] = cov(R, f) b."""
+    mu, sd = 0.006, 0.045
+    beta = rng.uniform(0.5, 1.5, n)
+    f = mu + sd * rng.standard_normal((t, 1))
+    return beta * sd**2 * b + (f - mu) @ beta[None, :] + 0.03 * rng.standard_normal((t, n)), f
+
+
+def _misspecified(seed: int, k: int = 2) -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(seed)
+    f = 0.006 + 0.045 * rng.standard_normal((300, k))
+    noise = 0.03 * rng.standard_normal((300, 8))
+    return 0.003 * rng.standard_normal(8) + f @ rng.uniform(0.3, 1.5, (k, 8)) + noise, f
+
+
+def _weighted_sdf(r: np.ndarray, f: np.ndarray, p: np.ndarray, weighting: str, intercept: bool) -> np.ndarray:
+    """The sdf_gmm estimate with every sample moment weighted by the observation weights p."""
+    rc, fc = r - p @ r, f - p @ f
+    d = (rc * p[:, None]).T @ fc
+    x = np.hstack([np.ones((r.shape[1], 1)), d]) if intercept else d
+    w = np.linalg.inv((rc * p[:, None]).T @ rc) if weighting == "gls" else np.eye(r.shape[1])
+    return np.linalg.solve(x.T @ w @ x, x.T @ w @ (p @ r))
+
+
+@pytest.mark.parametrize("weighting", ["ols", "gls"])
+@pytest.mark.parametrize("intercept", [True, False])
+def test_misspecification_robust_sdf_errors_are_the_variance_of_the_numerical_influence_functions(
+    weighting: str, intercept: bool
+) -> None:
+    r, f = _misspecified(21)
+    t, eps = r.shape[0], 1e-6
+    res = apt.sdf_gmm(r, f, weighting=weighting, intercept=intercept)
+    base = np.full(t, 1 / t)
+    # influence of observation i: derivative of the estimate along (1 - eps) p + eps delta_i
+    psi = np.array(
+        [
+            (_weighted_sdf(r, f, (1 - eps) * base + eps * one, weighting, intercept) - res.params) / eps
+            for one in np.eye(t)
+        ]
+    )
+    np.testing.assert_allclose(res.std_errors(), np.sqrt(np.diag(psi.T @ psi)) / t, rtol=1e-4)
+    assert not np.allclose(res.std_errors("robust"), res.std_errors(), rtol=1e-3)
+
+
+@pytest.mark.parametrize("intercept", [True, False])
+def test_robust_sdf_errors_and_j_match_the_textbook_gmm_formulas(intercept: bool) -> None:
+    # Cochrane (2005, ch. 11 and 13): moments [R_t m_t - alpha; f_t - mu], a = [d'(W = I), 0; 0, I].
+    r, f = _misspecified(22)
+    t, n = r.shape
+    k = f.shape[1]
+    res = apt.sdf_gmm(r, f, intercept=intercept)
+    p = k + int(intercept)
+    b, mu = res.params[int(intercept) :], f.mean(axis=0)
+    u = np.hstack([r * (1 - (f - mu) @ b)[:, None] - (res.params[0] if intercept else 0.0), f - mu])
+    u = u - u.mean(axis=0)
+    s = u.T @ u / t
+    d = (r - r.mean(axis=0)).T @ (f - mu) / t
+    x = np.hstack([np.ones((n, 1)), d]) if intercept else d
+    jac = np.block([[-x, np.outer(r.mean(axis=0), b)], [np.zeros((k, p)), -np.eye(k)]])
+    a = np.block([[x.T, np.zeros((p, k))], [np.zeros((k, n)), np.eye(k)]])
+    inv = np.linalg.inv(a @ jac)
+    np.testing.assert_allclose(res.cov["robust"], (inv @ a @ s @ a.T @ inv.T / t)[:p, :p], rtol=1e-10)
+    proj = (np.eye(n + k) - jac @ inv @ a)[:n]
+    j = t * res.pricing_errors @ np.linalg.pinv(proj @ s @ proj.T, rcond=1e-10) @ res.pricing_errors
+    assert res.test.statistic == pytest.approx(j, rel=1e-8)
+    assert res.test.df == (n - p,)
+
+
+def test_gmm_sdf_tests_have_roughly_correct_size() -> None:
+    rng = np.random.default_rng(23)
+    j, t_b = [], []
+    for _ in range(400):
+        r, f = _priced(600, rng)
+        res = apt.sdf_gmm(r, f, intercept=False)
+        j.append(res.test.pvalue)
+        t_b.append((res.params[0] - 3.0) / res.std_errors("robust")[0])
+    assert 0.02 <= np.mean(np.array(j) < 0.05) <= 0.09
+    assert 0.02 <= np.mean(np.abs(t_b) > 1.96) <= 0.09
+
+
+def test_gmm_sdf_rejects_mispricing_and_reports_premia() -> None:
+    rng = np.random.default_rng(24)
+    r, f = _priced(600, rng)
+    res = apt.sdf_gmm(r, f)
+    assert res.risk_premia == pytest.approx(f.var() * res.params[1:])
+    assert res.names == ["alpha", "factor_0"]
+    assert "GMM J test" in res.summary()
+    assert apt.sdf_gmm(r + np.linspace(-0.01, 0.01, 8), f).test.pvalue < 1e-4
+    assert apt.sdf_gmm(r, f, lags=3).test.statistic != res.test.statistic

@@ -1,12 +1,13 @@
-"""Hansen-Jagannathan distance of a linear stochastic discount factor."""
+"""Linear stochastic discount factors: the Hansen-Jagannathan distance and GMM estimation."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
-from scipy import integrate
+from scipy import integrate, stats
 
 from . import _bootstrap
 from ._common import (
@@ -17,12 +18,13 @@ from ._common import (
     as_matrix,
     check_lags,
     check_regressors,
+    check_returns,
     column_names,
     paired,
 )
 from .two_pass import _long_run
 
-__all__ = ["HJResult", "hj_distance", "weighted_chi2_sf"]
+__all__ = ["HJResult", "SDFResult", "hj_distance", "sdf_gmm", "weighted_chi2_sf"]
 
 
 def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
@@ -203,3 +205,122 @@ def hj_distance(
     return HJResult(
         float(np.sqrt(delta2)), lam, test, weights, t, ["const", *column_names(factors, k, "factor")], cov
     )
+
+
+@dataclass(frozen=True)
+class SDFResult(Estimates):
+    r"""GMM estimate of the SDF \(m_t = 1 - b'(f_t - E f_t)\) for excess returns.
+
+    ``params`` are \(b\), preceded by the common pricing error \(\alpha\) when ``intercept=True``.
+    ``cov`` maps ``"robust"`` (correctly specified SDF; heteroskedasticity- and, with ``lags``,
+    autocorrelation-robust) and ``"misspecification_robust"`` (also valid when the model misprices
+    the assets, Gospodinov, Kan and Robotti 2014) to the covariance of ``params``. ``risk_premia``
+    are the implied factor risk premia \(\lambda = \Sigma_f b\), and ``pricing_errors`` are
+    \(\bar R - \hat d\,\hat b\) (with \(\hat\alpha\) included). ``test`` is the test of the
+    over-identifying restrictions.
+    """
+
+    params: Array
+    risk_premia: Array
+    pricing_errors: Array
+    test: TestResult
+    nobs: int
+    names: list[str]
+    cov: dict[str, Array]
+
+    def _estimates(self) -> Array:
+        return self.params
+
+    def summary(self) -> str:
+        """A text summary: the SDF coefficients, the implied risk premia and the test."""
+        se = self.std_errors()
+        coefs = "  ".join(
+            f"{n} = {v:.4g} (se {s:.3g})" for n, v, s in zip(self.names, self.params, se, strict=True)
+        )
+        names = self.names[len(self.names) - len(self.risk_premia) :]
+        premia = "  ".join(f"{n} = {v:.4g}" for n, v in zip(names, self.risk_premia, strict=True))
+        return (
+            f"GMM SDF, m = 1 - b'(f - Ef) (T = {self.nobs})\n"
+            f"Coefficients: {coefs}\nImplied risk premia: {premia}\n{self.test}"
+        )
+
+
+def sdf_gmm(
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    weighting: Literal["ols", "gls"] = "ols",
+    intercept: bool = True,
+    lags: Lags = 0,
+    dropna: bool = False,
+) -> SDFResult:
+    r"""GMM estimate of the linear SDF \(m_t = 1 - b'(f_t - \mu)\) on excess returns (Cochrane 2005, ch. 13).
+
+    The moments are \(E[R_t m_t] = \alpha\,1_N\) and \(E[f_t] = \mu\). With \(\hat\mu = \bar f\)
+    the estimate is a cross-sectional regression of mean returns on the covariances
+    \(\hat d = \widehat{\mathrm{cov}}(R_t, f_t)\):
+
+    \[ [\hat\alpha, \hat b']' = (X' W X)^{-1} X' W \bar R, \qquad X = [1_N, \hat d], \]
+
+    where \(\alpha\), the common pricing error of Burnside (2011), is left out with
+    ``intercept=False``. ``weighting="ols"`` uses \(W = I\) and ``"gls"`` uses
+    \(W = \hat V_R^{-1}\), the inverse covariance of the returns, as in Gospodinov, Kan and
+    Robotti (2014). The implied risk premia are \(\lambda = \Sigma_f b\).
+
+    Standard errors come from the influence functions of the estimates, which account for the
+    estimation of \(\mu\), \(d\) and (for GLS) \(W\). The ``"misspecification_robust"`` ones add
+    the terms that vanish only when the model prices the assets exactly (Gospodinov, Kan and
+    Robotti 2014). The test of the over-identifying restrictions is
+
+    \[ J = T\,\hat e' \hat\Omega^{+} \hat e \sim \chi^2_{N - P}, \]
+
+    where \(\hat e\) are the pricing errors, \(\hat\Omega\) their asymptotic covariance and
+    \(P\) the number of parameters (Cochrane 2005, ch. 11).
+    """
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    t, k = f.shape
+    n = r.shape[1]
+    p = k + int(intercept)
+    if weighting not in ("ols", "gls"):
+        raise ValueError("weighting must be 'ols' or 'gls'")
+    if n <= p:
+        raise ValueError(f"sdf_gmm needs more test assets than parameters: N={n} <= {p}")
+    check_lags(lags)
+    check_regressors(f, "factors")
+    rc, fc = r - r.mean(axis=0), f - f.mean(axis=0)
+    if weighting == "gls":
+        if t <= n:
+            raise ValueError(f"GLS weights need T > N to invert the return covariance; got T={t}, N={n}")
+        check_returns(r, "test_assets")
+    d = rc.T @ fc / t
+    x = np.hstack([np.ones((n, 1)), d]) if intercept else d
+    if np.linalg.matrix_rank(x / np.abs(x).max(axis=0)) < p:
+        raise ValueError(
+            "the covariances of the test assets with the factors are collinear"
+            + (" with the intercept" if intercept else "")
+            + ", so b is not identified (see rank_test)"
+        )
+    w = np.linalg.inv(rc.T @ rc / t) if weighting == "gls" else np.eye(n)
+    h_inv = np.linalg.inv(x.T @ w @ x)
+    params = h_inv @ x.T @ w @ r.mean(axis=0)
+    b = params[int(intercept) :]
+    err = r.mean(axis=0) - x @ params
+
+    # Influence functions (rows) of the estimates: perturbing the mean returns and d gives
+    # rc_t m_t + d b; the misspecification terms come from d (and, for GLS, W) times W e.
+    core = rc * (1.0 - fc @ b)[:, None] + d @ b
+    psi = core @ w @ x @ h_inv
+    u = rc @ (w @ err)
+    extra = fc @ h_inv[int(intercept) :] - (rc @ w @ x @ h_inv if weighting == "gls" else 0.0)
+    psi_mis = psi + extra * u[:, None]
+    cov = {
+        "robust": _long_run(psi - psi.mean(axis=0), lags) / t,
+        "misspecification_robust": _long_run(psi_mis - psi_mis.mean(axis=0), lags) / t,
+    }
+    phi = core - psi @ x.T  # influence functions of the pricing errors
+    omega = _long_run(phi - phi.mean(axis=0), lags)
+    stat = float(t * err @ np.linalg.pinv(omega, rcond=1e-10, hermitian=True) @ err)
+    null = "E[R m] = alpha" if intercept else "E[R m] = 0"
+    test = TestResult("GMM J test", stat, float(stats.chi2.sf(stat, n - p)), "chi2", (n - p,), null)
+    names = column_names(factors, k, "factor")
+    return SDFResult(params, fc.T @ fc / t @ b, err, test, t, (["alpha"] if intercept else []) + names, cov)

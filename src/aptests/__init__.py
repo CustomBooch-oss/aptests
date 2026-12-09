@@ -13,7 +13,7 @@ from .compare import hj_distance_test, rsquared_test, sharpe_model_test
 from .evaluate import Evaluation, evaluate
 from .identification import beta_test, premia_confidence_set, premia_test, rank_test
 from .multiple import adjust_pvalues
-from .sdf import HJResult, hj_distance, weighted_chi2_sf
+from .sdf import HJResult, SDFResult, hj_distance, sdf_gmm, weighted_chi2_sf
 from .sharpe import SharpeResult, sharpe_ratio, sharpe_test
 from .spanning import (
     AlphaResult,
@@ -36,6 +36,7 @@ __all__ = [
     "BayesAlphaResult",
     "Evaluation",
     "HJResult",
+    "SDFResult",
     "SharpeResult",
     "TestResult",
     "TwoPassResult",
@@ -58,6 +59,7 @@ __all__ = [
     "premia_test",
     "rank_test",
     "rsquared_test",
+    "sdf_gmm",
     "sharpe_model_test",
     "sharpe_ratio",
     "sharpe_test",

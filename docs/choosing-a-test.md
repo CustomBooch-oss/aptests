@@ -49,7 +49,7 @@ To compare two models by how well they price the same test assets, nested or not
 
 ## "How far is my SDF from pricing the assets?"
 
-Use [`hj_distance`](guide/hj-distance.md). The Hansen-Jagannathan distance compares models with different factors on the same assets, and comes with a specification test.
+Use [`hj_distance`](guide/hj-distance.md). The Hansen-Jagannathan distance compares models with different factors on the same assets, and comes with a specification test. To estimate the SDF in the textbook form m = 1 - b'(f - Ef) on excess returns, with its J test, use [`sdf_gmm`](guide/sdf-gmm.md).
 
 ## "Is this strategy's Sharpe ratio really higher?"
 

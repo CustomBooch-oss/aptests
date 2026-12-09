@@ -87,6 +87,19 @@ def main() -> None:
             res = omnibus_kz(r, f, method, lam)
             out[str(seed)][key] = real(res["Test"])
             out[str(seed)][key + "_p"] = real(res["pval"])
+        # GMM SDF m = 1 - b'(f - Ef), 0 lags, first factor only (with two factors its 6.01 and 6.02
+        # stop on an unbound variable, and its 6.03 and 6.04 t-statistics take an element-wise square
+        # root of the covariance matrix).
+        f1 = f[:, :1]
+        for key, method, fields in [
+            ("sdf_ols_noint", 6.01, ("b",)),
+            ("sdf_ols", 6.02, ("b", "T")),
+            ("sdf_gls_noint", 6.03, ("b", "T")),
+            ("sdf_gls_noint_mis", 6.04, ("T",)),
+        ]:
+            res = omnibus0(r, f1, method)
+            for field in fields:
+                out[str(seed)][f"{key}_{field.lower()}"] = real(res[field])
     OUT.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
     shutil.rmtree(lag0)
     print(f"wrote {OUT}")

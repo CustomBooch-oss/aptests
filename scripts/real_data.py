@@ -154,6 +154,13 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
                 out[f"hj/{tag}/{j}.lambda"] = lam
                 for kind in hj.cov:
                     out[f"hj/{tag}/{j}.se_{kind}"] = hj.std_errors(kind)[j]
+            for weighting in ["ols", "gls"]:
+                sdf = apt.sdf_gmm(r, f, weighting=weighting, lags=3)
+                put(f"sdf_{weighting}/{tag}", sdf.test)
+                for j, b in enumerate(sdf.params):
+                    out[f"sdf_{weighting}/{tag}/{j}.b"] = b
+                    for kind in sdf.cov:
+                        out[f"sdf_{weighting}/{tag}/{j}.se_{kind}"] = sdf.std_errors(kind)[j]
         put(f"rank_boot/ff3/{aname}", apt.rank_test(r, d["ff3"], bootstrap=199, rng=0))
         mkt_mom = d["carhart"][:, [0, 3]]
         for weighting in ["ols", "gls"]:

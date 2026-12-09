@@ -65,3 +65,20 @@ def test_kleibergen_premia_tests_match_thimme(seed: str) -> None:
     assert apt.premia_test(r, f, PREMIA, method="jgls", intercept=False).statistic == pytest.approx(
         ref["jgls_f"][0], rel=1e-10
     )
+
+
+@pytest.mark.parametrize("seed", sorted(REF))
+def test_gmm_sdf_matches_thimme(seed: str) -> None:
+    r, f = panel(int(seed))
+    f = f[:, :1]
+    ref = REF[seed]
+    ols = apt.sdf_gmm(r, f)
+    np.testing.assert_allclose(ols.params, ref["sdf_ols_b"], rtol=1e-12)
+    np.testing.assert_allclose(ols.tstats("robust"), ref["sdf_ols_t"], rtol=1e-10)
+    gls = apt.sdf_gmm(r, f, weighting="gls", intercept=False)
+    np.testing.assert_allclose(gls.params, ref["sdf_gls_noint_b"], rtol=1e-12)
+    np.testing.assert_allclose(gls.tstats("robust"), ref["sdf_gls_noint_t"], rtol=1e-10)
+    np.testing.assert_allclose(gls.tstats(), ref["sdf_gls_noint_mis_t"], rtol=1e-10)
+    # Without the common pricing error and with W = I only b is compared: Thimme's standard error
+    # transposes one factor of the sandwich, (a'D)^-1 a'Sa (a'D)^-1, which matters with the mean block.
+    np.testing.assert_allclose(apt.sdf_gmm(r, f, intercept=False).params, ref["sdf_ols_noint_b"], rtol=1e-12)

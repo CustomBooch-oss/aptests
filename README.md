@@ -14,6 +14,7 @@ Asset-pricing tests in Python: the standard checks of a factor model, validated 
 | Is a factor useless, or are the premia not identified? | `beta_test` (exact F, or robust Wald), `rank_test` (Kleibergen-Paap rank test of `[1, B]`), `premia_test` and `premia_confidence_set` (Anderson-Rubin-type premia test, valid for weak factors, and Kleibergen's GLS-LM, FM-LM, J and CLR tests with exact small-sample versions) |
 | Which of two models prices the assets better? | `rsquared_test` (cross-sectional R-squared, Kan-Robotti-Shanken), `hj_distance_test` (HJ distance, Kan-Robotti), `sharpe_model_test` (maximum Sharpe ratio of traded factors, Barillas-Kan-Robotti-Shanken); nested or non-nested |
 | How far is a linear SDF from pricing the assets? | `hj_distance`: Hansen-Jagannathan distance, the Jagannathan-Wang test, and misspecification-robust standard errors of the SDF coefficients |
+| What are the SDF loadings b in m = 1 - b'(f - Ef)? | `sdf_gmm`: GMM on excess returns (Cochrane), with Burnside's common pricing error, OLS or GLS weights, misspecification-robust standard errors (Gospodinov-Kan-Robotti) and the J test |
 | Is one Sharpe ratio higher than another, and how precise is each? | `sharpe_ratio` (robust confidence intervals), `sharpe_test` (Ledoit-Wolf test of a difference) |
 | Many factors or strategies tested at once? | `adjust_pvalues`: Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli |
 | How strongly do the data favour the model, given a prior on mispricing? | `bayes_alpha_test`: Barillas-Shanken (2018) Bayes factor and posterior probability; also compares nested models |
@@ -120,6 +121,7 @@ Fast versions of these checks run in `tests/` on every commit. The full-size sim
 - **Robust spanning.** For one test asset, `huberman_kandel(robust=True)` equals statsmodels' HC0 and HAC Wald tests of the two spanning restrictions to `1e-12`; its size was 5.4% with heteroskedastic errors (N = 4, T = 600).
 
 - **HJ distance.** The distance matches direct numerical minimisation. The Imhof p-values match the exact chi-square and simulated weighted sums. The misspecification-robust standard errors of the SDF coefficients match the jackknife within 0.3% at `T = 2000`. The Jagannathan-Wang test's size is 5.2% at the 5% level at `T = 3000`; it over-rejects slightly in small samples, as reported in the literature.
+- **GMM SDF.** `sdf_gmm` equals Thimme's code (methods 6.01 to 6.04) with one factor to about `1e-12`, except where that code has a transposition in one sandwich and an element-wise matrix square root (see the validation page). Its covariances equal the textbook GMM formulas and the numerically differentiated influence functions.
 - **Bootstrap.** In simulations with N = 25 and T = 720, the wild-bootstrap p-values of the robust beta test and the rank test rejected a true null 3.5% to 4.3% of the time at the 5% level, against 10% to 17% for the chi-square p-values, with the same power against identified models. The block bootstrap of the HJ test rejected 3.6% of the time at T = 300 (asymptotic: 5.6%).
 - **Sharpe ratios.** With `lags=0`, `sharpe_test` equals R's PeerPerformance 2.4.1 `sharpeTesting(x, y, control = list(hac = FALSE, ttype = 1))` up to its `T - 1` divisor (to `1e-12`). The standard error of `sharpe_ratio` matches the textbook `sqrt((1 + SR^2/2) / T)` for normal returns, the 95% interval covers the true ratio 92% to 98% of the time for t(5) returns, and `sharpe_test` keeps its size for correlated fat-tailed series with equal ratios.
 - **Multiple testing.** `adjust_pvalues` matches statsmodels' `multipletests` (Bonferroni, Holm, `fdr_bh`, `fdr_by`) to `1e-12`.
@@ -143,6 +145,8 @@ If you use aptests in research, please cite it: DOI [10.5281/zenodo.24988722](ht
 - Fama and MacBeth (1973), Risk, return, and equilibrium: empirical tests, *Journal of Political Economy*.
 - Shanken (1992), On the estimation of beta-pricing models, *Review of Financial Studies*.
 - Kan, Robotti and Shanken (2013), Pricing model performance and the two-pass cross-sectional regression methodology, *Journal of Finance*.
+- Cochrane (2005), *Asset Pricing*, revised edition, Princeton University Press.
+- Burnside (2011), The cross section of foreign currency risk premia and consumption growth risk: comment, *American Economic Review*.
 - Hansen and Jagannathan (1997), Assessing specification errors in stochastic discount factor models, *Journal of Finance*.
 - Jagannathan and Wang (1996), The conditional CAPM and the cross-section of expected returns, *Journal of Finance*.
 - Barillas and Shanken (2018), Comparing asset pricing models, *Journal of Finance*.
@@ -169,6 +173,6 @@ If you use aptests in research, please cite it: DOI [10.5281/zenodo.24988722](ht
 
 ## Status
 
-Stable: from 1.0 the public API follows semantic versioning (see [Stability](https://custombooch-oss.github.io/aptests/stability/)). Planned next: the GMM SDF estimator with identification checks (Burnside 2011; Gospodinov, Kan and Robotti 2014), and diagnostic plots. The posterior probabilities across many non-nested models in Section 3 of Barillas and Shanken (2018) are deliberately left out: Chib, Zeng and Zhao (2020) show that under these priors they are not well defined.
+Stable: from 1.0 the public API follows semantic versioning (see [Stability](https://custombooch-oss.github.io/aptests/stability/)). Planned next: diagnostic plots and the Burnside bootstrap. The posterior probabilities across many non-nested models in Section 3 of Barillas and Shanken (2018) are deliberately left out: Chib, Zeng and Zhao (2020) show that under these priors they are not well defined.
 
 MIT licensed.

@@ -66,6 +66,10 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.HJResult
 
+::: aptests.sdf_gmm
+
+::: aptests.SDFResult
+
 ::: aptests.weighted_chi2_sf
 
 ## Sharpe ratios

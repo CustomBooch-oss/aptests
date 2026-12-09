@@ -129,6 +129,7 @@ def _results() -> list[apt.TestResult]:
         apt.premia_test(r, f[:, :1], [0.005], method="clr"),
         apt.hj_distance(1 + r, f).test,
         apt.hj_distance(1 + r, f, bootstrap=9, rng=0).test,
+        apt.sdf_gmm(r, f).test,
         apt.sharpe_test(r[:, 0], r[:, 1]),
     ]
     return out
