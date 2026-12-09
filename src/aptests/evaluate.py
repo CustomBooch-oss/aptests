@@ -2,21 +2,24 @@
 
 from __future__ import annotations
 
+import os
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TypeVar
 
 import numpy as np
 from numpy.random import Generator
 from numpy.typing import ArrayLike
 
-from . import _bootstrap
+from . import _bootstrap, report
 from ._common import Lags, TestResult, check_lags, check_regressors, check_same_index, paired
 from .bayes import BayesAlphaResult, bayes_alpha_test
 from .identification import beta_test, rank_test
 from .sdf import HJResult, hj_distance
 from .spanning import grs, pesaran_yamagata
-from .two_pass import TwoPassResult, fama_macbeth
+from .two_pass import SE_TYPES, TwoPassResult, csrt, fama_macbeth
 
 __all__ = ["Evaluation", "evaluate"]
 
@@ -32,55 +35,108 @@ class Evaluation:
     n_assets: int
     grs: TestResult | str
     pesaran_yamagata: TestResult | str
+    csrt: TestResult | str
     bayes_alpha_test: BayesAlphaResult | str
     beta_test: tuple[TestResult, ...] | str
     rank_test: TestResult | str
     fama_macbeth: TwoPassResult | str
     hj_distance: HJResult | str
 
-    def summary(self) -> str:
-        """A text report of every test."""
-
-        def show(x: object, test: str) -> str:
-            return f"  {test} not run: {x}" if isinstance(x, str) else f"  {x}"
-
+    def _tables(self) -> list[report.Table]:
+        alpha = report.results_table(
+            "Do the factors price the test assets?",
+            [
+                ("GRS", self.grs),
+                ("Pesaran-Yamagata", self.pesaran_yamagata),
+                ("Shanken CSRT", self.csrt),
+            ],
+        )
         b = self.bayes_alpha_test
-        bayes = (
-            show(b, "Barillas-Shanken")
+        alpha.notes.insert(
+            -1,
+            f"Barillas-Shanken not run: {b}"
             if isinstance(b, str)
-            else f"  Barillas-Shanken: P(alpha = 0) = {b.posterior_null:.3g}, BF = {b.bayes_factor:.3g}"
+            else f"Barillas-Shanken Bayes factor (alpha = 0 / alpha free) = {b.bayes_factor:.3g}, "
+            f"posterior P(alpha = 0) = {b.posterior_null:.3g}",
         )
-        lines = [
-            f"Model evaluation: {self.n_factors} factors, {self.n_assets} test assets, {self.nobs} periods",
-            "",
-            "Do the factors price the test assets (alpha = 0)?",
-            show(self.grs, "GRS"),
-            show(self.pesaran_yamagata, "Pesaran-Yamagata"),
-            bayes,
-            "",
-            "Are the risk premia identified?",
-        ]
         betas = self.beta_test
-        lines += [show(betas, "beta test")] if isinstance(betas, str) else [f"  {b}" for b in betas]
-        lines += [
-            show(self.rank_test, "rank test"),
-            "",
-            "Risk premia (Fama-MacBeth; t-statistics by standard error type)",
-        ]
+        ident = report.results_table(
+            "Are the risk premia identified?",
+            ([("Beta test", betas)] if isinstance(betas, str) else [(x.name, x) for x in betas])
+            + [("Kleibergen-Paap rank test", self.rank_test)],
+        )
         fm = self.fama_macbeth
-        lines += (
-            [show(fm, "Fama-MacBeth")]
-            if isinstance(fm, str)
-            else ["  " + line for line in fm.summary().splitlines()]
-        )
-        lines += ["", "Hansen-Jagannathan distance"]
+        if isinstance(fm, str):
+            premia = report.Table("Risk premia (Fama-MacBeth)", notes=[f"Fama-MacBeth not run: {fm}"])
+        else:
+            premia = report.Table(
+                "Risk premia (Fama-MacBeth)",
+                ("Name", "Estimate", *(f"t {k}" for k in SE_TYPES)),
+                [
+                    (n, f"{fm.risk_premia[i]:.4g}", *(f"{fm.tstats(k)[i]:.2f}" for k in SE_TYPES))
+                    for i, n in enumerate(fm.names)
+                ],
+                [
+                    f"{fm.weighting.upper()} weights; cross-sectional R^2 = {fm.rsquared:.3f} "
+                    f"(std. error {fm.rsquared_std_error:.3f}). t-statistics by standard-error type; "
+                    "report misspecification_robust unless the model is believed exact."
+                ],
+            )
         hj = self.hj_distance
-        lines += (
-            [show(hj, "HJ distance")]
-            if isinstance(hj, str)
-            else ["  " + line for line in hj.summary().splitlines()]
+        if isinstance(hj, str):
+            sdf = [report.Table("Hansen-Jagannathan distance", notes=[f"HJ distance not run: {hj}"])]
+        else:
+            se = hj.std_errors()
+            sdf = [
+                report.results_table(f"Hansen-Jagannathan distance = {hj.distance:.4f}", [("", hj.test)]),
+                report.Table(
+                    "SDF coefficients",
+                    ("Name", "Estimate", "Std. error", "t misspecification_robust"),
+                    [
+                        (n, f"{v:.4g}", f"{e:.3g}", f"{v / e:.2f}")
+                        for n, v, e in zip(hj.names, hj.params, se, strict=True)
+                    ],
+                ),
+            ]
+        return [alpha, ident, premia, *sdf]
+
+    @property
+    def _title(self) -> str:
+        return f"Model evaluation: {self.n_factors} factors, {self.n_assets} test assets, {self.nobs} periods"
+
+    def summary(self) -> str:
+        """A text report of every test, as aligned tables."""
+        return report.to_text(self._title, self._tables())
+
+    def to_markdown(self) -> str:
+        """The report as Markdown, one section per table."""
+        return report.to_markdown(self._title, self._tables())
+
+    def to_html(self) -> str:
+        """The report as a standalone HTML page."""
+        return report.to_html(self._title, self._tables())
+
+    def show(self, *, color: bool | None = None) -> None:
+        """Print the report; significant results are highlighted when the output is a terminal.
+
+        ``color=None`` highlights only when standard output is a terminal and the ``NO_COLOR``
+        environment variable is not set.
+        """
+        if color is None:
+            color = sys.stdout.isatty() and "NO_COLOR" not in os.environ
+        print(report.to_text(self._title, self._tables(), color=color))
+
+    def save(self, path: str | os.PathLike[str]) -> None:
+        """Write the report to ``path``: HTML for ``.html``/``.htm``, Markdown for ``.md``, text otherwise."""
+        suffix = Path(path).suffix.lower()
+        text = (
+            self.to_html()
+            if suffix in {".html", ".htm"}
+            else self.to_markdown()
+            if suffix == ".md"
+            else self.summary() + "\n"
         )
-        return "\n".join(lines)
+        Path(path).write_text(text, encoding="utf-8")
 
 
 def _run(fn: Callable[[], R]) -> R | str:
@@ -105,7 +161,7 @@ def evaluate(
     ``test_assets`` and ``factors`` are excess returns (non-traded factors work, but then the alpha
     tests do not test the model). The report holds:
 
-    - alpha tests: ``grs``, ``pesaran_yamagata`` and ``bayes_alpha_test`` with its default prior;
+    - alpha tests: ``grs``, ``pesaran_yamagata``, ``csrt`` and ``bayes_alpha_test`` with its default prior;
     - identification: ``beta_test`` for each factor and ``rank_test``;
     - ``fama_macbeth`` risk premia with every standard error type;
     - ``hj_distance``, only if ``risk_free`` (the per-period risk-free rate, in the same units) is
@@ -114,7 +170,8 @@ def evaluate(
     ``lags`` goes to the tests with Newey-West errors (``rank_test``, ``fama_macbeth``,
     ``hj_distance``), and ``bootstrap`` and ``rng`` to ``rank_test`` and ``hj_distance``. A test
     that cannot run on these data (for example GRS with more assets than periods) is reported with
-    the reason instead of a result. Call ``summary()`` on the result for a text report.
+    the reason instead of a result. ``show()`` prints the report, ``summary()``, ``to_markdown()``
+    and ``to_html()`` return it, and ``save(path)`` writes it to a file.
     """
     check_lags(lags)
     _bootstrap.check_draws(bootstrap)
@@ -138,6 +195,7 @@ def evaluate(
         n_assets=r.shape[1],
         grs=_run(lambda: grs(test_assets, factors, dropna=dropna)),
         pesaran_yamagata=_run(lambda: pesaran_yamagata(test_assets, factors, dropna=dropna)),
+        csrt=_run(lambda: csrt(test_assets, factors, dropna=dropna)),
         bayes_alpha_test=_run(lambda: bayes_alpha_test(test_assets, factors, dropna=dropna)),
         beta_test=_run(lambda: beta_test(test_assets, factors, dropna=dropna)),
         rank_test=_run(

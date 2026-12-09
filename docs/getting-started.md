@@ -60,7 +60,7 @@ Every test returns a `TestResult` with the same fields:
 
 ## Every check at once
 
-`evaluate` runs the alpha tests, the identification tests, Fama-MacBeth with every standard error and, given the risk-free rate, the HJ distance, and prints one report. A test that cannot run on the data (GRS with more assets than periods, for example) is listed with the reason.
+`evaluate` runs the alpha tests (GRS, Pesaran-Yamagata, Shanken's CSRT, Barillas-Shanken), the identification tests, Fama-MacBeth with every standard error and, given the risk-free rate, the HJ distance, and prints one report as aligned tables. A test that cannot run on the data (GRS with more assets than periods, for example) is listed with the reason.
 
 ```python
 import numpy as np
@@ -71,9 +71,26 @@ factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
 portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
 
 report = apt.evaluate(portfolios, factors, risk_free=np.full(240, 0.002))
-print(report.summary())
+report.show()  # in a terminal, significant results are highlighted
 report.grs.pvalue  # each result is also an attribute
 ```
+
+Stars mark p-values below 0.05 (`*`) and 0.01 (`**`). `show()` highlights them in colour only when it prints to a terminal and the `NO_COLOR` environment variable is unset; `show(color=False)` never does.
+
+### Saving the report
+
+`report.save("report.html")` writes a standalone HTML page (no outside resources, so it can be attached or archived), `report.save("report.md")` Markdown for a README or a pull request, and any other name plain text. `to_html()`, `to_markdown()` and `summary()` return the same reports as strings.
+
+### From the command line
+
+With pandas installed, `aptests report` runs `evaluate` on two CSV files whose first column is the date. Only dates in both files are used. For Kenneth French's files, which are in percent, hold total portfolio returns, and put the risk-free rate in the factor file:
+
+```bash
+aptests report portfolios.csv factors.csv --percent --risk-free RF --total-returns
+aptests report portfolios.csv factors.csv --percent --risk-free RF --total-returns --columns Mkt-RF,SMB,HML -o ff3.html
+```
+
+`--lags` takes an integer or `auto`, `--dropna` drops dates with missing values, and `aptests report --help` lists every option. `python -m aptests` is the same command.
 
 ## With pandas
 

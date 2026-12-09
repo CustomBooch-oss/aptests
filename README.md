@@ -52,7 +52,13 @@ apt.bayes_alpha_test(portfolios, factors, sharpe_multiple=1.25).posterior_null
 
 apt.hj_distance(1.0 + portfolios, factors).test  # gross returns, prices 1
 
-print(apt.evaluate(portfolios, factors).summary())  # every standard check in one report
+apt.evaluate(portfolios, factors).show()  # every standard check in one report; .save("report.html")
+```
+
+Or from the terminal, on CSV files (Kenneth French's are in percent):
+
+```bash
+aptests report portfolios.csv factors.csv --percent --risk-free RF --total-returns -o report.html
 ```
 
 ## The classic test, on real data

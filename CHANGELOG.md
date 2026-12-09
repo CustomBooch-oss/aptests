@@ -31,6 +31,8 @@ Added:
 - `hj_distance_test`: Kan-Robotti (2009) comparison of two linear SDFs by their HJ distances (Wald test of the extra SDF coefficients when nested, z test otherwise).
 - `HJResult.cov` with `std_errors(kind)`, `tstats`, `pvalues` and `conf_int`: robust and misspecification-robust standard errors of the SDF coefficients (Kan-Robotti 2009; Gospodinov-Kan-Robotti 2014). `summary()` shows them.
 - `huberman_kandel(robust=True, lags=...)`: Kan-Zhou (2012) GMM Wald spanning test, robust to non-normality, heteroskedasticity and (with `lags`) autocorrelation.
+- Reports: `evaluate()` results print as aligned tables with significance stars (`show()`, coloured on a terminal unless `NO_COLOR` is set), and save as standalone HTML, Markdown or text (`save(path)`, `to_html()`, `to_markdown()`). `evaluate` now also runs `csrt`.
+- Command line: `aptests report test_assets.csv factors.csv` (also `python -m aptests`) runs `evaluate` on CSV files and prints or saves the report; handles percent files, a risk-free column and total returns.
 - `csrt`: Shanken's (1985) cross-sectional regression test that the pricing errors are zero, finite-sample F or robust chi-square (Kan-Robotti-Shanken 2013).
 - `TwoPassResult.rsquared_std_error`: standard error of the cross-sectional R-squared (Kan-Robotti-Shanken 2013).
 - `grs(robust=True, lags=...)`: GMM Wald test of the alphas, robust to non-normality and heteroskedasticity.
