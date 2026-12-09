@@ -49,6 +49,7 @@ OPTIONS = {
     "k",
     "k0",
     "prior_null",
+    "factor_means",
 }
 TAIL = ["lags", "dropna", "bootstrap", "rng"]
 ABBREVIATIONS = {"df", "cov", "nobs", "pvalue"}

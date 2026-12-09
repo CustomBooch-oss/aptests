@@ -319,8 +319,12 @@ _NAMES = {
 }
 
 
-def _kleibergen(f: Array, r: Array, gamma: Array) -> dict[str, float]:
-    """FAR and its parts at ``gamma``, i.i.d. errors (Kleibergen 2009; Kleibergen, Kong and Zhan 2023)."""
+def _kleibergen(f: Array, r: Array, gamma: Array, estimated: bool = False) -> dict[str, float]:
+    """FAR and its parts at ``gamma``, i.i.d. errors (Kleibergen 2009; Kleibergen, Kong and Zhan 2023).
+
+    ``estimated``: the covariance of ``sqrt(T) e`` adds the sampling error of the factor means,
+    ``c^2 B Q B'`` with ``c = 1 / (1 + gamma' Q^-1 gamma)``, to the fixed-factor ``c Sigma``.
+    """
     t, k = f.shape
     fd, rd = f - f.mean(axis=0), r - r.mean(axis=0)
     q = fd.T @ fd / t
@@ -332,6 +336,17 @@ def _kleibergen(f: Array, r: Array, gamma: Array) -> dict[str, float]:
     b_til = np.linalg.solve(z.T @ z / t, (r.T @ z / t).T).T
     scale = t * (1.0 + gamma @ np.linalg.solve(q, gamma))  # T / (1 - gamma' Q(gamma)^-1 gamma)
     e = r.mean(axis=0) - b_til @ gamma
+    if estimated:  # e also carries B (F_bar - mu_F) c, along B
+        c = t / scale
+        omega = c * sigma + c**2 * b_til @ q @ b_til.T
+        oi_e, oi_b = np.linalg.solve(omega, e), np.linalg.solve(omega, b_til)
+        g, h = b_til.T @ oi_e, b_til.T @ e
+        return {
+            "far": t * e @ oi_e,
+            "gls_lm": t * g @ np.linalg.solve(b_til.T @ oi_b, g),
+            "fm_lm": t * h @ np.linalg.solve(b_til.T @ omega @ b_til, h),
+            "rank": np.nan,
+        }
     si_e, si_b = np.linalg.solve(sigma, e), np.linalg.solve(sigma, b_til)
     far = scale * e @ si_e
     g = b_til.T @ si_e
@@ -364,7 +379,7 @@ def _clr_pvalue(clr: float, rank: float, n: int) -> float:
 
 
 def _premia(
-    f: Array, r: Array, gamma: Array, method: str, lags: Lags
+    f: Array, r: Array, gamma: Array, method: str, lags: Lags, factor_means: str = "fixed"
 ) -> tuple[float, float, str, tuple[int, ...]]:
     """Statistic, p-value, distribution and degrees of freedom of ``method`` at ``gamma``."""
     t, k = f.shape
@@ -378,7 +393,14 @@ def _premia(
         raise ValueError(f"method={method!r} needs more test assets than factors (after intercept); got {n}")
     if method == "clr" and k != 1:
         raise ValueError("method='clr' handles one-factor models")
-    s = _kleibergen(f, r, gamma)
+    if factor_means == "estimated" and method in {"jfm", "clr"}:
+        raise ValueError(
+            f"factor_means='estimated' is available for 'ar', 'grs_far', 'gls_lm', 'jgls' and 'fm_lm', "
+            f"not method={method!r}"
+        )
+    # With estimated factor means the F distributions below are approximations (they are exact for
+    # fixed factors); simulations keep their size where the chi-square versions over-reject.
+    s = _kleibergen(f, r, gamma, estimated=factor_means == "estimated")
     if method == "grs_far":  # Kleibergen, Kong and Zhan (2023), Theorem 2
         stat = (t - k - n) / ((t - k - 1) * n) * s["far"]
         return stat, float(stats.f.sf(stat, n, t - k - n)), "F", (n, t - k - n)
@@ -399,6 +421,11 @@ def _premia(
         stat = 0.5 * (far - rank + root)
         return float(stat), _clr_pvalue(float(stat), rank, n), "conditional", ()
     raise ValueError(f"method must be one of {', '.join(map(repr, _NAMES))}; got {method!r}")
+
+
+def _check_factor_means(factor_means: str) -> None:
+    if factor_means not in ("fixed", "estimated"):
+        raise ValueError(f"factor_means must be 'fixed' or 'estimated'; got {factor_means!r}")
 
 
 def _premia_inputs(
@@ -423,6 +450,7 @@ def premia_test(
     risk_premia: ArrayLike,
     *,
     method: PremiaMethod = "ar",
+    factor_means: Literal["fixed", "estimated"] = "fixed",
     intercept: bool = True,
     lags: Lags = 0,
     dropna: bool = False,
@@ -462,14 +490,21 @@ def premia_test(
       when the factor is strong and as robust as AR when it is weak; its p-value is conditional on
       the strength of the betas.
 
-    The methods other than ``"ar"`` treat the factors as fixed (Kleibergen, Kong and Zhan 2023,
-    Assumption 2): they leave out the sampling error of the factor means, so with traded factors,
-    whose betas are large relative to the residual noise, GLS-LM, CLR, JFM, FM-LM and GRS-FAR
-    over-reject a true premium (GLS-LM and CLR 24%, the others 7% to 10% at the 5% level in the
-    simulations of the identification guide); JGLS is unaffected. ``"ar"`` accounts for it but
-    over-rejects when N is large relative to T.
+    ``factor_means`` says what the methods other than ``"ar"`` condition on. With ``"fixed"`` (the
+    default) they treat the factors as fixed (Kleibergen, Kong and Zhan 2023, Assumption 2) and test
+    the premia given the factors drawn: they leave out the sampling error of the factor means, so
+    with traded factors, whose betas are large relative to the residual noise, GLS-LM, CLR, JFM,
+    FM-LM and GRS-FAR over-reject a true premium (GLS-LM and CLR 24%, the others 7% to 10% at the
+    5% level in the simulations of the identification guide); JGLS is unaffected. With
+    ``"estimated"`` the covariance of the pricing errors adds that sampling error, so the test is of
+    the unconditional expected returns, as a traded factor's premium (its mean) needs. GRS-FAR,
+    GLS-LM, JGLS and FM-LM keep their distributions, which are then approximations (the exact
+    results assume fixed factors) that keep their size in the simulations of the validation page;
+    JFM and CLR are not available. ``"ar"`` always accounts for the factor means, so the option does
+    not change it; it over-rejects when N is large relative to T.
     """
     check_lags(lags)
+    _check_factor_means(factor_means)
     f, r, _ = _premia_inputs(factors, test_assets, intercept, dropna)
     g = np.atleast_1d(np.asarray(risk_premia, dtype=np.float64))
     if g.shape != (f.shape[1],):
@@ -478,7 +513,7 @@ def premia_test(
         raise ValueError("risk_premia contains NaN or infinite values")
     if method not in _NAMES:
         raise ValueError(f"method must be one of {', '.join(map(repr, _NAMES))}; got {method!r}")
-    stat, p, dist, df = _premia(f, r, g, method, lags)
+    stat, p, dist, df = _premia(f, r, g, method, lags, factor_means)
     value = ", ".join(f"{v:g}" for v in g)
     null = f"E[R] = B gamma_1 at gamma_1 = {value}" if method in {"jgls", "jfm"} else f"gamma_1 = {value}"
     return TestResult(_NAMES[method], stat, p, dist, df, null)
@@ -491,6 +526,7 @@ def premia_confidence_set(
     *,
     confidence_level: float = 0.95,
     method: Literal["ar", "grs_far", "gls_lm", "fm_lm", "clr"] = "ar",
+    factor_means: Literal["fixed", "estimated"] = "fixed",
     intercept: bool = True,
     lags: Lags = 0,
     dropna: bool = False,
@@ -502,10 +538,12 @@ def premia_confidence_set(
     when the factor's betas are too small to identify its premium, and empty when no premium makes
     the model price the assets. Choose a ``grid`` wide enough to show which. ``method`` is as in
     ``premia_test``; a set from ``"gls_lm"`` or ``"fm_lm"`` also contains the points where the model
-    fits worst, since their statistics are zero wherever the AR statistic is flat.
+    fits worst, since their statistics are zero wherever the AR statistic is flat. ``factor_means`` is as
+    in ``premia_test``: use ``"estimated"`` for a traded factor.
     """
     check_level(confidence_level)
     check_lags(lags)
+    _check_factor_means(factor_means)
     values = np.asarray(grid, dtype=np.float64).ravel()
     if values.size == 0 or not np.all(np.isfinite(values)):
         raise ValueError("grid must be a non-empty array of finite values")
@@ -515,7 +553,8 @@ def premia_confidence_set(
     if method not in {"ar", "grs_far", "gls_lm", "fm_lm", "clr"}:
         raise ValueError(f"method must be 'ar', 'grs_far', 'gls_lm', 'fm_lm' or 'clr'; got {method!r}")
     keep = np.array(
-        [_premia(f, r, np.array([v]), method, lags)[1] >= 1 - confidence_level for v in values], dtype=bool
+        [_premia(f, r, np.array([v]), method, lags, factor_means)[1] >= 1 - confidence_level for v in values],
+        dtype=bool,
     )
     out: Array = values[keep]
     return out

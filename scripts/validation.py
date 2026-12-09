@@ -153,10 +153,39 @@ def premia_size(reps: int = 2000) -> None:
         print(f"    {'sample mean fixed' if fixed else 'drawn afresh     '}: {rej / (reps // 4):.3f}")
 
 
+def factor_means_size(reps: int = 10000) -> None:
+    """premia_test(..., factor_means="estimated") size with factors drawn afresh in each sample, at the
+    true premia: traded factors (premium = mean) and non-traded ones (premium != mean), several T, N, K.
+    The i.i.d. errors are normal with a random covariance; the betas spread around 1."""
+    from aptests.identification import _premia
+
+    methods = ("grs_far", "gls_lm", "jgls", "fm_lm")
+    print(f"factor_means='estimated', factors drawn afresh, tested at the true premia, {reps} samples each")
+    rng = np.random.default_rng(37)
+    for t, n, k in ((120, 10, 1), (120, 25, 1), (240, 25, 2), (600, 25, 1), (600, 25, 3)):
+        b = rng.uniform(0.5, 1.5, (n, k))
+        chol = np.linalg.cholesky(0.0004 * (np.eye(n) + 0.05 * (a := rng.standard_normal((n, n))) @ a.T / n))
+        sd = np.linspace(0.03, 0.05, k)
+        for traded in (True, False):
+            mu = np.full(k, 0.005)
+            gamma = mu if traded else np.full(k, 0.002)
+            rej = dict.fromkeys(methods, 0)
+            for _ in range(reps):
+                f = mu + sd * rng.standard_normal((t, k))
+                r = 0.001 + (f - mu + gamma) @ b.T + rng.standard_normal((t, n)) @ chol.T
+                rd = r[:, :-1] - r[:, -1:]
+                for m in methods:
+                    rej[m] += _premia(f, rd, gamma, m, 0, "estimated")[1] < 0.05
+            size = {m: round(v / reps, 4) for m, v in rej.items()}
+            print(f"  T={t}, N={n}, K={k}, {'traded    ' if traded else 'non-traded'}: {size}")
+            check(all(0.035 < v < 0.065 for v in size.values()), f"factor_means size T={t} N={n} K={k}")
+
+
 if __name__ == "__main__":
     spanning_size()
     jackknife_convergence()
     hj_size()
     premia_size()
+    factor_means_size()
     print(f"{len(FAILED)} checks failed: {FAILED}" if FAILED else "all checks passed")
     sys.exit(1 if FAILED else 0)

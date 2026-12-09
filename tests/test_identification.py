@@ -390,3 +390,64 @@ def test_beta_bootstrap_shortcut_equals_rerunning_the_regression_for_each_draw()
         b_null[:, j] = 0.0
         loop = [identification._wald(f, fc @ b_null.T + e * w[:, None], 0)[0][j] for w in signs]
         np.testing.assert_allclose(identification._wald_draws(e, a, z, j, signs), loop, rtol=1e-12)
+
+
+def _traded(seed: int, t: int = 300, n: int = 12) -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(seed)
+    g = 0.005 + 0.045 * rng.standard_normal((t, 1))
+    return g, 0.001 + g @ rng.uniform(0.8, 1.3, (1, n)) + 0.02 * rng.standard_normal((t, n))
+
+
+def test_estimated_factor_means_add_their_sampling_error_to_the_covariance_of_the_pricing_errors() -> None:
+    f, r = _traded(40)
+    rd, gamma, t = r[:, :-1] - r[:, -1:], 0.004, len(f)
+    z = np.c_[f - f.mean() + gamma]
+    b = np.linalg.lstsq(z, rd, rcond=None)[0].T  # restricted betas, no intercept
+    x = np.c_[np.ones(t), f]
+    u = rd - x @ np.linalg.lstsq(x, rd, rcond=None)[0]
+    q = float(np.var(f))
+    c = 1.0 / (1.0 + gamma**2 / q)
+    omega = c * u.T @ u / (t - 2) + c**2 * q * b @ b.T
+    e = rd.mean(axis=0) - b[:, 0] * gamma
+    far = t * e @ np.linalg.solve(omega, e)
+    lm = t * (b[:, 0] @ np.linalg.solve(omega, e)) ** 2 / (b[:, 0] @ np.linalg.solve(omega, b[:, 0]))
+    fm = t * (b[:, 0] @ e) ** 2 / (b[:, 0] @ omega @ b[:, 0])
+    got = {
+        m: apt.premia_test(r, f, [gamma], method=m, factor_means="estimated")
+        for m in ("grs_far", "gls_lm", "jgls", "fm_lm")
+    }
+    m = rd.shape[1]  # the exact-F scalings of the fixed-factor case, applied to the corrected statistics
+    np.testing.assert_allclose(
+        [got["grs_far"].statistic, got["gls_lm"].statistic, got["jgls"].statistic, got["fm_lm"].statistic],
+        [
+            (t - 1 - m) / ((t - 2) * m) * far,
+            lm,
+            (t - m) / ((t - 2) * (m - 1)) * (far - lm),
+            (t - 2) / (t - 2) * fm,
+        ],
+        rtol=1e-10,
+    )
+    assert got["jgls"].df == (10, t - m) and got["gls_lm"].distribution == "chi2"
+
+
+def test_estimated_factor_means_keep_the_size_for_a_traded_factor_where_fixed_over_rejects() -> None:
+    rejected = {"fixed": 0, "estimated": 0}
+    for seed in range(300):
+        f, r = _traded(1000 + seed)
+        for kind in rejected:
+            rejected[kind] += apt.premia_test(r, f, [0.005], method="gls_lm", factor_means=kind).pvalue < 0.05
+    assert rejected["fixed"] / 300 > 0.12
+    assert 0.02 < rejected["estimated"] / 300 < 0.09
+
+
+def test_factor_means_leave_ar_unchanged_and_refuse_methods_without_a_correction() -> None:
+    f, r = _traded(41)
+    fixed = apt.premia_test(r, f, [0.005])
+    assert apt.premia_test(r, f, [0.005], factor_means="estimated") == fixed
+    for method in ("jfm", "clr"):
+        with pytest.raises(ValueError, match="factor_means='estimated'"):
+            apt.premia_test(r, f, [0.005], method=method, factor_means="estimated")
+    with pytest.raises(ValueError, match="factor_means must be"):
+        apt.premia_confidence_set(r, f, [0.0], factor_means="random")  # type: ignore[arg-type]
+    grid = np.linspace(-0.02, 0.03, 51)
+    assert apt.premia_confidence_set(r, f, grid, method="gls_lm", factor_means="estimated").size > 0
