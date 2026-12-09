@@ -51,6 +51,26 @@ With one factor and `intercept=False`, the rank test is the same as `beta_test(r
 !!! warning "Size with many assets"
     The rank test needs robust standard errors: its homoskedastic version (Cragg and Donald 1997) can reject a true null more than half the time when the residual variance moves with the factors. The robust version also over-rejects with many assets when its p-value comes from the \(\chi^2\) distribution: about 10% to 17% at the 5% level with \(N = 25\) and \(T = 720\) in simulations. **Pass `bootstrap=999`** (and a `seed`) for wild-bootstrap p-values, which rejected 3.5% to 4% of the time in the same simulations. The bootstrap keeps heteroskedasticity and the correlation across assets, and with `lags` it also keeps autocorrelation, by using blocks. A large statistic, as for the Fama-French model on the 25 portfolios (KP = 275 on 22 degrees of freedom), is not in doubt.
 
+## Testing premia when identification is weak: `premia_test`
+
+If a factor's betas are small, Fama-MacBeth t-statistics are unreliable even when the rank test rejects. `premia_test` tests that the premia equal given values, \(H_0: \gamma_1 = \gamma\), with an Anderson-Rubin-type statistic (Anderson and Rubin 1949; the approach of Kleibergen 2009):
+
+\[ \text{AR}(\gamma) = T\, \hat e(\gamma)' \hat\Omega(\gamma)^{-1} \hat e(\gamma) \sim \chi^2_{N-1}, \qquad \hat e(\gamma) = \bar R - \hat B \gamma, \]
+
+where the returns are differenced against the last asset to remove the zero-beta rate, and \(\hat\Omega(\gamma)\) is the robust covariance of the pricing errors, which includes the error in \(\hat B\). Its distribution does not depend on how well the betas identify the premia, so it keeps its size for weak and useless factors. In simulations with \(N = 10\), \(T = 600\) and heteroskedastic errors, it rejected a true null 5% to 7% of the time at the 5% level, whether the betas were strong, ten times smaller, or zero.
+
+For one factor, `premia_confidence_set` inverts the test over a grid:
+
+```python
+grid = np.linspace(-0.02, 0.03, 101)
+print(apt.premia_test(market[:, None], assets, [0.006]).pvalue)
+cs = apt.premia_confidence_set(market[:, None], assets, grid)
+print(cs.min(), cs.max())  # the market premium's 95% set
+print(len(apt.premia_confidence_set(noise[:, None], assets, grid)))  # the whole grid: not identified
+```
+
+The set is the whole grid when the factor is useless, which is the honest answer. It is empty when no premium prices the assets, which points to misspecification, because the test rejects a misspecified model at every \(\gamma\). With many assets the test can lose power, as any test with \(N - 1\) degrees of freedom does.
+
 ## On real data
 
 For the Fama-French three-factor model on the 25 size and book-to-market portfolios, all three factors have betas (F above 1,600) and the rank test rejects reduced rank strongly, so the premia are identified. See the [example](../fama-french.md).

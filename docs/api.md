@@ -36,6 +36,10 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.rank_test
 
+::: aptests.premia_test
+
+::: aptests.premia_confidence_set
+
 ## Stochastic discount factors
 
 ::: aptests.hj_distance

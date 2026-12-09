@@ -159,3 +159,52 @@ def test_bootstrap_options_are_validated() -> None:
         apt.beta_test(f, r, bootstrap=99)
     with pytest.raises(ValueError, match="non-negative number of draws"):
         apt.rank_test(f, r, bootstrap=-1)
+
+
+def _priced(seed: int, t: int, n: int, scale: float, gamma: float) -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(seed)
+    f = rng.normal(0.5, 4.0, (t, 1))
+    b = scale * rng.normal(1.0, 0.5, n)
+    e = rng.normal(0.0, 3.0, (t, n)) * rng.uniform(0.5, 1.5, (t, 1))
+    return f, 0.3 + gamma * b + (f - 0.5) * b + e
+
+
+def test_premia_test_at_zero_without_intercept_is_the_squared_mean_t_statistic() -> None:
+    f, r = _priced(0, 250, 1, 1.0, 0.5)
+    res = apt.premia_test(f, r, [0.0], intercept=False)
+    x = r[:, 0]
+    assert res.statistic == pytest.approx(len(x) * x.mean() ** 2 / x.var(), rel=1e-10)
+    assert res.df == (1,)
+
+
+def test_premia_test_does_not_depend_on_which_asset_comes_last() -> None:
+    f, r = _priced(1, 300, 6, 1.0, 0.5)
+    a = apt.premia_test(f, r, [0.2], lags=2).statistic
+    assert apt.premia_test(f, r[:, ::-1], [0.2], lags=2).statistic == pytest.approx(a, rel=1e-9)
+
+
+@pytest.mark.parametrize("scale", [1.0, 0.1, 0.0])
+def test_premia_test_keeps_its_size_however_weak_the_factor(scale: float) -> None:
+    p = [apt.premia_test(*_priced(s, 600, 10, scale, 0.5), [0.5]).pvalue for s in range(300)]
+    assert 0.02 < np.mean(np.array(p) < 0.05) < 0.09
+
+
+def test_premia_confidence_set_covers_the_truth_and_is_unbounded_for_a_useless_factor() -> None:
+    grid = np.linspace(-5.0, 5.0, 101)
+    strong = apt.premia_confidence_set(*_priced(0, 2000, 10, 1.0, 0.5), grid)
+    assert strong.min() < 0.5 < strong.max() and len(strong) < len(grid)
+    assert len(apt.premia_confidence_set(*_priced(2, 2000, 10, 0.0, 0.5), grid)) == len(grid)
+
+
+def test_premia_test_input_validation() -> None:
+    f, r = _priced(3, 100, 4, 1.0, 0.5)
+    with pytest.raises(ValueError, match="one premium per factor"):
+        apt.premia_test(f, r, [0.1, 0.2])
+    with pytest.raises(ValueError, match="at least two test assets"):
+        apt.premia_test(f, r[:, :1], [0.1])
+    with pytest.raises(ValueError, match="lags"):
+        apt.premia_test(f, r, [0.1], lags=-1)
+    with pytest.raises(ValueError, match="level"):
+        apt.premia_confidence_set(f, r, [0.0], level=1.0)
+    with pytest.raises(ValueError, match="one-factor"):
+        apt.premia_confidence_set(np.hstack([f, f**2]), r, [0.0])

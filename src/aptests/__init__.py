@@ -8,7 +8,7 @@ alpha test, and tests for useless factors and identification.
 
 from ._common import TestResult
 from .bayes import BayesAlphaResult, bayes_alpha_test
-from .identification import beta_test, rank_test
+from .identification import beta_test, premia_confidence_set, premia_test, rank_test
 from .sdf import HJResult, hj_distance, weighted_chi2_sf
 from .spanning import (
     grs,
@@ -38,6 +38,8 @@ __all__ = [
     "kan_zhou_f2",
     "kempf_memmel",
     "pesaran_yamagata",
+    "premia_confidence_set",
+    "premia_test",
     "rank_test",
     "step_down",
     "weighted_chi2_sf",

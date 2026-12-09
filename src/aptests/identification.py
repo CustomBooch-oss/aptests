@@ -10,7 +10,7 @@ from . import _bootstrap
 from ._common import Array, TestResult, column_names, logdet, paired, residual_cov
 from .two_pass import _long_run
 
-__all__ = ["beta_test", "rank_test"]
+__all__ = ["beta_test", "premia_confidence_set", "premia_test", "rank_test"]
 
 
 def _sym_power(a: Array, power: float) -> Array:
@@ -222,3 +222,93 @@ def rank_test(
     draws = np.array([_kp(f, base + e * w[:, None], lags)[0] for w in signs])
     p = _bootstrap.pvalue(stat, draws)
     return TestResult("Kleibergen-Paap rank test", stat, p, _bootstrap.label("wild", bootstrap), (), null)
+
+
+def _ar(f: Array, r: Array, gamma: Array, lags: int) -> float:
+    t = f.shape[0]
+    b, e, v_f, _ = _betas(f, r, 0)
+    err = r.mean(axis=0) - b @ gamma
+    w = (f - f.mean(axis=0)) @ np.linalg.solve(v_f, gamma)
+    h = (r - r.mean(axis=0)) - e * w[:, None]  # influence of R_bar - B_hat gamma
+    return float(t * err @ np.linalg.solve(_long_run(h, lags), err))
+
+
+def _premia_inputs(
+    factors: ArrayLike, test_assets: ArrayLike, intercept: bool, dropna: bool
+) -> tuple[Array, Array, int]:
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    if intercept:
+        if r.shape[1] < 2:
+            raise ValueError("premia tests with intercept=True need at least two test assets")
+        r = r[:, :-1] - r[:, -1:]
+    t, k, n = f.shape[0], f.shape[1], r.shape[1]
+    _check(t, k, n, "premia_test")
+    return f, r, n
+
+
+def premia_test(
+    factors: ArrayLike,
+    test_assets: ArrayLike,
+    gamma: ArrayLike,
+    intercept: bool = True,
+    lags: int = 0,
+    dropna: bool = False,
+) -> TestResult:
+    r"""Test that the factor risk premia equal ``gamma``, valid even when they are weakly identified.
+
+    In \(E[R] = \gamma_0 \mathbf 1_N + B\gamma_1\), the Anderson-Rubin-type statistic for
+    \(H_0: \gamma_1 = \gamma\) (the approach of Kleibergen 2009) is
+
+    \[ \text{AR}(\gamma) = T\, \hat e(\gamma)' \hat\Omega(\gamma)^{-1} \hat e(\gamma)
+    \sim \chi^2_{N}, \qquad \hat e(\gamma) = \bar R - \hat B \gamma, \]
+
+    where \(\hat\Omega(\gamma)\) is the robust (Newey-West with ``lags``) asymptotic covariance of
+    \(\sqrt T \hat e(\gamma)\), which accounts for the estimated betas. With ``intercept=True`` the
+    zero-beta rate \(\gamma_0\) is removed by using \(N - 1\) return differences, and the
+    statistic has \(N - 1\) degrees of freedom.
+
+    Unlike a t-test on Fama-MacBeth estimates, its distribution under the null does not depend on
+    how strongly the betas identify the premia, so it keeps its size when a factor is weak or
+    useless. Inverting it (``premia_confidence_set``) gives confidence sets that are unbounded
+    when the data cannot pin a premium down. It also rejects when the model misprices the assets
+    at every \(\gamma\), so an empty confidence set is evidence of misspecification.
+    """
+    if lags < 0:
+        raise ValueError("lags must be non-negative")
+    f, r, n = _premia_inputs(factors, test_assets, intercept, dropna)
+    g = np.atleast_1d(np.asarray(gamma, dtype=np.float64))
+    if g.shape != (f.shape[1],):
+        raise ValueError(f"gamma needs one premium per factor ({f.shape[1]}); got shape {g.shape}")
+    stat = _ar(f, r, g, lags)
+    null = "gamma_1 = " + ", ".join(f"{v:g}" for v in g)
+    return TestResult("Anderson-Rubin premia test", stat, float(stats.chi2.sf(stat, n)), "chi2", (n,), null)
+
+
+def premia_confidence_set(
+    factors: ArrayLike,
+    test_assets: ArrayLike,
+    grid: ArrayLike,
+    level: float = 0.95,
+    intercept: bool = True,
+    lags: int = 0,
+    dropna: bool = False,
+) -> Array:
+    r"""Confidence set for the risk premium of a one-factor model, by inverting ``premia_test``.
+
+    Returns the values in ``grid`` that ``premia_test`` does not reject at ``1 - level``. The set
+    has the stated coverage whether or not the factor is weak; it can be unbounded (the whole grid)
+    when the factor's betas are too small to identify its premium, and empty when no premium makes
+    the model price the assets. Choose a ``grid`` wide enough to show which.
+    """
+    if not 0 < level < 1:
+        raise ValueError("level must be between 0 and 1")
+    if lags < 0:
+        raise ValueError("lags must be non-negative")
+    f, r, n = _premia_inputs(factors, test_assets, intercept, dropna)
+    if f.shape[1] != 1:
+        raise ValueError("premia_confidence_set handles one-factor models; use premia_test for more")
+    values = np.asarray(grid, dtype=np.float64).ravel()
+    crit = stats.chi2.ppf(level, n)
+    keep = np.array([_ar(f, r, np.array([v]), lags) <= crit for v in values], dtype=bool)
+    out: Array = values[keep]
+    return out
