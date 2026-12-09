@@ -1,11 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-09)
 
 - Documentation site at https://custombooch-oss.github.io/aptests/: getting started, choosing a test, a guide per method, the Fama-French example, validation and the API reference. Its code examples run in the test suite.
 - `bayes_alpha_test`: Barillas and Shanken (2018) Bayesian test of zero alphas (Bayes factor, posterior probability, approximate null via `k0`), which also compares nested models. Their many-model posterior probabilities are left out (Chib, Zeng and Zhao 2020).
 
-## 0.1.1
+## 0.1.1 (2026-12-08)
 
 - `examples/fama_french_25.py`: GRS, Pesaran-Yamagata, Fama-MacBeth and the HJ distance for the Fama-French three-factor model on the 25 size/book-to-market portfolios (downloads the data when run).
 - `CITATION.cff`, so GitHub and Zenodo can produce a citation.

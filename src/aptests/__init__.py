@@ -20,7 +20,7 @@ from .spanning import (
 )
 from .two_pass import TwoPassResult, fama_macbeth
 
-__version__ = "0.1.1"
+__version__ = "0.2.0"
 
 __all__ = [
     "BayesAlphaResult",
