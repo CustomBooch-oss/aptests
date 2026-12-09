@@ -114,3 +114,115 @@ def test_python_dash_m_aptests_runs_the_command_line() -> None:
         [sys.executable, "-m", "aptests", "--help"], capture_output=True, text=True, check=True
     )
     assert "report" in done.stdout
+
+
+def _clean(tmp_path: Path) -> tuple[Path, Path, str]:
+    """The clean files, and the summary the CLI prints for them."""
+    a, b, *_ = _files(tmp_path)
+    args = ["report", str(a), str(b), "--risk-free", "RF", "--total-returns", "--percent", "--no-color"]
+    return a, b, _run(args)
+
+
+def _run(args: list[str]) -> str:
+    import contextlib
+    import io
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        main(args)
+    return out.getvalue()
+
+
+def _report(a: Path, b: Path, *extra: str) -> str:
+    return _run(
+        ["report", str(a), str(b), "--risk-free", "RF", "--total-returns", "--percent", "--no-color", *extra]
+    )
+
+
+def test_report_command_reads_french_files_as_downloaded(tmp_path: Path, capsys) -> None:
+    a, b, expected = _clean(tmp_path)
+    frame = pd.read_csv(b, index_col=0)
+    body = frame.to_csv(lineterminator="\n").replace(",", ",   ")  # French pads values with spaces
+    raw = tmp_path / "F-F_Research_Data_Factors.csv"
+    raw.write_text(
+        "This file was created by CMPT_ME_BEME_RETS using the 202610 CRSP database.\n"
+        "The 1-month TBill rate data until 202405 are from Ibbotson and Associates, Inc.\n\n"
+        + body.replace("\n", "\n\n")  # doubled line ends, as some Windows tools write
+        + "\n Annual Factors: January-December \n"
+        + frame.iloc[:3].to_csv(lineterminator="\n")
+        + "\nCopyright 2026 Eugene F. Fama and Kenneth R. French\n",
+        encoding="utf-8",
+    )
+    assert _report(a, raw) == expected
+    assert "300 dates in both files" in capsys.readouterr().err
+
+
+def test_report_command_matches_dates_written_in_different_ways_and_orders(tmp_path: Path) -> None:
+    a, b, expected = _clean(tmp_path)
+    assets = pd.read_csv(a, index_col=0)
+    month = pd.PeriodIndex(assets.index, freq="M")
+    for name, index in [
+        ("end.csv", month.to_timestamp(how="end").strftime("%Y-%m-%d")),
+        ("yyyymm.csv", month.strftime("%Y%m")),
+        ("words.csv", month.strftime("%b %Y")),
+    ]:
+        other = assets.set_axis(index).iloc[::-1]  # also newest first
+        other.to_csv(tmp_path / name)
+        assert _report(tmp_path / name, b) == expected, name
+
+
+def test_report_command_reads_semicolon_files_with_decimal_commas(tmp_path: Path) -> None:
+    a, b, expected = _clean(tmp_path)
+    euro = tmp_path / "euro.csv"
+    pd.read_csv(a, index_col=0).to_csv(euro, sep=";", decimal=",")
+    assert _report(euro, b) == expected
+
+
+def test_report_command_reads_french_missing_codes_as_missing(tmp_path: Path, capsys) -> None:
+    a, b, _ = _clean(tmp_path)
+    assets = pd.read_csv(a, index_col=0)
+    assets.iloc[10, 2], assets.iloc[20, 4] = -99.99, -999
+    assets.to_csv(a)
+    with pytest.raises(SystemExit):
+        _report(a, b)
+    err = capsys.readouterr().err
+    assert "read 2 values of -99.99 or -999" in err and "pass --dropna" in err
+    assert "298 periods" in _report(a, b, "--dropna")
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda f: f.assign(note="x"), "column(s) 'note' are not numbers"),
+        (lambda f: pd.concat([f, f.iloc[[7]]]), "date 2000-09-01 appears more than once"),
+        (lambda f: f.set_axis([f"day {i}" for i in range(len(f))]), "cannot read the dates"),
+        (
+            lambda f: f.set_axis(pd.period_range("1950-01", periods=len(f), freq="M").astype(str)),
+            "share no dates",
+        ),
+    ],
+)
+def test_report_command_explains_what_is_wrong_with_a_file(tmp_path: Path, capsys, change, message) -> None:
+    a, b, _ = _clean(tmp_path)
+    change(pd.read_csv(a, index_col=0)).to_csv(a)
+    with pytest.raises(SystemExit):
+        _report(a, b)
+    assert message in capsys.readouterr().err
+
+
+def test_report_command_refuses_a_file_without_a_table(tmp_path: Path, capsys) -> None:
+    a, b, _ = _clean(tmp_path)
+    a.write_text("just a note\n\nand another\n", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        _report(a, b)
+    assert "no table found" in capsys.readouterr().err
+
+
+def test_report_command_warns_when_the_units_look_wrong(tmp_path: Path, capsys) -> None:
+    a, b, _ = _clean(tmp_path)
+    _run(["report", str(a), str(b), "--risk-free", "RF", "--total-returns", "--no-color"])
+    assert "pass --percent" in capsys.readouterr().err
+    decimals = tmp_path / "decimals.csv"
+    (pd.read_csv(a, index_col=0) / 100).to_csv(decimals)
+    _run(["report", str(decimals), str(b), "--percent", "--no-color", "--columns", "Mkt-RF,SMB"])
+    assert "leave out --percent" in capsys.readouterr().err
