@@ -39,6 +39,7 @@ from .spanning import (
     pesaran_yamagata,
     step_down,
 )
+from .supervised import OmittedFactorResult, SupervisedPCAResult, omitted_factor_check, supervised_pca
 from .three_pass import ThreePassResult, giglio_xiu
 from .two_pass import (
     SE_TYPES,
@@ -61,9 +62,11 @@ __all__ = [
     "Evaluation",
     "FactorSelectionResult",
     "HJResult",
+    "OmittedFactorResult",
     "ResidualFactorResult",
     "SDFResult",
     "SharpeResult",
+    "SupervisedPCAResult",
     "TestResult",
     "ThreePassResult",
     "TwoPassResult",
@@ -83,6 +86,7 @@ __all__ = [
     "kan_zhou_f1",
     "kan_zhou_f2",
     "kempf_memmel",
+    "omitted_factor_check",
     "pesaran_yamagata",
     "premia_confidence_set",
     "premia_test",
@@ -95,6 +99,7 @@ __all__ = [
     "sharpe_ratio",
     "sharpe_test",
     "step_down",
+    "supervised_pca",
     "traded_premia_test",
     "weighted_chi2_sf",
 ]

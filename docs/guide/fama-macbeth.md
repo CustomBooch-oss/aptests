@@ -84,9 +84,41 @@ A traded factor is itself a portfolio, so its premium should equal its mean exce
 
 ## Omitted factors: `giglio_xiu`
 
-A two-pass premium is biased when the model leaves out factors that the test assets load on, and when the factor is measured with noise. `giglio_xiu(test_assets, factors)` is the three-pass estimator of Giglio and Xiu (2021), which avoids both: it extracts latent factors from the test assets by principal components, estimates their premia by a cross-sectional regression, and maps them to the observable factors by a time-series regression. The number of latent factors is chosen by their criterion (`res.n_components`), or set with `n_components`. It needs a large cross-section of test assets, at least 20 and preferably hundreds. `res.std_errors()` are the standard errors of their Theorem 4, with `lags` Newey-West lags.
+A two-pass premium is biased when the model leaves out factors that the test assets load on, and when the factor is measured with noise. `giglio_xiu(test_assets, factors)` is the three-pass estimator of Giglio and Xiu (2021), which avoids both: it extracts latent factors from the test assets by principal components, estimates their premia by a cross-sectional regression, and maps them to the observable factors by a time-series regression. The number of latent factors is chosen by their criterion (`res.n_components`), or set with `n_components`. It needs a large cross-section of test assets, at least 20 and preferably hundreds; there may be more of them than periods. `res.std_errors()` are the standard errors of their Theorem 4, with `lags` Newey-West lags.
 
 In 150 simulations with 100 assets on three latent factors and one observed factor that proxies two of them with noise, the 95% intervals covered the true premium 88% to 99% of the time, where Fama-MacBeth on the observed factor is biased.
+
+## Weak factors: `supervised_pca`
+
+Principal components of all the test assets, as in `giglio_xiu`, find the factors that move most assets. A weak factor, which only a few of them load on, is lost in the noise, and the premia of the factors related to it are biased. Supervised PCA (Giglio, Xiu and Zhang 2025) looks for it among the assets that matter: it selects the `n_selected` test assets most correlated with the observable factors, takes their first principal component, removes that component from every return and factor, and repeats `n_components` times.
+
+```python
+res = apt.supervised_pca(portfolios, factors)  # both settings chosen by cross-validation
+print(res)  # premia, robust standard errors, and how much of each factor the components explain
+print(res.n_components, res.n_selected)
+```
+
+- **Factors:** they need not be traded and may be measured with noise, and the model may omit others. Between them they should be correlated with every latent factor: a weak factor unrelated to all of them is not found.
+- **Test assets:** excess returns, at least 20 and preferably hundreds. A wide set matters more here than anywhere else in the package.
+- **Settings:** left out, they are chosen by three-fold cross-validation, without random numbers. The fit is flat once every factor has been found, so aptests takes the fewest components within one standard error of the best; Giglio, Xiu and Zhang take the best. An extra component costs little; one too few brings the bias back.
+- **`res.rsquared`:** each factor's share of variance that the components explain. A low value means that the test assets barely hedge the factor, so its premium is the premium of a small part of it.
+
+In 10,000 simulations in the paper's design with a weak factor (1,000 assets, 240 periods, errors with autocorrelation 0.8), the bias of the weak factor's premium of 40 basis points was -5 basis points, against -34 with ordinary principal components. The t-tests of the weak factor over-reject somewhat there, 9.3% at the 5% level, and those of the two strong factors do not (5.0% and 5.4%). With errors that are not autocorrelated, all four are between 4.7% and 5.5% (see [How it is validated](../validation.md)).
+
+## Does the model miss a factor? `omitted_factor_check`
+
+An alpha test such as `grs` says that a model of traded factors fails, not why. Giglio, Xiu and Zhang (2025) compare two Sharpe ratios. If the model's factors span the SDF, no portfolio of the test assets beats the model's best portfolio. `omitted_factor_check(test_assets, factors)` forms two portfolios in the first half of the sample, the model's optimal portfolio and that of the latent factors `supervised_pca` finds, and compares their Sharpe ratios in the second half:
+
+```python
+print(apt.omitted_factor_check(portfolios, factors, lags=3))
+```
+
+- **The latent factors' ratio is higher:** the model misses a priced factor.
+- **The model's ratio is higher:** the test assets may have too little exposure to one of its factors, so a richer set is needed. This is weak evidence alone, because estimation noise also lowers the latent factors' ratio.
+
+The authors compare the ratios by eye. aptests adds the Ledoit-Wolf `sharpe_test` of the difference as `res.test` (two-sided, positive statistic when the latent factors' ratio is higher), because half a sample gives noisy ratios. Use `lags` if the returns may be autocorrelated.
+
+In 1,000 simulations with 300 assets and 480 periods, the latent factors' ratio was significantly higher (one-sided, 5%) in 0.8% of the samples when the model was right and in 45% when it missed the weak factor. The model's ratio was significantly higher in 25% of the samples although the model was right. With errors of autocorrelation 0.8 a right model was reported as missing a factor 15% of the time with `lags=0` and 5% with `lags=12`. A model with few factors guides the extraction little: with the market alone, missing three factors, the check found it 24% of the time.
 
 ## The Shanken correction, exactly
 

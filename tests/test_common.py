@@ -137,6 +137,7 @@ def test_estimates_have_frames_and_tables_labelled_by_name() -> None:
     for name, label in [
         ("HJResult", "params"),
         ("SDFResult", "params"),
+        ("SupervisedPCAResult", "risk_premia"),
         ("ThreePassResult", "risk_premia"),
         ("TwoPassResult", "risk_premia"),
     ]:
@@ -163,6 +164,8 @@ def _all_results() -> list:
         apt.hj_factor_selection(1 + r, f),
         apt.hj_distance(1 + r, f),
         apt.residual_factor_check(r, f),
+        apt.supervised_pca(r, f),
+        apt.omitted_factor_check(r, f),
         apt.sdf_gmm(r, f),
         apt.sharpe_ratio(f),
         apt.giglio_xiu(r, f),

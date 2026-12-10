@@ -45,6 +45,7 @@ OPTIONS = {
     "threshold_p",
     "null",
     "n_components",
+    "n_selected",
     "sharpe_multiple",
     "k",
     "k0",

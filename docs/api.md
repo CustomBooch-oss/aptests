@@ -46,7 +46,15 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.giglio_xiu
 
+::: aptests.supervised_pca
+
+::: aptests.omitted_factor_check
+
 ::: aptests.ThreePassResult
+
+::: aptests.SupervisedPCAResult
+
+::: aptests.OmittedFactorResult
 
 ::: aptests.TwoPassResult
 

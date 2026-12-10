@@ -1,0 +1,332 @@
+"""Supervised principal components for weak factors (Giglio, Xiu and Zhang 2025)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import ClassVar, NamedTuple
+
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+from scipy import linalg
+
+from ._common import (
+    Array,
+    Estimates,
+    Lags,
+    Result,
+    TestResult,
+    check_lags,
+    check_regressors,
+    check_returns,
+    column_names,
+    paired,
+)
+from .sharpe import sharpe_test
+from .two_pass import _long_run
+
+__all__ = ["OmittedFactorResult", "SupervisedPCAResult", "omitted_factor_check", "supervised_pca"]
+
+_FOLDS = 3
+_MAX_COMPONENTS = 10
+_SHARES = (0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 1.0)  # of the test assets, tried by cross-validation
+
+
+class _Fit(NamedTuple):
+    """The components extracted one by one from N assets (rows) over T periods."""
+
+    weights: Array  # (N, p): each component's weights on its selected assets' deflated returns
+    betas: Array  # (N, p): loadings of all (deflated) assets
+    latent: Array  # (p, T): the components, orthogonal, with unit variance
+    gamma: Array  # (p,): their premia
+    eta: Array  # (K, p): loadings of the observable factors
+    selected: list[NDArray[np.intp]]
+
+
+def _components(r: Array, g: Array, p: int, q: int) -> _Fit:
+    """Algorithm 3 of Giglio, Xiu and Zhang (2025): ``p`` rounds of selecting the ``q`` assets most
+    correlated with the factors, taking their first component and projecting it out of everything."""
+    n, t = r.shape[1], r.shape[0]
+    mean = r.mean(axis=0)
+    x, gc = (r - mean).T, (g - g.mean(axis=0)).T
+    left_over = gc  # the factors with the components so far projected out
+    weights, betas = np.zeros((n, p)), np.zeros((n, p))
+    latent, gamma, selected = np.zeros((p, t)), np.zeros(p), []
+    # what the components span exactly is left as rounding error, which must not be correlated
+    floor, floor_g = (1e-10 * np.sqrt((y**2).sum(axis=1)) for y in (x, gc))
+    for k in range(p):
+        sd = np.sqrt((x**2).sum(axis=1))
+        sd_g = np.sqrt((left_over**2).sum(axis=1))
+        corr = np.abs(x @ (left_over.T / np.where(sd_g > floor_g, sd_g, np.inf))).max(axis=1)
+        corr = corr / np.where(sd > floor, sd, np.inf)
+        pick = np.sort(np.argsort(-corr, kind="stable")[:q])
+        xs = x[pick]
+        small = xs @ xs.T if q <= t else xs.T @ xs
+        vec = linalg.eigh(small, subset_by_index=[len(small) - 1] * 2)[1][:, 0]
+        left = vec if q <= t else xs @ vec
+        v = left @ xs
+        scale = np.sqrt(v @ v / t)
+        if scale * np.sqrt(t) <= floor[pick].max():
+            raise ValueError(f"test_assets are collinear: they have only {k} components")
+        weights[pick, k], latent[k] = left / scale, v / scale
+        betas[:, k] = x @ latent[k] / t
+        gamma[k] = betas[pick, k] @ mean[pick] / (betas[pick, k] @ betas[pick, k])
+        x = x - np.outer(betas[:, k], latent[k])
+        mean = mean - betas[:, k] * gamma[k]
+        left_over = left_over - np.outer(left_over @ latent[k] / t, latent[k])
+        selected.append(pick)
+    return _Fit(weights, betas, latent, gamma, gc @ latent.T / t, selected)
+
+
+def _tune(r: Array, g: Array, components: list[int], sizes: list[int]) -> tuple[int, int]:
+    """The number of components and of selected assets, by the three-fold cross-validated R-squared
+    of the factors' hedging portfolios, averaged over the factors. The R-squared is flat beyond the
+    true number of components, so its maximum adds spurious ones: take the fewest components within
+    one standard error (over the folds, of the difference) of the maximum."""
+    t = len(r)
+    fits = np.zeros((_FOLDS, len(sizes), len(components)))
+    for a, fold in enumerate(np.array_split(np.arange(t), _FOLDS)):
+        train = np.setdiff1d(np.arange(t), fold)
+        gm = g[train].mean(axis=0)
+        sst = ((g[fold] - gm) ** 2).sum(axis=0)
+        for i, q in enumerate(sizes):
+            fit = _components(r[train], g[train], max(components), q)
+            x, err = (r[fold] - r[train].mean(axis=0)).T, (g[fold] - gm).T
+            for k in range(max(components)):
+                v = fit.weights[:, k] @ x
+                x = x - np.outer(fit.betas[:, k], v)
+                err = err - np.outer(fit.eta[:, k], v)
+                if k + 1 in components:
+                    fits[a, i, components.index(k + 1)] = 1.0 - np.mean((err**2).sum(axis=1) / sst)
+    mean = fits.mean(axis=0)
+    size = mean.argmax(axis=0)  # the best size for each number of components
+    top = fits[:, size, np.arange(len(components))]  # (folds, components)
+    short = top[:, [int(top.mean(axis=0).argmax())]] - top
+    close = short.mean(axis=0) <= short.std(axis=0, ddof=1) / np.sqrt(_FOLDS)
+    j = int(np.argmax(close))
+    return components[j], sizes[int(size[j])]
+
+
+def _integer(value: int, name: str, low: int, high: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int | np.integer):
+        raise TypeError(f"{name} must be an integer, got {type(value).__name__}")
+    if not low <= value <= high:
+        raise ValueError(f"{name} must be between {low} and {high}, got {value}")
+    return int(value)
+
+
+def _checked(
+    factors: ArrayLike, test_assets: ArrayLike, dropna: bool, name: str, min_t: int
+) -> tuple[Array, Array]:
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    t, n = r.shape
+    if n < 20 or t < min_t:
+        raise ValueError(f"{name} needs at least 20 test assets and {min_t} periods; got N={n}, T={t}")
+    check_regressors(f, "factors")
+    check_returns(r, "test_assets", joint=False)
+    return f, r
+
+
+def _choose(r: Array, f: Array, n_components: int | None, n_selected: int | None) -> tuple[int, int]:
+    t, n = r.shape
+    limit = min(n, t * (_FOLDS - 1) // _FOLDS) // 2
+    ps = (
+        list(range(1, min(_MAX_COMPONENTS, limit) + 1))
+        if n_components is None
+        else [_integer(n_components, "n_components", 1, limit)]
+    )
+    qs = (
+        sorted({max(round(s * n), min(10, n)) for s in _SHARES})
+        if n_selected is None
+        else [_integer(n_selected, "n_selected", 2, n)]
+    )
+    return (ps[0], qs[0]) if len(ps) == len(qs) == 1 else _tune(r, f, ps, qs)
+
+
+@dataclass(frozen=True)
+class SupervisedPCAResult(Estimates):
+    r"""Risk premia of observable factors from supervised principal components.
+
+    ``risk_premia`` are the premia of the observable factors, labelled by ``names``, and
+    ``cov["robust"]`` their asymptotic covariance (Giglio, Xiu and Zhang 2025, Theorem 2, with
+    ``lags`` Newey-West lags). ``n_components`` latent factors were extracted, each from
+    ``n_selected`` test assets; ``latent_factors`` (T x p) holds them, with unit variance,
+    ``factor_loadings`` (K x p) the observable factors' loadings on them and ``latent_premia`` their
+    premia. ``rsquared`` is each observable factor's share of variance that the latent factors
+    explain: a low value means the test assets barely hedge the factor. ``sdf_weights`` (one per
+    test asset) are \(b\) in the SDF \(m_t = 1 - b'(r_t - E r_t)\), whose portfolio \(b'r_t\) has the
+    highest Sharpe ratio the latent factors attain.
+    """
+
+    names: list[str]
+    risk_premia: Array
+    cov: dict[str, Array]
+    n_components: int
+    n_selected: int
+    latent_factors: Array
+    latent_premia: Array
+    factor_loadings: Array
+    rsquared: Array
+    sdf_weights: Array
+    nobs: int
+    asset_names: list[str]
+    _default_kind: ClassVar[str] = "robust"
+    _label: ClassVar[str] = "risk_premia"
+
+    def _estimates(self) -> Array:
+        return self.risk_premia
+
+    def summary(self) -> str:
+        """A text table of the estimates, and how much of each factor the latent factors explain."""
+        rsq = "  ".join(f"{n} = {v:.3f}" for n, v in zip(self.names, self.rsquared, strict=True))
+        return (
+            f"Supervised PCA risk premia, {self.n_components} latent factors from {self.n_selected} "
+            f"selected assets each, T = {self.nobs}, N = {len(self.asset_names)}\n{self._table()}\n"
+            f"R^2 of each factor on the latent factors: {rsq}"
+        )
+
+
+def _sdf_weights(r: Array, weights: Array) -> Array:
+    """Equation (19): mean-variance weights on the components' portfolios."""
+    port = (r - r.mean(axis=0)) @ weights
+    out: Array = weights @ np.linalg.solve(port.T @ port / len(r), weights.T @ r.mean(axis=0))
+    return out
+
+
+def supervised_pca(
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    n_components: int | None = None,
+    n_selected: int | None = None,
+    lags: Lags = 0,
+    dropna: bool = False,
+) -> SupervisedPCAResult:
+    r"""Risk premia of observable factors when some factors are weak (Giglio, Xiu and Zhang 2025).
+
+    A factor is weak when few test assets load on it. Principal components of all the assets, as in
+    :func:`giglio_xiu`, then miss it and its premium is biased. Supervised PCA extracts the latent
+    factors one at a time. In each of ``n_components`` rounds it
+
+    1. selects the ``n_selected`` test assets most correlated (in absolute value) with any of the
+       observable factors;
+    2. takes the first principal component \(\hat v_{k}\) of the selected assets, its premium
+       \(\hat\gamma_{k}\) (the slope of their mean returns on their loadings, without a zero-beta
+       rate) and the observable factors' loadings \(\hat\eta_{k}\) on it;
+    3. removes that component from all the returns, mean returns and factors.
+
+    The premia are \(\sum_k \hat\eta_k \hat\gamma_k\). ``test_assets`` are excess returns. The
+    factors need not be traded, may be measured with noise, and the model may omit others.
+
+    The settings left at ``None`` are chosen together by three-fold cross-validation (three
+    consecutive blocks of periods) among 1 to 10 components and 5% to 100% of the assets, by the
+    out-of-fold R-squared of the portfolios that hedge the observable factors, averaged over the
+    factors: the fewest components within one standard error of the highest R-squared, and the best
+    number of assets for them. The choice involves no random numbers.
+
+    The standard errors hold for many test assets, ``n_selected`` large relative to \(\sqrt T\), and
+    factors that between them load on every latent factor; they ignore the choice of the settings.
+    The premia of weak factors keep a small bias in finite samples, and their t-tests over-reject
+    somewhat (validation page).
+    """
+    check_lags(lags)
+    f, r = _checked(factors, test_assets, dropna, "supervised_pca", 30)
+    t, k = f.shape
+    p, q = _choose(r, f, n_components, n_selected)
+    fit = _components(r, f, p, q)
+    fc = f - f.mean(axis=0)
+    w = fc - (fit.eta @ fit.latent).T  # the factors' residuals on the latent factors
+    h = w * (fit.gamma @ fit.latent)[:, None] + (fit.eta @ fit.latent).T
+    return SupervisedPCAResult(
+        column_names(factors, k, "factor"),
+        fit.eta @ fit.gamma,
+        {"robust": _long_run(h, lags) / t},
+        p,
+        q,
+        fit.latent.T,
+        fit.gamma,
+        fit.eta,
+        1.0 - (w**2).sum(axis=0) / (fc**2).sum(axis=0),
+        _sdf_weights(r, fit.weights),
+        t,
+        column_names(test_assets, r.shape[1], "asset"),
+    )
+
+
+@dataclass(frozen=True)
+class OmittedFactorResult(Result):
+    """Out-of-sample Sharpe ratios of a model's factors and of the latent factors they lead to.
+
+    ``model_sharpe`` and ``latent_sharpe`` are the Sharpe ratios (per period) over the second half
+    of the sample of the two optimal portfolios formed in the first half, of the ``nobs_train``
+    periods used to form them and ``nobs`` in all. ``n_components`` latent factors were extracted,
+    each from ``n_selected`` test assets. ``test`` is the Ledoit-Wolf test that the two Sharpe ratios
+    are equal (positive statistic: the latent factors' is higher).
+    """
+
+    model_sharpe: float
+    latent_sharpe: float
+    test: TestResult
+    n_components: int
+    n_selected: int
+    nobs_train: int
+    nobs: int
+
+    def summary(self) -> str:
+        """The two Sharpe ratios, the test that they are equal and how to read them."""
+        return (
+            f"Giglio-Xiu-Zhang omitted-factor check, Sharpe ratios over the last "
+            f"{self.nobs - self.nobs_train} of {self.nobs} periods\n"
+            f"Model's factors: {self.model_sharpe:.4f}\n"
+            f"Latent factors:  {self.latent_sharpe:.4f} ({self.n_components} from {self.n_selected} "
+            f"selected assets each)\n{self.test}\n"
+            "Latent higher: the model misses a priced factor.\n"
+            "Model higher: the test assets barely load on one of its factors, or estimation noise."
+        )
+
+
+def omitted_factor_check(
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    n_components: int | None = None,
+    n_selected: int | None = None,
+    lags: Lags = 0,
+    dropna: bool = False,
+) -> OmittedFactorResult:
+    r"""Does a model of traded factors miss a priced factor? (Giglio, Xiu and Zhang 2025).
+
+    If the factors span the SDF, no portfolio of the test assets has a higher Sharpe ratio than the
+    factors' own optimal portfolio. In the first half of the sample, :func:`supervised_pca` extracts
+    the latent factors behind the test assets, guided by the model's factors; the second half
+    compares the Sharpe ratios of the two optimal portfolios formed in the first:
+
+    - a higher ratio for the latent factors means that the model misses a priced factor;
+    - a higher ratio for the model means that the test assets have too little exposure to some of
+      its factors, so a richer set of test assets is needed, or that the latent factors are
+      estimated with noise, which lowers their ratio even when the model is right.
+
+    An alpha test such as :func:`grs` says whether a model fails; this helps to say why. The factors
+    must be traded excess returns, and so must the test assets. ``n_components`` and ``n_selected``
+    are chosen by cross-validation within the first half when ``None``, as in
+    :func:`supervised_pca`. Giglio, Xiu and Zhang compare the two ratios by eye; ``test`` adds the
+    :func:`sharpe_test` of their difference (with ``lags``), because ratios from half a sample are
+    noisy. It takes the portfolios formed in the first half as given. A model with few factors
+    guides the extraction little, so it can hide the weak factors that it misses.
+    """
+    check_lags(lags)
+    f, r = _checked(factors, test_assets, dropna, "omitted_factor_check", 60)
+    half = len(r) // 2
+    f1, r1 = f[:half], r[:half]
+    p, q = _choose(r1, f1, n_components, n_selected)
+    latent = r[half:] @ _sdf_weights(r1, _components(r1, f1, p, q).weights)
+    fc = f1 - f1.mean(axis=0)
+    model = f[half:] @ np.linalg.solve(fc.T @ fc / half, f1.mean(axis=0))
+    return OmittedFactorResult(
+        float(model.mean() / model.std()),
+        float(latent.mean() / latent.std()),
+        sharpe_test(latent, model, lags=lags),
+        p,
+        q,
+        half,
+        len(r),
+    )

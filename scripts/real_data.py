@@ -174,6 +174,15 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
             for j, g in enumerate(gx.risk_premia):
                 out[f"gx/{tag}/{j}.gamma"] = g
                 out[f"gx/{tag}/{j}.se"] = gx.std_errors()[j]
+            if r.shape[1] >= 20:
+                spca = apt.supervised_pca(r, f, n_components=6, n_selected=10, lags=3)
+                for j, g in enumerate(spca.risk_premia):
+                    out[f"spca/{tag}/{j}.gamma"] = g
+                    out[f"spca/{tag}/{j}.se"] = spca.std_errors()[j]
+                omitted = apt.omitted_factor_check(r, f, n_components=6, n_selected=10, lags=3)
+                out[f"omitted/{tag}.model"] = omitted.model_sharpe
+                out[f"omitted/{tag}.latent"] = omitted.latent_sharpe
+                put(f"omitted/{tag}", omitted.test)
             for weighting in ["ols", "gls"]:
                 sdf = apt.sdf_gmm(r, f, weighting=weighting, lags=3)
                 put(f"sdf_{weighting}/{tag}", sdf.test)

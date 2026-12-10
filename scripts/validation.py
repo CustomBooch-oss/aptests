@@ -285,6 +285,86 @@ def kz_residual_check(reps: int = 10000) -> None:
     check(med["3 useless"][0] > med["1 true"][0], "three useless factors beat one true factor on R^2 (KZ)")
 
 
+def gxz_panel(
+    rng: np.random.Generator, t: int, n: int, rho: float, exposed: bool = True
+) -> tuple[np.ndarray, np.ndarray]:
+    """Giglio, Xiu and Zhang's (2025) scenario (f): market, size, value (HML) and a weak factor V whose
+    loadings are minus HML's plus a term that is large for a tenth of the assets only; AR(1) errors. Returns
+    the assets and the four factors with their premia as means (``exposed=False``: no asset loads on V)."""
+    beta = rng.standard_normal((n, 4))
+    beta[:, 0] += 1
+    extra = np.where(rng.random(n) < 0.1, 1.0, 0.1) * rng.standard_normal(n)
+    beta[:, 3] = extra - beta[:, 2] if exposed else 0.0
+    f = GXZ_PREMIA + np.array([0.04, 0.03, 0.03, 0.02]) * rng.standard_normal((t, 4))
+    u = 0.04 * rng.standard_normal((t, n))
+    for s in range(1, t):
+        u[s] = rho * u[s - 1] + np.sqrt(1 - rho**2) * u[s]
+    return f @ beta.T + u, f
+
+
+GXZ_PREMIA = np.array([0.00537, 0.00217, 0.00254, 0.0040])
+
+
+def spca_premia(reps: int = 10_000, tuned_reps: int = 1000, n: int = 1000, t: int = 240) -> None:
+    """supervised_pca and giglio_xiu in scenario (f) with noisy factors (noise sd half the factor's): bias and
+    RMSE in basis points and rejection of the true premia at 5%, with four components, then tuned."""
+    for rho, tuned, count in ((0.8, False, reps), (0.0, False, reps), (0.8, True, tuned_reps)):
+        rng = np.random.default_rng(21)
+        err: dict[str, list[np.ndarray]] = {"SPCA": [], "PCA": []}
+        z: dict[str, list[np.ndarray]] = {"SPCA": [], "PCA": []}
+        comps = []
+        for _ in range(count):
+            r, f = gxz_panel(rng, t, n, rho)
+            g = f + 0.5 * np.array([0.04, 0.03, 0.03, 0.02]) * rng.standard_normal((t, 4))
+            fixed = {} if tuned else {"n_components": 4, "n_selected": n // 10}
+            s, p = apt.supervised_pca(r, g, **fixed), apt.giglio_xiu(r, g, n_components=4)
+            comps.append(s.n_components)
+            for key, est, se in (
+                ("SPCA", s.risk_premia, s.std_errors()),
+                ("PCA", p.risk_premia[1:], p.std_errors()[1:]),
+            ):
+                err[key].append(est - GXZ_PREMIA)
+                z[key].append(err[key][-1] / se)
+        print(f"Scenario (f), T={t}, N={n}, rho={rho}, {count} reps, components {np.mean(comps):.2f}:")
+        bias = {}
+        for key, e in err.items():
+            bias[key] = 1e4 * np.mean(e, axis=0)
+            rmse, size = 1e4 * np.sqrt(np.mean(np.square(e), axis=0)), np.mean(np.abs(z[key]) > 1.96, axis=0)
+            print(
+                f"  {key:4s} bias {bias[key].round(1)} RMSE {rmse.round(1)} size {size.round(4)}", flush=True
+            )
+        check(bool((np.abs(bias["SPCA"]) < 8).all()), f"SPCA bias below 8 bp (rho={rho}, tuned={tuned})")
+        if rho > 0:
+            check(abs(bias["PCA"][3]) > 20, f"PCA misses the weak factor (tuned={tuned})")
+
+
+def omitted_factor_rates(reps: int = 1000, n: int = 300, t: int = 480) -> None:
+    """omitted_factor_check in scenario (f) with traded factors: how often each Sharpe ratio is significantly
+    higher (one-sided, 5%) when the model is right, misses V, has only the market, or no asset loads on V."""
+    for rho, lags in ((0.0, 0), (0.8, 0), (0.8, 12)):
+        print(f"Omitted-factor check, T={t}, N={n}, rho={rho}, lags={lags}, {reps} reps:")
+        for label, cols, exposed in (
+            ("all four", [0, 1, 2, 3], True),
+            ("V missing", [0, 1, 2], True),
+            ("market only", [0], True),
+            ("V not in assets", [0, 1, 2, 3], False),
+        ):
+            rng, out = np.random.default_rng(22), []
+            for _ in range(reps):
+                r, f = gxz_panel(rng, t, n, rho, exposed)
+                res = apt.omitted_factor_check(r, f[:, cols], lags=lags)
+                out.append((res.model_sharpe, res.latent_sharpe, res.test.statistic))
+            model, latent, stat = np.array(out).T
+            up, down = np.mean(stat > 1.645), np.mean(stat < -1.645)
+            print(
+                f"  {label:16s} Sharpe model {model.mean():.3f} latent {latent.mean():.3f}; latent higher "
+                f"{np.mean(latent > model):.3f}, significantly {up:.3f}; model significantly {down:.3f}",
+                flush=True,
+            )
+            if (rho == 0.0 or lags) and label == "all four":
+                check(bool(up < 0.08), "a right model is seldom reported as missing a factor")
+
+
 if __name__ == "__main__":
     spanning_size()
     jackknife_convergence()
@@ -293,5 +373,7 @@ if __name__ == "__main__":
     factor_means_size()
     gkr_selection()
     kz_residual_check()
+    spca_premia()
+    omitted_factor_rates()
     print(f"{len(FAILED)} checks failed: {FAILED}" if FAILED else "all checks passed")
     sys.exit(1 if FAILED else 0)
