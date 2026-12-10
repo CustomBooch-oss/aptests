@@ -462,6 +462,8 @@ def beta_bootstrap_rates(reps: int = 10_000, draws: int = 199, t: int = 240, n: 
                 f"chi-square {chi / reps:.4f}  bootstrap {boot / reps:.4f}",
                 flush=True,
             )
+            if lags and label == "size":
+                check(boot / reps < 0.09, f"block bootstrap of the beta test (lags={lags})")
 
 
 def pesaran_cd_rates(reps: int = 10_000) -> None:

@@ -127,6 +127,19 @@ Assets as in the alpha tests above and one factor independent of them. Null: all
 
 With ten years of monthly data and 25 assets, the chi-square p-values of the last two say little. Pass `bootstrap=999`, or use the exact `beta_test`.
 
+### Simulation: the bootstrap of `beta_test` with autocorrelated data
+
+One factor and the residuals of 10 assets are AR(1) with autocorrelation 0.5, T = 240. Size: the factor is useless. Power: its betas are random with standard deviation 0.06. `beta_test(robust=True)` with chi-square p-values and with 199 bootstrap draws in blocks of `lags + 1` periods, 10,000 samples, rejection rates at 5% (`beta_bootstrap_rates`):
+
+| `lags` | chi-square: size | bootstrap: size | bootstrap: power |
+|---|---|---|---|
+| 0 | 48.2% | 31.5% | not comparable |
+| 3 | 34.6% | 7.5% | 90.3% |
+| 6 | 39.0% | 6.3% | 86.0% |
+| 11 | 50.2% | 7.1% | 81.1% |
+
+Without lags the bootstrap breaks the autocorrelation and over-rejects. The blocks bring the size close to 5%, not quite to it.
+
 ### Simulation: a traded factor tested at its true premium
 
 One traded factor (mean 0.5%, standard deviation 4.5%), T = 600, N = 25, betas between 0.8 and 1.3, independent errors. Null: the premium equals the factor's mean, which is true. 5,000 samples (standard error 0.3 points at 5%, 0.6 at 25%), rejection rates at 5% (`premia_size`):
