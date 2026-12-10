@@ -7,7 +7,7 @@ from typing import Any, Literal
 import numpy as np
 from numpy.typing import ArrayLike
 
-from ._common import Array, TestResult, pandas_module
+from ._common import Array, TestResult, as_numbers, pandas_module
 
 __all__ = ["adjust_pvalues", "tests_frame"]
 
@@ -28,7 +28,7 @@ def adjust_pvalues(
 
     ``pvalues`` can have any shape; the adjustment treats all of its entries as one family.
     """
-    p = np.asarray(pvalues, dtype=np.float64)
+    p = as_numbers(pvalues, "pvalues")
     if p.size == 0 or not np.all((p >= 0) & (p <= 1)):
         raise ValueError("pvalues must be a non-empty array of numbers between 0 and 1")
     flat, m = p.ravel(), p.size

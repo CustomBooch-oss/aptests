@@ -239,8 +239,10 @@ def _long_run(h: Array, lags: Lags) -> Array:
         return _andrews(h)
     if lags == "auto":
         lags = nw_bandwidth(h)
+    if lags >= t:
+        raise ValueError(f"lags must be less than the number of periods; got lags={lags}, T={t}")
     s: Array = h.T @ h / t
-    for lag in range(1, min(lags, t - 1) + 1):
+    for lag in range(1, lags + 1):
         g = h[lag:].T @ h[:-lag] / t
         s += (1.0 - lag / (lags + 1.0)) * (g + g.T)
     return s

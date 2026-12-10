@@ -91,8 +91,36 @@ def _floats(x: Any) -> Array:
         return out
 
 
+def refuse_lazy(x: object, name: str) -> None:
+    if hasattr(x, "collect") and hasattr(x, "lazy"):
+        raise TypeError(f"{name} is a Polars LazyFrame; call .collect() on it first")
+
+
+def as_numbers(x: ArrayLike, name: str) -> Array:
+    """``x`` as a float array of any shape; complex numbers, dates and times are refused."""
+    a = np.asarray(x)
+    if a.dtype.kind in "cmM":
+        raise TypeError(f"{name} must be real numbers, got {a.dtype}")
+    return a.astype(np.float64)
+
+
+def check_order(x: object, name: str, labels: list[str], columns: str) -> None:
+    """Raise if ``x`` is a pandas Series with one value per label, but in another order: values are
+    paired by position."""
+    given = [str(i) for i in x.index] if hasattr(x, "iloc") and hasattr(x, "index") else labels
+    if given != labels and sorted(given) == sorted(labels):
+        raise ValueError(f"{name} is not in the order of the {columns}: use {name}[{columns}.columns]")
+
+
+def check_flag(value: object, name: str) -> None:
+    """Raise unless ``value`` is true or false: a string such as "no" would count as true."""
+    if value is not None and not (isinstance(value, int | float | np.number | np.bool_) and value in (0, 1)):
+        raise TypeError(f"{name} must be True or False, got {value!r}")
+
+
 def as_panel(x: ArrayLike, name: str) -> Array:
     """``x`` as a 2-D float array with observations in rows, missing values included."""
+    refuse_lazy(x, name)
     bad = _non_numeric_columns(x)
     if bad:
         raise TypeError(
@@ -325,10 +353,14 @@ def with_sample(function: Callable[P, T]) -> Callable[P, T]:
     """Fill in ``nobs``, ``n_dropped`` and ``lags`` of the results a public function returns, from
     what ``paired`` and the automatic lag selection saw while it ran. The functions themselves then
     need not pass these on at every ``return``."""
-    has_lags = "lags" in signature(function).parameters
+    parameters = signature(function).parameters
+    has_lags = "lags" in parameters
+    flags = [name for name, p in parameters.items() if isinstance(p.default, bool)]
 
     @wraps(function)
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
+        for name in flags:
+            check_flag(kwargs.get(name), name)
         outer, record = _RECORD.get(), _Record()
         token = _RECORD.set(record)
         try:

@@ -293,15 +293,17 @@ def hj_distance_test(
 class ModelComparisonResult(Result):
     """Several factor models evaluated on the same test assets and periods.
 
-    ``names`` are the models and ``n_factors`` their numbers of factors. ``alphas``, ``grs``,
-    ``fama_macbeth`` and ``hj_distance`` hold each model's result of the function of that name, by model
-    name, or the reason as text when it could not run; ``hj_distance`` is empty without ``risk_free``.
+    ``names`` are the models, ``n_factors`` their numbers of factors and ``n_assets`` the number of test
+    assets. ``alphas``, ``grs``, ``fama_macbeth`` and ``hj_distance`` hold each model's result of the
+    function of that name, by model name, or the reason as text when it could not run; ``hj_distance`` is
+    empty without ``risk_free``.
     ``sharpe_ratios`` are the highest Sharpe ratios per period that each model's factors attain in
     the sample. ``to_frame()`` gives the statistics side by side.
     """
 
     names: list[str]
     n_factors: list[int]
+    n_assets: int
     alphas: dict[str, AlphaResult | str]
     grs: dict[str, TestResult | str]
     fama_macbeth: dict[str, TwoPassResult | str]
@@ -342,9 +344,8 @@ class ModelComparisonResult(Result):
         heads = ["GRS", "p", "A|a|", "A|a|/A|r|", "unexpl.", "TS R^2", "Sharpe", "CS R^2", "HJ dist."]
         columns = list(self._columns().values())
         width = max(len(n) for n in [*self.names, "model"]) + 2
-        n_assets = next((len(a.names) for a in self.alphas.values() if not isinstance(a, str)), 0)
         lines = [
-            f"Factor models on the same {n_assets} test assets, T = {self._periods()}",
+            f"Factor models on the same {self.n_assets} test assets, T = {self._periods()}",
             f"{'model':{width}s}{'K':>3s}" + "".join(f"{h:>11s}" for h in heads[: len(columns)]),
         ]
         for i, (name, k) in enumerate(zip(self.names, self.n_factors, strict=True)):
@@ -406,6 +407,7 @@ def compare_models(
     return ModelComparisonResult(
         names=names,
         n_factors=[a.shape[1] for a in arrays],
+        n_assets=as_panel(assets, "test_assets").shape[1],
         alphas={n: _run(partial(alphas, assets, f, lags=lags)) for n, f in by_name.items()},
         grs={n: _run(partial(grs, assets, f)) for n, f in by_name.items()},
         fama_macbeth={n: _run(partial(fama_macbeth, assets, f, lags=lags)) for n, f in by_name.items()},

@@ -6,7 +6,7 @@ Added:
 
 - `align`: matches two or more panels by date, pandas objects with a date index or Polars frames with a date column. Monthly data are matched by month, so month-start and month-end dates match.
 - `read_returns`: reads a CSV file of returns, such as Kenneth French's as downloaded, with the reader of `aptests report`.
-- `check_data` and `DataCheckResult`: gaps in the dates, missing values and the periods `dropna=True` would cost, returns that look like percent or gross returns, constant and collinear columns, and the functions that cannot run on the data, with the reason. `aptests check` does the same on CSV files.
+- `check_data` and `DataCheckResult`: gaps in the dates, missing values and the periods `dropna=True` would cost, columns that look like percent, gross returns, prices or dates, leftover -99.99 and -999 codes, constant and collinear columns, and the functions that cannot run on the data, with the reason. `aptests check` does the same on CSV files.
 - Every result records `nobs`, `n_dropped` (the periods `dropna=True` left out, also in the printed text) and, where the function takes `lags`, the number of lags used, so also the one `lags="auto"` chose.
 - `to_frame(kind, confidence_level=...)`: estimates, standard errors, t-statistics, p-values and confidence bounds for one type of standard error. `to_frame()` is unchanged.
 - `asset_frame()` on the results of `fama_macbeth`, `sdf_gmm`, `giglio_xiu` and `supervised_pca`: pricing errors, and for `fama_macbeth` mean returns, fitted means and betas, labelled by test asset.
@@ -26,6 +26,11 @@ Changed (error messages only):
 Fixed:
 
 - `sdf_gmm` on test assets that are all zero gave a NumPy warning and NaN; it now refuses them like the other functions.
+- `aptests report -o FILE` overwrote a data file when `FILE` was one of the two; it now refuses.
+- `lags` of T or more were cut to T - 1, where Newey-West errors are close to zero and t-statistics meaningless, and a bootstrap with `lags` that long gave a standard error of zero. `lags` must now be less than T, and a bootstrap needs at least two blocks of `lags + 1` periods.
+- Text given for a true/false option counted as true, so `robust="False"` and `dropna="no"` did the opposite of what they say. Only `True` and `False` (or 1 and 0) are accepted.
+- `premia_test` and `hj_distance(prices=...)` paired a pandas Series with the columns by position, also when its index had the same names in another order; they now refuse that.
+- Complex numbers and dates were read as numbers in `adjust_pvalues`, `weighted_chi2_sf`, `premia_test` and `premia_confidence_set`, infinite settings of `bayes_alpha_test` gave a warning, and a Polars LazyFrame or an impossible number of `bootstrap` draws an unclear error. All are refused with a clear one.
 
 ## 1.2.0 (2026-12-10)
 

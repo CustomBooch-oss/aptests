@@ -12,6 +12,21 @@ def check_draws(bootstrap: int) -> None:
         raise TypeError(f"bootstrap must be an integer number of draws, got {type(bootstrap).__name__}")
     if bootstrap < 0:
         raise ValueError("bootstrap must be a non-negative number of draws")
+    if bootstrap > 1_000_000:
+        raise ValueError("bootstrap is the number of draws, at most 1,000,000; 999 is a common choice")
+
+
+def _block(t: int, lags: Lags) -> int:
+    """The block length ``lags + 1``. One block of all the periods would give the same resample each
+    time, and so a standard error of zero."""
+    if not isinstance(lags, int | np.integer):
+        raise ValueError(f"the bootstrap needs an integer number of lags (its block length), not {lags!r}")
+    if lags and 2 * (lags + 1) > t:
+        raise ValueError(
+            f"the bootstrap resamples blocks of lags + 1 periods and needs at least two; "
+            f"got lags={lags}, T={t}"
+        )
+    return int(lags) + 1
 
 
 def sign_weights(t: int, draws: int, lags: Lags, rng: np.random.Generator) -> Array:
@@ -20,9 +35,7 @@ def sign_weights(t: int, draws: int, lags: Lags, rng: np.random.Generator) -> Ar
     The same sign multiplies every asset in a period, which keeps the cross-sectional dependence
     of the residuals; blocks keep their autocorrelation up to ``lags``.
     """
-    if not isinstance(lags, int | np.integer):
-        raise ValueError(f"the bootstrap needs an integer number of lags (its block length), not {lags!r}")
-    block = lags + 1
+    block = _block(t, lags)
     n_blocks = -(-t // block)
     signs = rng.choice(np.array([-1.0, 1.0]), size=(draws, n_blocks))
     out: Array = np.repeat(signs, block, axis=1)[:, :t]
@@ -35,9 +48,7 @@ def block_indices(t: int, draws: int, lags: Lags, rng: np.random.Generator, need
     Raises if a resample holds fewer than ``need`` different periods: the matrix the caller inverts is
     then singular, and its inverse rounding error.
     """
-    if not isinstance(lags, int | np.integer):
-        raise ValueError(f"the bootstrap needs an integer number of lags (its block length), not {lags!r}")
-    block = lags + 1
+    block = _block(t, lags)
     n_blocks = -(-t // block)
     starts = rng.integers(0, t, size=(draws, n_blocks))
     out: np.ndarray = ((starts[:, :, None] + np.arange(block)) % t).reshape(draws, -1)[:, :t]

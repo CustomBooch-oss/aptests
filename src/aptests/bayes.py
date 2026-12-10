@@ -98,6 +98,8 @@ def bayes_alpha_test(
         raise ValueError(f"bayes_alpha_test needs T - N - K >= 1; got T={t}, K={kf}, N={n}")
     if not 0.0 < prior_null < 1.0:
         raise ValueError("prior_null must lie strictly between 0 and 1")
+    if any(x is not None and not np.isfinite(x) for x in (sharpe_multiple, k, k0)):
+        raise ValueError("sharpe_multiple, k and k0 must be finite")
     if not k0 >= 0.0:
         raise ValueError("k0 must be non-negative")
     check_regressors(f, "factors", factors)

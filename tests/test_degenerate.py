@@ -249,3 +249,77 @@ def test_fama_macbeth_refuses_betas_collinear_with_the_intercept() -> None:
     r = F[:, :1] + 0.001 * np.arange(N)  # every asset has a beta of exactly 1
     with pytest.raises(ValueError, match="collinear with the intercept"):
         apt.fama_macbeth(r, F[:, :1])
+
+
+@pytest.mark.parametrize("lags", [T, 10**6])
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda lags: apt.alphas(R, F, lags=lags),
+        lambda lags: apt.fama_macbeth(R, F, lags=lags),
+        lambda lags: apt.sharpe_ratio(R, lags=lags),
+        lambda lags: apt.sdf_gmm(R, F, lags=lags),
+        lambda lags: apt.premia_test(R, F, [0.005, 0.005], lags=lags),
+    ],
+)
+def test_as_many_lags_as_periods_are_refused(call: Callable[[int], Any], lags: int) -> None:
+    with pytest.raises(ValueError, match="lags must be less than the number of periods"):
+        call(lags)
+
+
+def test_a_bootstrap_needs_two_blocks_and_a_possible_number_of_draws() -> None:
+    apt.fama_macbeth(R, F, lags=T // 2 - 1, bootstrap=9)
+    with pytest.raises(ValueError, match="needs at least two"):
+        apt.fama_macbeth(R, F, lags=T // 2, bootstrap=9)
+    with pytest.raises(ValueError, match="at most 1,000,000"):
+        apt.fama_macbeth(R, F, bootstrap=10**12)
+
+
+def test_text_for_a_true_or_false_option_is_refused() -> None:
+    for call in [
+        lambda: apt.csrt(R, F, robust="False"),
+        lambda: apt.grs(R, F, dropna="no"),
+        lambda: apt.fama_macbeth(R, F, unbalanced="no"),
+        lambda: apt.sharpe_ratio(R, dropna="no"),
+        lambda: apt.premia_confidence_set(R, F[:, 0], [0.0], intercept="no"),
+    ]:
+        with pytest.raises(TypeError, match="must be True or False"):
+            call()
+    assert apt.csrt(R, F, robust=np.bool_(True)) == apt.csrt(R, F, robust=True)
+
+
+def test_complex_numbers_and_dates_are_not_read_as_numbers() -> None:
+    for call in [
+        lambda x: apt.adjust_pvalues(x),
+        lambda x: apt.weighted_chi2_sf(1.0, x),
+        lambda x: apt.premia_test(R, F, x),
+        lambda x: apt.premia_confidence_set(R, F[:, 0], x),
+    ]:
+        for bad in [np.array([0.1 + 1j, 0.2]), np.array(["2020-01", "2020-02"], dtype="datetime64[M]")]:
+            with pytest.raises(TypeError, match="must be real numbers"):
+                call(bad)
+
+
+def test_values_given_in_another_order_than_the_columns_are_refused() -> None:
+    f = pd.DataFrame(F, columns=["Mkt", "SMB"])
+    premia = pd.Series([0.005, 0.002], index=["Mkt", "SMB"])
+    assert apt.premia_test(R, f, premia) == apt.premia_test(R, f, premia.to_numpy())
+    with pytest.raises(ValueError, match="not in the order of the factors"):
+        apt.premia_test(R, f, premia[::-1])
+    r = pd.DataFrame(1 + R, columns=list("abcdef"))
+    with pytest.raises(ValueError, match="not in the order of the test_assets"):
+        apt.hj_distance(r, f, prices=pd.Series(1.0, index=list("fedcba")))
+
+
+def test_infinite_prior_settings_are_refused() -> None:
+    for setting in ({"sharpe_multiple": np.inf}, {"k": np.inf}, {"k0": np.inf}):
+        with pytest.raises(ValueError, match="must be finite"):
+            apt.bayes_alpha_test(R, F, **setting)
+
+
+def test_a_polars_lazyframe_is_refused_with_the_way_out() -> None:
+    pl = pytest.importorskip("polars")
+    lazy = pl.DataFrame(R).lazy()
+    for call in (lambda: apt.grs(lazy, F), lambda: apt.check_data(lazy, F), lambda: apt.align(lazy, lazy)):
+        with pytest.raises(TypeError, match="collect"):
+            call()

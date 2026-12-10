@@ -16,6 +16,7 @@ from ._common import (
     TestResult,
     as_matrix,
     as_panel,
+    check_flag,
     check_lags,
     check_level,
     column_names,
@@ -115,6 +116,7 @@ def sharpe_ratio(
     """
     check_level(confidence_level)
     check_lags(lags)
+    check_flag(dropna, "dropna")
     x = as_panel(returns, "returns") if dropna else as_matrix(returns, "returns")
     names = column_names(returns, x.shape[1], "series")
     sr, se = np.empty(x.shape[1]), np.empty(x.shape[1])

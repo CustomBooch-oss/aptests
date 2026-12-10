@@ -21,9 +21,11 @@ from ._common import (
     _columns,
     _listed,
     check_assets,
+    check_flag,
     check_regressors,
     column_names,
     pandas_module,
+    refuse_lazy,
     same_periods,
 )
 from .bayes import bayes_alpha_test
@@ -38,6 +40,8 @@ __all__ = ["DataCheckResult", "align", "check_data", "read_returns"]
 
 # Kenneth French's files code a missing return as -99.99 or -999; neither is a possible return.
 MISSING_CODES = (-99.99, -999.0)
+# Years, months (YYYYMM) and days (YYYYMMDD) written as numbers.
+DATE_RANGES = ((1800, 2200), (180001, 220012), (18000101, 22001231))
 
 
 def _first_table(lines: list[str], sep: str) -> list[str]:
@@ -151,6 +155,7 @@ def read_returns(path: str | os.PathLike[str], *, percent: bool = False) -> Any:
     With ``percent`` the numbers are divided by 100, so that 1.5 becomes 0.015: aptests takes
     returns in decimals, and French's files are in percent.
     """
+    check_flag(percent, "percent")
     frame, _ = read_table(pandas_module("read_returns"), os.fspath(path))
     return frame / 100 if percent else frame
 
@@ -173,6 +178,7 @@ def _date_columns(x: Any) -> list[str]:
 
 def _by_date(pd: Any, x: Any, name: str) -> Any:
     """``x`` as a pandas object with a DatetimeIndex."""
+    refuse_lazy(x, name)
     if not hasattr(x, "iloc"):
         dates = _date_columns(x)
         if len(dates) != 1:
@@ -355,16 +361,38 @@ class DataCheckResult(Result):
 
 
 def _unit_issues(x: Array, name: str, source: Any) -> list[str]:
-    """Columns that look like percent or gross returns. A median absolute return above 0.2 per
+    """Columns that look like something other than returns in decimals. A median absolute return above 0.2 per
     period is not plausible for decimals, and gross returns are positive and centred on 1."""
     percent: list[int] = []
     gross: list[int] = []
+    prices: list[int] = []
+    dates: list[int] = []
+    coded: list[int] = []
     for j in range(x.shape[1]):
         v = x[np.isfinite(x[:, j]), j]
-        if len(v) and np.median(np.abs(v)) > 0.2:
-            (gross if v.min() > 0 and 0.8 < np.median(v) < 1.25 else percent).append(j)
+        decimals = not len(v) or np.median(np.abs(v)) <= 0.2
+        codes = (*MISSING_CODES, *(c / 100 for c in MISSING_CODES if decimals))
+        if any(np.isclose(v, c, rtol=1e-9, atol=0).any() for c in codes):
+            coded.append(j)
+        if decimals:
+            continue
+        whole = bool((v == np.round(v)).all())
+        if whole and any(a <= v.min() and v.max() <= b for a, b in DATE_RANGES):
+            dates.append(j)
+        elif v.min() > 0 and 0.8 < np.median(v) < 1.25:
+            gross.append(j)
+        elif v.min() > 0 and np.median(v) > 2:
+            prices.append(j)
+        else:
+            percent.append(j)
     out = []
     for cols, what in [
+        (
+            coded,
+            "data with -99.99 or -999 (perhaps divided by 100), codes for a missing return; make them NaN",
+        ),
+        (dates, "dates, not returns; leave them out or put them in the index"),
+        (prices, "prices or index levels, not returns; use their percentage changes"),
         (gross, "gross returns (around 1); only hj_distance and its relatives take those, as test assets"),
         (percent, "percent, not decimals (median absolute value above 0.2); divide returns by 100"),
     ]:
@@ -416,6 +444,8 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
     """
     r_in: Any = test_assets
     f_in: Any = factors
+    refuse_lazy(r_in, "test_assets")
+    refuse_lazy(f_in, "factors")
     issues: list[str] = []
     start = end = None
     if _has_dates(r_in) and _has_dates(f_in):

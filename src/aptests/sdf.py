@@ -17,8 +17,10 @@ from ._common import (
     Result,
     TestResult,
     as_matrix,
+    as_numbers,
     check_lags,
     check_level,
+    check_order,
     check_regressors,
     check_returns,
     column_names,
@@ -65,7 +67,7 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
     weights \(w_i \ge 0\): exactly for equal weights, by Ruben's (1962) series in the lower tail,
     and otherwise by Imhof's (1961) inversion.
     """
-    w = np.asarray(weights, dtype=np.float64).ravel()
+    w = as_numbers(weights, "weights").ravel()
     if w.size == 0 or not np.all(np.isfinite(w)) or np.any(w < 0.0):
         raise ValueError("weights must be a non-empty array of non-negative numbers")
     if not np.isfinite(x):
@@ -186,6 +188,7 @@ def hj_distance(
     if n <= k + 1:
         raise ValueError(f"hj_distance needs N > K + 1 test assets; got N={n}, K={k}")
     q = np.ones(n) if prices is None else as_matrix(prices, "prices").ravel()
+    check_order(prices, "prices", column_names(test_assets, n, "asset"), "test_assets")
     if q.shape != (n,):
         raise ValueError(f"prices must have one entry per asset ({n})")
     if not np.any(q):

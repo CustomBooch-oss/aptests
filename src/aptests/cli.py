@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import os
 import sys
 from collections.abc import Sequence
 
@@ -94,6 +95,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             lags = args.lags if args.lags in ("auto", "andrews") else int(args.lags)
         except ValueError:
             parser.error(f"--lags must be an integer, 'auto' or 'andrews'; got {args.lags!r}")
+        for name in (args.test_assets, args.factors):
+            if args.output and os.path.exists(args.output) and os.path.exists(name):
+                if os.path.samefile(args.output, name):
+                    parser.error(f"--output {args.output} is one of the data files; give another name")
         if args.bootstrap < 0:
             parser.error("--bootstrap must be a non-negative number of draws")
         if args.bootstrap and isinstance(lags, str):

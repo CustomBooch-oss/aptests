@@ -301,3 +301,11 @@ def test_compare_models_refuses_two_models_with_the_same_name() -> None:
     r, f, _, _ = _named_models()
     with pytest.raises(ValueError, match="models has more than one '1'"):
         apt.compare_models(r, {1: f, "1": f})
+
+
+def test_compare_models_counts_the_test_assets_also_when_no_model_could_run() -> None:
+    rng = np.random.default_rng(0)
+    r, f = rng.standard_normal((8, 10)), rng.standard_normal((8, 7))
+    result = apt.compare_models(r, {"a": f})
+    assert result.n_assets == 10
+    assert "same 10 test assets" in str(result)

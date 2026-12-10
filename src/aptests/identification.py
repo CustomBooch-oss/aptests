@@ -16,9 +16,12 @@ from ._common import (
     Lags,
     Result,
     TestResult,
+    as_numbers,
     check_assets,
+    check_flag,
     check_lags,
     check_level,
+    check_order,
     check_regressors,
     check_returns,
     column_names,
@@ -538,7 +541,8 @@ def premia_test(
     check_lags(lags)
     _check_factor_means(factor_means)
     f, r, _ = _premia_inputs(factors, test_assets, intercept, dropna, method)
-    g = np.atleast_1d(np.asarray(risk_premia, dtype=np.float64))
+    g = np.atleast_1d(as_numbers(risk_premia, "risk_premia"))
+    check_order(risk_premia, "risk_premia", column_names(factors, f.shape[1], "factor"), "factors")
     if g.shape != (f.shape[1],):
         raise ValueError(f"risk_premia needs one premium per factor ({f.shape[1]}); got shape {g.shape}")
     if not np.all(np.isfinite(g)):
@@ -578,7 +582,9 @@ def premia_confidence_set(
     check_level(confidence_level)
     check_lags(lags)
     _check_factor_means(factor_means)
-    values = np.asarray(grid, dtype=np.float64).ravel()
+    check_flag(intercept, "intercept")
+    check_flag(dropna, "dropna")
+    values = as_numbers(grid, "grid").ravel()
     if values.size == 0 or not np.all(np.isfinite(values)):
         raise ValueError("grid must be a non-empty array of finite values")
     f, r, _ = _premia_inputs(factors, test_assets, intercept, dropna, method)

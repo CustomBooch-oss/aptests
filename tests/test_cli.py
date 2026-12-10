@@ -387,3 +387,12 @@ def test_report_command_refuses_a_negative_seed(tmp_path: Path, capsys) -> None:
     with pytest.raises(SystemExit):
         _report(a, b, "--bootstrap", "9", "--seed", "-1")
     assert "--seed must be a non-negative integer" in capsys.readouterr().err
+
+
+def test_output_never_overwrites_a_data_file(tmp_path: Path, capsys) -> None:
+    a, b, *_ = _files(tmp_path)
+    before = a.read_bytes()
+    with pytest.raises(SystemExit):
+        main(["report", str(a), str(b), "--risk-free", "RF", "-o", str(tmp_path / "." / "assets.csv")])
+    assert "is one of the data files" in capsys.readouterr().err
+    assert a.read_bytes() == before

@@ -286,3 +286,23 @@ def test_align_and_check_data_name_the_problem_with_panels_they_cannot_use() -> 
         warnings.simplefilter("error")
         flat = apt.check_data(0 * r, f)
     assert "constant" in flat.issues[0] and "sdf_gmm" in flat.refused
+
+
+def test_check_data_tells_missing_codes_dates_and_prices_from_returns_in_percent() -> None:
+    rng = np.random.default_rng(3)
+    f = 0.04 * rng.standard_normal((120, 1))
+    r = pd.DataFrame(0.05 * rng.standard_normal((120, 6)), columns=list("abcdef"))
+    r["b"] *= 100
+    r.loc[3, "b"] = -99.99
+    r.loc[4, "c"] = -0.9999  # a code read in percent
+    r["d"] = 100 * np.cumprod(1 + r["d"])
+    r["e"] = [y * 100 + m for y in range(2000, 2010) for m in range(1, 13)]
+    text = apt.check_data(r, f).issues
+
+    def about(words: str) -> str:
+        return next(i for i in text if words in i)
+
+    assert "b" in about("codes for a missing return") and "c" in about("codes for a missing return")
+    assert "d" in about("prices or index levels")
+    assert "e" in about("dates, not returns")
+    assert "b" in about("percent, not decimals")
