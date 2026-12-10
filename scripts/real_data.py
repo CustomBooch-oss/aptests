@@ -125,6 +125,21 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
             fm_auto = apt.fama_macbeth(r, f, lags="auto")
             for j, se in enumerate(fm_auto.std_errors()):
                 out[f"fm_ols_auto/{tag}/{j}.se"] = se
+            fm_andrews = apt.fama_macbeth(r, f, lags="andrews")
+            for j, se in enumerate(fm_andrews.std_errors()):
+                out[f"fm_ols_andrews/{tag}/{j}.se"] = se
+            late = r.copy()
+            late[:120, ::5] = np.nan  # a fifth of the assets start ten years late
+            gaps = apt.fama_macbeth(late, f, unbalanced=True, lags=3)
+            out[f"fm_unbalanced/{tag}.r2"] = gaps.rsquared
+            for j, g in enumerate(gaps.risk_premia):
+                out[f"fm_unbalanced/{tag}/{j}.gamma"] = g
+                out[f"fm_unbalanced/{tag}/{j}.se"] = gaps.std_errors()[j]
+            for label, res in apt.leave_out(r, f, groups={"first five": range(5)}).left_out.items():
+                out[f"leave_out/{tag}/{label}.r2"] = res.rsquared
+                for j, g in enumerate(res.risk_premia):
+                    out[f"leave_out/{tag}/{label}/{j}.gamma"] = g
+            put(f"cd/{tag}", apt.pesaran_cd(r, f))
             put(f"py/{tag}", apt.pesaran_yamagata(r, f))
             kz = apt.residual_factor_check(r, f)
             out[f"kzcheck/{tag}.share"], out[f"kzcheck/{tag}.raw"] = kz.share, kz.raw_share

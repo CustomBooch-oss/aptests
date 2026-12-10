@@ -308,7 +308,7 @@ class ModelComparisonResult(Result):
     sharpe_ratios: Array
     nobs: int | None = None
     n_dropped: int = 0
-    lags: int | None = None
+    lags: int | str | None = None
 
     def _columns(self) -> dict[str, list[float]]:
         def column(results: dict[str, Any], attribute: str) -> list[float]:

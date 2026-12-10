@@ -27,8 +27,9 @@ class TestResult:
     ``(d,)`` for a chi-square test, ``()`` for a standard normal reference).
 
     ``nobs`` is the number of periods the test used and ``n_dropped`` the number that ``dropna=True``
-    left out. ``lags`` are the Newey-West lags used: with ``lags="auto"`` the number chosen, and
-    ``None`` for a test without that option.
+    left out. ``lags`` are the Newey-West lags used: with ``lags="auto"`` the number chosen,
+    ``"andrews"`` for that option, whose kernel has no number of lags, and ``None`` for a test without
+    lags.
     """
 
     __test__ = False  # not a pytest test class
@@ -41,7 +42,7 @@ class TestResult:
     null: str
     nobs: int | None = None
     n_dropped: int = 0
-    lags: int | None = None
+    lags: int | str | None = None
 
     def __str__(self) -> str:
         return self._line(f"; {self.n_dropped} of {(self.nobs or 0) + self.n_dropped} periods dropped")
@@ -249,14 +250,14 @@ def check_returns(r: Array, name: str, source: object = None, joint: bool = True
         raise ValueError(_collinear_message(name, bad, n, source, rest))
 
 
-Lags = int | Literal["auto"]
+Lags = int | Literal["auto", "andrews"]
 
 
 def check_lags(lags: Lags) -> None:
-    if lags == "auto":
+    if isinstance(lags, str) and lags in ("auto", "andrews"):
         return
     if isinstance(lags, bool) or not isinstance(lags, int | np.integer):
-        raise TypeError(f"lags must be an integer or 'auto', got {type(lags).__name__}")
+        raise TypeError(f"lags must be an integer, 'auto' or 'andrews', got {lags!r}")
     if lags < 0:
         raise ValueError("lags must be non-negative")
 
@@ -341,13 +342,15 @@ def with_sample(function: Callable[P, T]) -> Callable[P, T]:
         lags: Any = kwargs.get("lags", 0) if has_lags else None
         if lags == "auto":
             lags = max(record.lags, default=0)
-        filled: T = _fill(out, max(record.periods), record.kept[0], None if lags is None else int(lags))
+        if isinstance(lags, np.integer):
+            lags = int(lags)
+        filled: T = _fill(out, max(record.periods), record.kept[0], lags)
         return filled
 
     return wrapper
 
 
-def _fill(x: Any, periods: int, nobs: int, lags: int | None) -> Any:
+def _fill(x: Any, periods: int, nobs: int, lags: int | str | None) -> Any:
     if isinstance(x, tuple):
         return tuple(_fill(v, periods, nobs, lags) for v in x)
     if isinstance(x, dict):
@@ -378,10 +381,13 @@ class Estimates(Result):
     def _estimates(self) -> Array:
         raise NotImplementedError
 
+    def _kind(self, kind: str | None) -> str:
+        return kind or (next(iter(self.cov)) if len(self.cov) == 1 else self._default_kind)
+
     def std_errors(self, kind: str | None = None) -> Array:
         """Standard errors of the estimates for one of the covariance types in ``cov`` (by default
         ``"misspecification_robust"``, ``"ols"`` for ``AlphaResult``, or the only one there is)."""
-        kind = kind or self._default_kind
+        kind = self._kind(kind)
         if kind not in self.cov:
             raise ValueError(f"unknown standard-error type {kind!r}; use one of {', '.join(self.cov)}")
         return np.sqrt(np.diag(self.cov[kind]))

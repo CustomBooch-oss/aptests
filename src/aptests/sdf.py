@@ -129,7 +129,7 @@ class HJResult(Estimates):
     names: list[str]
     cov: dict[str, Array]
     n_dropped: int = 0
-    lags: int | None = None
+    lags: int | str | None = None
 
     def _estimates(self) -> Array:
         return self.params
@@ -277,7 +277,7 @@ class SDFResult(Estimates):
     cov: dict[str, Array]
     asset_names: list[str]
     n_dropped: int = 0
-    lags: int | None = None
+    lags: int | str | None = None
 
     def _estimates(self) -> Array:
         return self.params
@@ -320,7 +320,7 @@ class FactorSelectionResult(Result):
     names: list[str]
     nobs: int | None = None
     n_dropped: int = 0
-    lags: int | None = None
+    lags: int | str | None = None
 
     def summary(self) -> str:
         """A text summary: the factors kept, the factors dropped and the Bonferroni level."""

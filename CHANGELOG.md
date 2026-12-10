@@ -13,6 +13,10 @@ Added:
 - `tests_frame`: several test results as one table, with p-values adjusted for multiple testing if asked.
 - `compare_models` and `ModelComparisonResult`: several factor models side by side on the same test assets and periods (GRS, the Fama-French alpha statistics, the factors' Sharpe ratio, cross-sectional R-squared and, with the risk-free rate, the HJ distance).
 - `premia_interval` and `PremiaIntervalResult`: the confidence set of a one-factor model's premium as intervals, without a grid. For `"grs_far"` it equals the exact solution of the test's quadratic inequality (validation page).
+- `lags="andrews"` in every function with `lags`, and `--lags andrews` on the command line: the quadratic-spectral kernel with Andrews' (1991) automatic bandwidth after VAR(1) prewhitening (Andrews and Monahan 1992), equal to R's `sandwich::lrvar(type = "Andrews", adjust = FALSE)`. With autocorrelated returns it keeps the size of t-tests much better than Newey-West lags (validation page). Like `"auto"`, it does not work with `bootstrap`, which needs a block length.
+- `fama_macbeth(..., unbalanced=True)`: test assets that start late, end early or have gaps. Betas come from each asset's own periods and each cross-section uses the assets present. Estimates and standard errors equal those of linearmodels' `FamaMacBeth` given the same betas.
+- `leave_out` and `LeaveOutResult`: `fama_macbeth` repeated without each test asset or each named group of them.
+- `pesaran_cd`: Pesaran's test that the residuals are not correlated across assets, equal to `pcdtest` of the R package plm.
 - Results can be compared with `==`, which used to raise an error for those that hold arrays.
 
 Changed (error messages only):

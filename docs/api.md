@@ -32,6 +32,8 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.pesaran_yamagata
 
+::: aptests.pesaran_cd
+
 ## Spanning
 
 ::: aptests.huberman_kandel
@@ -47,6 +49,10 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 ## Two-pass regressions
 
 ::: aptests.fama_macbeth
+
+::: aptests.leave_out
+
+::: aptests.LeaveOutResult
 
 ::: aptests.csrt
 

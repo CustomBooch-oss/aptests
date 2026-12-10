@@ -38,7 +38,7 @@ ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --st
   | `confidence_level` | confidence level, between 0 and 1 (as in scipy) | `0.95` |
   | `method` | which variant of a procedure | function-specific |
   | `risk_free`, `prices` | the risk-free rate per period; asset prices | `None` |
-  | `lags` | Newey-West lags (integer, 0 = none) | `0` |
+  | `lags` | Newey-West lags (an integer, 0 = none, or `"auto"`), or `"andrews"` | `0` |
   | `dropna` | drop periods with missing values instead of raising | `False` |
   | `bootstrap` | number of bootstrap draws (integer, 0 = no bootstrap) | `0` |
   | `rng` | an integer seed or a NumPy `Generator` for the bootstrap (SPEC 7, as in scipy) | `None` |

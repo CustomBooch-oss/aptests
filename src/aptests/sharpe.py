@@ -38,7 +38,8 @@ class SharpeResult(Estimates):
     use it; ``conf_int()`` uses ``confidence_level`` unless given another.
 
     ``nobs``, ``n_dropped`` and ``lags`` have one entry per series: the periods used, the missing ones
-    left out by ``dropna=True`` and the Newey-West lags (chosen series by series with ``"auto"``).
+    left out by ``dropna=True`` and the Newey-West lags (chosen series by series with ``"auto"``);
+    ``lags`` is ``"andrews"`` for that option.
     """
 
     names: list[str]
@@ -47,7 +48,7 @@ class SharpeResult(Estimates):
     confidence_level: float
     nobs: Array | None = None
     n_dropped: Array | None = None
-    lags: Array | None = None
+    lags: Array | str | None = None
     _default_kind: ClassVar[str] = "robust"
     _label: ClassVar[str] = "sharpe_ratio"
 
@@ -117,16 +118,18 @@ def sharpe_ratio(
     x = as_panel(returns, "returns") if dropna else as_matrix(returns, "returns")
     names = column_names(returns, x.shape[1], "series")
     sr, se = np.empty(x.shape[1]), np.empty(x.shape[1])
-    nobs, used = np.empty(x.shape[1], dtype=int), np.empty(x.shape[1], dtype=int)
+    nobs, used = np.empty(x.shape[1], dtype=int), []
     for i in range(x.shape[1]):
         xi = x[np.isfinite(x[:, i]), i : i + 1]
         if xi.shape[0] < 3:
             raise ValueError(f"returns column {names[i]} needs at least three observations")
         s, h, grad = _moments(xi)
-        nobs[i], used[i] = len(xi), nw_bandwidth(h) if lags == "auto" else lags
-        sr[i], se[i] = s[0], np.sqrt(grad @ _long_run(h, int(used[i])) @ grad / xi.shape[0])
+        nobs[i] = len(xi)
+        used.append(nw_bandwidth(h) if lags == "auto" else lags)
+        sr[i], se[i] = s[0], np.sqrt(grad @ _long_run(h, used[i]) @ grad / xi.shape[0])
     cov = {"robust": np.diag(se**2)}
-    return SharpeResult(names, sr, cov, confidence_level, nobs, x.shape[0] - nobs, used)
+    chosen = "andrews" if lags == "andrews" else np.array(used, dtype=int)
+    return SharpeResult(names, sr, cov, confidence_level, nobs, x.shape[0] - nobs, chosen)
 
 
 @with_sample

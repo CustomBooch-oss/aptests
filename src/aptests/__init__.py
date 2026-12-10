@@ -51,6 +51,7 @@ from .spanning import (
     kan_zhou_f1,
     kan_zhou_f2,
     kempf_memmel,
+    pesaran_cd,
     pesaran_yamagata,
     step_down,
 )
@@ -58,10 +59,12 @@ from .supervised import OmittedFactorResult, SupervisedPCAResult, omitted_factor
 from .three_pass import ThreePassResult, giglio_xiu
 from .two_pass import (
     SE_TYPES,
+    LeaveOutResult,
     ResidualFactorResult,
     TwoPassResult,
     csrt,
     fama_macbeth,
+    leave_out,
     residual_factor_check,
     rsquared_value_test,
     traded_premia_test,
@@ -78,6 +81,7 @@ __all__ = [
     "Evaluation",
     "FactorSelectionResult",
     "HJResult",
+    "LeaveOutResult",
     "ModelComparisonResult",
     "OmittedFactorResult",
     "PremiaIntervalResult",
@@ -107,7 +111,9 @@ __all__ = [
     "kan_zhou_f1",
     "kan_zhou_f2",
     "kempf_memmel",
+    "leave_out",
     "omitted_factor_check",
+    "pesaran_cd",
     "pesaran_yamagata",
     "premia_confidence_set",
     "premia_interval",

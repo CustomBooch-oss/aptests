@@ -77,6 +77,7 @@ def test_report_command_writes_the_format_the_file_name_asks_for(tmp_path: Path)
         (["--lags", "two"], "--lags must be an integer"),
         (["--bootstrap", "-5"], "--bootstrap must be a non-negative"),
         (["--bootstrap", "9", "--lags", "auto"], "--bootstrap needs an integer --lags"),
+        (["--bootstrap", "9", "--lags", "andrews"], "--bootstrap needs an integer --lags"),
         (["--risk-free", "Rf"], "--risk-free column 'Rf'"),
         (["--total-returns"], "--total-returns needs --risk-free"),
         (["--factor-columns", "Mkt-RF,HML"], "--factor-columns not in"),

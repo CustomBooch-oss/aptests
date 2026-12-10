@@ -29,7 +29,7 @@ from ._common import (
 from .bayes import bayes_alpha_test
 from .identification import beta_test, premia_test, rank_test
 from .sdf import hj_distance, hj_factor_selection, sdf_gmm
-from .spanning import alphas, grs, huberman_kandel, kempf_memmel, pesaran_yamagata, step_down
+from .spanning import alphas, grs, huberman_kandel, kempf_memmel, pesaran_cd, pesaran_yamagata, step_down
 from .supervised import omitted_factor_check, supervised_pca
 from .three_pass import giglio_xiu
 from .two_pass import csrt, fama_macbeth, residual_factor_check, rsquared_value_test, traded_premia_test
@@ -261,6 +261,7 @@ _FUNCTIONS: dict[str, Callable[[Any, Any], object]] = {
     "grs": lambda r, f: grs(r, f, dropna=True),
     "csrt": lambda r, f: csrt(r, f, dropna=True),
     "pesaran_yamagata": lambda r, f: pesaran_yamagata(r, f, dropna=True),
+    "pesaran_cd": lambda r, f: pesaran_cd(r, f, dropna=True),
     "bayes_alpha_test": lambda r, f: bayes_alpha_test(r, f, dropna=True),
     "step_down": lambda r, f: step_down(r, f, dropna=True),
     "huberman_kandel": lambda r, f: huberman_kandel(r, f, dropna=True),

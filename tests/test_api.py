@@ -54,6 +54,8 @@ OPTIONS = {
     "prior_null",
     "factor_means",
     "percent",
+    "unbalanced",
+    "groups",
 }
 TAIL = ["lags", "dropna", "bootstrap", "rng"]
 ABBREVIATIONS = {"df", "cov", "nobs", "pvalue"}
@@ -122,6 +124,7 @@ def _results() -> list[apt.TestResult]:
         apt.csrt(r, f),
         apt.csrt(r, f, robust=True, lags=2),
         apt.pesaran_yamagata(r, f),
+        apt.pesaran_cd(r, f),
         apt.huberman_kandel(r, f),
         apt.kempf_memmel(r, f),
         *apt.step_down(r, f),
@@ -198,6 +201,9 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
         auto = FUNCTIONS[name](*args, dropna=True, **robust, lags="auto")
         for x in auto if isinstance(auto, tuple) else [auto]:
             assert x.lags == "auto" if name == "evaluate" else np.all(np.asarray(x.lags) >= 0)
+        andrews = FUNCTIONS[name](*args, dropna=True, **robust, lags="andrews")
+        for x in andrews if isinstance(andrews, tuple) else [andrews]:
+            assert x.lags == "andrews"
 
 
 def test_every_public_name_is_documented_in_the_api_reference() -> None:

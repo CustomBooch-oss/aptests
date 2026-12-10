@@ -8,7 +8,7 @@ from __future__ import annotations
 import sys
 
 import numpy as np
-from scipy import stats
+from scipy import signal, stats
 
 import aptests as apt
 
@@ -412,6 +412,107 @@ def omitted_factor_rates(reps: int = 1000, n: int = 300, t: int = 480) -> None:
                 check(bool(up < 0.08), "a right model is seldom reported as missing a factor")
 
 
+def ar_panel(rng: np.random.Generator, t: int, n: int, rho: float) -> np.ndarray:
+    """Stationary AR(1) series with unit variance, one per column."""
+    e = np.sqrt(1 - rho**2) * rng.standard_normal((t + 100, n))
+    return np.asarray(signal.lfilter([1.0], [1.0, -rho], e, axis=0)[100:])
+
+
+def lag_choice_size(reps: int = 10_000) -> None:
+    """Rejection rates at 5% of true zero alphas with one traded factor when the factor (rho 0.3) and the
+    errors are AR(1): the t-tests of ``alphas`` (average over assets) and the joint robust GRS test."""
+    choices = (0, 4, "auto", "andrews")
+    for rho, t, n in ((0.0, 120, 10), (0.5, 120, 10), (0.5, 600, 10), (0.5, 600, 25), (0.8, 600, 10)):
+        rng, single, joint = np.random.default_rng(41), {c: 0.0 for c in choices}, {c: 0 for c in choices}
+        refused = 0
+        for _ in range(reps):
+            f = 0.005 + 0.045 * ar_panel(rng, t, 1, 0.3)
+            r = f @ np.ones((1, n)) + 0.02 * ar_panel(rng, t, n, rho)
+            for c in choices:
+                try:
+                    single[c] += np.mean(apt.alphas(r, f, lags=c).pvalues("robust") < 0.05) / reps
+                    joint[c] += apt.grs(r, f, robust=True, lags=c).pvalue < 0.05
+                except ValueError:
+                    refused += 1
+        print(f"Lag choice, rho={rho}, T={t}, N={n}, {reps} reps ({refused} refusals)")
+        for c in choices:
+            print(
+                f"  lags={c!s:8s} alpha t-tests {single[c]:.4f}  robust GRS {joint[c] / reps:.4f}", flush=True
+            )
+        if t == 600:
+            check(0.04 < single["andrews"] < 0.08, f"andrews alpha t-tests (rho={rho}, N={n})")
+
+
+def beta_bootstrap_rates(reps: int = 10_000, draws: int = 199, t: int = 240, n: int = 10) -> None:
+    """Rejection rates at 5% of the robust beta test, chi-square and wild block bootstrap, for a factor and
+    errors that are AR(1) with rho 0.5: a useless factor (size) and one with small betas (power)."""
+    for label, beta_sd in (("size", 0.0), ("power", 0.06)):
+        for lags in (0, 3, 6, 11):
+            rng = np.random.default_rng(42)
+            beta = beta_sd * rng.standard_normal((1, n))
+            chi = boot = 0
+            for _ in range(reps):
+                f = 0.045 * ar_panel(rng, t, 1, 0.5)
+                r = f @ beta + 0.02 * ar_panel(rng, t, n, 0.5)
+                chi += apt.beta_test(r, f, robust=True, lags=lags)[0].pvalue < 0.05
+                res = apt.beta_test(r, f, robust=True, lags=lags, bootstrap=draws, rng=rng)
+                boot += res[0].pvalue < 0.05
+            print(
+                f"Robust beta test, AR(1) 0.5, T={t}, N={n}, lags={lags}, {label}, {reps} reps: "
+                f"chi-square {chi / reps:.4f}  bootstrap {boot / reps:.4f}",
+                flush=True,
+            )
+
+
+def pesaran_cd_rates(reps: int = 10_000) -> None:
+    """Rejection rates of pesaran_cd at 5%: independent residuals (size), a missing factor on which every
+    asset loads positively, and one on which the loadings average zero (power)."""
+    for t, n, k in ((60, 25, 1), (60, 25, 5), (240, 25, 3), (120, 200, 3), (600, 25, 3)):
+        rng, rates = np.random.default_rng(51), {"none": 0, "positive": 0, "mixed": 0}
+        for _ in range(reps):
+            f, g = rng.standard_normal((t, k)), rng.standard_normal((t, 1))
+            r = f @ rng.normal(0.5, 0.5, (k, n)) + rng.standard_normal((t, n))
+            b = rng.uniform(0, 0.4, (1, n))
+            for label, missing in (("none", 0.0), ("positive", g @ b), ("mixed", g @ (2 * (b - b.mean())))):
+                rates[label] += apt.pesaran_cd(r + missing, f).pvalue < 0.05
+        print(
+            f"Pesaran CD, T={t}, N={n}, K={k}, {reps} reps: size {rates['none'] / reps:.4f}  missing factor "
+            f"with positive loadings {rates['positive'] / reps:.4f}, mean zero {rates['mixed'] / reps:.4f}",
+            flush=True,
+        )
+        if t >= 120:
+            check(0.04 < rates["none"] / reps < 0.06, f"Pesaran CD size (T={t}, N={n}, K={k})")
+
+
+def unbalanced_premia(reps: int = 10_000) -> None:
+    """Fama-MacBeth when half the assets start at mid-sample and 5% of the returns are missing at random:
+    rejection at 5% of the true premium of a traded factor and its root mean squared error, for
+    ``unbalanced=True`` and for the assets with a full history alone (their random gaps filled in)."""
+    for t, n in ((120, 25), (240, 25), (600, 25), (240, 100)):
+        rng = np.random.default_rng(52)
+        beta = rng.uniform(0.2, 1.8, (1, n))
+        out = []
+        for _ in range(reps):
+            f = 0.005 + 0.045 * rng.standard_normal((t, 1))
+            r = f @ beta + 0.05 * rng.standard_normal((t, n))
+            gaps = r.copy()
+            gaps[: t // 2, ::2] = np.nan
+            gaps[rng.random(r.shape) < 0.05] = np.nan
+            res = apt.fama_macbeth(gaps, f, unbalanced=True)
+            old = apt.fama_macbeth(r[:, 1::2], f)
+            err = [res.risk_premia[1] - 0.005, old.risk_premia[1] - 0.005]
+            out.append((*err, err[0] / res.std_errors()[1], err[1] / old.std_errors("fama_macbeth")[1]))
+        e = np.array(out)
+        rmse, size = 100 * np.sqrt(np.mean(e[:, :2] ** 2, axis=0)), np.mean(np.abs(e[:, 2:]) > 1.96, axis=0)
+        bias = 100 * e[:, 0].mean()
+        print(
+            f"Unbalanced Fama-MacBeth, T={t}, N={n}, {reps} reps: size {size[0]:.4f} bias {bias:.4f}% RMSE "
+            f"{rmse[0]:.4f}%; full histories only: size {size[1]:.4f} RMSE {rmse[1]:.4f}%",
+            flush=True,
+        )
+        check(0.03 < size[0] < 0.08, f"unbalanced Fama-MacBeth size (T={t}, N={n})")
+
+
 if __name__ == "__main__":
     spanning_size()
     alpha_and_beta_rates()
@@ -423,5 +524,9 @@ if __name__ == "__main__":
     kz_residual_check()
     spca_premia()
     omitted_factor_rates()
+    lag_choice_size()
+    beta_bootstrap_rates()
+    pesaran_cd_rates()
+    unbalanced_premia()
     print(f"{len(FAILED)} checks failed: {FAILED}" if FAILED else "all checks passed")
     sys.exit(1 if FAILED else 0)

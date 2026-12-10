@@ -47,7 +47,7 @@ class ThreePassResult(Estimates):
     nobs: int
     asset_names: list[str]
     n_dropped: int = 0
-    lags: int | None = None
+    lags: int | str | None = None
     _default_kind: ClassVar[str] = "robust"
     _label: ClassVar[str] = "risk_premia"
 

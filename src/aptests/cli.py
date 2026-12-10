@@ -51,7 +51,9 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     _add_file_options(rep)
-    rep.add_argument("--lags", default="0", help="Newey-West lags: an integer or 'auto' (default 0)")
+    rep.add_argument(
+        "--lags", default="0", help="Newey-West lags: an integer, 'auto' or 'andrews' (default 0)"
+    )
     rep.add_argument("--dropna", action="store_true", help="drop dates with missing values")
     rep.add_argument(
         "--bootstrap",
@@ -89,13 +91,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     lags: Lags = 0
     if args.command == "report":
         try:
-            lags = "auto" if args.lags == "auto" else int(args.lags)
+            lags = args.lags if args.lags in ("auto", "andrews") else int(args.lags)
         except ValueError:
-            parser.error(f"--lags must be an integer or 'auto'; got {args.lags!r}")
+            parser.error(f"--lags must be an integer, 'auto' or 'andrews'; got {args.lags!r}")
         if args.bootstrap < 0:
             parser.error("--bootstrap must be a non-negative number of draws")
-        if args.bootstrap and lags == "auto":
-            parser.error("--bootstrap needs an integer --lags (its block length), not 'auto'")
+        if args.bootstrap and isinstance(lags, str):
+            parser.error(f"--bootstrap needs an integer --lags (its block length), not {lags!r}")
         if args.seed is not None and args.seed < 0:
             parser.error("--seed must be a non-negative integer")
     paths = (args.test_assets, args.factors)

@@ -31,6 +31,7 @@ def _first_and_rest(f: Any) -> tuple[Any, Any]:
 CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "grs": lambda r, f: apt.grs(r, f),
     "pesaran_yamagata": lambda r, f: apt.pesaran_yamagata(r, f),
+    "pesaran_cd": lambda r, f: apt.pesaran_cd(r, f),
     "kan_zhou_f1": lambda r, f: apt.kan_zhou_f1(r, f),
     "kan_zhou_f2": lambda r, f: apt.kan_zhou_f2(r, f),
     "huberman_kandel": lambda r, f: apt.huberman_kandel(r, f),
@@ -51,6 +52,7 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
         r, f, np.full(np.shape(f)[1], 0.005), method="gls_lm", factor_means="estimated"
     ),
     "fama_macbeth": lambda r, f: apt.fama_macbeth(r, f),
+    "leave_out": lambda r, f: apt.leave_out(r, f).full,  # its other results depend on the order
     "csrt": lambda r, f: apt.csrt(r, f),
     "csrt robust": lambda r, f: apt.csrt(r, f, robust=True),
     "traded_premia_test": lambda r, f: apt.traded_premia_test(r, f),

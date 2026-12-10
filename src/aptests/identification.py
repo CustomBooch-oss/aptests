@@ -47,11 +47,12 @@ def _sym_power(a: Array, power: float) -> Array:
     return out
 
 
-def _betas(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array, Array, int]:
+def _betas(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array, Array, Lags]:
     """OLS betas ``B`` (N x K), residuals ``e``, factor covariance, ``a = (f_t - f_bar)' V_f^-1``
     (T x K) and the lag. ``sqrt(T) vec(B_hat - B)`` (column-stacked) has the long-run covariance of
     the rows ``kron(a_t, e_t)``; callers take only the blocks or projections they need, which is
-    linear in those rows. ``"auto"`` is the Newey-West 1994 lag of the full rows."""
+    linear in those rows. ``"auto"`` is the Newey-West 1994 lag of the full rows; ``"andrews"`` is
+    applied to what the caller takes."""
     t = f.shape[0]
     fc = f - f.mean(axis=0)
     rc = r - r.mean(axis=0)
@@ -62,7 +63,7 @@ def _betas(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array, Array, 
     a = fc @ v_f_inv  # T x K
     if lags == "auto":  # the rows kron(a_t, e_t) sum to (sum a_t)(sum e_t)
         lags = nw_bandwidth((a.sum(axis=1) * e.sum(axis=1))[:, None])
-    return b, e, v_f, a, int(lags)
+    return b, e, v_f, a, lags
 
 
 def _check(t: int, k: int, n: int, test: str) -> None:
@@ -608,7 +609,7 @@ class PremiaIntervalResult(Result):
     method: str
     nobs: int | None = None
     n_dropped: int = 0
-    lags: int | None = None
+    lags: int | str | None = None
 
     def summary(self) -> str:
         """The set on one line, and what it means when it is empty or unbounded."""

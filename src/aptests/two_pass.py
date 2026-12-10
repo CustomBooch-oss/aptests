@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, ClassVar, Literal
 
@@ -16,6 +17,7 @@ from ._common import (
     Lags,
     Result,
     TestResult,
+    _columns,
     check_lags,
     check_level,
     check_regressors,
@@ -25,14 +27,17 @@ from ._common import (
     pandas_module,
     record_lag,
     residual_cov,
+    same_periods,
     with_sample,
 )
 
 __all__ = [
+    "LeaveOutResult",
     "ResidualFactorResult",
     "TwoPassResult",
     "csrt",
     "fama_macbeth",
+    "leave_out",
     "residual_factor_check",
     "rsquared_value_test",
     "traded_premia_test",
@@ -82,7 +87,7 @@ class TwoPassResult(Estimates):
     asset_names: list[str]
     bootstrap_draws: Array | None = None
     n_dropped: int = 0
-    lags: int | None = None
+    lags: int | str | None = None
     _label: ClassVar[str] = "risk_premia"
 
     def _estimates(self) -> Array:
@@ -100,10 +105,11 @@ class TwoPassResult(Estimates):
     def summary(self) -> str:
         """A text table of the estimates and their t-statistics under each standard-error type."""
         width = max(len(n) for n in self.names) + 2
+        se = "" if np.isnan(self.rsquared_std_error) else f" (se {self.rsquared_std_error:.3f})"
         lines = [
             f"Two-pass cross-sectional regression ({self.weighting.upper()} weights), "
             f"T = {self._periods()}, N = {len(self.asset_names)}, "
-            f"cross-sectional R^2 = {self.rsquared:.3f} (se {self.rsquared_std_error:.3f})",
+            f"cross-sectional R^2 = {self.rsquared:.3f}{se}",
             "t-statistics by standard-error type:",
             f"{'':{width}s}{'estimate':>12s}" + "".join(f"  {k:>6s}" for k in self.cov),
         ]
@@ -142,7 +148,7 @@ class TwoPassResult(Estimates):
         r"""Wald test that all factor risk premia are zero, \(\gamma_1 = 0\), with the covariance
         ``cov[kind]`` (by default ``"misspecification_robust"``):
         \(\hat\gamma_1' \hat V^{-1} \hat\gamma_1 \sim \chi^2_K\). The intercept, if any, is left out."""
-        kind = kind or self._default_kind
+        kind = self._kind(kind)
         self.std_errors(kind)  # validates kind
         j = slice(len(self.names) - self.betas.shape[1], None)
         g, v = self.risk_premia[j], self.cov[kind][j, j]
@@ -182,10 +188,54 @@ def nw_bandwidth(h: Array) -> int:
     return record_lag(int(min(1.1447 * abs(s1 / s0) ** (2 / 3) * t ** (1 / 3), t - 1)))
 
 
+def _andrews(h: Array) -> Array:
+    r"""Andrews and Monahan (1992) long-run covariance of the mean-zero rows of ``h``: a VAR(1) fitted
+    by OLS removes most of the autocorrelation (prewhitening), the quadratic-spectral kernel with the
+    automatic bandwidth of Andrews (1991) is applied to its residuals, and the VAR is put back.
+
+    The bandwidth is \(1.3221\,(\hat\alpha_2 n)^{1/5}\) with \(\hat\alpha_2\) from an AR(1) for each
+    column, all with weight 1. The result is that of R's ``sandwich::lrvar(x, type = "Andrews",
+    adjust = FALSE)``, which also leaves the VAR unrestricted.
+    """
+    if not np.isfinite(h).all():  # an undefined R-squared
+        return np.full((h.shape[1],) * 2, np.nan)
+    t, p = h.shape
+    if t - 1 <= p:
+        raise ValueError(
+            f"lags='andrews' fits a VAR(1) to the {p} moments of this test and needs more than {p + 1} "
+            f"periods; got T={t}. Use fewer test assets, or lags='auto' or a number"
+        )
+    var = np.linalg.lstsq(h[:-1], h[1:], rcond=None)[0].T
+    if np.abs(np.linalg.eigvals(var)).max() >= 1:
+        raise ValueError(
+            "lags='andrews': the VAR(1) fitted to the moments of this test is not stationary (persistent "
+            "data, or many test assets for the number of periods); use lags='auto' or a number"
+        )
+    u = h[1:] - h[:-1] @ var.T
+    x, y = u[:-1] - u[:-1].mean(axis=0), u[1:] - u[1:].mean(axis=0)
+    sxx = (x * x).sum(axis=0)
+    rho = np.divide((x * y).sum(axis=0), sxx, out=np.zeros(p), where=sxx > 0)
+    s4 = ((y - rho * x) ** 2).sum(axis=0) ** 2
+    scale = float((s4 / (1 - rho) ** 4).sum())
+    weights = np.zeros(t - 1)
+    weights[0] = 1.0
+    if scale > 0:
+        alpha = float((4 * rho**2 * s4 / (1 - rho) ** 8).sum()) / scale
+        bandwidth = 1.3221 * (alpha * (t - 1)) ** 0.2
+        z = 1.2 * np.pi * np.arange(1, t - 1) / max(bandwidth, 1e-8)
+        weights[1:] = 3 / z**2 * (np.sin(z) / z - np.cos(z))
+    s = u.T @ linalg.matmul_toeplitz(weights, u)
+    d = np.linalg.inv(np.eye(p) - var)
+    out: Array = d @ (s + s.T) @ d.T / (2 * t)
+    return out
+
+
 def _long_run(h: Array, lags: Lags) -> Array:
     """Newey-West long-run covariance of the mean-zero rows of ``h`` (``lags = 0``: plain;
-    ``"auto"``: the Newey-West 1994 lag of ``h``)."""
+    ``"auto"``: the Newey-West 1994 lag of ``h``; ``"andrews"``: ``_andrews``)."""
     t = h.shape[0]
+    if lags == "andrews":
+        return _andrews(h)
     if lags == "auto":
         lags = nw_bandwidth(h)
     s: Array = h.T @ h / t
@@ -243,6 +293,7 @@ def fama_macbeth(
     *,
     weighting: Literal["ols", "gls"] = "ols",
     intercept: bool = True,
+    unbalanced: bool = False,
     lags: Lags = 0,
     dropna: bool = False,
     bootstrap: int = 0,
@@ -271,10 +322,24 @@ def fama_macbeth(
     ``bootstrap`` re-estimates \(\hat\gamma\) on that many resamples of the periods (returns and
     factors together, in circular blocks of ``lags + 1``), as in Burnside (2011), and adds the
     ``"bootstrap"`` covariance and percentile intervals to the result.
+
+    ``unbalanced=True`` is for test assets that start late, end early or have gaps. Missing returns stay
+    missing: each beta comes from the asset's own periods, each period's cross-sectional regression
+    uses the assets present, and \(\hat\gamma\) is the average of the per-period estimates. A period
+    with too few assets to identify them is left out and counted in ``n_dropped``. The only standard
+    error is ``"fama_macbeth"``, with ``lags`` if given; it ignores that the betas are estimated, and the
+    other types are not derived for this case. ``pricing_errors`` are each asset's mean return less its
+    fitted value, and ``rsquared`` compares them with the spread of the mean returns, so it can be
+    negative. ``dropna`` then concerns the factors only. Without missing returns the estimates and the
+    Fama-MacBeth covariance equal the ordinary ones.
     """
     _bootstrap.check_draws(bootstrap)
     if bootstrap == 1:
         raise ValueError("bootstrap standard errors need at least 2 draws")
+    if unbalanced:
+        if weighting != "ols" or bootstrap:
+            raise ValueError("unbalanced=True works with weighting='ols' and without bootstrap")
+        return _unbalanced(test_assets, factors, intercept, lags, dropna)
     res, f, r, _, _ = _two_pass(test_assets, factors, weighting, intercept, lags, dropna)
     if not bootstrap:
         return res
@@ -288,6 +353,51 @@ def fama_macbeth(
     p = len(res.risk_premia)
     covs = {**res.cov, "bootstrap": np.cov(draws.T, ddof=1).reshape(p, p)}
     return replace(res, cov=covs, bootstrap_draws=draws)
+
+
+def _unbalanced(
+    test_assets: ArrayLike, factors: ArrayLike, intercept: bool, lags: Lags, dropna: bool
+) -> TwoPassResult:
+    """``fama_macbeth`` when test assets have missing returns."""
+    check_lags(lags)
+    _, r = same_periods(factors, test_assets, "factors", "test_assets")
+    f, rows = paired(factors, np.arange(len(r)), "factors", "test_assets", dropna)
+    r = r[rows[:, 0].astype(int)]
+    check_regressors(f, "factors", factors)
+    present = np.isfinite(r)
+    (t, n), k = r.shape, f.shape[1]
+    p = k + int(intercept)
+    betas = np.empty((n, k))
+    for i, label in enumerate(_columns(test_assets, n, range(n))):
+        own = present[:, i]
+        x = f[own] - f[own].mean(axis=0) if own.sum() > k + 1 else np.zeros((1, k))
+        betas[i], _, rank, _ = np.linalg.lstsq(x, r[own, i] if len(x) > 1 else np.zeros(1), rcond=None)
+        if rank < k:
+            raise ValueError(
+                f"test_assets column {label} has {own.sum()} periods with a return, too few to estimate "
+                f"its {k} betas (more than {k + 1} are needed, in which the factors are not collinear)"
+            )
+    x = np.hstack([np.ones((n, 1)), betas]) if intercept else betas
+    gammas = np.full((t, p), np.nan)
+    for s in range(t):
+        here = present[s]
+        if here.sum() >= p:
+            gamma, _, rank, _ = np.linalg.lstsq(x[here], r[s, here], rcond=None)
+            if rank == p:
+                gammas[s] = gamma
+    used = np.isfinite(gammas[:, 0])
+    if used.sum() < 2:
+        raise ValueError(f"fewer than 2 periods have the {p} test assets with a return that the premia need")
+    gammas, nobs = gammas[used], int(used.sum())
+    gamma = gammas.mean(axis=0)
+    cov = _long_run(gammas - gamma, lags) / nobs
+    means = np.nanmean(np.where(present, r, np.nan), axis=0)
+    e = means - x @ gamma
+    e0 = means - means.mean() if intercept else means
+    r2 = np.nan if _flat(e0, np.where(present, r, 0.0)) else 1.0 - float(e @ e) / float(e0 @ e0)
+    names = (["const"] if intercept else []) + column_names(factors, k, "factor")
+    assets = column_names(test_assets, n, "asset")
+    return TwoPassResult(names, gamma, {"fama_macbeth": cov}, betas, e, r2, np.nan, "ols", nobs, assets)
 
 
 def _estimates(f: Array, r: Array, weighting: str, intercept: bool) -> tuple[Array, ...]:
@@ -382,6 +492,113 @@ def _two_pass(
         names, gamma, covs, betas, e, r2, r2_se, weighting, t, column_names(test_assets, n, "asset")
     )
     return res, f, r, h_robust, h_mis
+
+
+@dataclass(frozen=True, eq=False)
+class LeaveOutResult(Result):
+    """``fama_macbeth`` repeated without each test asset or group of test assets.
+
+    ``full`` is the result with every test asset and ``left_out`` maps each asset or group to the
+    result without it, so every statistic of those is available.
+    """
+
+    full: TwoPassResult
+    left_out: dict[str, TwoPassResult]
+    nobs: int | None = None
+    n_dropped: int = 0
+    lags: int | str | None = None
+
+    def _rows(self) -> dict[str, TwoPassResult]:
+        return {"all test assets": self.full, **{f"without {n}": res for n, res in self.left_out.items()}}
+
+    def to_frame(self, kind: str | None = None) -> Any:
+        """One row per regression as a pandas DataFrame, all test assets first (needs pandas): the
+        number of test assets, the premia, ``tstats_<name>`` for one type of standard error (by default
+        ``"misspecification_robust"``) and ``rsquared``."""
+        rows = self._rows()
+        data: dict[str, list[Any]] = {"n_assets": [len(res.asset_names) for res in rows.values()]}
+        data |= {n: [res.risk_premia[j] for res in rows.values()] for j, n in enumerate(self.full.names)}
+        for j, n in enumerate(self.full.names):
+            data[f"tstats_{n}"] = [res.tstats(kind)[j] for res in rows.values()]
+        data["rsquared"] = [res.rsquared for res in rows.values()]
+        return pandas_module().DataFrame(data, index=list(rows))
+
+    def summary(self) -> str:
+        """A text table: the premia, with misspecification-robust t-statistics, and the R-squared."""
+        rows = self._rows()
+        width = max(map(len, rows)) + 2
+        lines = [
+            f"Two-pass regression without each test asset or group, T = {self._periods()}",
+            "premia (misspecification-robust t-statistics in parentheses):",
+            f"{'':{width}s}{'N':>5s}" + "".join(f"{n[:18]:>20s}" for n in self.full.names) + f"{'R^2':>8s}",
+        ]
+        for label, res in rows.items():
+            cells = (f"{g:.4g} ({t:.2f})" for g, t in zip(res.risk_premia, res.tstats(), strict=True))
+            lines.append(
+                f"{label:{width}s}{len(res.asset_names):5d}"
+                + "".join(f"{c:>20s}" for c in cells)
+                + f"{res.rsquared:8.3f}"
+            )
+        return "\n".join(lines)
+
+
+@with_sample
+def leave_out(
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    groups: Mapping[str, Sequence[str | int]] | None = None,
+    weighting: Literal["ols", "gls"] = "ols",
+    intercept: bool = True,
+    lags: Lags = 0,
+    dropna: bool = False,
+) -> LeaveOutResult:
+    """Repeat ``fama_macbeth`` without each test asset or group of test assets.
+
+    It shows whether the premia or the R-squared rest on a few assets.
+
+    ``groups`` maps a name to the columns of ``test_assets`` in that group, by name or by number, for
+    example ``{"small": ["SMALL LoBM", "ME1 BM2"]}``. Groups may overlap and need not cover all the
+    assets. By default each test asset is left out in turn. The other options are those of
+    ``fama_macbeth``, and every regression uses the same periods.
+
+    This is a description, not a test: choosing the assets to leave out after looking at this table
+    invalidates the standard errors of what remains.
+    """
+    if groups is not None and not isinstance(groups, Mapping):
+        raise TypeError("groups must map a name to the columns of each group, as in {'small': ['A', 'B']}")
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    names = column_names(test_assets, r.shape[1], "asset")
+    if groups is None:
+        out = {name: [j] for j, name in enumerate(names)}
+    else:
+        out = {
+            str(g): [_position(c, names, str(g)) for c in ([cs] if isinstance(cs, str) else cs)]
+            for g, cs in groups.items()
+        }
+        if not out or not all(out.values()):
+            raise ValueError("groups is empty, or has a group without columns")
+    options: dict[str, Any] = {"weighting": weighting, "intercept": intercept, "lags": lags}
+    full = fama_macbeth(test_assets, factors, dropna=dropna, **options)
+    left_out = {}
+    for label, columns in out.items():
+        keep = [j for j in range(len(names)) if j not in columns]
+        if not keep:
+            raise ValueError(f"group {label!r} holds every test asset")
+        try:
+            res = fama_macbeth(r[:, keep], f, **options)
+        except ValueError as exc:
+            raise ValueError(f"without {label}: {exc}") from exc
+        left_out[label] = replace(res, names=full.names, asset_names=[names[j] for j in keep])
+    return LeaveOutResult(full, left_out)
+
+
+def _position(column: str | int, names: list[str], group: str) -> int:
+    if str(column) in names:
+        return names.index(str(column))
+    if isinstance(column, int | np.integer) and 0 <= column < len(names):
+        return int(column)
+    raise ValueError(f"group {group!r}: test_assets has no column {column!r}")
 
 
 @with_sample

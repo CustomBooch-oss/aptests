@@ -1,8 +1,13 @@
 from __future__ import annotations
 
+import json
+import warnings
+from pathlib import Path
+
 import numpy as np
+import pandas as pd
 import pytest
-from scipy import stats
+from scipy import signal, stats
 
 import aptests as apt
 from aptests.two_pass import _long_run
@@ -140,6 +145,34 @@ def test_automatic_lags_match_r_sandwich() -> None:
         assert _long_run(h, "auto")[0, 0] / len(x) == pytest.approx(expected, rel=1e-12)
 
 
+SANDWICH = json.loads((Path(__file__).parent / "data" / "sandwich_reference.json").read_text())
+
+
+@pytest.mark.parametrize("case", [k for k in SANDWICH if k != "_provenance"])
+def test_andrews_long_run_covariance_matches_r_sandwich(case: str) -> None:
+    name, kind = case.split("/")
+    x = np.loadtxt(Path(__file__).parent / "data" / f"{name}_r2.csv", delimiter=",", ndmin=2)
+    if kind != "raw":
+        x = signal.lfilter([1], [1, -0.6], x, axis=0)
+    if kind == "one":
+        x = x[:, :1]
+    expected = np.reshape(SANDWICH[case], (x.shape[1],) * 2)
+    np.testing.assert_allclose(
+        _long_run(x - x.mean(axis=0), "andrews"), expected, rtol=0, atol=1e-11 * np.abs(expected).max()
+    )
+
+
+def test_andrews_needs_more_periods_than_moments_and_a_stationary_var() -> None:
+    rng = np.random.default_rng(3)
+    with pytest.raises(ValueError, match="needs more than 11 periods; got T=11"):
+        _long_run(rng.standard_normal((11, 10)), "andrews")
+    walk = 1.02 ** np.arange(100.0)[:, None]
+    with pytest.raises(ValueError, match="not stationary"):
+        _long_run(walk, "andrews")
+    np.testing.assert_array_equal(_long_run(np.zeros((50, 2)), "andrews"), np.zeros((2, 2)))
+    assert np.isnan(_long_run(np.full((50, 1), np.nan), "andrews")).all()
+
+
 def test_automatic_lags_work_through_the_public_functions() -> None:
     rng = np.random.default_rng(2)
     f = 0.005 + 0.04 * rng.standard_normal((300, 2))
@@ -148,6 +181,8 @@ def test_automatic_lags_work_through_the_public_functions() -> None:
     assert np.isfinite(apt.rank_test(r, f, lags="auto").statistic)
     with pytest.raises(ValueError, match="integer number of lags"):
         apt.rank_test(r, f, lags="auto", bootstrap=9)
+    with pytest.raises(ValueError, match="not 'andrews'"):
+        apt.fama_macbeth(r, f, lags="andrews", bootstrap=9)
     with pytest.raises(TypeError, match="'auto'"):
         apt.fama_macbeth(r, f, lags="three")  # type: ignore[arg-type]
 
@@ -321,3 +356,124 @@ def test_rsquared_is_not_defined_when_the_mean_returns_do_not_differ() -> None:
             apt.rsquared_value_test(same, f)
         with pytest.raises(ValueError, match="mean returns of test_assets do not differ"):
             apt.rsquared_test(same, f[:, :1], f[:, 1:])
+
+
+def _with_gaps() -> tuple[np.ndarray, np.ndarray]:
+    """Assets that start late, end early or have gaps, and two periods with too few assets."""
+    f, r = _panel(180, n=8, alpha=0.002, seed=5)
+    rng = np.random.default_rng(6)
+    r[:70, 0] = r[120:, 1] = r[40:60, 2] = np.nan
+    r[rng.random(r.shape) < 0.05] = np.nan
+    r[10, 2:] = r[90, 1:] = np.nan
+    return f, r
+
+
+@pytest.mark.parametrize("intercept", [True, False])
+@pytest.mark.parametrize("lags", [0, 3])
+def test_unbalanced_fama_macbeth_matches_linearmodels(intercept: bool, lags: int) -> None:
+    panel = pytest.importorskip("linearmodels.panel")
+    f, r = _with_gaps()
+    res = apt.fama_macbeth(r, f, unbalanced=True, intercept=intercept, lags=lags)
+    for i in range(r.shape[1]):  # each beta from the asset's own periods
+        own = np.isfinite(r[:, i])
+        x = np.column_stack([np.ones(own.sum()), f[own]])
+        np.testing.assert_allclose(res.betas[i], np.linalg.lstsq(x, r[own, i])[0][1:], rtol=1e-10)
+    t, n = r.shape
+    index = pd.MultiIndex.from_product([range(n), range(t)])
+    data = pd.DataFrame(np.repeat(res.betas, t, axis=0), index=index, columns=["b0", "b1"])
+    if intercept:
+        data.insert(0, "const", 1.0)
+    y = pd.Series(r.T.ravel(), index=index, name="r")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # linearmodels warns about the missing values
+        expected = panel.FamaMacBeth(y, data).fit(
+            cov_type="kernel", kernel="bartlett", bandwidth=lags, debiased=False
+        )
+    np.testing.assert_allclose(res.risk_premia, expected.params, rtol=1e-10)
+    np.testing.assert_allclose(res.cov["fama_macbeth"], expected.cov, rtol=1e-9)
+    assert res.nobs == expected.all_params.notna().all(axis=1).sum() and res.nobs + res.n_dropped == 180
+    assert res.n_dropped >= 1 and res.lags == lags
+
+
+def test_unbalanced_fama_macbeth_without_missing_returns_is_the_ordinary_one() -> None:
+    f, r = _panel(200, alpha=0.002)
+    ordinary, res = apt.fama_macbeth(r, f), apt.fama_macbeth(r, f, unbalanced=True)
+    for name in ("risk_premia", "betas", "pricing_errors", "rsquared"):
+        np.testing.assert_allclose(getattr(res, name), getattr(ordinary, name), rtol=1e-9, atol=1e-15)
+    np.testing.assert_allclose(res.cov["fama_macbeth"], ordinary.cov["fama_macbeth"], rtol=1e-9)
+    assert list(res.cov) == ["fama_macbeth"]  # and it is the default
+    np.testing.assert_array_equal(res.std_errors(), res.std_errors("fama_macbeth"))
+    assert res.wald_test().statistic == res.wald_test("fama_macbeth").statistic
+    assert "(se" not in res.summary() and "(se" in ordinary.summary()
+    with pytest.raises(ValueError, match="unknown standard-error type 'robust'"):
+        res.std_errors("robust")
+
+
+def test_unbalanced_fama_macbeth_drops_periods_without_factors_and_refuses_what_it_cannot_do() -> None:
+    f, r = _with_gaps()
+    gap = f.copy()
+    gap[5, 0] = np.nan
+    with pytest.raises(ValueError, match="factors contains NaN"):
+        apt.fama_macbeth(r, gap, unbalanced=True)
+    res = apt.fama_macbeth(r, gap, unbalanced=True, dropna=True)
+    expected = apt.fama_macbeth(np.delete(r, 5, 0), np.delete(f, 5, 0), unbalanced=True)
+    np.testing.assert_array_equal(res.risk_premia, expected.risk_premia)
+    assert (res.nobs, res.n_dropped) == (expected.nobs, expected.n_dropped + 1)
+    for options in ({"weighting": "gls"}, {"bootstrap": 9}):
+        with pytest.raises(ValueError, match="unbalanced=True works with"):
+            apt.fama_macbeth(r, f, unbalanced=True, **options)
+    short = pd.DataFrame(r).rename(columns=lambda j: f"P{j}")
+    short.iloc[:, 4] = np.where(np.arange(len(r)) < 3, 0.01, np.nan)
+    with pytest.raises(ValueError, match="column 'P4' has 3 periods with a return, too few"):
+        apt.fama_macbeth(short, f, unbalanced=True)
+    apart = np.full((60, 4), np.nan)  # never three assets in the same period
+    apart[:30, :2], apart[30:, 2:] = np.random.default_rng(0).standard_normal((2, 30, 2))
+    with pytest.raises(ValueError, match="fewer than 2 periods have the 3 test assets"):
+        apt.fama_macbeth(apart, f[:60], unbalanced=True)
+
+
+def test_leave_out_equals_refitting_by_hand() -> None:
+    f, r = _panel(200, n=6, alpha=0.002)
+    r[4, 2] = np.nan  # the period is dropped for every regression, also without asset C
+    names = list("ABCDEF")
+    frame = pd.DataFrame(r, columns=names)
+    factors = pd.DataFrame(f, columns=["Mkt", "HML"])
+    rows = np.arange(200) != 4
+    res = apt.leave_out(frame, factors, weighting="gls", lags=2, dropna=True)
+    assert res.full == apt.fama_macbeth(frame, factors, weighting="gls", lags=2, dropna=True)
+    assert list(res.left_out) == names and (res.nobs, res.n_dropped, res.lags) == (199, 1, 2)
+    for j, name in enumerate(names):
+        by_hand = apt.fama_macbeth(np.delete(r[rows], j, 1), f[rows], weighting="gls", lags=2)
+        one = res.left_out[name]
+        np.testing.assert_allclose(one.risk_premia, by_hand.risk_premia, rtol=1e-9)
+        np.testing.assert_allclose(one.std_errors(), by_hand.std_errors(), rtol=1e-9)
+        assert one.rsquared == pytest.approx(by_hand.rsquared, rel=1e-9) and one.asset_names == [
+            n for n in names if n != name
+        ]
+        assert (one.names, one.nobs, one.n_dropped) == (["const", "Mkt", "HML"], 199, 1)
+    table = res.to_frame("shanken")
+    assert (
+        list(table.index[:2]) == ["all test assets", "without A"] and list(table["n_assets"]) == [6] + [5] * 6
+    )
+    assert table.loc["without B", "tstats_HML"] == res.left_out["B"].tstats("shanken")[2]
+    assert table.loc["without B", "HML"] == res.left_out["B"].risk_premia[2]
+
+
+def test_leave_out_takes_groups_by_name_or_number() -> None:
+    f, r = _panel(200, n=7)
+    frame = pd.DataFrame(r, columns=list("ABCDEFG"))
+    res = apt.leave_out(frame, f, groups={"ends": ["A", 6], "middle": "D"})
+    assert res.left_out["ends"].asset_names == list("BCDEF")
+    assert res.left_out["middle"].asset_names == list("ABCEFG")
+    assert "without ends" in res.summary() and len(res.summary().splitlines()) == 6
+    for groups, error, message in [
+        ([["A"]], TypeError, "groups must map"),
+        ({}, ValueError, "groups is empty"),
+        ({"a": []}, ValueError, "a group without columns"),
+        ({"a": ["Z"]}, ValueError, "group 'a': test_assets has no column 'Z'"),
+        ({"a": [7]}, ValueError, "has no column 7"),
+        ({"a": list("ABCDEFG")}, ValueError, "group 'a' holds every test asset"),
+        ({"a": list("ABCDE")}, ValueError, "without a: fama_macbeth needs at least as many"),
+    ]:
+        with pytest.raises(error, match=message):
+            apt.leave_out(frame, f, groups=groups)

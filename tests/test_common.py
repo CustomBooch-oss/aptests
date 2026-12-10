@@ -177,6 +177,7 @@ def _all_results() -> list:
         apt.sharpe_ratio(f),
         apt.giglio_xiu(r, f),
         apt.fama_macbeth(r, f),
+        apt.leave_out(r, f),
     ]
     results = {n for n in apt.__all__ if n.endswith("Result") or n == "Evaluation"} - {"TestResult"}
     assert {type(res).__name__ for res in out} == results  # a new result class must be added here

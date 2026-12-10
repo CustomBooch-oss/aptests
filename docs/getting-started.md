@@ -81,7 +81,7 @@ Every test returns a `TestResult` with the same fields:
 | `df` | its degrees of freedom |
 | `null` | the null hypothesis in words, e.g. `"alpha = 0"` |
 | `nobs`, `n_dropped` | the periods used, and those that `dropna=True` left out |
-| `lags` | the Newey-West lags used (the number chosen with `lags="auto"`; `None` for a test without lags) |
+| `lags` | the Newey-West lags used (the number chosen with `lags="auto"`, or `"andrews"`; `None` for a test without lags) |
 
 `fama_macbeth`, `hj_distance` and `bayes_alpha_test` return richer result objects, described in their guides. Each prints a readable report (`print(result)`, or `result.summary()` for the text). They also record `nobs`, `n_dropped` and `lags`.
 
@@ -127,7 +127,7 @@ aptests report portfolios.csv factors.csv --percent --risk-free RF --total-retur
 
 `aptests check portfolios.csv factors.csv --percent --risk-free RF --total-returns` reads the same files and prints what `check_data` finds, without running the report. Its exit code is 1 when there are issues.
 
-`--lags` takes an integer or `auto`, `--dropna` drops dates with missing values, `--bootstrap 999 --seed 1` adds bootstrap results (premia, rank test, HJ test) that are the same on every run, and `aptests report --help` lists every option. `python -m aptests` is the same command.
+`--lags` takes an integer, `auto` or `andrews`, `--dropna` drops dates with missing values, `--bootstrap 999 --seed 1` adds bootstrap results (premia, rank test, HJ test) that are the same on every run, and `aptests report --help` lists every option. `python -m aptests` is the same command.
 
 What the command accepts, and what it refuses:
 

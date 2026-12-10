@@ -246,3 +246,30 @@ def test_robust_huberman_kandel_needs_more_periods_than_restrictions() -> None:
     assert apt.huberman_kandel(r, f, robust=True).statistic > 0
     with pytest.raises(ValueError, match="needs T > 2N"):
         apt.huberman_kandel(r[:18], f[:18], robust=True)
+
+
+PLM = json.loads((DATA / "plm_reference.json").read_text())
+
+
+@pytest.mark.parametrize("case", [k for k in PLM if k != "_provenance"])
+def test_pesaran_cd_matches_r_plm(case: str) -> None:
+    f, r = (np.loadtxt(DATA / f"{case}_r{i}.csv", delimiter=",", ndmin=2) for i in (1, 2))
+    res = apt.pesaran_cd(r, f)
+    assert res.statistic == pytest.approx(PLM[case]["stat"], rel=1e-12)
+    assert res.pvalue == pytest.approx(PLM[case]["pval"], rel=1e-9)
+
+
+def test_pesaran_cd_keeps_its_size_with_many_assets_and_finds_an_omitted_factor() -> None:
+    rng = np.random.default_rng(12)
+    t, n, reps = 120, 150, 400
+    null = omitted = 0
+    for _ in range(reps):
+        f = rng.standard_normal((t, 2))
+        e = rng.standard_normal((t, n))
+        null += apt.pesaran_cd(f @ np.ones((2, n)) + e, f).pvalue < 0.05
+        omitted += apt.pesaran_cd(f @ np.ones((2, n)) + e, f[:, :1]).pvalue < 0.05
+    assert 0.02 < null / reps < 0.09 and omitted == reps
+    with pytest.raises(ValueError, match="at least 2 test assets"):
+        apt.pesaran_cd(e[:, :1], f)
+    with pytest.raises(ValueError, match="needs T > K"):
+        apt.pesaran_cd(e[:4], f[:4])

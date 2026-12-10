@@ -47,6 +47,7 @@ __all__ = [
     "kan_zhou_f1",
     "kan_zhou_f2",
     "kempf_memmel",
+    "pesaran_cd",
     "pesaran_yamagata",
     "step_down",
 ]
@@ -187,7 +188,7 @@ class AlphaResult(Estimates):
     nobs: int
     factor_names: list[str]
     n_dropped: int = 0
-    lags: int | None = None
+    lags: int | str | None = None
     _default_kind: ClassVar[str] = "ols"
     _label: ClassVar[str] = "alphas"
 
@@ -484,3 +485,37 @@ def pesaran_yamagata(
         m * np.sqrt(2.0 * (v - 1.0) / (v - 4.0) * (1.0 + (n - 1) * rho2))
     )
     return TestResult("Pesaran-Yamagata", float(stat), float(stats.norm.sf(stat)), "normal", (), "alpha = 0")
+
+
+@with_sample
+def pesaran_cd(test_assets: ArrayLike, factors: ArrayLike, *, dropna: bool = False) -> TestResult:
+    r"""Pesaran's (2021) test that the residuals of the factor model are not correlated across assets.
+
+    \[ CD = \sqrt{\frac{2T}{N(N-1)}} \sum_{i<j} \hat\rho_{ij}, \]
+
+    with \(\hat\rho_{ij}\) the correlations between the residuals of the time-series regressions of the
+    test assets on a constant and the factors. \(CD\) is standard normal under the null as \(N\) and
+    \(T\) grow, and the test is two-sided. \(N\) may exceed \(T\).
+
+    A rejection means that the test assets share something the factors leave out, so tests that treat
+    the residuals as independent across assets are not valid, and that a factor may be missing. The
+    correlations are summed with their signs: positive and negative ones can cancel, so a value near zero
+    does not show that the residuals are uncorrelated. ``residual_factor_check`` measures what is left
+    in either direction.
+    """
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    t, k, n = f.shape[0], f.shape[1], r.shape[1]
+    if n < 2:
+        raise ValueError("pesaran_cd needs at least 2 test assets")
+    if t <= k + 2:
+        raise ValueError(f"pesaran_cd needs T > K + 2; got T={t}, K={k}")
+    check_regressors(f, "factors", factors)
+    check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
+    x = np.hstack([np.ones((t, 1)), f])
+    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
+    e = r - x @ coef
+    z = e / np.sqrt((e * e).sum(axis=0))
+    pairs = (float((z.sum(axis=1) ** 2).sum()) - n) / 2  # the sum of the correlations over i < j
+    stat = float(np.sqrt(2 * t / (n * (n - 1))) * pairs)
+    p = float(2 * stats.norm.sf(abs(stat)))
+    return TestResult("Pesaran CD", stat, p, "normal", (), "residuals not correlated across assets")

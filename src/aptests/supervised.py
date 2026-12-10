@@ -172,7 +172,7 @@ class SupervisedPCAResult(Estimates):
     nobs: int
     asset_names: list[str]
     n_dropped: int = 0
-    lags: int | None = None
+    lags: int | str | None = None
     _default_kind: ClassVar[str] = "robust"
     _label: ClassVar[str] = "risk_premia"
 
@@ -280,7 +280,7 @@ class OmittedFactorResult(Result):
     nobs_train: int
     nobs: int
     n_dropped: int = 0
-    lags: int | None = None
+    lags: int | str | None = None
 
     def summary(self) -> str:
         """The two Sharpe ratios, the test that they are equal and how to read them."""

@@ -21,7 +21,7 @@ def sign_weights(t: int, draws: int, lags: Lags, rng: np.random.Generator) -> Ar
     of the residuals; blocks keep their autocorrelation up to ``lags``.
     """
     if not isinstance(lags, int | np.integer):
-        raise ValueError("the bootstrap needs an integer number of lags (its block length), not 'auto'")
+        raise ValueError(f"the bootstrap needs an integer number of lags (its block length), not {lags!r}")
     block = lags + 1
     n_blocks = -(-t // block)
     signs = rng.choice(np.array([-1.0, 1.0]), size=(draws, n_blocks))
@@ -36,7 +36,7 @@ def block_indices(t: int, draws: int, lags: Lags, rng: np.random.Generator, need
     then singular, and its inverse rounding error.
     """
     if not isinstance(lags, int | np.integer):
-        raise ValueError("the bootstrap needs an integer number of lags (its block length), not 'auto'")
+        raise ValueError(f"the bootstrap needs an integer number of lags (its block length), not {lags!r}")
     block = lags + 1
     n_blocks = -(-t // block)
     starts = rng.integers(0, t, size=(draws, n_blocks))
