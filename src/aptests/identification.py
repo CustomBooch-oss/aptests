@@ -494,7 +494,7 @@ def premia_test(
     default) they treat the factors as fixed (Kleibergen, Kong and Zhan 2023, Assumption 2) and test
     the premia given the factors drawn: they leave out the sampling error of the factor means, so
     with traded factors, whose betas are large relative to the residual noise, GLS-LM, CLR, JFM,
-    FM-LM and GRS-FAR over-reject a true premium (GLS-LM and CLR 24%, the others 7% to 10% at the
+    FM-LM and GRS-FAR over-reject a true premium (GLS-LM and CLR 25%, the others 7% to 19% at the
     5% level in the simulations of the identification guide); JGLS is unaffected. With
     ``"estimated"`` the covariance of the pricing errors adds that sampling error, so the test is of
     the unconditional expected returns, as a traded factor's premium (its mean) needs. GRS-FAR,

@@ -42,6 +42,53 @@ def spanning_size(reps: int = 20_000) -> None:
         check(0.04 < np.mean(v < 0.05) < 0.06 and ks > 0.001, f"{name} size")
 
 
+def alpha_and_beta_rates(reps: int = 10_000) -> None:
+    """Rejection rates at 5% with normal returns on three traded factors and correlated errors: the alpha
+    tests and csrt when the factors price the assets (size) and with alphas of standard deviation 0.2% a
+    month (power), and the identification tests on one useless factor (size)."""
+    common, local = "0.2 between all errors", "0.5^|i-j|"
+    for t, n, corr in (
+        (120, 10, common),
+        (120, 25, common),
+        (600, 25, common),
+        (60, 200, local),
+        (60, 200, common),
+    ):
+        rng = np.random.default_rng(31)
+        beta = rng.normal([1.0, 0.0, 0.0], [0.2, 0.5, 0.4], (n, 3))
+        dist = np.abs(np.subtract.outer(np.arange(n), np.arange(n)))
+        chol = 0.02 * np.linalg.cholesky(0.8 * np.eye(n) + 0.2 if corr == common else 0.5**dist)
+        mispricing = 0.002 * rng.standard_normal(n)
+        rej: dict[str, list[int]] = {}
+
+        def count(name: str, test: apt.TestResult, rej: dict[str, list[int]] = rej) -> None:
+            rej.setdefault(name, []).append(test.pvalue < 0.05)
+
+        for _ in range(reps):
+            f = np.array([0.006, 0.002, 0.003]) + np.array([0.045, 0.03, 0.03]) * rng.standard_normal((t, 3))
+            r = f @ beta.T + rng.standard_normal((t, n)) @ chol.T
+            for label, x in (("size", r), ("power", r + mispricing)):
+                count(f"pesaran_yamagata {label}", apt.pesaran_yamagata(x, f))
+                if n < t:
+                    count(f"grs {label}", apt.grs(x, f))
+                    count(f"grs robust {label}", apt.grs(x, f, robust=True))
+                    count(f"csrt {label}", apt.csrt(x, f))
+                    count(f"csrt robust {label}", apt.csrt(x, f, robust=True))
+            if n < t:
+                useless = rng.standard_normal((t, 1))
+                count("beta_test useless factor", apt.beta_test(r, useless)[0])
+                count("beta_test robust useless factor", apt.beta_test(r, useless, robust=True)[0])
+                count("rank_test useless factor", apt.rank_test(r, useless))
+        print(
+            f"Alpha, csrt and identification tests, T={t}, N={n}, correlation {corr}, {reps} samples, at 5%:"
+        )
+        for name, hits in sorted(rej.items()):
+            print(f"  {name:32s} {np.mean(hits):.4f}", flush=True)
+        if n < t:
+            check(0.04 < np.mean(rej["grs size"]) < 0.06, f"GRS size T={t} N={n}")
+            check(0.04 < np.mean(rej["beta_test useless factor"]) < 0.06, f"beta_test size T={t} N={n}")
+
+
 def jackknife_convergence() -> None:
     print("GLS two-pass, misspecified model: jackknife SE / analytic SE")
     for t in (500, 2000, 6000):
@@ -67,7 +114,7 @@ def jackknife_convergence() -> None:
         check(bool(np.all(np.abs(mis - 1) < 20 / t)), f"jackknife T={t}")
 
 
-def hj_size(reps: int = 2000) -> None:
+def hj_size(reps: int = 10_000) -> None:
     rng = np.random.default_rng(12)
     mu, sd, lam0, lam1 = 0.01, 0.05, 1.0, -3.0
     e_m, e_mf = lam0 + lam1 * mu, lam0 * mu + (sd**2 + mu**2) * lam1
@@ -86,7 +133,7 @@ def hj_size(reps: int = 2000) -> None:
             check(0.035 < np.mean(v < 0.05) < 0.07, f"HJ size T={t}")
 
 
-def premia_size(reps: int = 2000) -> None:
+def premia_size(reps: int = 10_000) -> None:
     """premia_test size. (1) Kleibergen, Kong and Zhan (2023), section 3.1: one factor, T = 55,
     31 assets, factors held fixed (their Assumption 2): the exact versions keep their size and the
     chi-square versions of FAR and JGLS over-reject. (2) A traded factor drawn afresh in each sample
@@ -367,6 +414,7 @@ def omitted_factor_rates(reps: int = 1000, n: int = 300, t: int = 480) -> None:
 
 if __name__ == "__main__":
     spanning_size()
+    alpha_and_beta_rates()
     jackknife_convergence()
     hj_size()
     premia_size()

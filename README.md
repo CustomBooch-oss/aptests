@@ -29,8 +29,8 @@ Depends only on NumPy and SciPy. Inputs are anything `numpy.asarray` accepts (Nu
 ## Known limitations
 
 - Rows are paired by position: row t of the test assets goes with row t of the factors. pandas inputs must have equal indexes, or aptests raises an error; NumPy arrays and Polars frames have no index, so sort and align them by date first. Date and text columns are refused, not read as returns: drop them (with pandas, put the dates in the index).
-- Asymptotic versions of some tests over-reject in short samples or with many test assets (for example the rank test's chi-square p-values: 10% to 17% at the 5% level with 25 assets and T = 720). The guides give the figures, and the affected tests offer exact or bootstrap p-values.
-- By default the i.i.d. methods of `premia_test` (all but `"ar"`) treat the factors as fixed, as the papers behind them do; for traded factors they then over-reject a true premium (up to 24% at the 5% level in simulations). `factor_means="estimated"` corrects GRS-FAR, GLS-LM, JGLS and FM-LM (sizes 4.3% to 5.6% in simulations); JFM and CLR have no correction. The identification guide gives the figures.
+- Asymptotic versions of some tests over-reject in short samples or with many test assets (for example the rank test's chi-square p-values: 10% to 17% at the 5% level with 25 assets and T = 720, and 68% at T = 120). The guides give the figures, and the affected tests offer exact or bootstrap p-values.
+- By default the i.i.d. methods of `premia_test` (all but `"ar"`) treat the factors as fixed, as the papers behind them do; for traded factors they then over-reject a true premium (up to 25% at the 5% level in simulations). `factor_means="estimated"` corrects GRS-FAR, GLS-LM, JGLS and FM-LM (sizes 4.3% to 5.6% in simulations); JFM and CLR have no correction. The identification guide gives the figures.
 - Some results are checked against one outside implementation only, or (the CLR test, `rsquared_test`) against an independent calculation in the tests rather than another package; the [validation page](https://custombooch-oss.github.io/aptests/validation/) lists every check.
 
 ## Install

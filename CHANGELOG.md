@@ -10,6 +10,7 @@ Added:
 - `omitted_factor_check` and `OmittedFactorResult`: the same paper's check whether a model of traded factors misses a priced factor, out-of-sample Sharpe ratios of the model and of the latent factors behind the test assets, with the Ledoit-Wolf test of their difference.
 - `to_frame()` on `HJResult`, `SDFResult` and `ThreePassResult`: the estimates, standard errors and t-statistics as a pandas DataFrame labelled by name, as `TwoPassResult` already had.
 - `Evaluation.lags`, the `lags` the report was run with.
+- The validation page is now organised in chapters by kind of method, with tables of size and power from 10,000 simulated samples, including new ones for the alpha tests, `csrt`, `beta_test`, `rank_test` and `pesaran_yamagata` (`alpha_and_beta_rates` in scripts/validation.py).
 
 Changed (printed text only; no number changes):
 
