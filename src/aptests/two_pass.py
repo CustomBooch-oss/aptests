@@ -232,6 +232,8 @@ def fama_macbeth(
     ``"bootstrap"`` covariance and percentile intervals to the result.
     """
     _bootstrap.check_draws(bootstrap)
+    if bootstrap == 1:
+        raise ValueError("bootstrap standard errors need at least 2 draws")
     res, f, r, _, _ = _two_pass(test_assets, factors, weighting, intercept, lags, dropna)
     if not bootstrap:
         return res

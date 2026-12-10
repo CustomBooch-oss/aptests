@@ -318,3 +318,24 @@ def test_report_command_adds_reproducible_bootstrap_results(tmp_path: Path) -> N
         texts.append((tmp_path / name).read_text(encoding="utf-8"))
     assert texts[0] == texts[1]
     assert "Bootstrap" in texts[0] and "bootstrap, 19 draws" in texts[0]
+
+
+def test_report_command_reads_semicolons_with_decimal_points_and_quoted_names(tmp_path: Path) -> None:
+    a, b, expected = _clean(tmp_path)
+    for path in (a, b):
+        pd.read_csv(path, index_col=0).to_csv(path.with_suffix(".semi.csv"), sep=";")
+    assert _report(a.with_suffix(".semi.csv"), b.with_suffix(".semi.csv")) == expected
+    named = pd.read_csv(a, index_col=0)
+    named.columns = ["small, low", *named.columns[1:]]
+    named.to_csv(tmp_path / "named.csv")
+    assert "small, low" in _report(tmp_path / "named.csv", b)
+
+
+def test_report_command_names_the_row_without_a_date(tmp_path: Path, capsys) -> None:
+    a, b, _ = _clean(tmp_path)
+    lines = a.read_text(encoding="utf-8").splitlines()
+    lines[4] = lines[4][lines[4].index(",") :]
+    a.write_text("\n".join(lines), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        main(["report", str(a), str(b)])
+    assert "the date is missing in data row 4" in capsys.readouterr().err

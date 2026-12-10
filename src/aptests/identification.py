@@ -343,12 +343,14 @@ def _kleibergen(f: Array, r: Array, gamma: Array, estimated: bool = False) -> di
         g, h = b_til.T @ oi_e, b_til.T @ e
         return {
             "far": t * e @ oi_e,
-            "gls_lm": t * g @ np.linalg.solve(b_til.T @ oi_b, g),
-            "fm_lm": t * h @ np.linalg.solve(b_til.T @ omega @ b_til, h),
+            "gls_lm": t * g @ np.linalg.solve(b_til.T @ oi_b, g) if len(e) >= k else np.nan,
+            "fm_lm": t * h @ np.linalg.solve(b_til.T @ omega @ b_til, h) if len(e) >= k else np.nan,
             "rank": np.nan,
         }
     si_e, si_b = np.linalg.solve(sigma, e), np.linalg.solve(sigma, b_til)
     far = scale * e @ si_e
+    if len(e) < k:  # the betas span every direction, so FAR does not split into LM and J parts
+        return {"far": far, "gls_lm": np.nan, "fm_lm": np.nan, "rank": np.nan}
     g = b_til.T @ si_e
     gls_lm = scale * g @ np.linalg.solve(b_til.T @ si_b, g)
     h = b_til.T @ e
@@ -391,6 +393,10 @@ def _premia(
         raise ValueError(f"method={method!r} assumes errors independent over time; it takes no lags")
     if method in {"jgls", "jfm", "clr"} and n <= k:
         raise ValueError(f"method={method!r} needs more test assets than factors (after intercept); got {n}")
+    if method in {"gls_lm", "fm_lm"} and n < k:
+        raise ValueError(
+            f"method={method!r} needs at least as many assets as factors (after intercept); got {n}"
+        )
     if method == "clr" and k != 1:
         raise ValueError("method='clr' handles one-factor models")
     if factor_means == "estimated" and method in {"jfm", "clr"}:

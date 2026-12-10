@@ -293,3 +293,15 @@ def test_factor_selection_refuses_factors_with_the_same_name() -> None:
     f = pd.DataFrame(rng.standard_normal((200, 2)), columns=["a", "a"])
     with pytest.raises(ValueError, match="distinct names"):
         apt.hj_factor_selection(1 + 0.02 * rng.standard_normal((200, 5)), f)
+
+
+def test_weighted_chi2_tail_does_not_depend_on_the_units_of_the_weights() -> None:
+    w = np.array([2.767, 1.815, 1.535, 1.026, 0.492, 0.1236])
+    draws = np.random.default_rng(0).standard_normal((200_000, 6)) ** 2 @ w
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for x in (5.0, 30.0, 126.6):
+            for scale in 10.0 ** np.arange(-12, 13, 2):
+                p = apt.weighted_chi2_sf(x * scale, w * scale)
+                assert p == pytest.approx(apt.weighted_chi2_sf(x, w), rel=1e-6, abs=1e-12)
+                assert p == pytest.approx(np.mean(draws > x), abs=0.005)

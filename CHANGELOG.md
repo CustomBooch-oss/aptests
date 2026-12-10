@@ -22,6 +22,11 @@ Changed (printed text only; no number changes):
 Fixed:
 
 - `giglio_xiu` refused panels with at least as many test assets as periods ("test_assets are collinear"), although the estimator is made for many assets. It now takes them.
+- `weighted_chi2_sf`, and through it the p-values of `hj_distance` and `rsquared_value_test`, depended on the units of the weights when the p-value was very small: with weights near a million (excess returns passed to `hj_distance` as if they were gross) it could return 1 for a p-value of 1e-11. P-values of gross returns are unchanged to nine digits on the real-data results.
+- `premia_test` with fewer test-asset return differences than factors: `"gls_lm"` and `"fm_lm"`, which are not defined there, stopped with "Singular matrix" or returned a p-value with the wrong degrees of freedom, and now say what is wrong; `"grs_far"`, which is defined, now works.
+- `kan_zhou_f2` could stop with "not positive definite" at the smallest sample it allows, T = K + N.
+- `fama_macbeth(bootstrap=1)` returned NaN standard errors; it now asks for at least 2 draws.
+- `aptests report` reads semicolon files with decimal points and quoted column names that hold the separator, and names the row of a missing date.
 
 ## 1.1.0 (2026-12-09)
 

@@ -55,7 +55,8 @@ def _sigmas(r1: Array, r2: Array) -> tuple[float, float, float, float]:
     """Log-determinants of ``Sigma``, ``Sigma_1``, ``Sigma_R`` and ``Sigma_delta`` (``delta = 0`` only)."""
     t = r1.shape[0]
     ones = np.ones((t, 1))
-    full = logdet(residual_cov(r2, np.hstack([ones, r1])))
+    # singular at T = K + N, the smallest sample of kan_zhou_f2, which does not use it
+    full = logdet(residual_cov(r2, np.hstack([ones, r1]))) if t > r1.shape[1] + r2.shape[1] else np.nan
     no_alpha = logdet(residual_cov(r2, r1))
     # delta = 0 substitutes beta_K = 1 - sum_{j<K} beta_j: regress R2 - r_K on r_j - r_K.
     last = r1[:, -1:]

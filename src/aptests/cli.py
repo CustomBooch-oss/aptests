@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import codecs
+import csv
 import importlib
 import io
 import os
@@ -29,7 +30,7 @@ def _parser() -> argparse.ArgumentParser:
             "Run aptests.evaluate on two CSV files whose first column is the date and whose other "
             "columns are returns, one per test asset or factor. Notes above the table and further "
             "tables below it (as in Kenneth French's files) are skipped; commas, semicolons (with "
-            "decimal commas) and tabs all work; -99.99 and -999 are read as missing. Rows are "
+            "decimal commas or points) and tabs all work; -99.99 and -999 are read as missing. Rows are "
             "matched by date (by month for monthly data), sorted, and only dates in both files are "
             "used. Returns are excess returns unless --total-returns is given."
         ),
@@ -79,7 +80,7 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
     for line in lines:
         if not line.strip():  # blank lines, including the doubled line ends some Windows tools write
             continue
-        n = line.count(sep) + 1
+        n = len(next(csv.reader([line], delimiter=sep)))  # a quoted name may hold the separator
         if block and n == width:
             block.append(line)
             continue
@@ -98,6 +99,8 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
 
 def _dates(pd: Any, index: Any, path: str) -> Any:
     """Parse the first column: YYYYMM, YYYYMMDD and YYYY as French writes them, else any date pandas reads."""
+    if index.isna().any():
+        raise ValueError(f"{path}: the date is missing in data row {int(index.isna().argmax()) + 1}")
     text = pd.Index(index).astype(str).str.strip()
     formats = {r"\d{6}": "%Y%m", r"\d{8}": "%Y%m%d", r"\d{4}": "%Y"}
     fmt = next((f for pattern, f in formats.items() if text.str.fullmatch(pattern).all()), None)
@@ -115,8 +118,8 @@ def _dates(pd: Any, index: Any, path: str) -> Any:
 def _read(pd: Any, path: str) -> tuple[Any, int]:
     """The first table of a CSV file as numbers indexed by date, and how many missing codes it held.
 
-    The separator may be a comma, a semicolon (then the decimal mark is a comma, as in European
-    spreadsheet exports) or a tab.
+    The separator may be a comma, a semicolon (the decimal mark is then a comma if any number has
+    one, as in European spreadsheet exports) or a tab.
     """
     if os.path.isdir(path):
         raise ValueError(f"{path} is a folder, not a CSV file")
@@ -145,7 +148,7 @@ def _read(pd: Any, path: str) -> tuple[Any, int]:
     frame = pd.read_csv(
         io.StringIO("\n".join(table)),
         sep=sep,
-        decimal="," if sep == ";" else ".",
+        decimal="," if sep == ";" and re.search(r"\d,\d", "\n".join(table[1:])) else ".",
         index_col=0,
         skipinitialspace=True,
         na_values=["", "NA", "NaN", "nan", ".", "-"],

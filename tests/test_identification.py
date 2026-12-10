@@ -459,3 +459,16 @@ def test_premia_test_writes_several_premia_as_one_vector_in_the_null() -> None:
     r = f @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((240, 6))
     assert apt.premia_test(r, f, [0.005, 0.002]).null == "gamma_1 = (0.005, 0.002)"
     assert apt.premia_test(r, f[:, :1], [0.005]).null == "gamma_1 = 0.005"
+
+
+@pytest.mark.parametrize("factor_means", ["fixed", "estimated"])
+def test_premia_tests_with_fewer_return_differences_than_factors(factor_means) -> None:
+    for seed in range(20):
+        rng = np.random.default_rng(seed)
+        f = rng.standard_normal((100, 3))
+        r = f @ rng.normal(1, 0.5, (3, 3)) + rng.standard_normal((100, 3))
+        res = apt.premia_test(r, f, [0.0] * 3, method="grs_far", factor_means=factor_means)
+        assert res.df == (2, 95) and np.isfinite(res.statistic) and 0 <= res.pvalue <= 1
+        for method in ("gls_lm", "fm_lm"):
+            with pytest.raises(ValueError, match="at least as many assets as factors"):
+                apt.premia_test(r, f, [0.0] * 3, method=method, factor_means=factor_means)

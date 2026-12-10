@@ -221,3 +221,11 @@ def test_alphas_needs_more_periods_than_regressors() -> None:
     r, f = _alpha_data(t=4)
     with pytest.raises(ValueError, match="T > K"):
         apt.alphas(r, f)
+
+
+def test_kan_zhou_f2_works_at_the_smallest_sample_it_allows() -> None:
+    for seed in range(50):
+        rng = np.random.default_rng(seed)
+        f, r = rng.standard_normal((10, 2)), rng.standard_normal((10, 8))
+        res = apt.kan_zhou_f2(r, f)
+        assert res.df == (8, 1) and 0 < res.pvalue < 1

@@ -297,3 +297,9 @@ def test_residual_factor_check_refuses_a_bad_number_of_components() -> None:
         apt.residual_factor_check(r, f, n_components=r.shape[1])
     with pytest.raises(TypeError, match="integer"):
         apt.residual_factor_check(r, f, n_components=2.0)  # type: ignore[arg-type]
+
+
+def test_fama_macbeth_refuses_a_single_bootstrap_draw() -> None:
+    rng = np.random.default_rng(0)
+    with pytest.raises(ValueError, match="at least 2 draws"):
+        apt.fama_macbeth(rng.standard_normal((60, 5)), rng.standard_normal((60, 1)), bootstrap=1, rng=0)

@@ -74,6 +74,7 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
         return float(x < 0.0)
     if x <= 0.0:
         return 1.0
+    x, w = x / w.max(), w / w.max()  # the quadrature below has absolute tolerances
     if w.max() - w.min() <= 1e-12 * w.max():  # equal weights: a scaled chi-square, exactly
         return float(stats.chi2.sf(x / w.mean(), w.size))
     lower = _ruben_cdf(x, w)
@@ -96,8 +97,12 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
     # (QUADPACK QAWF) of the smooth factors sin(a)/(u rho) and cos(a)/(u rho).
     split = 8.0 * np.pi / x
     head = integrate.quad(full, 0.0, split, limit=500, epsabs=1e-13, epsrel=1e-11)[0]
-    tail_cos = integrate.quad(lambda u: np.sin(a(u)) / rho_u(u), split, np.inf, weight="cos", wvar=0.5 * x)[0]
-    tail_sin = integrate.quad(lambda u: np.cos(a(u)) / rho_u(u), split, np.inf, weight="sin", wvar=0.5 * x)[0]
+    tail_cos = integrate.quad(
+        lambda u: np.sin(a(u)) / rho_u(u), split, np.inf, epsabs=1e-13, weight="cos", wvar=0.5 * x
+    )[0]
+    tail_sin = integrate.quad(
+        lambda u: np.cos(a(u)) / rho_u(u), split, np.inf, epsabs=1e-13, weight="sin", wvar=0.5 * x
+    )[0]
     value = head + tail_cos - tail_sin
     return float(min(1.0, max(0.0, 0.5 + value / np.pi)))
 
