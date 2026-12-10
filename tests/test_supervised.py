@@ -127,3 +127,17 @@ def test_supervised_methods_refuse_bad_settings_and_degenerate_data_without_warn
         assert np.isfinite([float(v) for v in vars(twice).values() if isinstance(v, float)]).all()
         a, b = call(r, f), call(100 * r, 100 * f)
         assert (a.n_components, a.n_selected) == (b.n_components, b.n_selected)
+
+
+def test_omitted_factor_check_refuses_portfolios_it_cannot_form_in_one_half() -> None:
+    r, f = _weak(np.random.default_rng(9), n=30, t=120)
+    late, same, stopped = f.copy(), f.copy(), r.copy()
+    late[:60, 1], same[:60, 1], stopped[60:] = 0.0, f[:60, 0], 0.0
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match="first half of the sample, factors column 1 is constant"):
+            apt.omitted_factor_check(r, late)
+        with pytest.raises(ValueError, match="first half of the sample, factors are collinear"):
+            apt.omitted_factor_check(r, same)
+        with pytest.raises(ValueError, match="constant"):
+            apt.omitted_factor_check(stopped, f)

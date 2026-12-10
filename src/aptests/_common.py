@@ -200,7 +200,7 @@ class Estimates(Result):
 
     def std_errors(self, kind: str | None = None) -> Array:
         """Standard errors of the estimates for one of the covariance types in ``cov`` (by default
-        ``"misspecification_robust"``, or ``"ols"`` for ``AlphaResult``)."""
+        ``"misspecification_robust"``, ``"ols"`` for ``AlphaResult``, or the only one there is)."""
         kind = kind or self._default_kind
         if kind not in self.cov:
             raise ValueError(f"unknown standard-error type {kind!r}; use one of {', '.join(self.cov)}")

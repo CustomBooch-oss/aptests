@@ -3,6 +3,7 @@ from __future__ import annotations
 import warnings
 
 import numpy as np
+import pandas as pd
 import pytest
 from scipy import optimize, stats
 
@@ -285,3 +286,10 @@ def test_factor_selection_can_drop_every_factor_and_checks_the_level() -> None:
     assert "Kept: none" in res.summary()
     with pytest.raises(ValueError, match="level must be between 0 and 1"):
         apt.hj_factor_selection(r, rng.standard_normal((300, 2)), confidence_level=1.5)
+
+
+def test_factor_selection_refuses_factors_with_the_same_name() -> None:
+    rng = np.random.default_rng(0)
+    f = pd.DataFrame(rng.standard_normal((200, 2)), columns=["a", "a"])
+    with pytest.raises(ValueError, match="distinct names"):
+        apt.hj_factor_selection(1 + 0.02 * rng.standard_normal((200, 5)), f)

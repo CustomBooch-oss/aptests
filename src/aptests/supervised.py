@@ -317,14 +317,16 @@ def omitted_factor_check(
     f, r = _checked(factors, test_assets, dropna, "omitted_factor_check", 60)
     half = len(r) // 2
     f1, r1 = f[:half], r[:half]
+    check_regressors(f1, "in the first half of the sample, factors")
     p, q = _choose(r1, f1, n_components, n_selected)
     latent = r[half:] @ _sdf_weights(r1, _components(r1, f1, p, q).weights)
     fc = f1 - f1.mean(axis=0)
     model = f[half:] @ np.linalg.solve(fc.T @ fc / half, f1.mean(axis=0))
+    test = sharpe_test(latent, model, lags=lags)  # first: it refuses constant portfolios
     return OmittedFactorResult(
         float(model.mean() / model.std()),
         float(latent.mean() / latent.std()),
-        sharpe_test(latent, model, lags=lags),
+        test,
         p,
         q,
         half,

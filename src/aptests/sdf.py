@@ -351,6 +351,8 @@ def hj_factor_selection(
     check_level(confidence_level)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     names = column_names(factors, f.shape[1], "factor")
+    if len(set(names)) < len(names):
+        raise ValueError(f"the factors need distinct names to be told apart; got {', '.join(names)}")
     threshold = (1.0 - confidence_level) / len(names)
     keep, dropped, steps = list(range(len(names))), [], []
     res: HJResult | None = None
