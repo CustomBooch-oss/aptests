@@ -187,10 +187,14 @@ def _by_date(pd: Any, x: Any, name: str) -> Any:
         out, index = x.copy(), x.index
         if isinstance(index, pd.PeriodIndex):
             index = index.to_timestamp(how="end")
+        elif isinstance(index, pd.MultiIndex):
+            raise TypeError(f"{name} has a MultiIndex; give one row per date and one column per series")
         elif isinstance(index, pd.RangeIndex):
             raise TypeError(f"{name} has row numbers in its index; put the dates there (set_index)")
         elif not isinstance(index, pd.DatetimeIndex):
             index = _dates(pd, index, name, "index")
+    if len(index) == 0:
+        raise ValueError(f"{name} is empty")
     if index.hasnans:
         raise ValueError(f"{name}: the date is missing in row {int(index.isna().argmax())}")
     out.index = index.tz_localize(None)
@@ -451,6 +455,8 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
             label = _columns(source, n if worst < n else k, [j])[0]
             text += f"; {kept + int(alone[worst])} without {panel} column {label}"
         issues.append(text)
+    if kept < 2:
+        issues.append(f"no test can run on {kept} complete period{'s' * (kept != 1)}")
     issues += _unit_issues(r, "test_assets", r_in) + _unit_issues(f, "factors", f_in)
 
     refused: dict[str, str] = {}

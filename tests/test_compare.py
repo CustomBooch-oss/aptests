@@ -295,3 +295,9 @@ def test_compare_models_reports_a_test_that_cannot_run_and_refuses_bad_models() 
     ]:
         with pytest.raises(error, match=message):
             apt.compare_models(r, models)
+
+
+def test_compare_models_refuses_two_models_with_the_same_name() -> None:
+    r, f, _, _ = _named_models()
+    with pytest.raises(ValueError, match="models has more than one '1'"):
+        apt.compare_models(r, {1: f, "1": f})

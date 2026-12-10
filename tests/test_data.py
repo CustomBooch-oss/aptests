@@ -273,3 +273,16 @@ def test_errors_name_the_columns_of_the_panel_the_caller_gave() -> None:
         apt.grs(
             pd.DataFrame(np.vstack([np.full(10, np.nan), np.ones((59, 10))])).add_prefix("c"), np.ones(60)
         )
+
+
+def test_align_and_check_data_name_the_problem_with_panels_they_cannot_use() -> None:
+    r, f = _frames()
+    with pytest.raises(ValueError, match="panel 1 is empty"):
+        apt.align(r.iloc[:0], f)
+    with pytest.raises(TypeError, match="panel 2 has a MultiIndex"):
+        apt.align(r, f.set_axis(pd.MultiIndex.from_arrays([f.index, range(len(f))])))
+    assert "no test can run on 1 complete period" in apt.check_data(r.iloc[:1], f.iloc[:1]).issues
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        flat = apt.check_data(0 * r, f)
+    assert "constant" in flat.issues[0] and "sdf_gmm" in flat.refused

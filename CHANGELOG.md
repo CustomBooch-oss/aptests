@@ -23,6 +23,10 @@ Changed (error messages only):
 
 - Errors about missing values, constant columns and collinear columns name the columns, by their names where the input has them.
 
+Fixed:
+
+- `sdf_gmm` on test assets that are all zero gave a NumPy warning and NaN; it now refuses them like the other functions.
+
 ## 1.2.0 (2026-12-10)
 
 Added:

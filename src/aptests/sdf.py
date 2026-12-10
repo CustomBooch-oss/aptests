@@ -450,7 +450,8 @@ def sdf_gmm(
         check_returns(r, "test_assets", test_assets)
     d = rc.T @ fc / t
     x = np.hstack([np.ones((n, 1)), d]) if intercept else d
-    if np.linalg.matrix_rank(x / np.abs(x).max(axis=0)) < p:
+    size = np.abs(x).max(axis=0)
+    if size.min() == 0 or np.linalg.matrix_rank(x / size) < p:
         raise ValueError(
             "the covariances of the test assets with the factors are collinear"
             + (" with the intercept" if intercept else "")

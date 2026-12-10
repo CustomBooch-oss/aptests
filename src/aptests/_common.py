@@ -456,6 +456,13 @@ def column_names(x: object, n: int, prefix: str) -> list[str]:
     return [f"{prefix}_{i}" for i in range(n)]
 
 
+def check_unique(labels: list[str], what: str) -> None:
+    """Raise if a label repeats, where results are looked up by it."""
+    for label in labels:
+        if labels.count(label) > 1:
+            raise ValueError(f"{what} has more than one {label!r}")
+
+
 def residual_cov(y: Array, x: Array | None) -> Array:
     """MLE (divide by T) covariance of the residuals of an OLS of ``y`` on ``x`` (``None``: no regressors)."""
     if x is None:

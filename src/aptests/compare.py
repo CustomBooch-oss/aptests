@@ -21,6 +21,7 @@ from ._common import (
     check_lags,
     check_regressors,
     check_same_index,
+    check_unique,
     paired,
     pandas_module,
     same_periods,
@@ -380,6 +381,7 @@ def compare_models(
         raise ValueError("models is empty")
     check_lags(lags)
     names = [str(n) for n in models]
+    check_unique(names, "models")
     panels: list[Any] = list(models.values())
     labels = [f"factors of {n!r}" for n in names]
     arrays = [same_periods(f, test_assets, n, "test_assets")[0] for f, n in zip(panels, labels, strict=True)]

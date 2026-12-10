@@ -22,6 +22,7 @@ from ._common import (
     check_level,
     check_regressors,
     check_returns,
+    check_unique,
     column_names,
     paired,
     pandas_module,
@@ -569,9 +570,11 @@ def leave_out(
         raise TypeError("groups must map a name to the columns of each group, as in {'small': ['A', 'B']}")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     names = column_names(test_assets, r.shape[1], "asset")
+    check_unique(names, "test_assets")
     if groups is None:
         out = {name: [j] for j, name in enumerate(names)}
     else:
+        check_unique([str(g) for g in groups], "groups")
         out = {
             str(g): [_position(c, names, str(g)) for c in ([cs] if isinstance(cs, str) else cs)]
             for g, cs in groups.items()

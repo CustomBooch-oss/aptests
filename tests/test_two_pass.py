@@ -477,3 +477,11 @@ def test_leave_out_takes_groups_by_name_or_number() -> None:
     ]:
         with pytest.raises(error, match=message):
             apt.leave_out(frame, f, groups=groups)
+
+
+def test_leave_out_refuses_repeated_names() -> None:
+    f, r = _panel(60, n=4)
+    with pytest.raises(ValueError, match="test_assets has more than one 'A'"):
+        apt.leave_out(pd.DataFrame(r, columns=list("AABC")), f)
+    with pytest.raises(ValueError, match="groups has more than one '1'"):
+        apt.leave_out(r, f, groups={1: [0], "1": [1]})
