@@ -7,6 +7,7 @@ import datetime
 import html
 import math
 import re
+import textwrap
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -15,7 +16,7 @@ import numpy as np
 from ._common import Array, TestResult
 
 TEST_HEADERS = ("Test", "Statistic", "Distribution", "p-value")
-STARS_NOTE = "* and ** denote significance at the 5% and 1% levels."
+STARS_NOTE = "* p < 0.05, ** p < 0.01"
 
 
 @dataclass(frozen=True)
@@ -66,7 +67,7 @@ def results_table(title: str, results: list[tuple[str, TestResult | str]]) -> Ta
     if nulls:
         parts = [f"{null} ({', '.join(names)})" for null, names in nulls.items()]
         notes.insert(0, "Null hypotheses: " + "; ".join(parts) + ".")
-    return Table(title, TEST_HEADERS, rows, [*notes, STARS_NOTE])
+    return Table(title, TEST_HEADERS, rows, notes)
 
 
 def _right(i: int) -> bool:
@@ -74,10 +75,15 @@ def _right(i: int) -> bool:
 
 
 def to_text(title: str, tables: list[Table], *, meta: Sequence[str] = (), color: bool = False) -> str:
-    """Aligned plain text; with ``color``, significance stars are shown in bold."""
+    """Aligned plain text, notes wrapped at 100 characters; with ``color``, significance stars are
+    shown in bold."""
+
+    def wrap(text: str) -> str:
+        return textwrap.fill(text, 100, break_long_words=False, break_on_hyphens=False)
+
     out = [title]
     if meta:
-        out.append("; ".join(meta))
+        out.append(wrap("; ".join(meta)))
     for k, t in enumerate(tables, 1):
         caption = f"Table {k}. {t.title}"
         out += ["", caption]
@@ -102,7 +108,7 @@ def to_text(title: str, tables: list[Table], *, meta: Sequence[str] = (), color:
                 rule.replace("-", "="),
             ]
         if t.notes:
-            out.append("Notes: " + " ".join(t.notes))
+            out.append(wrap("Notes: " + " ".join(t.notes)))
     return "\n".join(out)
 
 
@@ -120,7 +126,7 @@ def to_markdown(title: str, tables: list[Table], *, meta: Sequence[str] = ()) ->
     """Markdown: each table under a bold "Table k." caption, its notes in a paragraph below."""
     out = [f"# {title}"]
     if meta:
-        out += ["", "; ".join(meta) + "."]
+        out += ["", "; ".join(meta).replace("*", "\\*") + "."]
     for k, t in enumerate(tables, 1):
         out += ["", f"**Table {k}.** {t.title}"]
         if t.rows:

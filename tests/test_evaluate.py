@@ -30,8 +30,11 @@ def test_evaluate_collects_the_same_results_as_the_individual_tests() -> None:
     assert not isinstance(ev.hj_distance, str)
     assert ev.hj_distance.distance == apt.hj_distance(1 + r + rf[:, None], f, lags=2).distance
     assert (ev.nobs, ev.n_factors, ev.n_assets) == (400, 2, 8)
-    text = ev.summary()
+    text = " ".join(ev.summary().split())  # notes are wrapped
     for part in [
+        "Newey-West lags: 2; * p < 0.05, ** p < 0.01",
+        "all factor premia = 0 (Wald test of the risk premia)",
+        "alpha is the common pricing error",
         "GRS",
         "Pesaran-Yamagata",
         "Barillas-Shanken",
@@ -48,13 +51,14 @@ def test_evaluate_notes_when_the_premia_may_not_be_identified_and_when_the_rank_
 ):
     f, r = _model(300, 6)
     useless = np.random.default_rng(1).standard_normal((300, 1))
-    text = apt.evaluate(r, np.hstack([f, useless])).summary()
+    text = " ".join(apt.evaluate(r, np.hstack([f, useless])).summary().split())
     assert "the beta test for factor_2 and the rank test do not reject" in text
     assert "premia_test" in text
-    assert "may not be identified" not in apt.evaluate(r, f).summary()
+    assert "may not be identified" not in " ".join(apt.evaluate(r, f).summary().split())
     f, r = _model(300, 25)
-    assert "over-rejects with many test assets" in apt.evaluate(r, f).summary()
-    assert "over-rejects with many test assets" not in apt.evaluate(r, f, bootstrap=19, rng=0).summary()
+    assert "over-rejects with many test assets" in " ".join(apt.evaluate(r, f).summary().split())
+    booted = apt.evaluate(r, f, bootstrap=19, rng=0).summary()
+    assert "over-rejects" not in booted
 
 
 def test_evaluate_reports_why_a_test_could_not_run() -> None:

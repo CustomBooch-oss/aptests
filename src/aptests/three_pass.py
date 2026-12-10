@@ -44,22 +44,18 @@ class ThreePassResult(Estimates):
     nobs: int
     asset_names: list[str]
     _default_kind: ClassVar[str] = "robust"
+    _label: ClassVar[str] = "risk_premia"
 
     def _estimates(self) -> Array:
         return self.risk_premia
 
     def summary(self) -> str:
-        """A text table of the estimates, standard errors and t-statistics."""
-        se, ts = self.std_errors(), self.tstats()
-        width = max(len(n) for n in self.names) + 2
-        lines = [
+        """A text table of the estimates, standard errors, t-statistics and p-values."""
+        return (
             f"Giglio-Xiu three-pass risk premia, {self.n_components} latent factors, "
-            f"T = {self.nobs}, N = {len(self.asset_names)}, cross-sectional R^2 = {self.rsquared:.3f}",
-            f"{'':{width}s}{'risk_premia':>12s}{'std_error':>12s}{'tstat':>8s}",
-        ]
-        for i, name in enumerate(self.names):
-            lines.append(f"{name:{width}s}{self.risk_premia[i]:12.4g}{se[i]:12.4g}{ts[i]:8.2f}")
-        return "\n".join(lines)
+            f"T = {self.nobs}, N = {len(self.asset_names)}, cross-sectional R^2 = {self.rsquared:.3f}\n"
+            f"{self._table()}"
+        )
 
 
 def giglio_xiu(

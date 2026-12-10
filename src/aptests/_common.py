@@ -176,11 +176,23 @@ def check_level(level: float) -> None:
         raise ValueError("level must be between 0 and 1")
 
 
-class Estimates:
+class Result:
+    """A result whose ``print`` output is its ``summary()``."""
+
+    def summary(self) -> str:
+        raise NotImplementedError
+
+    def __str__(self) -> str:
+        return self.summary()
+
+
+class Estimates(Result):
     """``std_errors``, ``tstats``, ``pvalues`` and ``conf_int`` from a result's ``cov`` dictionary."""
 
+    names: list[str]
     cov: dict[str, Array]
     _default_kind: ClassVar[str] = "misspecification_robust"
+    _label: ClassVar[str] = "params"
 
     def _estimates(self) -> Array:
         raise NotImplementedError
@@ -207,6 +219,25 @@ class Estimates:
         z = stats.norm.ppf(0.5 + confidence_level / 2)
         est, se = self._estimates(), self.std_errors(kind)
         return np.column_stack((est - z * se, est + z * se))
+
+    def to_frame(self) -> Any:
+        """The estimates as a pandas DataFrame, then ``std_errors_<kind>`` and ``tstats_<kind>`` for
+        every standard-error type in ``cov``, one row per name in ``names`` (needs pandas)."""
+        pd = pandas_module()
+        data: dict[str, Array] = {self._label: self._estimates()}
+        for kind in self.cov:
+            data[f"std_errors_{kind}"] = self.std_errors(kind)
+            data[f"tstats_{kind}"] = self.tstats(kind)
+        return pd.DataFrame(data, index=self.names)
+
+    def _table(self) -> str:
+        """Estimates, standard errors, t-statistics and p-values of the default kind, one per line."""
+        width = max(len(n) for n in self.names) + 2
+        lines = [f"{'':{width}s}{'estimate':>12s}{'std_error':>12s}{'tstat':>8s}{'pvalue':>10s}"]
+        columns = (self._estimates(), self.std_errors(), self.tstats(), self.pvalues())
+        for name, b, se, t, p in zip(self.names, *columns, strict=True):
+            lines.append(f"{name:{width}s}{b:12.4g}{se:12.4g}{t:8.2f}{p:10.3g}")
+        return "\n".join(lines)
 
 
 def column_names(x: object, n: int, prefix: str) -> list[str]:

@@ -6,6 +6,15 @@ Added:
 
 - `hj_factor_selection` and `FactorSelectionResult`: Gospodinov, Kan and Robotti's (2014) sequential factor selection with the HJ distance: drop the least significant factor by its misspecification-robust t-statistic until every remaining factor passes a Bonferroni test. In 10,000 simulations of a misspecified model it kept a useless factor about 1% of the time, against 20% to 52% with the usual t-statistics (validation page).
 - `residual_factor_check` and `ResidualFactorResult`: Kleibergen and Zhan's (2015) check for factor structure left in the first-pass residuals, the share of the residual variation in the largest principal components, beside the same share for the returns. A share near the returns' warns that a high cross-sectional R-squared says little (validation page).
+- `to_frame()` on `HJResult`, `SDFResult` and `ThreePassResult`: the estimates, standard errors and t-statistics as a pandas DataFrame labelled by name, as `TwoPassResult` already had.
+- `Evaluation.lags`, the `lags` the report was run with.
+
+Changed (printed text only; no number changes):
+
+- `print(result)` shows the summary for every result class, not the raw dataclass, which `repr(result)` still gives.
+- The summaries of `hj_distance`, `sdf_gmm` and `giglio_xiu` share one coefficient table, with p-values, and the `fama_macbeth` table is narrower.
+- The `evaluate` report states its Newey-West lags and which tests assume i.i.d. errors or ignore the lags. Its notes are shorter and wrapped at 100 characters, the significance stars are explained once, and the tables use the results' own names `const` and `alpha`.
+- `TestResult.null` is in words for the Wald test of the risk premia (`"all factor premia = 0"`, was `"gamma_1 = 0"`) and the Hansen-Jagannathan test (`"HJ distance = 0"`, was `"delta = 0"`).
 
 ## 1.1.0 (2026-12-09)
 

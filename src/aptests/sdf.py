@@ -14,6 +14,7 @@ from ._common import (
     Array,
     Estimates,
     Lags,
+    Result,
     TestResult,
     as_matrix,
     check_lags,
@@ -127,13 +128,9 @@ class HJResult(Estimates):
 
     def summary(self) -> str:
         """A text summary: the distance, the SDF coefficients and the specification test."""
-        se = self.std_errors()
-        coefs = "  ".join(
-            f"{n} = {v:.4g} (se {s:.3g})" for n, v, s in zip(self.names, self.params, se, strict=True)
-        )
         return (
-            f"Hansen-Jagannathan distance = {self.distance:.4f} (T = {self.nobs})\n"
-            f"SDF coefficients: {coefs}\n{self.test}"
+            f"Hansen-Jagannathan distance = {self.distance:.4f} (T = {self.nobs})\n{self.test}\n"
+            f"SDF coefficients, misspecification-robust standard errors:\n{self._table()}"
         )
 
 
@@ -236,7 +233,7 @@ def hj_distance(
         "robust": _long_run(psi_rob - psi_rob.mean(axis=0), lags) / t,
         "misspecification_robust": _long_run(psi_mis - psi_mis.mean(axis=0), lags) / t,
     }
-    test = TestResult("Jagannathan-Wang HJ", stat, pval, dist, df, "delta = 0")
+    test = TestResult("Jagannathan-Wang HJ", stat, pval, dist, df, "HJ distance = 0")
     return HJResult(
         float(np.sqrt(delta2)), lam, test, weights, t, ["const", *column_names(factors, k, "factor")], cov
     )
@@ -276,20 +273,17 @@ class SDFResult(Estimates):
 
     def summary(self) -> str:
         """A text summary: the SDF coefficients, the implied risk premia and the test."""
-        se = self.std_errors()
-        coefs = "  ".join(
-            f"{n} = {v:.4g} (se {s:.3g})" for n, v, s in zip(self.names, self.params, se, strict=True)
-        )
         names = self.names[len(self.names) - len(self.risk_premia) :]
         premia = "  ".join(f"{n} = {v:.4g}" for n, v in zip(names, self.risk_premia, strict=True))
         return (
-            f"GMM SDF, m = 1 - b'(f - Ef) (T = {self.nobs})\n"
-            f"Coefficients: {coefs}\nImplied risk premia: {premia}\n{self.test}"
+            f"GMM SDF, m = 1 - b'(f - Ef) (T = {self.nobs})\n{self.test}\n"
+            f"SDF coefficients, misspecification-robust standard errors:\n{self._table()}\n"
+            f"Implied risk premia: {premia}"
         )
 
 
 @dataclass(frozen=True)
-class FactorSelectionResult:
+class FactorSelectionResult(Result):
     r"""The factors kept by the Gospodinov, Kan and Robotti (2014) sequential selection, the factors
     dropped (in the order they were dropped), each step's misspecification-robust t-statistics of
     the SDF coefficients (``steps``: one ``{factor: t}`` dictionary per estimated model, the

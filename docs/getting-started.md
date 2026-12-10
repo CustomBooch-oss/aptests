@@ -56,7 +56,7 @@ Every test returns a `TestResult` with the same fields:
 | `df` | its degrees of freedom |
 | `null` | the null hypothesis in words, e.g. `"alpha = 0"` |
 
-`fama_macbeth`, `hj_distance` and `bayes_alpha_test` return richer result objects, described in their guides. Each has a `summary()` that prints a readable report, and `fama_macbeth`'s result also has `to_frame()`, which returns the estimates, standard errors and t-statistics as a pandas DataFrame.
+`fama_macbeth`, `hj_distance` and `bayes_alpha_test` return richer result objects, described in their guides. Each prints a readable report (`print(result)`, or `result.summary()` for the text). Results with estimates also have `to_frame()`, which returns the estimates, standard errors and t-statistics as a pandas DataFrame labelled by name; `std_errors()`, `tstats()`, `pvalues()` and `conf_int()` return plain arrays in the order of `result.names`.
 
 ## Every check at once
 

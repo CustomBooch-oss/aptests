@@ -14,7 +14,7 @@ from numpy.random import Generator
 from numpy.typing import ArrayLike
 
 from . import _bootstrap, report
-from ._common import Lags, TestResult, check_lags, check_regressors, check_same_index, paired
+from ._common import Lags, Result, TestResult, check_lags, check_regressors, check_same_index, paired
 from .bayes import BayesAlphaResult, bayes_alpha_test
 from .identification import beta_test, rank_test
 from .sdf import HJResult, SDFResult, hj_distance, sdf_gmm
@@ -36,7 +36,7 @@ NOT_RUN = "not computed"
 
 
 @dataclass(frozen=True)
-class Evaluation:
+class Evaluation(Result):
     """Results of ``evaluate``. A test that could not run on these data holds the reason as a string."""
 
     nobs: int
@@ -55,6 +55,7 @@ class Evaluation:
     rsquared_value_test: tuple[TestResult, ...] | str = NOT_RUN
     traded_premia_test: tuple[TestResult, ...] | str = NOT_RUN
     sdf_gmm: SDFResult | str = NOT_RUN
+    lags: Lags = 0
 
     def _alpha_table(self) -> report.Table:
         a = self.alphas
@@ -82,10 +83,9 @@ class Evaluation:
                 for i, n in enumerate(a.names)
             ],
             [
-                "Regressions of each test asset's excess return on the factors. Alphas in percent per "
-                "period; t-statistics in parentheses from OLS and heteroskedasticity-robust standard errors. "
-                f"{stats_note}; average R^2 = {a.mean_rsquared:.3f} (statistics of Fama and French 2015; "
-                "r_i is asset i's mean return minus the average of the mean returns)."
+                "Alphas in percent per period, t-statistics in parentheses. "
+                f"{stats_note}; average R^2 = {a.mean_rsquared:.3f} (Fama and French 2015; r_i is asset i's "
+                "mean return minus the average over assets)."
             ],
             group=("t-statistic", 2, 2),
         )
@@ -103,13 +103,13 @@ class Evaluation:
             ],
         )
         b = self.bayes_alpha_test
-        alpha.notes.insert(
-            -1,
+        alpha.notes.append(
             f"Barillas-Shanken Bayesian test could not be computed: {b}."
             if isinstance(b, str)
-            else f"Barillas-Shanken (2018) Bayes factor for alpha = 0 against unrestricted alphas: "
-            f"{b.bayes_factor:.3g}; posterior probability of alpha = 0: {b.posterior_null:.3g}.",
+            else f"Barillas-Shanken (2018) Bayes factor for alpha = 0: {b.bayes_factor:.3g} "
+            f"(posterior probability {b.posterior_null:.3g})."
         )
+        alpha.notes.append("All but the R-squared test assume i.i.d. errors.")
         betas, equal = self.beta_test, self.equal_beta_test
         ident = report.results_table(
             "Tests of identification",
@@ -117,6 +117,7 @@ class Evaluation:
             + ([("Equal-beta test", equal)] if isinstance(equal, str) else [(x.name, x) for x in equal])
             + [("Kleibergen-Paap rank test", self.rank_test)],
         )
+        ident.notes.append("The beta tests assume i.i.d. errors.")
         rank = self.rank_test
         weak = [] if isinstance(betas, str) else [x.name.split(", ", 1)[1] for x in betas if x.pvalue > 0.05]
         unranked = not isinstance(rank, str) and rank.pvalue > 0.05
@@ -125,19 +126,15 @@ class Evaluation:
             which += " and " if weak and unranked else ""
             which += "the rank test" if unranked else ""
             verb = "do" if weak and unranked else "does"
-            ident.notes.insert(
-                -1,
+            ident.notes.append(
                 f"At the 5% level, {which} {verb} not reject: the risk premia may not be identified, and "
-                "their Fama-MacBeth t-statistics can then look significant far more often than they "
-                "should (Kan and Zhang 1999; Gospodinov, Kan and Robotti 2014). premia_test and "
-                "premia_confidence_set remain valid without identification.",
+                "their t-statistics may be far too large (Kan and Zhang 1999; Gospodinov, Kan and Robotti "
+                "2014). premia_test and premia_confidence_set remain valid."
             )
         if not isinstance(rank, str) and rank.distribution == "chi2" and self.n_assets >= 25:
-            ident.notes.insert(
-                -1,
+            ident.notes.append(
                 "The rank test's chi-square p-value over-rejects with many test assets (10% to 17% at "
-                "the 5% level with 25 assets and T = 720 in simulations), so a p-value near 5% is in "
-                "doubt; evaluate(..., bootstrap=999) gives wild-bootstrap p-values.",
+                "the 5% level in simulations with 25 assets, T = 720); use evaluate(..., bootstrap=999)."
             )
         fm = self.fama_macbeth
         traded = self.traded_premia_test
@@ -153,11 +150,9 @@ class Evaluation:
                 else [(x.name, x) for x in traded]
             ),
         )
-        premia_tests.notes.insert(
-            -1,
+        premia_tests.notes.append(
             "The Wald test uses misspecification-robust standard errors. The traded-factor test "
-            "(Lewellen, Nagel and Shanken 2010) compares each premium with the factor's mean excess "
-            "return; it applies only to traded factors.",
+            "(Lewellen, Nagel and Shanken 2010) applies only to traded factors."
         )
         if isinstance(fm, str):
             premia = report.Table("Fama-MacBeth risk premia", notes=[f"Could not be computed: {fm}."])
@@ -170,18 +165,17 @@ class Evaluation:
                 ("", "Estimate", *(_SE_LABELS[k] for k in kinds)),
                 [
                     (
-                        "Constant" if n == "const" else n,
+                        n,
                         f"{fm.risk_premia[i]:.4f}",
                         *(f"({fm.tstats(k)[i]:.2f})" for k in kinds),
                     )
                     for i, n in enumerate(fm.names)
                 ],
                 [
-                    f"Two-pass cross-sectional regression with {fm.weighting.upper()} weights on "
-                    f"{len(fm.asset_names)} test assets. t-statistics in parentheses, by type of standard "
-                    "error: Fama-MacBeth (1973), Shanken (1992), heteroskedasticity-robust (GMM), and "
+                    f"{fm.weighting.upper()} weights. t-statistics in parentheses, by type of standard "
+                    "error: Fama-MacBeth (1973) and Shanken (1992), which ignore the lags, robust, and "
                     "misspecification-robust (Kan, Robotti and Shanken 2013)"
-                    + (", and from the bootstrap of Burnside (2011)" if "bootstrap" in kinds else "")
+                    + (", and bootstrap (Burnside 2011)" if "bootstrap" in kinds else "")
                     + f". Cross-sectional R^2 = {fm.rsquared:.3f} "
                     f"(standard error {fm.rsquared_std_error:.3f})."
                 ],
@@ -205,12 +199,12 @@ class Evaluation:
                     "Stochastic discount factor coefficients",
                     ("", "Estimate", "Standard error", "t-statistic"),
                     [
-                        ("Constant" if n == "const" else n, f"{v:.4f}", f"{e:.4f}", f"{v / e:.2f}")
+                        (n, f"{v:.4f}", f"{e:.4f}", f"{v / e:.2f}")
                         for n, v, e in zip(hj.names, hj.params, se, strict=True)
                     ],
                     [
-                        "Linear SDF m = b0 + b'f estimated by minimising the HJ distance; "
-                        "misspecification-robust standard errors (Kan and Robotti 2009)."
+                        "m = const + b'f, minimising the HJ distance; misspecification-robust standard "
+                        "errors (Kan and Robotti 2009)."
                     ],
                 ),
             ]
@@ -223,14 +217,12 @@ class Evaluation:
                 "GMM stochastic discount factor",
                 ("", "Estimate", "Misspec.-robust", "Robust"),
                 [
-                    ("Common pricing error" if n == "alpha" else n, f"{v:.4f}", f"({a:.2f})", f"({b:.2f})")
+                    (n, f"{v:.4f}", f"({a:.2f})", f"({b:.2f})")
                     for n, v, a, b in zip(g.names, g.params, t_mis, t_rob, strict=True)
                 ],
                 [
-                    "SDF m = 1 - b'(f - Ef) estimated by GMM on the excess returns with identity weights "
-                    "and a common pricing error (Cochrane 2005; Burnside 2011). t-statistics in parentheses, "
-                    "from misspecification-robust (Gospodinov, Kan and Robotti 2014) and robust standard "
-                    f"errors. {g.test}.",
+                    "m = 1 - b'(f - Ef), by GMM with identity weights; alpha is the common pricing error "
+                    f"(Burnside 2011). t-statistics in parentheses. {g.test}.",
                 ],
                 group=("t-statistic", 2, 2),
             )
@@ -244,6 +236,8 @@ class Evaluation:
             f"{k} factor{'s' if k != 1 else ''}{names}",
             f"{self.n_assets} test assets",
             f"T = {self.nobs}",
+            f"Newey-West lags: {self.lags}",
+            report.STARS_NOTE,
         ]
 
     def _render(self, fmt: str, color: bool = False) -> str:
@@ -373,4 +367,5 @@ def evaluate(
         ),
         traded_premia_test=_run(lambda: traded_premia_test(test_assets, factors, lags=lags, dropna=dropna)),
         sdf_gmm=_run(lambda: sdf_gmm(test_assets, factors, lags=lags, dropna=dropna)),
+        lags=lags,
     )

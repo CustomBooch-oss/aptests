@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -14,6 +14,7 @@ from ._common import (
     Array,
     Estimates,
     Lags,
+    Result,
     TestResult,
     check_lags,
     check_level,
@@ -21,7 +22,6 @@ from ._common import (
     check_returns,
     column_names,
     paired,
-    pandas_module,
     residual_cov,
 )
 
@@ -73,6 +73,7 @@ class TwoPassResult(Estimates):
     nobs: int
     asset_names: list[str]
     bootstrap_draws: Array | None = None
+    _label: ClassVar[str] = "risk_premia"
 
     def _estimates(self) -> Array:
         return self.risk_premia
@@ -86,16 +87,6 @@ class TwoPassResult(Estimates):
         tail = (1.0 - confidence_level) / 2
         return np.quantile(self.bootstrap_draws, [tail, 1.0 - tail], axis=0).T
 
-    def to_frame(self) -> Any:
-        """The estimates as a pandas DataFrame: ``risk_premia``, then ``std_errors_<kind>`` and
-        ``tstats_<kind>`` for every standard-error type, one row per name in ``names``."""
-        pd = pandas_module()
-        data: dict[str, Array] = {"risk_premia": self.risk_premia}
-        for kind in self.cov:
-            data[f"std_errors_{kind}"] = self.std_errors(kind)
-            data[f"tstats_{kind}"] = self.tstats(kind)
-        return pd.DataFrame(data, index=self.names)
-
     def summary(self) -> str:
         """A text table of the estimates and their t-statistics under each standard-error type."""
         width = max(len(n) for n in self.names) + 2
@@ -104,10 +95,10 @@ class TwoPassResult(Estimates):
             f"T = {self.nobs}, N = {len(self.asset_names)}, "
             f"cross-sectional R^2 = {self.rsquared:.3f} (se {self.rsquared_std_error:.3f})",
             "t-statistics by standard-error type:",
-            f"{'':{width}s}{'risk_premia':>12s}" + "".join(f"{k:>24s}" for k in self.cov),
+            f"{'':{width}s}{'estimate':>12s}" + "".join(f"  {k:>6s}" for k in self.cov),
         ]
         for i, name in enumerate(self.names):
-            ts = "".join(f"{self.tstats(k)[i]:24.2f}" for k in self.cov)
+            ts = "".join(f"  {self.tstats(k)[i]:{max(len(k), 6)}.2f}" for k in self.cov)
             lines.append(f"{name:{width}s}{self.risk_premia[i]:12.4g}{ts}")
         return "\n".join(lines)
 
@@ -132,7 +123,12 @@ class TwoPassResult(Estimates):
         stat = float(g @ np.linalg.solve(v, g))
         k = len(g)
         return TestResult(
-            "Wald test of the risk premia", stat, float(stats.chi2.sf(stat, k)), "chi2", (k,), "gamma_1 = 0"
+            "Wald test of the risk premia",
+            stat,
+            float(stats.chi2.sf(stat, k)),
+            "chi2",
+            (k,),
+            "all factor premia = 0",
         )
 
 
@@ -513,7 +509,7 @@ def traded_premia_test(
 
 
 @dataclass(frozen=True)
-class ResidualFactorResult:
+class ResidualFactorResult(Result):
     r"""How much factor structure the factors leave in the test assets' first-pass residuals.
 
     ``share`` is the fraction of the residual variation (the trace of the residual covariance)
@@ -535,8 +531,7 @@ class ResidualFactorResult:
             f"N = {len(self.eigenvalues)}\n"
             f"Share of variation in the largest components: residuals {self.share:.1%}, "
             f"returns {self.raw_share:.1%}\n"
-            "A residual share close to the returns' share means the factors explain little of the "
-            "factor structure, and a high second-pass R^2 is then no evidence for the model."
+            "If the two shares are close, a high second-pass R^2 is no evidence for the model."
         )
 
 

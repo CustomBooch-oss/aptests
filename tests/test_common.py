@@ -124,3 +124,50 @@ def test_date_and_text_columns_are_refused_rather_than_read_as_returns() -> None
         apt.grs(frame, f)
     # Integer and boolean columns are numbers and still accepted.
     assert common.as_matrix(pl.DataFrame({"a": [1, 2], "b": [True, False]}), "x").shape == (2, 2)
+
+
+def test_every_result_prints_its_summary_and_keeps_the_dataclass_repr() -> None:
+    for res in _all_results():
+        assert str(res) == res.summary(), type(res).__name__
+        assert repr(res).startswith(type(res).__name__ + "("), type(res).__name__
+
+
+def test_estimates_have_frames_and_tables_labelled_by_name() -> None:
+    by_type = {type(res).__name__: res for res in _all_results()}
+    for name, label in [
+        ("HJResult", "params"),
+        ("SDFResult", "params"),
+        ("ThreePassResult", "risk_premia"),
+        ("TwoPassResult", "risk_premia"),
+    ]:
+        res = by_type[name]
+        frame = res.to_frame()
+        kinds = [c for k in res.cov for c in (f"std_errors_{k}", f"tstats_{k}")]
+        assert list(frame.index) == res.names and list(frame.columns) == [label, *kinds]
+        np.testing.assert_array_equal(frame[label], getattr(res, label))
+        np.testing.assert_array_equal(frame[f"tstats_{kinds[0][11:]}"], res.tstats(kinds[0][11:]))
+        if name != "TwoPassResult":  # its table has one column of t-statistics per kind instead
+            for i, row in enumerate(res._table().splitlines()[1:]):
+                cells = row.split()
+                assert cells[0] == res.names[i] and float(cells[4]) == float(f"{res.pvalues()[i]:.3g}")
+
+
+def _all_results() -> list:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 20)) + 0.02 * rng.standard_normal((240, 20))
+    out = [
+        apt.alphas(r, f),
+        apt.bayes_alpha_test(r, f),
+        apt.evaluate(r, f),
+        apt.hj_factor_selection(1 + r, f),
+        apt.hj_distance(1 + r, f),
+        apt.residual_factor_check(r, f),
+        apt.sdf_gmm(r, f),
+        apt.sharpe_ratio(f),
+        apt.giglio_xiu(r, f),
+        apt.fama_macbeth(r, f),
+    ]
+    results = {n for n in apt.__all__ if n.endswith("Result") or n == "Evaluation"} - {"TestResult"}
+    assert {type(res).__name__ for res in out} == results  # a new result class must be added here
+    return out

@@ -159,7 +159,7 @@ def test_wald_test_of_the_premia_is_the_squared_t_statistic_for_one_factor() -> 
     res = apt.fama_macbeth(r, f)
     for kind in apt.SE_TYPES:
         assert res.wald_test(kind).statistic == pytest.approx(res.tstats(kind)[1] ** 2)
-    assert res.wald_test().df == (1,) and res.wald_test().null == "gamma_1 = 0"
+    assert res.wald_test().df == (1,) and res.wald_test().null == "all factor premia = 0"
     noint = apt.fama_macbeth(r, f, intercept=False)
     assert noint.wald_test().statistic == pytest.approx(noint.tstats()[0] ** 2)
     with pytest.raises(ValueError, match="unknown standard-error type"):

@@ -8,13 +8,13 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy.special import expit
 
-from ._common import check_assets, check_regressors, paired
+from ._common import Result, check_assets, check_regressors, paired
 
 __all__ = ["BayesAlphaResult", "bayes_alpha_test"]
 
 
 @dataclass(frozen=True)
-class BayesAlphaResult:
+class BayesAlphaResult(Result):
     r"""Bayes factor and posterior probability for \(\alpha = 0\) (or \(\alpha\) small, with ``k0 > 0``).
 
     ``bayes_factor`` is \(\mathrm{ML}(\text{null}) / \mathrm{ML}(\text{alternative})\): above 1 the data

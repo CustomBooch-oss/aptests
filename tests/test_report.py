@@ -38,11 +38,18 @@ def test_test_tables_state_each_null_once_and_explain_tests_that_did_not_run() -
     t = report.results_table(
         "Identification", [("Beta test, mkt", BETA_A), ("Beta test, smb", BETA_B), ("GRS", GRS)]
     )
-    assert t.notes[0] == "Null hypotheses: beta = 0 (Beta test); alpha = 0 (GRS)."
-    assert t.notes[-1] == report.STARS_NOTE
+    assert t.notes == ["Null hypotheses: beta = 0 (Beta test); alpha = 0 (GRS)."]
     assert [r[1] for r in t.rows] == ["40.00  ", "3.00* ", "2.50**"]  # stars in a fixed slot
     text = report.to_text("Title", TABLES)
     assert "Pesaran-Yamagata could not be computed: too few | periods." in text
+
+
+def test_text_notes_wrap_at_100_characters_and_markdown_escapes_stars_in_the_header() -> None:
+    table = report.Table("Long", notes=["word-with-hyphens " * 30])
+    meta = ["T = 120", report.STARS_NOTE]
+    text = report.to_text("Title", [table], meta=meta)
+    assert max(map(len, text.splitlines())) <= 100 and text.count("word-with-hyphens") == 30
+    assert "T = 120; \\* p < 0.05, \\*\\* p < 0.01." in report.to_markdown("Title", [table], meta=meta)
 
 
 def test_text_report_shows_significant_statistics_in_bold_only_when_asked() -> None:

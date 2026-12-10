@@ -16,6 +16,6 @@ Before anything public is removed, it is deprecated for at least one minor relea
 
 ## What is not covered
 
-- The text of `summary()`, `to_markdown()` and `__repr__` output, and of error messages: read the attributes, not the printed text.
+- The text of `print`, `summary()`, `to_markdown()` and `__repr__` output, of `TestResult.name` and `TestResult.null`, and of error messages: read the numbers from the attributes, not from the printed text.
 - Results in the last few digits. Statistics are checked against independent references to about `1e-12` (see [How it is validated](validation.md)), but a new NumPy, SciPy or BLAS may move the last digits.
 - Python and dependency floors: a minor release may drop a Python version that has reached its end of life, and raise the NumPy or SciPy floor to match.
