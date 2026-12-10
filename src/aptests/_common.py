@@ -80,7 +80,8 @@ def as_panel(x: ArrayLike, name: str) -> Array:
         )
     if np.iscomplexobj(x):
         raise TypeError(f"{name} must be real numbers, got complex values")
-    if getattr(getattr(x, "dtype", None), "kind", "f") in "mM":
+    dtype: Any = getattr(x, "dtype", None)
+    if getattr(dtype, "kind", "f") in "mM" or (hasattr(dtype, "is_temporal") and dtype.is_temporal()):
         raise TypeError(f"{name} must be numbers, got dates or times")
     a = _floats(x)
     if a.ndim == 1:
@@ -159,7 +160,7 @@ def check_assets(f: Array, r: Array, name: str, regressors: str, joint: bool = T
     coef, *_ = np.linalg.lstsq(x, r, rcond=None)
     e = r - x @ coef
     sd_e = e.std(axis=0)
-    for j in np.flatnonzero(sd_e <= 1e-8 * r.std(axis=0)):
+    for j in np.flatnonzero(sd_e <= 1e-8 * r.std(axis=0) + 1e-12 * np.abs(r).max(axis=0)):
         raise ValueError(f"{name} column {j} is constant or an exact combination of the {regressors}")
     if joint and r.shape[1] > 1 and _collinear(e / sd_e):
         raise ValueError(

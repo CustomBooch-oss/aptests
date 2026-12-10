@@ -68,6 +68,8 @@ Kenneth French's 25 size/book-to-market portfolios, 1963-07 to 2023-12, `lags=3`
 - Maximum Sharpe ratio, first three five-factor columns against all five (nested): chi2(2) = 31.6, p = 1e-7, so RMW and CMA raise the attainable Sharpe ratio. FF3 against market plus momentum: z = -0.50, p = 0.62.
 - HJ distance on the 25 portfolios (gross returns): first three five-factor columns against all five, chi2(2) = 2.88, p = 0.24; FF3 against market plus momentum, z = -1.42, p = 0.15.
 
+Models are recognised as nested when the columns of one are identical columns of the other. If one model's factors are only combinations of the other's, or the same factors in other units, the tests refuse, because the z test is not valid for nested models.
+
 Note: French's three-factor and five-factor files define SMB differently, so FF3 and FF5 from the two files are not nested; take nested subsets from one file.
 
 !!! note "Factor models"

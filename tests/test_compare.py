@@ -210,3 +210,18 @@ def test_non_nested_rsquared_test_equals_the_delta_method_on_sample_moments(
     z = diff(theta) / np.sqrt(grad @ s @ grad / t)
     res = apt.rsquared_test(r, g[:, [0, 1]], g[:, [0, 2]], weighting=weighting, lags=lags)
     assert res.statistic == pytest.approx(z, rel=1e-7)
+
+
+def test_models_nested_by_a_combination_or_other_units_are_refused() -> None:
+    f, r = _panel(3, 400)
+    small = f[:, :1]
+    for large in (np.column_stack([f[:, 0] + f[:, 1], f[:, 1]]), np.column_stack([100 * f[:, 0], f[:, 1]])):
+        for test in (
+            lambda a, b: apt.sharpe_model_test(a, b),
+            lambda a, b: apt.rsquared_test(r, a, b),
+            lambda a, b: apt.hj_distance_test(1 + r, a, b),
+        ):
+            with pytest.raises(ValueError, match="factors1 are combinations of factors2"):
+                test(small, large)
+            with pytest.raises(ValueError, match="factors2 are combinations of factors1"):
+                test(large, small)

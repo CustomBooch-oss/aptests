@@ -190,3 +190,9 @@ def test_missing_values_of_masked_and_nullable_inputs_are_never_read_as_data() -
         assert apt.grs(x, f, dropna=True).statistic == pytest.approx(expected)
     with pytest.raises(TypeError, match="dates or times"):
         apt.grs(np.full((80, 2), "2000-01-01", dtype="M8[D]"), f)
+
+
+def test_a_polars_series_of_dates_is_refused() -> None:
+    dates = pl.Series("date", pd.date_range("2000-01-31", periods=240)).cast(pl.Date)
+    with pytest.raises(TypeError, match="got dates or times"):
+        apt.grs(_frames()[1], dates)

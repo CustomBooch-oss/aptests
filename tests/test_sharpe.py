@@ -101,3 +101,14 @@ def test_sharpe_result_shares_the_estimates_interface_and_keeps_its_confidence_l
         res.conf_int(confidence_level=0.99)[:, 1] - res.sharpe_ratios, stats.norm.ppf(0.995) * se
     )
     assert list(res.to_frame().columns) == ["sharpe_ratio", "std_errors", "lower", "upper"]
+
+
+def test_a_constant_series_is_refused_whatever_its_value() -> None:
+    # The sample variance of most constants is rounding error, not zero.
+    other = 0.04 * np.random.default_rng(0).standard_normal(241)
+    for c in np.random.default_rng(1).uniform(-0.1, 0.1, 100):
+        constant = np.full(241, c)
+        with pytest.raises(ValueError, match="constant"):
+            apt.sharpe_ratio(constant)
+        with pytest.raises(ValueError, match="constant"):
+            apt.sharpe_test(constant, other)

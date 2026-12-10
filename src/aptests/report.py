@@ -95,7 +95,7 @@ def to_text(title: str, tables: list[Table], *, meta: Sequence[str] = (), color:
                 parts = []
                 for i, (cell, w) in enumerate(zip(cells, widths, strict=True)):
                     text = cell.rjust(w) if _right(i) else cell.ljust(w)
-                    if color and cell.endswith("*"):
+                    if color and cell.rstrip().endswith("*"):  # one star is padded to the width of two
                         text = f"\x1b[1m{text}\x1b[0m"
                     parts.append(text)
                 return "  ".join(parts).rstrip()

@@ -188,7 +188,8 @@ def hj_distance(
             "prices are all zero, so the SDF m = 0 prices the assets trivially; use gross returns, prices 1"
         )
     check_regressors(f, "factors")
-    y = np.hstack([np.ones((t, 1)), f])
+    centre = f.mean(axis=0)  # fitted on centred factors: a large mean would make the matrices singular
+    y = np.hstack([np.ones((t, 1)), f - centre])
     d = r.T @ y / t
     g = r.T @ r / t
     evals, evecs = np.linalg.eigh(g)
@@ -218,7 +219,9 @@ def hj_distance(
     if bootstrap:
         target = d @ lam  # recentring: the resampled pricing errors are measured from q + err
         draws = np.empty(bootstrap)
-        for i, ix in enumerate(_bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng))):
+        for i, ix in enumerate(
+            _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng), n + 1)
+        ):
             rb, yb = r[ix], y[ix]
             db = rb.T @ yb / t
             a = db.T @ np.linalg.inv(rb.T @ rb / t)
@@ -234,6 +237,9 @@ def hj_distance(
     psi_mis = (r @ (dgd_inv @ d.T @ g_inv).T) * m[:, None] + (y @ dgd_inv - r @ g_inv @ d @ dgd_inv) * (
         r @ xi
     )[:, None]
+    back = np.eye(k + 1)  # the constant of the SDF in the factors as given
+    back[0, 1:] = -centre
+    lam, psi_rob, psi_mis = back @ lam, psi_rob @ back.T, psi_mis @ back.T
     cov = {
         "robust": _long_run(psi_rob - psi_rob.mean(axis=0), lags) / t,
         "misspecification_robust": _long_run(psi_mis - psi_mis.mean(axis=0), lags) / t,

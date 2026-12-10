@@ -18,7 +18,7 @@ from ._common import (
     column_names,
     paired,
 )
-from .two_pass import _long_run
+from .two_pass import _flat, _long_run
 
 __all__ = ["ThreePassResult", "giglio_xiu"]
 
@@ -32,7 +32,8 @@ class ThreePassResult(Estimates):
     Xiu 2021, Theorem 4, with ``lags`` Newey-West lags); the covariance between the zero-beta rate
     and the premia is not estimated and is set to zero. ``n_components`` is the number of latent
     factors (principal components), ``pricing_errors`` the test assets' pricing errors and
-    ``rsquared`` the cross-sectional R-squared on the latent loadings.
+    ``rsquared`` the cross-sectional R-squared on the latent loadings (NaN when the mean returns do
+    not differ across assets).
     """
 
     names: list[str]
@@ -117,7 +118,8 @@ def giglio_xiu(
     w = fc.T - eta @ v  # (K, T), residuals of the factors on the latent factors
     premia = eta @ gamma[1:]
     demeaned, bc = r.mean(axis=0) - r.mean(), beta - beta.mean(axis=0)
-    rsq = float(demeaned @ bc @ np.linalg.solve(bc.T @ bc, bc.T @ demeaned) / (demeaned @ demeaned))
+    explained = demeaned @ bc @ np.linalg.solve(bc.T @ bc, bc.T @ demeaned)
+    rsq = np.nan if _flat(demeaned, r) else float(explained / (demeaned @ demeaned))
 
     # Theorem 4: the time-series part is the long-run variance of w_t v_t' Sigma_v^-1 gamma + eta v_t;
     # the cross-sectional part comes from the dispersion of the pricing errors.

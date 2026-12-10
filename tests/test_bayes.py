@@ -102,3 +102,11 @@ def test_validation() -> None:
         apt.bayes_alpha_test(r, f, k=0.1, k0=0.2)
     with pytest.raises(ValueError, match="prior_null"):
         apt.bayes_alpha_test(r, f, prior_null=1.0)
+
+
+@pytest.mark.parametrize("option", ["sharpe_multiple", "k", "k0"])
+def test_a_prior_of_nan_is_refused(option: str) -> None:
+    rng = np.random.default_rng(0)
+    f, r = 0.005 + 0.04 * rng.standard_normal((200, 1)), 0.04 * rng.standard_normal((200, 3))
+    with pytest.raises(ValueError, match=option):
+        apt.bayes_alpha_test(r, f, **{option: np.nan})

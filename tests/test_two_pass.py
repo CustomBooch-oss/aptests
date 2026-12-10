@@ -303,3 +303,21 @@ def test_fama_macbeth_refuses_a_single_bootstrap_draw() -> None:
     rng = np.random.default_rng(0)
     with pytest.raises(ValueError, match="at least 2 draws"):
         apt.fama_macbeth(rng.standard_normal((60, 5)), rng.standard_normal((60, 1)), bootstrap=1, rng=0)
+
+
+def test_bootstrap_wald_test_needs_more_draws_than_premia() -> None:
+    f, r = _panel(200, k=3)
+    with pytest.raises(ValueError, match="needs more than 3 draws"):
+        apt.fama_macbeth(r, f, bootstrap=3, rng=0).wald_test("bootstrap")
+
+
+def test_rsquared_is_not_defined_when_the_mean_returns_do_not_differ() -> None:
+    f, r = _panel(300)
+    for same in (r - r.mean(axis=0), r - r.mean(axis=0) + 0.01):
+        res = apt.fama_macbeth(same, f)
+        assert np.isnan(res.rsquared) and np.isnan(res.rsquared_std_error)
+        assert np.all(np.isfinite(res.risk_premia))
+        with pytest.raises(ValueError, match="mean returns of test_assets do not differ"):
+            apt.rsquared_value_test(same, f)
+        with pytest.raises(ValueError, match="mean returns of test_assets do not differ"):
+            apt.rsquared_test(same, f[:, :1], f[:, 1:])

@@ -29,14 +29,25 @@ def sign_weights(t: int, draws: int, lags: Lags, rng: np.random.Generator) -> Ar
     return out
 
 
-def block_indices(t: int, draws: int, lags: Lags, rng: np.random.Generator) -> np.ndarray:
-    """Period indices for a circular block bootstrap with blocks of ``lags + 1`` (i.i.d. for 0)."""
+def block_indices(t: int, draws: int, lags: Lags, rng: np.random.Generator, need: int) -> np.ndarray:
+    """Period indices for a circular block bootstrap with blocks of ``lags + 1`` (i.i.d. for 0).
+
+    Raises if a resample holds fewer than ``need`` different periods: the matrix the caller inverts is
+    then singular, and its inverse rounding error.
+    """
     if not isinstance(lags, int | np.integer):
         raise ValueError("the bootstrap needs an integer number of lags (its block length), not 'auto'")
     block = lags + 1
     n_blocks = -(-t // block)
     starts = rng.integers(0, t, size=(draws, n_blocks))
-    return ((starts[:, :, None] + np.arange(block)) % t).reshape(draws, -1)[:, :t]
+    out: np.ndarray = ((starts[:, :, None] + np.arange(block)) % t).reshape(draws, -1)[:, :t]
+    fewest = min((len(np.unique(ix)) for ix in out), default=t)
+    if fewest < need:
+        raise ValueError(
+            f"too few periods for the bootstrap: a resample of the {t} periods holds only {fewest} different "
+            f"ones, and at least {need} are needed; use fewer test assets or leave out the bootstrap"
+        )
+    return out
 
 
 def pvalue(stat: float, draws: Array) -> float:

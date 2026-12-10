@@ -48,4 +48,4 @@ Both account for the estimation of \(\mu\), of the covariances and, with GLS, of
 
 \[ J = T\,\hat e' \hat\Omega^{+} \hat e \sim \chi^2_{N - P}, \]
 
-where \(\hat e\) are the pricing errors (`res.pricing_errors`), \(\hat\Omega\) their asymptotic covariance and \(P\) the number of parameters. It needs more test assets than parameters, \(N > P\). In 2,000 simulations with \(T = 600\), \(N = 8\) and one factor, it rejected a correct SDF at the 5% level 5.6% of the time with OLS weights and 5.9% (with \(lpha\)) to 7.0% (without) with GLS weights. The t-test of the true \(b\) rejected 4.5% to 5.6% of the time.
+where \(\hat e\) are the pricing errors (`res.pricing_errors`), \(\hat\Omega\) their asymptotic covariance and \(P\) the number of parameters. It needs more test assets than parameters, \(N > P\). In 2,000 simulations with \(T = 600\), \(N = 8\) and one factor, it rejected a correct SDF at the 5% level 5.6% of the time with OLS weights and 5.9% (with \(\alpha\)) to 7.0% (without) with GLS weights. The t-test of the true \(b\) rejected 4.5% to 5.6% of the time.

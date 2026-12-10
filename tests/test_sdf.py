@@ -305,3 +305,15 @@ def test_weighted_chi2_tail_does_not_depend_on_the_units_of_the_weights() -> Non
                 p = apt.weighted_chi2_sf(x * scale, w * scale)
                 assert p == pytest.approx(apt.weighted_chi2_sf(x, w), rel=1e-6, abs=1e-12)
                 assert p == pytest.approx(np.mean(draws > x), abs=0.005)
+
+
+@pytest.mark.parametrize("shift", [1.0, 1e3, 1e7])
+def test_a_constant_added_to_a_factor_changes_only_the_constant_of_the_sdf(shift: float) -> None:
+    r, f = _gross_panel(0)
+    g = f.copy()
+    g[:, -1] += shift
+    a, b = apt.hj_distance(r, f), apt.hj_distance(r, g)
+    assert b.test.statistic == pytest.approx(a.test.statistic, rel=1e-6)
+    np.testing.assert_allclose(b.params[1:], a.params[1:], rtol=1e-6)
+    np.testing.assert_allclose(b.std_errors()[1:], a.std_errors()[1:], rtol=1e-6)
+    assert b.params[0] == pytest.approx(a.params[0] - shift * a.params[-1], rel=1e-6)

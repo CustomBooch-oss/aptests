@@ -35,6 +35,10 @@ __all__ = [
     "traded_premia_test",
 ]
 
+FLAT_MEANS = (
+    "the mean returns of test_assets do not differ, so the cross-sectional R-squared is not defined "
+    "(were the returns demeaned?)"
+)
 SE_TYPES = ("fama_macbeth", "shanken", "robust", "misspecification_robust")
 
 
@@ -45,7 +49,8 @@ class TwoPassResult(Estimates):
     ``names`` labels ``risk_premia``: ``"const"`` first when an intercept is fitted, then the factors'
     column names (``factor_0``, ... for unnamed input). ``asset_names`` labels the rows of ``betas``
     and ``pricing_errors``. ``rsquared_std_error`` is the standard error of ``rsquared`` (Kan, Robotti and
-    Shanken 2013; valid when the model is misspecified, with ``lags`` Newey-West lags). ``cov`` maps
+    Shanken 2013; valid when the model is misspecified, with ``lags`` Newey-West lags); both are NaN when
+    the mean returns do not differ across assets (or, without an intercept, are zero). ``cov`` maps
     each standard-error type to the \(P \times P\) covariance matrix of ``risk_premia``:
 
     - ``"fama_macbeth"``: time-series variance of the per-period estimates; ignores that \(B\) is
@@ -120,8 +125,10 @@ class TwoPassResult(Estimates):
         self.std_errors(kind)  # validates kind
         j = slice(len(self.names) - self.betas.shape[1], None)
         g, v = self.risk_premia[j], self.cov[kind][j, j]
-        stat = float(g @ np.linalg.solve(v, g))
         k = len(g)
+        if kind == "bootstrap" and self.bootstrap_draws is not None and len(self.bootstrap_draws) <= k:
+            raise ValueError(f"the bootstrap Wald test of {k} premia needs more than {k} draws")
+        stat = float(g @ np.linalg.solve(v, g))
         return TestResult(
             "Wald test of the risk premia",
             stat,
@@ -164,8 +171,15 @@ def _long_run(h: Array, lags: Lags) -> Array:
     return s
 
 
+def _flat(e0: Array, r: Array) -> bool:
+    """Whether the mean returns do not differ (``e0``, their deviations, are rounding error), so that
+    there is nothing for a cross-sectional R^2 to explain."""
+    return bool(np.abs(e0).max() <= 1e-10 * r.std())
+
+
 def _rsquared_influence(f: Array, r: Array, weighting: str, intercept: bool) -> tuple[float, Array]:
-    """Cross-sectional R^2 of a two-pass regression and its influence function, one row per period."""
+    """Cross-sectional R^2 of a two-pass regression and its influence function, one row per period
+    (NaN if the mean returns do not differ)."""
     t, n = r.shape
     mu_r = r.mean(axis=0)
     rc, fc = r - mu_r, f - f.mean(axis=0)
@@ -191,6 +205,8 @@ def _rsquared_influence(f: Array, r: Array, weighting: str, intercept: bool) -> 
             h = h - (u**2 - q)
         return q, h
 
+    if _flat(e0, r):
+        return np.nan, np.full(t, np.nan)
     q, h_q = influence(e, gamma[1:] if intercept else gamma)
     q0, h_q0 = influence(e0, None)
     return 1.0 - q / q0, -h_q / q0 + q * h_q0 / q0**2
@@ -237,10 +253,11 @@ def fama_macbeth(
     res, f, r, _, _ = _two_pass(test_assets, factors, weighting, intercept, lags, dropna)
     if not bootstrap:
         return res
+    need = 1 + max(f.shape[1] + 1, r.shape[1] if weighting == "gls" else 0)
     draws = np.array(
         [
             _estimates(f[ix], r[ix], weighting, intercept)[-1]  # the premia only, without the checks
-            for ix in _bootstrap.block_indices(len(r), bootstrap, lags, np.random.default_rng(rng))
+            for ix in _bootstrap.block_indices(len(r), bootstrap, lags, np.random.default_rng(rng), need)
         ]
     )
     p = len(res.risk_premia)
@@ -330,7 +347,7 @@ def _two_pass(
         e0 = mu_r - ones * float(ones @ w @ mu_r) / float(ones @ w @ ones)
     else:
         e0 = mu_r
-    r2 = 1.0 - float(e @ w @ e) / float(e0 @ w @ e0)
+    r2 = np.nan if _flat(e0, r) else 1.0 - float(e @ w @ e) / float(e0 @ w @ e0)
     _, h_r2 = _rsquared_influence(f, r, weighting, intercept)
     r2_se = float(np.sqrt(_long_run(h_r2[:, None], lags)[0, 0] / t))
 
@@ -435,6 +452,8 @@ def rsquared_value_test(
     k = f.shape[1]
     if n <= k + 1:
         raise ValueError(f"rsquared_value_test needs N > K + 1 test assets; got N={n}, K={k}")
+    if np.isnan(res.rsquared):
+        raise ValueError(FLAT_MEANS)
     x = np.hstack([np.ones((n, 1)), res.betas])
     rc, fc = r - r.mean(axis=0), f - f.mean(axis=0)
     e0 = r.mean(axis=0) - r.mean()

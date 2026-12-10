@@ -21,3 +21,11 @@ def test_mathjax_looks_for_the_delimiters_arithmatex_writes():
     config = (DOCS / "javascripts" / "mathjax.js").read_text(encoding="utf-8")
     for delimiter in ("\\\\(", "\\\\)", "\\\\[", "\\\\]"):
         assert f'"{delimiter}"' in config
+
+
+def test_sources_and_docs_hold_no_control_characters() -> None:
+    # A lost backslash escape, such as the backslash of beta, turns into one and garbles the formula.
+    root = Path(__file__).parents[1]
+    for path in [*root.glob("src/**/*.py"), *root.glob("docs/**/*.md"), root / "README.md"]:
+        bad = re.findall(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", path.read_text(encoding="utf-8"))
+        assert not bad, f"{path.name}: {bad}"

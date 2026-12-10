@@ -79,8 +79,8 @@ class SharpeResult(Estimates):
 def _moments(x: Array) -> tuple[Array, Array, Array]:
     """Sharpe ratios of the columns of ``x``, the influence rows of (mean, E[x^2]), and the gradient."""
     mu, m2 = x.mean(axis=0), (x**2).mean(axis=0)
-    var = m2 - mu**2
-    if np.any(var <= 0):
+    var = x.var(axis=0)
+    if np.any(var <= (1e-12 * np.abs(x).max(axis=0)) ** 2):
         raise ValueError("a return series is constant, so its Sharpe ratio is not defined")
     h = np.hstack([x - mu, x**2 - m2])
     grad = np.concatenate([m2 / var**1.5, -mu / (2 * var**1.5)])

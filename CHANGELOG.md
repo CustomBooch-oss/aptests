@@ -30,6 +30,17 @@ Fixed:
 - Masked NumPy arrays were read without their mask, so masked values counted as data; they are now missing values. Nullable pandas columns with missing values raised "float() argument must be...", also with `dropna=True`, and now work like NaN. NumPy arrays of dates are refused.
 - `evaluate(..., dropna=True)` with a missing risk-free rate computed the HJ distance on fewer periods than the other tests; those periods are now dropped from every test.
 - `aptests report` reads semicolon files with decimal points and quoted column names that hold the separator, and names the row of a missing date.
+- `sharpe_ratio`, `sharpe_test` and `omitted_factor_check` accepted most constant series, whose sample variance is rounding error, and returned Sharpe ratios in the millions; the alpha, beta and spanning tests could accept a constant test asset, and `beta_test(null="equal")` two assets that differ by a constant, for the same reason. All are refused now.
+- The bootstraps of `hj_distance` and `fama_macbeth(weighting="gls")` with N close to T inverted singular covariances of the resamples, so they returned meaningless p-values and standard errors or stopped with "Singular matrix". They now refuse when a resample has too few different periods. `wald_test("bootstrap")` says when it needs more draws.
+- `sharpe_model_test`, `rsquared_test` and `hj_distance_test` took a model whose factors are combinations of the other's, or the same factors in other units (percent against decimals), for non-nested and returned a p-value that is not valid. They now say to give the shared factors as identical columns.
+- The cross-sectional R-squared of test assets whose mean returns do not differ (such as demeaned returns) was rounding error, at times negative with a huge statistic: `fama_macbeth` and `giglio_xiu` now give NaN and `rsquared_value_test` and `rsquared_test` say why they cannot run.
+- `hj_distance` lost accuracy, or stopped with "Singular matrix", for a factor whose mean is more than about 1e5 times its standard deviation.
+- `huberman_kandel(robust=True)` with T <= 2N inverted a singular covariance and returned a meaningless statistic, at times hugely negative with p = 1; it now says that it needs T > 2N.
+- `evaluate` did not compare the dates of `risk_free` with those of `factors` when the test assets had none.
+- `Evaluation.show()` in a terminal left statistics significant at 5% but not at 1% out of the bold ones.
+- A Polars Series of dates was read as numbers of days, and `bayes_alpha_test` took NaN as a prior; both are refused.
+- `aptests report` lost the first row of a file without a header line when its numbers were in scientific notation or had decimal commas; it now asks for a header. It also reads tab-separated files with decimal commas, semicolon files with commas in the notes, files with a separator at the end of every line or empty rows at the end, and numbers as column names, and refuses a negative `--seed`.
+- Two formulas in the documentation had lost a backslash (the equal-beta null of `beta_test` and a symbol in the `sdf_gmm` guide).
 
 ## 1.1.0 (2026-12-09)
 

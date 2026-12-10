@@ -244,7 +244,7 @@ class Evaluation(Result):
         k = self.n_factors
         return [
             f"{k} factor{'s' if k != 1 else ''}{names}",
-            f"{self.n_assets} test assets",
+            f"{self.n_assets} test asset{'s' if self.n_assets != 1 else ''}",
             f"T = {self.nobs}",
             f"Newey-West lags: {self.lags}",
             report.STARS_NOTE,
@@ -348,6 +348,7 @@ def evaluate(
     rf = None
     if risk_free is not None:
         check_same_index(test_assets, risk_free, "test_assets", "risk_free")
+        check_same_index(factors, risk_free, "factors", "risk_free")
         rf, t = as_panel(risk_free, "risk_free"), as_panel(test_assets, "test_assets").shape[0]
         if rf.size != t or 1 not in rf.shape:
             raise ValueError(f"risk_free must be one rate per period ({t}); got shape {rf.shape}")

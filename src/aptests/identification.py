@@ -135,7 +135,7 @@ def beta_test(
     multiplied by random signs (shared across assets in a period, and over blocks of
     ``lags + 1`` periods).
 
-    With ``null="equal"`` the null is instead \(eta_{1k} = \dots = eta_{Nk}\): a factor on
+    With ``null="equal"`` the null is instead \(\beta_{1k} = \dots = \beta_{Nk}\): a factor on
     which every asset loads alike cannot explain why their mean returns differ, so its premium is
     not identified from the cross-section with an intercept (Burnside 2016). The tests are the
     ones above applied to the \(N - 1\) differences \(R_{1t} - R_{it}\), whose betas are all
@@ -154,7 +154,10 @@ def beta_test(
     if null == "equal":
         if r.shape[1] < 2:
             raise ValueError("beta_test with null='equal' needs at least 2 test assets")
+        scale = np.abs(r).max()
         r = r[:, :1] - r[:, 1:]
+        for i in np.flatnonzero(r.std(axis=0) <= 1e-12 * scale):
+            raise ValueError(f"test_assets columns 0 and {i + 1} are the same, up to a constant")
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     _check(t, k, n, "beta_test")
     check_regressors(f, "factors")

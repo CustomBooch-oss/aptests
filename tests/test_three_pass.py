@@ -59,3 +59,10 @@ def test_principal_component_methods_accept_more_assets_than_periods() -> None:
     assert res.n_components == 3 and abs(res.tstats()[1] - truth / res.std_errors()[1]) < 3
     check = apt.residual_factor_check(r, g)
     assert check.eigenvalues.shape == (300,) and 0 < check.share < check.raw_share < 1
+
+
+def test_rsquared_is_nan_when_the_mean_returns_do_not_differ() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.04 * rng.standard_normal((200, 1))
+    r = f @ rng.uniform(0.5, 1.5, (1, 30)) + 0.02 * rng.standard_normal((200, 30))
+    assert np.isnan(apt.giglio_xiu(r - r.mean(axis=0), f, n_components=1).rsquared)

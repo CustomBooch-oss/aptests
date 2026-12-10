@@ -19,7 +19,7 @@ from ._common import (
     paired,
 )
 from .sdf import hj_distance
-from .two_pass import _long_run, _rsquared_influence, fama_macbeth
+from .two_pass import FLAT_MEANS, _long_run, _rsquared_influence, fama_macbeth
 
 __all__ = ["hj_distance_test", "rsquared_test", "sharpe_model_test"]
 
@@ -65,8 +65,8 @@ def _nesting(f1: Array, f2: Array, same: str) -> tuple[int, NDArray[np.bool_]]:
     """
     both = np.hstack([f1, f2])
     both = (both - both.mean(axis=0)) / np.where(both.std(axis=0) > 0, both.std(axis=0), 1.0)
-    rank = np.linalg.matrix_rank
-    if rank(both) == rank(both[:, : f1.shape[1]]) == rank(both[:, f1.shape[1] :]):
+    rank, rank1, rank2 = map(np.linalg.matrix_rank, (both, both[:, : f1.shape[1]], both[:, f1.shape[1] :]))
+    if rank == rank1 == rank2:
         raise ValueError(
             f"factors1 and factors2 are collinear: they span the same factors and have the same {same}"
         )
@@ -76,6 +76,12 @@ def _nesting(f1: Array, f2: Array, same: str) -> tuple[int, NDArray[np.bool_]]:
         return 2, ~np.asarray(in1)
     if all(in1):
         return 1, ~np.asarray(in2)
+    if rank in (rank1, rank2):  # the difference is not normal, as for models nested by columns
+        small, large = ("factors1", "factors2") if rank == rank2 else ("factors2", "factors1")
+        raise ValueError(
+            f"{small} are combinations of {large} (or the same factors in other units), so the models are "
+            f"nested; put the columns of {small} themselves in {large}, so that the nested test applies"
+        )
     return 0, np.zeros(0, dtype=bool)
 
 
@@ -141,6 +147,8 @@ def rsquared_test(
     for factors in (factors1, factors2):  # fama_macbeth's input checks (identification, GLS needs T > N)
         fama_macbeth(test_assets, factors, weighting=weighting, intercept=intercept, dropna=dropna)
     (v1, h1), (v2, h2) = (_rsquared_influence(f, r, weighting, intercept) for f in (f1, f2))
+    if np.isnan(v1):
+        raise ValueError(FLAT_MEANS)
     return _z(
         v1,
         v2,

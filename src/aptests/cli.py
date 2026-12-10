@@ -29,8 +29,8 @@ def _parser() -> argparse.ArgumentParser:
         description=(
             "Run aptests.evaluate on two CSV files whose first column is the date and whose other "
             "columns are returns, one per test asset or factor. Notes above the table and further "
-            "tables below it (as in Kenneth French's files) are skipped; commas, semicolons (with "
-            "decimal commas or points) and tabs all work; -99.99 and -999 are read as missing. Rows are "
+            "tables below it (as in Kenneth French's files) are skipped; commas, semicolons and "
+            "tabs (with decimal commas or points) all work; -99.99 and -999 are read as missing. Rows are "
             "matched by date (by month for monthly data), sorted, and only dates in both files are "
             "used. Returns are excess returns unless --total-returns is given."
         ),
@@ -78,7 +78,7 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
     block: list[str] = []
     width = 0
     for line in lines:
-        if not line.strip():  # blank lines, including the doubled line ends some Windows tools write
+        if not line.strip(sep + " \t\r"):  # blank lines, and the empty rows spreadsheets add
             continue
         n = len(next(csv.reader([line], delimiter=sep)))  # a quoted name may hold the separator
         if block and n == width:
@@ -118,8 +118,8 @@ def _dates(pd: Any, index: Any, path: str) -> Any:
 def _read(pd: Any, path: str) -> tuple[Any, int]:
     """The first table of a CSV file as numbers indexed by date, and how many missing codes it held.
 
-    The separator may be a comma, a semicolon (the decimal mark is then a comma if any number has
-    one, as in European spreadsheet exports) or a tab.
+    The separator may be a comma, or a semicolon or a tab (the decimal mark is then a comma if any
+    number has one, as in European spreadsheet exports).
     """
     if os.path.isdir(path):
         raise ValueError(f"{path} is a folder, not a CSV file")
@@ -135,24 +135,27 @@ def _read(pd: Any, path: str) -> tuple[Any, int]:
     if re.search(r"[\x00-\x08\x0e-\x1f]", content):
         raise ValueError(f"{path} is not a text CSV file (if it is a spreadsheet, save it as CSV)")
     lines = content.splitlines()
-    sample = "\n".join(lines[:200])
-    sep = max([",", ";", "\t"], key=sample.count)
+    sample = [line for line in lines[:200] if line.strip()]
+    # Commas may be decimal marks or in a note, so a semicolon or tab on most lines is the separator.
+    sep = next((s for s in (";", "\t") if sum(s in line for line in sample) > len(sample) / 2), ",")
     try:
         table = _first_table(lines, sep)
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from None
     if not table:
         raise ValueError(f"{path}: no table found (a header line, then one line per date)")
-    if all(re.fullmatch(r"\s*-?[\d.]+\s*", f) for f in table[0].split(sep)[1:]):
-        raise ValueError(f"{path}: the first line holds numbers, not column names; add a header line")
+    if re.search(r"\d", table[0].split(sep)[0]):
+        raise ValueError(f"{path}: the first line starts with a date, not column names; add a header line")
     frame = pd.read_csv(
         io.StringIO("\n".join(table)),
         sep=sep,
-        decimal="," if sep == ";" and re.search(r"\d,\d", "\n".join(table[1:])) else ".",
+        decimal="," if sep != "," and re.search(r"\d,\d", "\n".join(table[1:])) else ".",
         index_col=0,
         skipinitialspace=True,
         na_values=["", "NA", "NaN", "nan", ".", "-"],
     )
+    unnamed = [c for c in frame.columns if str(c).startswith("Unnamed: ") and frame[c].isna().all()]
+    frame = frame.drop(columns=unnamed)  # from a separator at the end of every line
     frame.columns = [str(c).strip() for c in frame.columns]
     text = [c for c in frame.columns if not pd.api.types.is_numeric_dtype(frame[c])]
     if text:
@@ -214,6 +217,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         parser.error("--bootstrap must be a non-negative number of draws")
     if args.bootstrap and lags == "auto":
         parser.error("--bootstrap needs an integer --lags (its block length), not 'auto'")
+    if args.seed is not None and args.seed < 0:
+        parser.error("--seed must be a non-negative integer")
     paths = (args.test_assets, args.factors)
     try:
         (assets, codes_a), (factors, codes_f) = _read(pd, paths[0]), _read(pd, paths[1])

@@ -124,3 +124,11 @@ def test_evaluate_uses_the_same_periods_for_every_test_when_the_risk_free_rate_i
     assert res.nobs == 149 and res.alphas.names[0] == "p0"
     assert apt.evaluate(pl.DataFrame(r), pl.DataFrame(f), risk_free=rf, dropna=True).nobs == 149
     assert apt.evaluate(r, f, risk_free=rf).hj_distance == "risk_free contains NaN or infinite values"
+
+
+def test_evaluate_refuses_a_risk_free_rate_on_other_dates_than_the_factors() -> None:
+    f, r = _model(240, 6)
+    dates = pd.period_range("2000-01", periods=240, freq="M")
+    rate = pd.Series(np.full(240, 0.003), index=dates + 1)
+    with pytest.raises(ValueError, match="factors and risk_free have different indexes"):
+        apt.evaluate(r, pd.DataFrame(f, index=dates), risk_free=rate)

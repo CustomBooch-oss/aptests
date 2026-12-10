@@ -349,6 +349,8 @@ def huberman_kandel(
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
     _check_dims(t, k, n, 1, "huberman_kandel")
     if robust:
+        if t <= 2 * n:  # the covariance of the 2N restrictions has rank T - 1 at most
+            raise ValueError(f"huberman_kandel with robust=True needs T > 2N; got T={t}, N={n}")
         x = np.hstack([np.ones((t, 1)), r1])
         sxx_inv = np.linalg.inv(x.T @ x / t)
         theta = sxx_inv @ (x.T @ r2 / t)  # (K+1, N)

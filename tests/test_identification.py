@@ -484,3 +484,10 @@ def test_iid_premia_tests_refuse_test_assets_that_the_factors_span() -> None:
         with pytest.raises(ValueError, match="that the factors span"):
             apt.premia_test(with_factors, f, [0.0, 0.0], method=method)
         apt.premia_test(with_factors[:, :9], f, [0.0, 0.0], method=method)  # one factor among them is fine
+
+
+def test_equal_beta_test_refuses_two_assets_that_differ_by_a_constant() -> None:
+    f, r = _panel(0, 300, _betas(0, 5, 2))
+    r[:, 3] = r[:, 0] + 0.01
+    with pytest.raises(ValueError, match="columns 0 and 3 are the same, up to a constant"):
+        apt.beta_test(r, f, null="equal")

@@ -105,3 +105,9 @@ def test_pvalues_switch_to_scientific_notation_below_one_in_ten_thousand() -> No
     assert report.pvalue(0.01234) == "0.0123"
     assert report.pvalue(3e-7) == "3.0e-07" and report.pvalue(0.0) == "<1e-300"
     assert (report.stars(0.2), report.stars(0.03), report.stars(0.001)) == ("", "*", "**")
+
+
+def test_one_star_is_bold_like_two() -> None:
+    table = report.results_table("Betas", [("smb", BETA_B), ("GRS", GRS)])
+    text = report.to_text("Title", [table], color=True)
+    assert text.count("\x1b[1m") == 2

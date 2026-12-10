@@ -96,7 +96,7 @@ def bayes_alpha_test(
         raise ValueError(f"bayes_alpha_test needs T - N - K >= 1; got T={t}, K={kf}, N={n}")
     if not 0.0 < prior_null < 1.0:
         raise ValueError("prior_null must lie strictly between 0 and 1")
-    if k0 < 0.0:
+    if not k0 >= 0.0:
         raise ValueError("k0 must be non-negative")
     check_regressors(f, "factors")
     check_assets(f, r, "test_assets", "factors")
@@ -111,14 +111,14 @@ def bayes_alpha_test(
     wald = t * float(alpha @ np.linalg.solve(e.T @ e / t, alpha)) / (1.0 + sh2)
 
     if k is None:
-        if sharpe_multiple <= 1.0:
+        if not sharpe_multiple > 1.0:
             raise ValueError("sharpe_multiple must exceed 1 (the prior maximum Sharpe ratio exceeds Sh(F))")
         if sh2 < 1e-16:
             raise ValueError("the factors have zero mean, so sharpe_multiple sets no prior; pass k instead")
         max_sharpe = sharpe_multiple * np.sqrt(sh2)
         k = (max_sharpe**2 - sh2) / n
     else:
-        if k <= 0.0:
+        if not k > 0.0:
             raise ValueError("k must be positive")
         max_sharpe = float(np.sqrt(sh2 + n * k))
     if k0 >= k:

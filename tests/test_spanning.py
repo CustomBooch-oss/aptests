@@ -229,3 +229,20 @@ def test_kan_zhou_f2_works_at_the_smallest_sample_it_allows() -> None:
         f, r = rng.standard_normal((10, 2)), rng.standard_normal((10, 8))
         res = apt.kan_zhou_f2(r, f)
         assert res.df == (8, 1) and 0 < res.pvalue < 1
+
+
+def test_a_constant_test_asset_is_refused_whatever_its_value() -> None:
+    rng = np.random.default_rng(0)
+    f, r = 0.04 * rng.standard_normal((241, 2)), 0.04 * rng.standard_normal((241, 3))
+    for c in rng.uniform(-0.1, 0.1, 50):
+        r[:, 1] = c
+        with pytest.raises(ValueError, match="column 1 is constant"):
+            apt.grs(r, f)
+
+
+def test_robust_huberman_kandel_needs_more_periods_than_restrictions() -> None:
+    rng = np.random.default_rng(0)
+    f, r = 0.04 * rng.standard_normal((19, 1)), 0.04 * rng.standard_normal((19, 9))
+    assert apt.huberman_kandel(r, f, robust=True).statistic > 0
+    with pytest.raises(ValueError, match="needs T > 2N"):
+        apt.huberman_kandel(r[:18], f[:18], robust=True)

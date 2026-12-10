@@ -274,7 +274,7 @@ def test_report_command_reads_excel_unicode_text_files(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        (lambda t: t.split("\n", 1)[1], "the first line holds numbers, not column names"),
+        (lambda t: t.split("\n", 1)[1], "the first line starts with a date, not column names"),
         (lambda t: re.sub(r"\n2001-03,[^\n]*", "\n2001-03,1.0", t), "the row for 2001-03 has 2 fields"),
     ],
 )
@@ -339,3 +339,50 @@ def test_report_command_names_the_row_without_a_date(tmp_path: Path, capsys) -> 
     with pytest.raises(SystemExit):
         main(["report", str(a), str(b)])
     assert "the date is missing in data row 4" in capsys.readouterr().err
+
+
+def _european(text: str, sep: str) -> str:
+    return text.replace(",", sep).replace(".", ",")
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        lambda t: _european(t, "\t"),
+        lambda t: (
+            "Returns, by size, from 2000, in percent, before costs, A, B, C, D, E\n\n" + _european(t, ";")
+        ),
+        lambda t: t.replace("\n", ",\n"),  # a separator at the end of every line
+        lambda t: t + ",,,,,,\n" * 3,  # the empty rows spreadsheets add
+    ],
+)
+def test_report_command_reads_spreadsheet_exports(tmp_path: Path, change) -> None:
+    a, b, expected = _clean(tmp_path)
+    a.write_text(change(a.read_text(encoding="utf-8")), encoding="utf-8")
+    assert _report(a, b) == expected
+
+
+def test_report_command_takes_numbers_as_column_names(tmp_path: Path) -> None:
+    a, b, _ = _clean(tmp_path)
+    _, rows = a.read_text(encoding="utf-8").split("\n", 1)
+    a.write_text(",1,2,3,4,5,6\n" + rows, encoding="utf-8")  # deciles
+    assert "6 test assets; T = 300" in _report(a, b)
+
+
+@pytest.mark.parametrize("sep", [",", ";"])
+def test_report_command_never_takes_the_first_row_of_returns_for_the_header(
+    tmp_path: Path, capsys, sep
+) -> None:
+    a, b, _ = _clean(tmp_path)
+    rows = pd.read_csv(a, index_col=0).to_csv(header=False, float_format="%.6e", lineterminator="\n")
+    a.write_text(rows if sep == "," else _european(rows, sep), encoding="utf-8")
+    with pytest.raises(SystemExit):
+        _report(a, b)
+    assert "the first line starts with a date" in capsys.readouterr().err
+
+
+def test_report_command_refuses_a_negative_seed(tmp_path: Path, capsys) -> None:
+    a, b, _ = _clean(tmp_path)
+    with pytest.raises(SystemExit):
+        _report(a, b, "--bootstrap", "9", "--seed", "-1")
+    assert "--seed must be a non-negative integer" in capsys.readouterr().err
