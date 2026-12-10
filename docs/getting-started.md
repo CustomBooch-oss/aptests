@@ -19,16 +19,41 @@ Every function takes **two return panels with periods in rows**:
 
 Both must cover the same `T` periods, in the same order.
 
-**Input types.** Anything `numpy.asarray` accepts: NumPy arrays, pandas DataFrames, Polars DataFrames and lists. A single series (1-D) is treated as one column. Column names of pandas and Polars frames (and the name of a pandas Series) are carried through to the results; plain arrays get `factor_0`, `factor_1`, ... and `asset_0`, .... Rows are paired by position: row t of the test assets goes with row t of the factors. pandas inputs must have equal indexes, or aptests raises an error; NumPy arrays and Polars frames have no index, so sort and align them by date first. Date and text columns are refused, not read as returns: drop them (with pandas, put the dates in the index).
+**Input types.** Anything `numpy.asarray` accepts: NumPy arrays, pandas DataFrames, Polars DataFrames and lists. A single series (1-D) is treated as one column. Column names of pandas and Polars frames (and the name of a pandas Series) are carried through to the results; plain arrays get `factor_0`, `factor_1`, ... and `asset_0`, .... Rows are paired by position: row t of the test assets goes with row t of the factors. pandas inputs must have equal indexes, or aptests raises an error; NumPy arrays and Polars frames have no index, so they must already be in the same order. `align` matches panels by date. Date and text columns are refused, not read as returns.
 
-**Missing values** raise an error rather than being silently dropped. Pass `dropna=True` to any function to drop the periods where either panel has a missing value, or align and clean the panels yourself first.
+**Missing values** raise an error rather than being silently dropped. Pass `dropna=True` to any function to drop the periods where either panel has a missing value, or clean the panels yourself first. The error names the columns at fault, and `check_data` says how many periods `dropna=True` would cost.
 
 **Units.**
 
 - Use **excess returns** (returns minus the risk-free rate) for the alpha tests, the Bayesian test and `fama_macbeth`. With excess returns and traded factors, "all alphas are zero" means the model prices the assets.
 - Use **returns** (not excess returns) for the spanning tests `huberman_kandel`, `step_down`, `kan_zhou_f2` and `kempf_memmel`. Their minimum-variance part is about portfolios whose weights sum to one, which needs raw returns.
 - Use **gross returns** (1 + return) for `hj_distance`, whose default prices are 1.
-- Decimals (0.01 for 1%) are the safe default. The alpha and spanning test statistics do not depend on the units, but risk premia, standard errors and the HJ distance do.
+- Decimals (0.01 for 1%) are the safe default; `check_data` points out returns that look like percent or gross returns. The alpha and spanning test statistics do not depend on the units, but risk premia, standard errors and the HJ distance do.
+
+## Preparing the data
+
+Three functions take files or panels from different sources to data that the tests accept. They need pandas (`check_data` only when the panels have dates).
+
+```python
+import numpy as np
+import pandas as pd
+import aptests as apt
+
+rng = np.random.default_rng(1)
+month_ends = pd.date_range("2000-01-31", periods=180, freq=pd.offsets.MonthEnd())
+month_starts = pd.date_range("2000-01-01", periods=180, freq="MS")
+factors = pd.DataFrame(0.005 + 0.04 * rng.standard_normal((180, 2)), month_starts, ["mkt", "hml"])
+portfolios = factors.to_numpy() @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((180, 6))
+portfolios = pd.DataFrame(portfolios, month_ends, list("ABCDEF"))
+portfolios.iloc[:60, 2] = np.nan  # C starts five years late
+
+portfolios, factors = apt.align(portfolios.iloc[12:], factors)
+print(apt.check_data(portfolios, factors))
+```
+
+- **`read_returns(path, percent=False)`** reads a CSV file into a DataFrame indexed by date: Kenneth French's files as downloaded (pass `percent=True`) and most spreadsheet exports. The list [below](#from-the-command-line) says what it accepts.
+- **`align(portfolios, factors, ...)`** keeps the dates that every panel has, in order. Monthly data are matched by month, so month-start and month-end dates match. It takes pandas objects with the dates in the index and Polars frames with a date column, and returns pandas objects.
+- **`check_data(portfolios, factors)`** looks for gaps in the dates, missing values, suspicious units and constant or collinear columns, and lists the functions that cannot run on the data, with the reason. In the example it reports that `dropna=True` would keep 120 of 168 periods, and all 168 without column `C`. `result.issues` holds the findings, and `result.to_frame()` the mean, volatility and missing values of each column.
 
 ## Your first test
 
@@ -90,6 +115,8 @@ aptests report portfolios.csv factors.csv --percent --risk-free RF --total-retur
 aptests report portfolios.csv factors.csv --percent --risk-free RF --total-returns --factor-columns Mkt-RF,SMB,HML -o ff3.html
 ```
 
+`aptests check portfolios.csv factors.csv --percent --risk-free RF --total-returns` reads the same files and prints what `check_data` finds, without running the report. Its exit code is 1 when there are issues.
+
 `--lags` takes an integer or `auto`, `--dropna` drops dates with missing values, `--bootstrap 999 --seed 1` adds bootstrap results (premia, rank test, HJ test) that are the same on every run, and `aptests report --help` lists every option. `python -m aptests` is the same command.
 
 What the command accepts, and what it refuses:
@@ -115,7 +142,6 @@ portfolios = pd.DataFrame(
     factors.to_numpy() @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((180, 6)), index=dates
 )
 
-aligned = pd.concat([factors, portfolios], axis=1, join="inner").dropna()
-res = apt.fama_macbeth(aligned.drop(columns=["mkt", "hml"]), aligned[["mkt", "hml"]])
+res = apt.fama_macbeth(portfolios, factors)
 print(res.summary())  # rows are labelled const, mkt, hml
 ```

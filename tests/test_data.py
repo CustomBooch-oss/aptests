@@ -1,0 +1,268 @@
+from __future__ import annotations
+
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import polars as pl
+import pytest
+
+import aptests as apt
+import aptests._common as common
+import aptests.data as data
+from aptests.cli import main
+
+MONTHS = pd.date_range("2000-01-31", periods=240, freq=pd.offsets.MonthEnd())
+
+
+def _frames() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Clean monthly excess returns of 6 test assets and 3 factors, dated at month ends."""
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    r = f @ rng.uniform(0.5, 1.5, (3, 6)) + 0.02 * rng.standard_normal((240, 6))
+    return pd.DataFrame(r, MONTHS, list("ABCDEF")), pd.DataFrame(f, MONTHS, ["Mkt", "SMB", "HML"])
+
+
+def _month_start(x: pd.DataFrame) -> pd.DataFrame:
+    return x.set_axis(x.index.to_period("M").to_timestamp())
+
+
+def test_align_matches_month_ends_with_month_starts_and_sorts_the_dates() -> None:
+    r, f = _frames()
+    a, b = apt.align(r.iloc[3:], _month_start(f).iloc[:-5].iloc[::-1])
+    assert a.index.equals(b.index) and a.index.is_monotonic_increasing and len(a) == 232
+    np.testing.assert_array_equal(a, r.iloc[3:-5])
+    np.testing.assert_array_equal(b, f.iloc[3:-5])
+    assert apt.grs(a, b) == apt.grs(r.to_numpy()[3:-5], f.to_numpy()[3:-5])
+
+
+@pytest.mark.parametrize(
+    "convert",
+    [
+        lambda x: pl.from_pandas(x.reset_index(names="date")),
+        lambda x: x.set_axis(x.index.to_period("M")),
+        lambda x: x.set_axis(x.index.tz_localize("UTC")),
+        lambda x: x.set_axis([int(d.strftime("%Y%m")) for d in x.index]),
+        lambda x: x.set_axis([d.date() for d in x.index]),
+        lambda x: x.set_axis(x.index.strftime("%Y-%m-%d")),
+    ],
+)
+def test_align_reads_dates_however_the_panel_holds_them(convert) -> None:
+    r, f = _frames()
+    a, b = apt.align(convert(r), f.iloc[10:])
+    assert list(a.columns) == list("ABCDEF")
+    np.testing.assert_array_equal(a, r.iloc[10:])
+    np.testing.assert_array_equal(b, f.iloc[10:])
+
+
+def test_align_takes_several_panels_series_and_missing_values_and_leaves_the_input_alone() -> None:
+    r, f = _frames()
+    r.iloc[7, 2] = np.nan
+    before = r.copy()
+    rf = _month_start(f)["Mkt"].iloc[:100]
+    a, b, c = apt.align(r, f, rf)
+    assert isinstance(c, pd.Series) and c.name == "Mkt" and len(a) == len(b) == len(c) == 100
+    assert np.isnan(a.iloc[7, 2])
+    pd.testing.assert_frame_equal(r, before)
+
+
+def test_align_matches_daily_data_by_day() -> None:
+    days = pd.bdate_range("2020-01-01", periods=300)
+    x = pd.DataFrame(np.arange(300.0), index=days)
+    a, b = apt.align(x.iloc[5:], x.iloc[:200].set_axis(days[:200] + pd.Timedelta(hours=16)))
+    assert len(a) == 195 and a.index[0] == days[5]
+    np.testing.assert_array_equal(a, b)
+
+
+def test_align_explains_panels_it_cannot_match() -> None:
+    r, f = _frames()
+    cases = [
+        ((r,), ValueError, "at least two"),
+        ((r.to_numpy(), f), TypeError, "panel 1 has no dates"),
+        ((r, f.reset_index(drop=True)), TypeError, "panel 2 has row numbers"),
+        ((r, pl.from_pandas(f.assign(a=MONTHS, b=MONTHS))), TypeError, "panel 2 has 2 date columns"),
+        ((r.reset_index(drop=True).iloc[[1, 5, 8]], f), ValueError, "cannot read the dates in the index"),
+        ((r.iloc[:5], f.iloc[9:]), ValueError, "share no dates: panel 1 runs 2000-01 to 2000-05"),
+        ((r.iloc[::3], f), ValueError, "different frequencies"),
+        ((pd.concat([r, r.iloc[[4]]]), f), ValueError, "panel 1: date 2000-05-31 appears more than once"),
+        ((r.set_axis([pd.NaT, *MONTHS[1:]]), f), ValueError, "panel 1: the date is missing in row 0"),
+    ]
+    for panels, error, message in cases:
+        with pytest.raises(error, match=message):
+            apt.align(*panels)
+
+
+def test_align_and_the_reader_explain_that_they_need_pandas(monkeypatch: pytest.MonkeyPatch) -> None:
+    def missing(name: str) -> None:
+        raise ImportError(name)
+
+    monkeypatch.setattr(common.importlib, "import_module", missing)
+    with pytest.raises(ImportError, match="align needs pandas: pip install pandas"):
+        apt.align(1, 2)
+    with pytest.raises(ImportError, match="read_returns needs pandas"):
+        apt.read_returns("x.csv")
+    r, f = _frames()
+    assert apt.check_data(r.to_numpy(), f.to_numpy()).ok  # arrays need no pandas
+
+
+FRENCH = """This file was created using the 202012 CRSP database.
+
+,Mkt-RF,SMB
+200001,  -4.74,   5.77
+200002,   2.45, -99.99
+200003,   5.20, -17.28
+
+ Annual Factors: January-December
+,Mkt-RF,SMB
+2000, -17.60,  -4.60
+2001, -15.20,  18.16
+"""
+
+
+def test_read_returns_reads_the_first_table_of_a_french_file(tmp_path: Path) -> None:
+    path = tmp_path / "factors.csv"
+    path.write_text(FRENCH, encoding="utf-8")
+    raw, decimals = apt.read_returns(path), apt.read_returns(str(path), percent=True)
+    assert list(raw.columns) == ["Mkt-RF", "SMB"] and isinstance(raw.index, pd.DatetimeIndex)
+    np.testing.assert_array_equal(raw, [[-4.74, 5.77], [2.45, np.nan], [5.20, -17.28]])
+    np.testing.assert_allclose(decimals, raw / 100)
+
+
+def test_check_data_finds_nothing_wrong_with_clean_data() -> None:
+    r, f = _frames()
+    for a, b in [(r, f), (r.to_numpy(), f.to_numpy()), (pl.from_pandas(r), pl.from_pandas(f))]:
+        res = apt.check_data(a, b)
+        assert res.ok and res.issues == () and (res.nobs, res.n_complete) == (240, 240)
+        np.testing.assert_allclose(res.means, np.r_[r.mean(), f.mean()])
+        np.testing.assert_allclose(res.volatilities, np.r_[r.std(), f.std()])
+        assert set(res.refused) == {"giglio_xiu", "supervised_pca", "omitted_factor_check"}
+    assert "No issues found" in res.summary() and res.start is None
+    assert apt.check_data(r, f).start == "2000-01-31"
+
+
+def test_check_data_counts_missing_values_and_what_dropna_would_cost() -> None:
+    r, f = _frames()
+    r.iloc[:100, 4] = np.nan
+    r.iloc[5, 2] = np.nan  # a period already lost to column E
+    f.iloc[200, 1] = np.nan
+    res = apt.check_data(r, f)
+    assert res.n_complete == 139 == apt.alphas(r, f, dropna=True).nobs
+    assert dict(zip(res.names, res.missing, strict=True)) == dict(
+        A=0, B=0, C=1, D=0, E=100, F=0, Mkt=0, SMB=1, HML=0
+    )
+    assert res.missing_alone[res.names.index("E")] == 99
+    assert res.missing_alone[res.names.index("C")] == 0
+    assert res.issues == (
+        "missing values: dropna=True would keep 139 of 240 periods; 238 without test_assets column 'E'",
+    )
+    frame = res.to_frame()
+    assert frame.loc["E", "missing"] == 100 and frame.loc["SMB", "panel"] == "factors"
+
+
+def test_check_data_reports_dates_that_differ_repeat_are_unsorted_or_have_gaps() -> None:
+    r, f = _frames()
+    res = apt.check_data(r.iloc[3:], _month_start(f))
+    assert res.nobs == 237 and "0 of 237 in test_assets and 3 of 240 in factors" in res.issues[0]
+    keep = [i for i in range(240) if i not in (50, 51, 90)]
+    assert apt.check_data(r.iloc[keep], f.iloc[keep]).issues == (
+        "2 gaps in the dates, the first after 2004-02-29",
+    )
+    assert "not in order" in apt.check_data(r.iloc[::-1], f.iloc[::-1]).issues[0]
+    twice = [*range(240), 7]
+    assert any(
+        "2000-08-31 appears more than once" in i for i in apt.check_data(r.iloc[twice], f.iloc[twice]).issues
+    )
+    days = pd.bdate_range("2001-08-01", "2002-01-31")  # weekends and a closed week are not gaps
+    open_days = days[(days < "2001-09-11") | (days > "2001-09-14")]
+    n = len(open_days)
+    assert apt.check_data(r.iloc[:n].set_axis(open_days), f.iloc[:n].set_axis(open_days)).ok
+
+
+def test_check_data_recognises_percent_and_gross_returns() -> None:
+    r, f = _frames()
+    assert "every column looks like percent" in apt.check_data(100 * r, f).issues[0]
+    assert "column 'B' looks like percent" in apt.check_data(r.assign(B=100 * r.B), f).issues[0]
+    assert (
+        "factors: columns 'Mkt' and 'HML' look like percent" in apt.check_data(r, f * [100, 1, 100]).issues[0]
+    )
+    assert "gross returns" in apt.check_data(1 + r, f).issues[0]
+
+
+def test_check_data_names_constant_and_collinear_columns() -> None:
+    r, f = _frames()
+    for a, b, message in [
+        (r, f.assign(SMB=0.01), "factors column 'SMB' is constant"),
+        (r, f.assign(X=f.Mkt + f.SMB), "columns involved: 'Mkt', 'SMB' and 'X'"),
+        (r.assign(X=r.A + r.B), f, "columns involved: 'A', 'B' and 'X'"),
+        (r.assign(X=f.Mkt), f, "test_assets column 'X' is constant or an exact combination of the factors"),
+    ]:
+        res = apt.check_data(a, b)
+        assert any(message in i for i in res.issues) and "grs" in res.refused, message
+
+
+def test_check_data_says_which_functions_cannot_run() -> None:
+    rng = np.random.default_rng(1)
+    r, f = 0.05 * rng.standard_normal((60, 80)), 0.04 * rng.standard_normal((60, 2))
+    res = apt.check_data(r, f)
+    assert res.ok and res.refused["grs"] == "grs needs T - K - N >= 1; got T=60, K=2, N=80"
+    for name in ("pesaran_yamagata", "giglio_xiu", "fama_macbeth"):
+        assert name not in res.refused
+        getattr(apt, name)(r, f)
+
+
+def test_check_data_tries_every_function_that_needs_only_test_assets_and_factors() -> None:
+    import inspect
+
+    needed = {
+        name
+        for name in apt.__all__
+        if inspect.isfunction(fn := getattr(apt, name))
+        and [p.name for p in inspect.signature(fn).parameters.values() if p.default is p.empty]
+        in (["test_assets", "factors"], ["test_assets", "benchmarks"])
+    }
+    assert needed - set(data._FUNCTIONS) == {"check_data", "evaluate", "kan_zhou_f1", "kan_zhou_f2"}
+
+
+def test_check_data_survives_hopeless_data_without_warnings() -> None:
+    r, f = _frames()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        empty = apt.check_data(r.assign(A=np.nan), f)
+        assert empty.n_complete == 0 and np.isnan(empty.means[0]) and "keep 0 of 240" in empty.issues[0]
+        assert apt.check_data(r.iloc[:2], f.iloc[:2]).refused
+        assert apt.check_data(r["A"], f["Mkt"]).names == ["A", "Mkt"]
+    with pytest.raises(ValueError, match="same number of periods"):
+        apt.check_data(r.to_numpy()[3:], f.to_numpy())
+
+
+def test_check_command_prints_the_result_and_signals_issues(tmp_path: Path, capsys) -> None:
+    r, f = _frames()
+    a, b = tmp_path / "a.csv", tmp_path / "b.csv"
+    r.to_csv(a)
+    f.to_csv(b)
+    assert main(["check", str(a), str(b)]) == 0
+    assert "No issues found" in capsys.readouterr().out
+    (100 * r).to_csv(a)
+    assert main(["check", str(a), str(b)]) == 1
+    assert "look like percent" in capsys.readouterr().out.replace("looks", "look")
+    (100 * f).to_csv(b)
+    assert main(["check", str(a), str(b), "--percent", "--factor-columns", "Mkt,HML"]) == 0
+
+
+def test_errors_name_the_columns_of_the_panel_the_caller_gave() -> None:
+    r, f = _frames()
+    with pytest.raises(ValueError, match="factors column 'SMB' is constant"):
+        apt.fama_macbeth(r, f.assign(SMB=1.0))
+    with pytest.raises(ValueError, match="factors column 1 is constant"):
+        apt.fama_macbeth(r.to_numpy(), f.assign(SMB=1.0).to_numpy())
+    gaps = r.copy()
+    gaps.iloc[3, 1] = gaps.iloc[4, 1] = gaps.iloc[5, 2] = np.nan
+    with pytest.raises(ValueError, match=r"in columns 'B' \(2 of 240\) and 'C' \(1 of 240\)"):
+        apt.grs(gaps, f)
+    with pytest.raises(ValueError, match=r"columns involved: 'A' and 'X'"):
+        apt.rank_test(r.assign(X=2 * r.A), f)
+    with pytest.raises(ValueError, match=r"'c0' \(1 of 60\), .*'c4' \(1 of 60\) and 5 more"):
+        apt.grs(
+            pd.DataFrame(np.vstack([np.full(10, np.nan), np.ones((59, 10))])).add_prefix("c"), np.ones(60)
+        )

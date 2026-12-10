@@ -93,8 +93,8 @@ def giglio_xiu(
     n = r.shape[1]
     if n < 20 or t < 20:
         raise ValueError(f"giglio_xiu needs at least 20 test assets and 20 periods; got N={n}, T={t}")
-    check_regressors(f, "factors")
-    check_returns(r, "test_assets", joint=False)
+    check_regressors(f, "factors", factors)
+    check_returns(r, "test_assets", test_assets, joint=False)
     rc, fc = r - r.mean(axis=0), f - f.mean(axis=0)
     _, sing, vt = np.linalg.svd(rc.T / np.sqrt(n * t), full_matrices=False)
     eig = sing**2

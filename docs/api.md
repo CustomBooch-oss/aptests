@@ -1,10 +1,20 @@
 # API reference
 
-All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), with periods in rows. Rows are paired by position: row t of the test assets goes with row t of the factors. pandas inputs must have equal indexes, or aptests raises an error; NumPy arrays and Polars frames have no index, so sort and align them by date first. Date and text columns are refused, not read as returns: drop them (with pandas, put the dates in the index).
+All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), with periods in rows. Rows are paired by position: row t of the test assets goes with row t of the factors. pandas inputs must have equal indexes, or aptests raises an error; NumPy arrays and Polars frames have no index, so they must already be in the same order. `align` matches panels by date. Date and text columns are refused, not read as returns.
 
 ## Results
 
 ::: aptests.TestResult
+
+## Preparing the data
+
+::: aptests.read_returns
+
+::: aptests.align
+
+::: aptests.check_data
+
+::: aptests.DataCheckResult
 
 ## All at once
 

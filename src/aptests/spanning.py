@@ -68,9 +68,9 @@ def _sigmas(r1: Array, r2: Array) -> tuple[float, float, float, float]:
 
 def _spanning_inputs(benchmarks: ArrayLike, test_assets: ArrayLike, dropna: bool) -> tuple[Array, Array]:
     r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets", dropna)
-    check_regressors(r1, "benchmarks")
+    check_regressors(r1, "benchmarks", benchmarks)
     if r2.shape[0] > r1.shape[1] + r2.shape[1]:
-        check_assets(r1, r2, "test_assets", "benchmarks")
+        check_assets(r1, r2, "test_assets", "benchmarks", test_assets)
     return r1, r2
 
 
@@ -126,8 +126,8 @@ def grs(
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     _check_dims(t, k, n, 1, "grs")
-    check_regressors(f, "factors")
-    check_assets(f, r, "test_assets", "factors")
+    check_regressors(f, "factors", factors)
+    check_assets(f, r, "test_assets", "factors", test_assets)
     x = np.hstack([np.ones((t, 1)), f])
     coef, *_ = np.linalg.lstsq(x, r, rcond=None)
     alpha = coef[0]
@@ -251,8 +251,8 @@ def alphas(
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     if t - k - 1 < 1:
         raise ValueError(f"alphas needs T > K + 1 periods; got T={t}, K={k}")
-    check_regressors(f, "factors")
-    check_assets(f, r, "test_assets", "factors", joint=False)
+    check_regressors(f, "factors", factors)
+    check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
     x = np.hstack([np.ones((t, 1)), f])
     coef, *_ = np.linalg.lstsq(x, r, rcond=None)
     a, e = coef[0], r - x @ coef
@@ -444,8 +444,8 @@ def pesaran_yamagata(
     v = t - k - 1
     if v <= 4:
         raise ValueError(f"pesaran_yamagata needs T - K - 1 > 4; got {v}")
-    check_regressors(f, "factors")
-    check_assets(f, r, "test_assets", "factors", joint=False)
+    check_regressors(f, "factors", factors)
+    check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
     x = np.hstack([np.ones((t, 1)), f])
     coef, *_ = np.linalg.lstsq(x, r, rcond=None)
     e = r - x @ coef

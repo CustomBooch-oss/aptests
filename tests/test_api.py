@@ -28,6 +28,7 @@ DATA = {
     "grid",
     "x",
     "weights",
+    "path",
 }
 OPTIONS = {
     "intercept",
@@ -51,6 +52,7 @@ OPTIONS = {
     "k0",
     "prior_null",
     "factor_means",
+    "percent",
 }
 TAIL = ["lags", "dropna", "bootstrap", "rng"]
 ABBREVIATIONS = {"df", "cov", "nobs", "pvalue"}

@@ -98,8 +98,8 @@ def bayes_alpha_test(
         raise ValueError("prior_null must lie strictly between 0 and 1")
     if not k0 >= 0.0:
         raise ValueError("k0 must be non-negative")
-    check_regressors(f, "factors")
-    check_assets(f, r, "test_assets", "factors")
+    check_regressors(f, "factors", factors)
+    check_assets(f, r, "test_assets", "factors", test_assets)
 
     mu = f.mean(axis=0)
     fc = f - mu

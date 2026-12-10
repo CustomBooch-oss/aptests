@@ -121,8 +121,8 @@ def _checked(
     t, n = r.shape
     if n < 20 or t < min_t:
         raise ValueError(f"{name} needs at least 20 test assets and {min_t} periods; got N={n}, T={t}")
-    check_regressors(f, "factors")
-    check_returns(r, "test_assets", joint=False)
+    check_regressors(f, "factors", factors)
+    check_returns(r, "test_assets", test_assets, joint=False)
     return f, r
 
 
@@ -317,7 +317,7 @@ def omitted_factor_check(
     f, r = _checked(factors, test_assets, dropna, "omitted_factor_check", 60)
     half = len(r) // 2
     f1, r1 = f[:half], r[:half]
-    check_regressors(f1, "in the first half of the sample, factors")
+    check_regressors(f1, "in the first half of the sample, factors", factors)
     p, q = _choose(r1, f1, n_components, n_selected)
     latent = r[half:] @ _sdf_weights(r1, _components(r1, f1, p, q).weights)
     fc = f1 - f1.mean(axis=0)

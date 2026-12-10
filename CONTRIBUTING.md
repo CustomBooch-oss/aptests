@@ -17,7 +17,7 @@ ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --st
 
 - A test known by its authors is named after them: `grs`, `kan_zhou_f1`, `huberman_kandel`, `pesaran_yamagata`, `fama_macbeth`.
 - Any other test ends in `_test` and names what it tests: `beta_test`, `rank_test`, `premia_test`, `sharpe_test`, `bayes_alpha_test`.
-- An estimator is named after the quantity it returns: `hj_distance`, `sharpe_ratio`, `premia_confidence_set`. A helper is a verb: `adjust_pvalues`, `evaluate`.
+- An estimator is named after the quantity it returns: `hj_distance`, `sharpe_ratio`, `premia_confidence_set`. A helper is a verb: `adjust_pvalues`, `align`, `check_data`, `evaluate`.
 
 ### Arguments
 
@@ -26,7 +26,7 @@ ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --st
   2. `factors` (`benchmarks` in the spanning tests, where any assets can play the role);
   3. any other data the method cannot run without (`risk_premia`, `grid`).
 
-  A function of one panel takes `returns`, one of two series takes `returns1, returns2`, a comparison of two models takes `test_assets, factors1, factors2`, and `adjust_pvalues` takes `pvalues`.
+  `align` takes any number of panels, and `read_returns` a `path`. A function of one panel takes `returns`, one of two series takes `returns1, returns2`, a comparison of two models takes `test_assets, factors1, factors2`, and `adjust_pvalues` takes `pvalues`.
 - **Everything else is keyword-only**, after `*`, so options can be added or reordered without breaking calls.
 - **Option names are shared**: the same name always means the same thing.
 
@@ -57,7 +57,7 @@ ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --st
 
 ### Errors
 
-- Raise `ValueError` for bad values or degenerate data and `TypeError` for a wrong type. The message names the argument (`"lags must be non-negative"`) or the function (`"grs needs T - K - N >= 1; got ..."`) and, where it can, says what to do.
+- Raise `ValueError` for bad values or degenerate data and `TypeError` for a wrong type. The message names the argument (`"lags must be non-negative"`), the column where one is at fault (pass the caller's panel to the checks in `_common.py`), or the function (`"grs needs T - K - N >= 1; got ..."`) and, where it can, says what to do.
 - Bad input never escapes as `LinAlgError`, `FloatingPointError` or `KeyError`. Valid input never returns NaN or emits a warning.
 - Every function checks its data before using it:
   - shapes, and the same number of periods (and index) in every panel;

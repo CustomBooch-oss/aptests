@@ -358,7 +358,7 @@ def evaluate(
             paired(factors, test_assets, "factors", "test_assets", dropna)  # refuse mismatches first
             test_assets, factors, rf = _rows(test_assets, known), _rows(factors, known), rf[known]
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
-    check_regressors(f, "factors")
+    check_regressors(f, "factors", factors)
     if rf is None:
         hj: HJResult | str = "pass risk_free, as it needs gross returns"
     else:

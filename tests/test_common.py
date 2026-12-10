@@ -160,6 +160,7 @@ def _all_results() -> list:
     out = [
         apt.alphas(r, f),
         apt.bayes_alpha_test(r, f),
+        apt.check_data(r, f),
         apt.evaluate(r, f),
         apt.hj_factor_selection(1 + r, f),
         apt.hj_distance(1 + r, f),

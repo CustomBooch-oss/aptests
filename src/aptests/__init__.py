@@ -7,7 +7,8 @@ alpha test, tests for useless factors and identification, Sharpe-ratio inference
 multiple-testing adjustments, and model comparison by cross-sectional R-squared, Sharpe ratio and HJ distance.
 
 Inputs have periods in rows and are paired by position: pandas inputs must share their index, and
-NumPy arrays and Polars frames must be aligned by date before the call.
+NumPy arrays and Polars frames must be aligned by date before the call. ``align`` matches panels by
+date, ``read_returns`` reads CSV files and ``check_data`` looks for problems in the data.
 """
 
 from importlib import metadata as _metadata
@@ -15,6 +16,7 @@ from importlib import metadata as _metadata
 from ._common import TestResult
 from .bayes import BayesAlphaResult, bayes_alpha_test
 from .compare import hj_distance_test, rsquared_test, sharpe_model_test
+from .data import DataCheckResult, align, check_data, read_returns
 from .evaluate import Evaluation, evaluate
 from .identification import beta_test, premia_confidence_set, premia_test, rank_test
 from .multiple import adjust_pvalues
@@ -59,6 +61,7 @@ __all__ = [
     "SE_TYPES",
     "AlphaResult",
     "BayesAlphaResult",
+    "DataCheckResult",
     "Evaluation",
     "FactorSelectionResult",
     "HJResult",
@@ -71,9 +74,11 @@ __all__ = [
     "ThreePassResult",
     "TwoPassResult",
     "adjust_pvalues",
+    "align",
     "alphas",
     "bayes_alpha_test",
     "beta_test",
+    "check_data",
     "csrt",
     "evaluate",
     "fama_macbeth",
@@ -91,6 +96,7 @@ __all__ = [
     "premia_confidence_set",
     "premia_test",
     "rank_test",
+    "read_returns",
     "residual_factor_check",
     "rsquared_test",
     "rsquared_value_test",

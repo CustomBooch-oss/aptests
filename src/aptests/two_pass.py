@@ -304,11 +304,11 @@ def _two_pass(
     if t <= k + 1:
         raise ValueError(f"fama_macbeth needs T > K + 1; got T={t}, K={k}")
     check_lags(lags)
-    check_regressors(f, "factors")
+    check_regressors(f, "factors", factors)
     if weighting == "gls":
         if t <= n:
             raise ValueError(f"GLS weights need T > N to invert the return covariance; got T={t}, N={n}")
-        check_returns(r, "test_assets")
+        check_returns(r, "test_assets", test_assets)
 
     mu_r, rc, fc, v_f, v_f_inv, betas, eps, x, w, xwx_inv, a, gamma = _estimates(f, r, weighting, intercept)
     sigma = eps.T @ eps / t
@@ -390,7 +390,7 @@ def csrt(
     res = fama_macbeth(test_assets, factors, intercept=intercept, dropna=dropna)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, n = r.shape
-    check_returns(r, "test_assets")
+    check_returns(r, "test_assets", test_assets)
     x = np.hstack([np.ones((n, 1)), res.betas]) if intercept else res.betas
     df = n - x.shape[1]
     if df < 1:
@@ -578,8 +578,8 @@ def residual_factor_check(
     the R-squared be read at face value. The share is a descriptive statistic, not a test.
     """
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
-    check_regressors(f, "factors")
-    check_returns(r, "test_assets", joint=False)
+    check_regressors(f, "factors", factors)
+    check_returns(r, "test_assets", test_assets, joint=False)
     t, n = r.shape
     if isinstance(n_components, bool) or not isinstance(n_components, int | np.integer):
         raise TypeError(f"n_components must be an integer, got {type(n_components).__name__}")

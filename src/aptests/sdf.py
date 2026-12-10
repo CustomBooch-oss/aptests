@@ -187,7 +187,7 @@ def hj_distance(
         raise ValueError(
             "prices are all zero, so the SDF m = 0 prices the assets trivially; use gross returns, prices 1"
         )
-    check_regressors(f, "factors")
+    check_regressors(f, "factors", factors)
     centre = f.mean(axis=0)  # fitted on centred factors: a large mean would make the matrices singular
     y = np.hstack([np.ones((t, 1)), f - centre])
     d = r.T @ y / t
@@ -425,12 +425,12 @@ def sdf_gmm(
     if t <= n - p:
         # The pricing errors' covariance then has rank T - 1 < N - P, the J test's degrees of freedom.
         raise ValueError(f"sdf_gmm needs T > N - P for its J test; got T={t}, N={n}, P={p}")
-    check_regressors(f, "factors")
+    check_regressors(f, "factors", factors)
     rc, fc = r - r.mean(axis=0), f - f.mean(axis=0)
     if weighting == "gls":
         if t <= n:
             raise ValueError(f"GLS weights need T > N to invert the return covariance; got T={t}, N={n}")
-        check_returns(r, "test_assets")
+        check_returns(r, "test_assets", test_assets)
     d = rc.T @ fc / t
     x = np.hstack([np.ones((n, 1)), d]) if intercept else d
     if np.linalg.matrix_rank(x / np.abs(x).max(axis=0)) < p:

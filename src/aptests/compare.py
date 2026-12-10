@@ -185,8 +185,8 @@ def sharpe_model_test(
     check_same_index(factors1, factors2, "factors1", "factors2")
     f1, f2 = paired(factors1, factors2, "factors1", "factors2", dropna)
     check_lags(lags)
-    check_regressors(f1, "factors1")
-    check_regressors(f2, "factors2")
+    check_regressors(f1, "factors1", factors1)
+    check_regressors(f2, "factors2", factors2)
     larger, extra = _nesting(f1, f2, "Sharpe ratio")
     if larger:
         big, small = (f2, f1) if larger == 2 else (f1, f2)

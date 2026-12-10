@@ -1,0 +1,487 @@
+"""Return panels before a test: reading CSV files, matching dates, and checking the data."""
+
+from __future__ import annotations
+
+import codecs
+import csv
+import io
+import os
+import re
+import warnings
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+from numpy.typing import ArrayLike
+
+from ._common import (
+    Array,
+    Result,
+    _columns,
+    _listed,
+    check_assets,
+    check_regressors,
+    column_names,
+    pandas_module,
+    same_periods,
+)
+from .bayes import bayes_alpha_test
+from .identification import beta_test, premia_test, rank_test
+from .sdf import hj_distance, hj_factor_selection, sdf_gmm
+from .spanning import alphas, grs, huberman_kandel, kempf_memmel, pesaran_yamagata, step_down
+from .supervised import omitted_factor_check, supervised_pca
+from .three_pass import giglio_xiu
+from .two_pass import csrt, fama_macbeth, residual_factor_check, rsquared_value_test, traded_premia_test
+
+__all__ = ["DataCheckResult", "align", "check_data", "read_returns"]
+
+# Kenneth French's files code a missing return as -99.99 or -999; neither is a possible return.
+MISSING_CODES = (-99.99, -999.0)
+
+
+def _first_table(lines: list[str], sep: str) -> list[str]:
+    """The header and rows of the first table: the first run of two or more non-blank lines with the
+    same number (at least two) of fields. Notes above it and further tables below it (such as the
+    annual table in French's files) are left out."""
+    block: list[str] = []
+    width = 0
+    for line in lines:
+        if not line.strip(sep + " \t\r"):  # blank lines, and the empty rows spreadsheets add
+            continue
+        n = len(next(csv.reader([line], delimiter=sep)))  # a quoted name may hold the separator
+        if block and n == width:
+            block.append(line)
+            continue
+        first = line.split(sep)[0].strip()
+        # A dated row shorter than the table is a broken row, not the start of another table.
+        if block and n < width and re.fullmatch(r"[\d/.-]+", first):
+            raise ValueError(
+                f"the row for {first} has {n} fields but the header has {width}; "
+                f"write a missing value as an empty field ({sep}{sep})"
+            )
+        if len(block) > 1:
+            break
+        block, width = ([line], n) if n >= 2 else ([], 0)
+    return block if len(block) > 1 else []
+
+
+def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
+    """Parse dates: YYYYMM, YYYYMMDD and YYYY as French writes them, else any date pandas reads."""
+    if index.isna().any():
+        raise ValueError(f"{path}: the date is missing in data row {int(index.isna().argmax()) + 1}")
+    text = pd.Index(index).astype(str).str.strip()
+    formats = {r"\d{6}": "%Y%m", r"\d{8}": "%Y%m%d", r"\d{4}": "%Y"}
+    fmt = next((f for pattern, f in formats.items() if text.str.fullmatch(pattern).all()), None)
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # pandas warns when it has to guess the format
+            if fmt is None and text.str.fullmatch(r"-?\d+").all():  # row numbers, not dates
+                raise ValueError
+            return pd.DatetimeIndex(pd.to_datetime(text, format=fmt))
+    except (ValueError, TypeError):
+        raise ValueError(
+            f"{path}: cannot read the dates in the {where} (first value {text[0]!r}); "
+            "write them as YYYYMM, YYYY-MM-DD or similar"
+        ) from None
+
+
+def read_table(pd: Any, path: str) -> tuple[Any, int]:
+    """The first table of a CSV file as numbers indexed by date, and how many missing codes it held.
+
+    The separator may be a comma, or a semicolon or a tab (the decimal mark is then a comma if any
+    number has one, as in European spreadsheet exports).
+    """
+    if os.path.isdir(path):
+        raise ValueError(f"{path} is a folder, not a CSV file")
+    with open(path, "rb") as fh:
+        raw = fh.read()
+    if raw.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):  # Excel's "Unicode text"
+        content = raw.decode("utf-16")
+    else:
+        try:
+            content = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:  # older Windows exports
+            content = raw.decode("cp1252", errors="replace")
+    if re.search(r"[\x00-\x08\x0e-\x1f]", content):
+        raise ValueError(f"{path} is not a text CSV file (if it is a spreadsheet, save it as CSV)")
+    lines = content.splitlines()
+    sample = [line for line in lines[:200] if line.strip()]
+    # Commas may be decimal marks or in a note, so a semicolon or tab on most lines is the separator.
+    sep = next((s for s in (";", "\t") if sum(s in line for line in sample) > len(sample) / 2), ",")
+    try:
+        table = _first_table(lines, sep)
+    except ValueError as exc:
+        raise ValueError(f"{path}: {exc}") from None
+    if not table:
+        raise ValueError(f"{path}: no table found (a header line, then one line per date)")
+    if re.search(r"\d", table[0].split(sep)[0]):
+        raise ValueError(f"{path}: the first line starts with a date, not column names; add a header line")
+    frame = pd.read_csv(
+        io.StringIO("\n".join(table)),
+        sep=sep,
+        decimal="," if sep != "," and re.search(r"\d,\d", "\n".join(table[1:])) else ".",
+        index_col=0,
+        skipinitialspace=True,
+        na_values=["", "NA", "NaN", "nan", ".", "-"],
+    )
+    unnamed = [c for c in frame.columns if str(c).startswith("Unnamed: ") and frame[c].isna().all()]
+    frame = frame.drop(columns=unnamed)  # from a separator at the end of every line
+    frame.columns = [str(c).strip() for c in frame.columns]
+    text = [c for c in frame.columns if not pd.api.types.is_numeric_dtype(frame[c])]
+    if text:
+        raise ValueError(
+            f"{path}: column(s) {', '.join(map(repr, text))} are not numbers; the first column "
+            "must hold the dates and every other column one return series"
+        )
+    frame.index = _dates(pd, frame.index, path)
+    codes = frame.isin(MISSING_CODES)
+    return frame.mask(codes), int(codes.to_numpy().sum())
+
+
+def read_returns(path: str | os.PathLike[str], *, percent: bool = False) -> Any:
+    """Read a CSV file of returns into a pandas DataFrame indexed by date (needs pandas).
+
+    The first column holds the dates and every other column one return series. The file may be one
+    of Kenneth French's as downloaded, or a spreadsheet export: notes above the table and further
+    tables below it (such as his annual returns) are skipped, the separator may be a comma, a
+    semicolon or a tab, decimal commas are understood, and dates may be written YYYYMM, YYYYMMDD,
+    YYYY or in any form pandas reads. His codes for a missing return, -99.99 and -999, become NaN.
+
+    With ``percent`` the numbers are divided by 100, so that 1.5 becomes 0.015: aptests takes
+    returns in decimals, and French's files are in percent.
+    """
+    frame, _ = read_table(pandas_module("read_returns"), os.fspath(path))
+    return frame / 100 if percent else frame
+
+
+def _has_dates(x: Any) -> bool:
+    """Whether ``x`` is a pandas object whose index is not just row numbers, or a Polars frame with
+    a date column."""
+    if hasattr(x, "iloc"):
+        kind = type(x.index).__name__
+        return kind in ("DatetimeIndex", "PeriodIndex") or (kind == "Index" and len(x) > 0)
+    return len(_date_columns(x)) > 0
+
+
+def _date_columns(x: Any) -> list[str]:
+    schema: Any = getattr(x, "schema", None)
+    if not hasattr(schema, "items"):
+        return []
+    return [str(n) for n, t in schema.items() if str(t).startswith("Date")]  # Date or Datetime
+
+
+def _by_date(pd: Any, x: Any, name: str) -> Any:
+    """``x`` as a pandas object with a DatetimeIndex."""
+    if not hasattr(x, "iloc"):
+        dates = _date_columns(x)
+        if len(dates) != 1:
+            found = f"{len(dates)} date columns" if dates else "no dates"
+            raise TypeError(
+                f"{name} has {found}; give a pandas object with the dates in its index, or a Polars "
+                "frame with one date column"
+            )
+        out = pd.DataFrame({c: x[c].to_numpy() for c in x.columns if c != dates[0]})
+        index = pd.DatetimeIndex(x[dates[0]].to_numpy())
+    else:
+        out, index = x.copy(), x.index
+        if isinstance(index, pd.PeriodIndex):
+            index = index.to_timestamp(how="end")
+        elif isinstance(index, pd.RangeIndex):
+            raise TypeError(f"{name} has row numbers in its index; put the dates there (set_index)")
+        elif not isinstance(index, pd.DatetimeIndex):
+            index = _dates(pd, index, name, "index")
+    if index.hasnans:
+        raise ValueError(f"{name}: the date is missing in row {int(index.isna().argmax())}")
+    out.index = index.tz_localize(None)
+    return out
+
+
+def match_dates(pd: Any, panels: Sequence[Any], names: Sequence[str]) -> list[Any]:
+    """Match the rows of panels with a DatetimeIndex: by month when every panel has at most one row
+    per month (so month-end and month-start dates match), otherwise by day. Rows are sorted."""
+    gaps = [p.index.unique().sort_values().to_series().diff().median() / pd.Timedelta(days=1) for p in panels]
+    short, long = int(np.argmin(gaps)), int(np.argmax(gaps))
+    if min(map(len, panels)) > 2 and gaps[long] > 1.5 * gaps[short]:
+        raise ValueError(
+            f"the panels have different frequencies: dates in {names[short]} are typically "
+            f"{gaps[short]:.0f} days apart, in {names[long]} {gaps[long]:.0f} days; give all at the same "
+            "frequency (if dates are day-first, such as 31/01/2000, write them as YYYY-MM-DD)"
+        )
+    monthly = all(p.index.to_period("M").is_unique for p in panels)
+    out = []
+    for panel, name in zip(panels, names, strict=True):
+        panel = panel.copy()
+        panel.index = panel.index.to_period("M") if monthly else panel.index.normalize()
+        dup = panel.index[panel.index.duplicated()]
+        if len(dup):
+            raise ValueError(f"{name}: date {str(dup[0]).split()[0]} appears more than once")
+        out.append(panel.sort_index())
+    dates = out[0].index
+    for panel in out[1:]:
+        dates = dates.intersection(panel.index)
+    if len(dates) == 0:
+        spans = [
+            f"{n} runs {_day(p.index[0])} to {_day(p.index[-1])}" for p, n in zip(out, names, strict=True)
+        ]
+        raise ValueError(f"the panels share no dates: {', '.join(spans)}")
+    return [p.loc[dates] for p in out]
+
+
+def _day(date: Any) -> str:
+    return str(date).split()[0]
+
+
+def align(*panels: Any) -> tuple[Any, ...]:
+    """Match the rows of two or more return panels by date, keeping the dates that all of them have.
+
+    Every other function pairs row t of one panel with row t of the next, so panels from different
+    sources go through ``align`` first:
+
+    ``portfolios, factors = align(portfolios, factors)``
+
+    Each panel is a pandas DataFrame or Series with the dates in its index, or a Polars frame with
+    one date column. Monthly data (at most one row per month in every panel) are matched by month,
+    so dates at the start and at the end of a month match; other data are matched by day.
+
+    Returns the panels in the order given as pandas objects (needs pandas) with the same index,
+    sorted by date. Values are not changed and missing ones are kept. Repeated dates, panels without
+    a common date and panels of different frequencies are refused.
+    """
+    if len(panels) < 2:
+        raise ValueError("align needs at least two panels")
+    pd = pandas_module("align")
+    names = [f"panel {i + 1}" for i in range(len(panels))]
+    return tuple(match_dates(pd, [_by_date(pd, p, n) for p, n in zip(panels, names, strict=True)], names))
+
+
+# What check_data tries: every function that needs only test assets and factors.
+_FUNCTIONS: dict[str, Callable[[Any, Any], object]] = {
+    "alphas": lambda r, f: alphas(r, f, dropna=True),
+    "grs": lambda r, f: grs(r, f, dropna=True),
+    "csrt": lambda r, f: csrt(r, f, dropna=True),
+    "pesaran_yamagata": lambda r, f: pesaran_yamagata(r, f, dropna=True),
+    "bayes_alpha_test": lambda r, f: bayes_alpha_test(r, f, dropna=True),
+    "step_down": lambda r, f: step_down(r, f, dropna=True),
+    "huberman_kandel": lambda r, f: huberman_kandel(r, f, dropna=True),
+    "kempf_memmel": lambda r, f: kempf_memmel(r, f, dropna=True),
+    "beta_test": lambda r, f: beta_test(r, f, dropna=True),
+    "rank_test": lambda r, f: rank_test(r, f, dropna=True),
+    "premia_test": lambda r, f: premia_test(r, f, np.zeros(f.shape[1]), dropna=True),
+    "fama_macbeth": lambda r, f: fama_macbeth(r, f, dropna=True),
+    "rsquared_value_test": lambda r, f: rsquared_value_test(r, f, dropna=True),
+    "traded_premia_test": lambda r, f: traded_premia_test(r, f, dropna=True),
+    "residual_factor_check": lambda r, f: residual_factor_check(r, f, dropna=True),
+    "giglio_xiu": lambda r, f: giglio_xiu(r, f, dropna=True),
+    "supervised_pca": lambda r, f: supervised_pca(r, f, dropna=True),
+    "omitted_factor_check": lambda r, f: omitted_factor_check(r, f, dropna=True),
+    "sdf_gmm": lambda r, f: sdf_gmm(r, f, dropna=True),
+    "hj_distance": lambda r, f: hj_distance(r + 1, f, dropna=True),
+    "hj_factor_selection": lambda r, f: hj_factor_selection(r + 1, f, dropna=True),
+}
+
+
+@dataclass(frozen=True)
+class DataCheckResult(Result):
+    """What ``check_data`` found.
+
+    ``issues`` lists the problems in words and is empty when there are none (``ok`` is then true).
+    ``refused`` maps the name of each function that cannot run on these data, with its default
+    options, to its reason, such as too few periods for the number of test assets.
+
+    ``nobs`` counts the periods in both panels and ``n_complete`` those without a missing value, the
+    ones ``dropna=True`` would keep. ``start`` and ``end`` are the first and last date (``None`` for
+    data without dates). The arrays have one entry per column, the test assets and then the factors,
+    in the order of ``names``: ``missing`` values, ``missing_alone`` (the periods in which no other
+    column is missing, so the periods to be gained by leaving the column out), ``means`` and
+    ``volatilities`` (standard deviations) of the values present.
+    """
+
+    nobs: int
+    n_complete: int
+    n_assets: int
+    n_factors: int
+    start: str | None
+    end: str | None
+    names: list[str]
+    missing: Array
+    missing_alone: Array
+    means: Array
+    volatilities: Array
+    issues: tuple[str, ...]
+    refused: dict[str, str]
+
+    @property
+    def ok(self) -> bool:
+        """Whether no problem was found."""
+        return not self.issues
+
+    def to_frame(self) -> Any:
+        """One row per column of the data as a pandas DataFrame (needs pandas)."""
+        return pandas_module().DataFrame(
+            {
+                "panel": ["test_assets"] * self.n_assets + ["factors"] * self.n_factors,
+                "means": self.means,
+                "volatilities": self.volatilities,
+                "missing": self.missing,
+                "missing_alone": self.missing_alone,
+            },
+            index=self.names,
+        )
+
+    def summary(self) -> str:
+        """The size of the sample, the issues and the functions that cannot run, as text."""
+        dates = f", {self.start} to {self.end}" if self.start else ""
+        lines = [
+            f"{self.n_assets} test asset{'s' * (self.n_assets != 1)}, {self.n_factors} "
+            f"factor{'s' * (self.n_factors != 1)}, {self.nobs} periods{dates}; "
+            f"{self.n_complete} without missing values",
+            "Issues:" if self.issues else "No issues found.",
+            *(f"- {issue}" for issue in self.issues),
+        ]
+        if self.refused:
+            lines.append("Functions that cannot run on these data:")
+            reasons = dict.fromkeys(self.refused.values())
+            lines += [
+                f"- {', '.join(n for n, why in self.refused.items() if why == reason)}: {reason}"
+                for reason in reasons
+            ]
+        return "\n".join(lines)
+
+
+def _unit_issues(x: Array, name: str, source: Any) -> list[str]:
+    """Columns that look like percent or gross returns. A median absolute return above 0.2 per
+    period is not plausible for decimals, and gross returns are positive and centred on 1."""
+    percent: list[int] = []
+    gross: list[int] = []
+    for j in range(x.shape[1]):
+        v = x[np.isfinite(x[:, j]), j]
+        if len(v) and np.median(np.abs(v)) > 0.2:
+            (gross if v.min() > 0 and 0.8 < np.median(v) < 1.25 else percent).append(j)
+    out = []
+    for cols, what in [
+        (gross, "gross returns (around 1); only hj_distance and its relatives take those, as test assets"),
+        (percent, "percent, not decimals (median absolute value above 0.2); divide returns by 100"),
+    ]:
+        if cols:
+            label = (
+                "every column looks"
+                if len(cols) == x.shape[1]
+                else (
+                    f"column{'s' * (len(cols) > 1)} {_listed(_columns(source, x.shape[1], cols))} "
+                    f"look{'s' * (len(cols) == 1)}"
+                )
+            )
+            out.append(f"{name}: {label} like {what}")
+    return out
+
+
+def _date_issues(index: Any) -> list[str]:
+    """Dates out of order, repeated or with gaps in a DatetimeIndex."""
+    out = []
+    if not index.is_monotonic_increasing:
+        out.append("the dates are not in order, which Newey-West lags and block bootstraps need; sort them")
+    if index.has_duplicates:
+        out.append(f"date {_day(index[index.duplicated()][0])} appears more than once")
+    days = np.diff(index.unique().sort_values().to_numpy()) / np.timedelta64(1, "D")
+    if len(days) > 1:
+        gaps = np.flatnonzero((days > 1.5 * np.median(days)) & (days > 10))
+        if len(gaps):
+            first = _day(index.unique().sort_values()[gaps[0]])
+            out.append(f"{len(gaps)} gap{'s' * (len(gaps) > 1)} in the dates, the first after {first}")
+    return out
+
+
+def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
+    """Look for common problems in the data before any test is run.
+
+    The check covers dates that differ, repeat or have gaps, missing values and what they would
+    cost with ``dropna=True``, returns that look like percent or gross returns, constant or
+    collinear columns, and the functions that cannot run, for example because there are too few
+    periods for the number of test assets. The functions are tried on the data, so their own checks
+    decide, but their results are not shown. Nothing is changed and no problem raises an error or a
+    warning: read ``issues`` and ``refused``, or print the result.
+
+    Panels with dates (see ``align``) are matched by date first, and a difference between their
+    dates is an issue. Panels that cannot be paired at all, with no common date or with different
+    numbers of rows and no dates, raise an error.
+
+    An issue is something to look at, not always a mistake: a macroeconomic factor, for example,
+    need not be a return in decimals.
+    """
+    r_in: Any = test_assets
+    f_in: Any = factors
+    issues: list[str] = []
+    start = end = None
+    if _has_dates(r_in) and _has_dates(f_in):
+        pd = pandas_module("check_data with dated panels")
+        names = ("test_assets", "factors")
+        dated = [_by_date(pd, x, n) for x, n in zip((r_in, f_in), names, strict=True)]
+        if dated[0].index.equals(dated[1].index):
+            r_in, f_in = dated
+            issues += _date_issues(r_in.index)
+        else:
+            r_in, f_in = match_dates(pd, dated, names)
+            lost = [len(x) - len(r_in) for x in dated]
+            issues.append(
+                f"the dates differ ({lost[0]} of {len(dated[0])} in test_assets and {lost[1]} of "
+                f"{len(dated[1])} in factors are not in both); call align(test_assets, factors) first"
+            )
+            index = r_in.index
+            issues += _date_issues(index.to_timestamp() if hasattr(index, "to_timestamp") else index)
+        start, end = _day(min(r_in.index)), _day(max(r_in.index))
+    r, f = same_periods(r_in, f_in, "test_assets", "factors")
+    (t, n), k = r.shape, f.shape[1]
+    # Frames keep their column names for the messages; anything else is tried as an array.
+    r_in, f_in = (x.to_frame() if hasattr(x, "to_frame") else x for x in (r_in, f_in))
+    r_in, f_in = (x if hasattr(x, "columns") else a for x, a in ((r_in, r), (f_in, f)))
+
+    x = np.hstack([r, f])
+    bad = ~np.isfinite(x)
+    missing = bad.sum(axis=0)
+    alone = (bad & (bad.sum(axis=1) == 1)[:, None]).sum(axis=0)
+    complete = ~bad.any(axis=1)
+    kept = int(complete.sum())
+    if kept < t:
+        text = f"missing values: dropna=True would keep {kept} of {t} periods"
+        worst = int(np.argmax(alone))
+        if alone[worst] > 1:
+            panel, source, j = ("test_assets", r_in, worst) if worst < n else ("factors", f_in, worst - n)
+            label = _columns(source, n if worst < n else k, [j])[0]
+            text += f"; {kept + int(alone[worst])} without {panel} column {label}"
+        issues.append(text)
+    issues += _unit_issues(r, "test_assets", r_in) + _unit_issues(f, "factors", f_in)
+
+    refused: dict[str, str] = {}
+    if kept > 1:
+        rc, fc = r[complete], f[complete]
+        checks: list[Callable[[], None]] = [lambda: check_regressors(fc, "factors", f_in)]
+        if kept > k + 2:  # otherwise the factors fit any series exactly
+            joint = kept > n + k + 1
+            checks.append(lambda: check_assets(fc, rc, "test_assets", "factors", r_in, joint=joint))
+        for check in checks:
+            try:
+                check()
+            except ValueError as exc:
+                issues.append(str(exc))
+        for name, function in _FUNCTIONS.items():
+            try:
+                function(r_in, f_in)
+            except ValueError as exc:
+                refused[name] = str(exc)
+    values = [x[~bad[:, j], j] for j in range(n + k)]
+    return DataCheckResult(
+        nobs=t,
+        n_complete=kept,
+        n_assets=n,
+        n_factors=k,
+        start=start,
+        end=end,
+        names=[*column_names(r_in, n, "asset"), *column_names(f_in, k, "factor")],
+        missing=missing,
+        missing_alone=alone,
+        means=np.array([v.mean() if len(v) else np.nan for v in values]),
+        volatilities=np.array([v.std(ddof=1) if len(v) > 1 else np.nan for v in values]),
+        issues=tuple(issues),
+        refused=refused,
+    )

@@ -160,8 +160,8 @@ def beta_test(
             raise ValueError(f"test_assets columns 0 and {i + 1} are the same, up to a constant")
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     _check(t, k, n, "beta_test")
-    check_regressors(f, "factors")
-    check_assets(f, r, "test_assets", "factors")
+    check_regressors(f, "factors", factors)
+    check_assets(f, r, "test_assets", "factors", test_assets)
     names = column_names(factors, k, "factor")
     label, hypothesis = (
         ("beta test", "beta = 0") if null == "zero" else ("equal-beta test", "beta_1 = ... = beta_N")
@@ -276,9 +276,9 @@ def rank_test(
     check_lags(lags)
     _bootstrap.check_draws(bootstrap)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
-    check_regressors(f, "factors")
+    check_regressors(f, "factors", factors)
     if r.shape[0] > r.shape[1] + f.shape[1] + 1:
-        check_assets(f, r, "test_assets", "factors")
+        check_assets(f, r, "test_assets", "factors", test_assets)
     if intercept:
         if r.shape[1] < 2:
             raise ValueError("rank_test with intercept=True needs at least two test assets")
@@ -441,9 +441,9 @@ def _premia_inputs(
     factors: ArrayLike, test_assets: ArrayLike, intercept: bool, dropna: bool, method: str
 ) -> tuple[Array, Array, int]:
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
-    check_regressors(f, "factors")
+    check_regressors(f, "factors", factors)
     if r.shape[0] > r.shape[1]:
-        check_returns(r, "test_assets")
+        check_returns(r, "test_assets", test_assets)
     if intercept:
         if r.shape[1] < 2:
             raise ValueError("premia tests with intercept=True need at least two test assets")
@@ -452,7 +452,7 @@ def _premia_inputs(
     _check(t, k, n, "premia_test")
     if method != "ar":  # they invert the residual covariance, which is singular for spanned assets
         try:
-            check_assets(f, r, "test_assets", "factors")
+            check_assets(f, r, "test_assets", "factors", test_assets)
         except ValueError as exc:
             raise ValueError(
                 f"method={method!r} cannot use test assets that the factors span, such as the factors "

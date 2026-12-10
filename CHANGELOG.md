@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.0 (unreleased)
+
+Added:
+
+- `align`: matches two or more panels by date, pandas objects with a date index or Polars frames with a date column. Monthly data are matched by month, so month-start and month-end dates match.
+- `read_returns`: reads a CSV file of returns, such as Kenneth French's as downloaded, with the reader of `aptests report`.
+- `check_data` and `DataCheckResult`: gaps in the dates, missing values and the periods `dropna=True` would cost, returns that look like percent or gross returns, constant and collinear columns, and the functions that cannot run on the data, with the reason. `aptests check` does the same on CSV files.
+
+Changed (error messages only):
+
+- Errors about missing values, constant columns and collinear columns name the columns, by their names where the input has them.
+
 ## 1.2.0 (2026-12-10)
 
 Added:
