@@ -1,0 +1,180 @@
+{
+ "_provenance": {
+  "supervised_pca": {
+   "source": "SPCA_cv.m in WF_Simu.zip, https://dachxiu.chicagobooth.edu/download/WF_Simu.zip (Giglio, Xiu and Zhang 2025)",
+   "sha256": {
+    "SPCA_cv.m": "891bf00c686013d9512f14cc69b0bcc1ff0433e2c2e3204c15f234eb9f364c5a"
+   },
+   "note": "SPCA_cv.m keeps one asset more than its tuning parameter; it was set to selected - 1"
+  },
+  "premia_test": {
+   "source": "CAPM_FAR.m and CAPM_GLS_LM.m, https://doi.org/10.5281/zenodo.14025673 (Kleibergen and Zhan 2025, CC BY 4.0)",
+   "sha256": {
+    "CAPM_FAR.m": "ee26c2a0bcbebf283902a998ebc6931d3b01e3eca961b6f2819b407b6c1fe3b2",
+    "CAPM_GLS_LM.m": "3ec344914296300664fd5445616ed6a7d72f1d9ff6b5b38e915725a1a4346720"
+   }
+  },
+  "how": "computed by a line-by-line transcription to Python, not by running the files in MATLAB; the transcription is not distributed, because SPCA_cv.m has no licence",
+  "python": "3.12.16",
+  "numpy": "2.5.5",
+  "date": "2026-12-10"
+ },
+ "supervised_pca": [
+  {
+   "seed": 1,
+   "t": 240,
+   "n": 60,
+   "k": 1,
+   "p": 1,
+   "selected": 12,
+   "lags": 0,
+   "premia": [
+    0.0016164230788202666
+   ],
+   "variance": [
+    2.12366831298595e-05
+   ],
+   "sdf_weights_first_5": [
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    -0.05127483460610064
+   ]
+  },
+  {
+   "seed": 1,
+   "t": 240,
+   "n": 60,
+   "k": 1,
+   "p": 3,
+   "selected": 30,
+   "lags": 4,
+   "premia": [
+    0.0008541849588795757
+   ],
+   "variance": [
+    2.505814304489887e-05
+   ],
+   "sdf_weights_first_5": [
+    -0.0015233807050475396,
+    0.0,
+    -0.0010729521702132275,
+    0.0,
+    -0.02925219509025479
+   ]
+  },
+  {
+   "seed": 2,
+   "t": 120,
+   "n": 200,
+   "k": 2,
+   "p": 3,
+   "selected": 40,
+   "lags": 0,
+   "premia": [
+    -0.00474332441343613,
+    0.0020886025413936727
+   ],
+   "variance": [
+    2.075928591924577e-05,
+    1.749046016707671e-05
+   ],
+   "sdf_weights_first_5": [
+    0.0,
+    0.0,
+    0.029969689079969275,
+    0.028308629758487035,
+    0.03166647468296821
+   ]
+  },
+  {
+   "seed": 2,
+   "t": 120,
+   "n": 200,
+   "k": 2,
+   "p": 5,
+   "selected": 100,
+   "lags": 4,
+   "premia": [
+    -0.0038111218381144227,
+    0.0030757488592138118
+   ],
+   "variance": [
+    2.0442077945717536e-05,
+    1.9050622130837365e-05
+   ],
+   "sdf_weights_first_5": [
+    0.09288987233386857,
+    -0.1051340256426275,
+    0.105669388576935,
+    0.22970114470623437,
+    -0.075697904808393
+   ]
+  },
+  {
+   "seed": 3,
+   "t": 300,
+   "n": 40,
+   "k": 3,
+   "p": 4,
+   "selected": 40,
+   "lags": 2,
+   "premia": [
+    0.0018930594332231651,
+    0.011022070761942906,
+    0.0026343589754174138
+   ],
+   "variance": [
+    5.617651278983663e-06,
+    1.5139141795351314e-05,
+    3.752995757095348e-06
+   ],
+   "sdf_weights_first_5": [
+    0.235028429748868,
+    -0.005905625528845326,
+    0.39803338585552583,
+    0.2636204550743986,
+    0.06580050583324606
+   ]
+  }
+ ],
+ "premia_test": [
+  {
+   "seed": 4,
+   "t": 120,
+   "n": 10,
+   "k": 1,
+   "premia": [
+    0.004
+   ],
+   "far": 4.532782058753473,
+   "gls_lm": 1.503115413287892
+  },
+  {
+   "seed": 5,
+   "t": 300,
+   "n": 25,
+   "k": 2,
+   "premia": [
+    0.006,
+    -0.002
+   ],
+   "far": 33.81652815644275,
+   "gls_lm": 5.301991099675111
+  },
+  {
+   "seed": 6,
+   "t": 600,
+   "n": 12,
+   "k": 3,
+   "premia": [
+    0.005,
+    0.001,
+    0.003
+   ],
+   "far": 36.55771133224917,
+   "gls_lm": 25.95612350569557
+  }
+ ]
+}

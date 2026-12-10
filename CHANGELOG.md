@@ -11,6 +11,7 @@ Added:
 - `to_frame()` on `HJResult`, `SDFResult` and `ThreePassResult`: the estimates, standard errors and t-statistics as a pandas DataFrame labelled by name, as `TwoPassResult` already had.
 - `Evaluation.lags`, the `lags` the report was run with.
 - The validation page is now organised in chapters by kind of method, with tables of size and power from 10,000 simulated samples, including new ones for the alpha tests, `csrt`, `beta_test`, `rank_test` and `pesaran_yamagata` (`alpha_and_beta_rates` in scripts/validation.py).
+- New outside checks: `supervised_pca` equals the MATLAB code of Giglio, Xiu and Zhang, and the `"grs_far"` and `"gls_lm"` methods of `premia_test` that of Kleibergen and Zhan (Zenodo 14025673), both transcribed to Python line by line; with `factor_means="estimated"` those two methods agree with the general GMM of statsmodels in large samples (validation page).
 
 Changed (printed text only; no number changes):
 
