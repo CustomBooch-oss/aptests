@@ -55,6 +55,8 @@ print(apt.check_data(portfolios, factors))
 - **`align(portfolios, factors, ...)`** keeps the dates that every panel has, in order. Monthly data are matched by month, so month-start and month-end dates match. It takes pandas objects with the dates in the index and Polars frames with a date column, and returns pandas objects.
 - **`check_data(portfolios, factors)`** looks for gaps in the dates, missing values, suspicious units and constant or collinear columns, and lists the functions that cannot run on the data, with the reason. In the example it reports that `dropna=True` would keep 120 of 168 periods, and all 168 without column `C`. `result.issues` holds the findings, and `result.to_frame()` the mean, volatility and missing values of each column.
 
+[From raw files to a checked result](from-raw-files.md) goes through these steps, the tests and the tables on one example.
+
 ## Your first test
 
 ```python

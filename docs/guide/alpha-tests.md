@@ -84,6 +84,23 @@ print(apt.pesaran_yamagata(stocks + 0.004, factors).pvalue)  # 0.4% a month of a
 
 `threshold_p` (default 0.05) controls which residual correlations count when estimating cross-sectional dependence; `None` keeps them all. The default matches the R package spantest.
 
+## Are the residuals correlated across assets? `pesaran_cd`
+
+`pesaran_cd` adds up the correlations between the residuals of all pairs of assets (Pesaran 2021):
+
+\[ CD = \sqrt{\frac{2T}{N(N-1)}} \sum_{i<j} \hat\rho_{ij}, \]
+
+which is standard normal when the residuals are not correlated across assets. A large value means that the assets share something the factors leave out.
+
+```python
+print(apt.pesaran_cd(stocks, factors))
+print(apt.pesaran_cd(stocks, factors[:, :1]))  # without the second factor: rejected
+```
+
+It works when \(N\) exceeds \(T\). In 10,000 simulated samples it rejected independent residuals 4.6% to 6.2% of the time at the 5% level. The correlations are added with their signs, so a missing factor on which some assets load positively and others negatively can go unnoticed: in the same simulations it found a missing factor with positive loadings at least 92% of the time, and one whose loadings average zero only 4% to 12% of the time. [`residual_factor_check`](fama-macbeth.md#is-a-high-r-squared-real-residual_factor_check) measures what both kinds leave behind.
+
+On French's 25 portfolios the statistic is 135 for the CAPM, 36 for the three-factor model and 21 for the five-factor model: each model leaves less in common, and all leave a great deal.
+
 ## Which to report
 
 - Portfolios, monthly data, \(N\) well below \(T\): **GRS**.

@@ -1,0 +1,105 @@
+# From raw files to a checked result
+
+This page goes from two CSV files to a table of results, with a check after each step. The files are made up here so that the code runs as it stands; with your own files, start at step 1.
+
+```python
+import tempfile
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+import aptests as apt
+
+folder = Path(tempfile.mkdtemp())
+rng = np.random.default_rng(3)
+months = pd.period_range("2000-01", periods=240, freq="M")
+f = 0.005 + 0.04 * rng.standard_normal((240, 3))
+betas = rng.uniform([[0.8], [-0.4], [-0.4]], [[1.2], [1.0], [0.8]], (3, 12))
+r = 0.002 + f @ betas + 0.02 * rng.standard_normal((240, 12))
+r[:90, 4] = np.nan  # one portfolio starts in mid-2007
+factors = pd.DataFrame(f, months.strftime("%Y%m"), ["Mkt-RF", "SMB", "HML"]).assign(RF=0.002)
+portfolios = pd.DataFrame(r, months.to_timestamp("M"), [f"P{j}" for j in range(1, 13)])
+(100 * factors).round(4).to_csv(folder / "factors.csv")  # in percent, dates such as 200001
+(100 * portfolios).round(4).iloc[6:].to_csv(folder / "portfolios.csv")  # month-end dates, six months shorter
+```
+
+## 1. Read the files
+
+```python
+factors = apt.read_returns(folder / "factors.csv", percent=True)
+portfolios = apt.read_returns(folder / "portfolios.csv", percent=True)
+```
+
+`percent=True` divides by 100. Kenneth French's files are read as downloaded, the notes above the table and the further tables below it left out.
+
+## 2. Make excess returns and match the dates
+
+```python
+portfolios, factors = apt.align(portfolios, factors)
+excess = portfolios.sub(factors["RF"], axis=0)
+factors = factors[["Mkt-RF", "SMB", "HML"]]
+print(len(excess), "months")
+```
+
+`align` keeps the months that both files have, here 234. It matches monthly data by month, so `200007` and `2000-07-31` are the same period. Match before subtracting: pandas lines up two different indexes by filling in missing values.
+
+## 3. Check the data
+
+```python
+check = apt.check_data(excess, factors)
+print(check)
+```
+
+The check reports that `P5` has missing values and what they cost: `dropna=True` would keep 150 of the 234 months. It also looks for gaps in the dates, returns in percent, gross returns, constant columns and collinear columns, and says which functions cannot run. An empty `check.issues` means that nothing was found, not that the data are right.
+
+There are three ways to go on with a portfolio that starts late:
+
+| Choice | Keeps | Use it when |
+|---|---|---|
+| leave the portfolio out: `excess.drop(columns="P5")` | all months, fewer assets | the portfolio is not essential |
+| `dropna=True` | all assets, fewer months | the gaps are short; every function takes it |
+| `fama_macbeth(..., unbalanced=True)` | everything | many assets come and go, as stocks do; [only the Fama-MacBeth standard error](guide/fama-macbeth.md#assets-with-missing-returns-unbalancedtrue) |
+
+```python
+assets = excess.drop(columns="P5")
+```
+
+## 4. Test
+
+Choose the lags first. Monthly returns have little autocorrelation, but residuals of portfolios can have some, and `lags="andrews"` [measures it](guide/fama-macbeth.md#choosing-the-lags).
+
+```python
+grs = apt.grs(assets, factors)
+dependence = apt.pesaran_cd(assets, factors)
+identified = apt.rank_test(assets, factors, bootstrap=499, rng=0)
+fm = apt.fama_macbeth(assets, factors, lags="andrews")
+print(fm)
+```
+
+Read them in this order:
+
+1. `identified`: if it does not reject, the premia below may mean nothing. Go to [`premia_test`](guide/identification.md#testing-premia-when-identification-is-weak-premia_test).
+2. `grs`: are the alphas zero?
+3. `dependence`: do the residuals move together? If so, a factor may be missing.
+4. `fm`: the premia, with the misspecification-robust standard errors unless you believe that the model is exactly right.
+
+## 5. Check the result, then make the tables
+
+```python
+everything = apt.fama_macbeth(excess, factors, unbalanced=True)
+print(apt.leave_out(assets, factors).to_frame()[["Mkt-RF", "SMB", "HML", "rsquared"]])
+
+tests = apt.tests_frame(grs, dependence, identified, method="holm")
+premia = fm.to_frame("misspecification_robust", confidence_level=0.95)
+print(tests)
+print(premia)
+```
+
+- `everything` uses `P5` as well: do the premia move?
+- `leave_out` repeats the regression without each portfolio in turn. A premium or an \(R^2\) that changes a lot rests on that portfolio.
+- `tests_frame` puts several tests in one table, here with Holm's adjustment for looking at three of them.
+
+Each result records what it was computed from (`fm.nobs`, `fm.n_dropped`, `fm.lags`), and two results are equal (`==`) when every number in them is, which makes it easy to see whether a change to the data changed the result.
+
+[`evaluate`](getting-started.md#every-check-at-once) runs the alpha, identification and premia tests at once, and [`aptests report`](getting-started.md#from-the-command-line) does the same from the command line. [Which test do I need?](choosing-a-test.md) lists the tests by question.

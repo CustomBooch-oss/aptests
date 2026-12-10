@@ -11,6 +11,7 @@ The null is that every test asset's alpha (intercept on the factors) is zero.
 | Each asset's alpha and t-statistic, and the Fama-French summary statistics | [`alphas`](guide/alpha-tests.md#each-assets-alpha-alphas) |
 | Traded factors, more periods than assets (the usual case) | [`grs`](guide/alpha-tests.md) |
 | Many assets, possibly more than periods (individual stocks) | [`pesaran_yamagata`](guide/alpha-tests.md#many-assets-pesaran-yamagata) |
+| Do the residuals still move together, as if a factor were missing? | [`pesaran_cd`](guide/alpha-tests.md#are-the-residuals-correlated-across-assets-pesaran_cd) |
 | You want the strength of evidence for the model, not a p-value | [`bayes_alpha_test`](guide/bayesian.md) |
 | Non-traded factors (macro, consumption), or the pricing errors of a cross-sectional regression | [`csrt`](guide/fama-macbeth.md#are-the-pricing-errors-zero-csrt) |
 
@@ -41,6 +42,8 @@ First check that the premia are identified: a factor with no betas, or betas tha
 | The model may omit factors, or the factor is measured with noise? | [`giglio_xiu`](guide/fama-macbeth.md#omitted-factors-giglio_xiu), with many test assets |
 | The model may omit factors, and few test assets load on the factor? | [`supervised_pca`](guide/fama-macbeth.md#weak-factors-supervised_pca), with many test assets |
 | Does a model of traded factors miss a priced factor? | [`omitted_factor_check`](guide/fama-macbeth.md#does-the-model-miss-a-factor-omitted_factor_check) |
+| Test assets that start late, end early or have gaps? | [`fama_macbeth(unbalanced=True)`](guide/fama-macbeth.md#assets-with-missing-returns-unbalancedtrue) |
+| Do the premia or the R-squared rest on a few test assets? | [`leave_out`](guide/fama-macbeth.md#do-a-few-assets-drive-the-result-leave_out) |
 | Small-sample intervals for the premia? | `fama_macbeth(bootstrap=999)` and `conf_int("bootstrap")` |
 
 Which `premia_test` method? With i.i.d. returns and a small sample, use the exact versions: `"grs_far"` for the joint test, which keeps its size however weak the betas are. With many test assets, `"gls_lm"` (or `"clr"` for one factor) has more power, because its degrees of freedom are the number of factors, not of assets. With heteroskedastic or autocorrelated returns, use the default `"ar"` with `lags`.
@@ -69,3 +72,7 @@ Use [`sharpe_ratio`](guide/sharpe.md) for each ratio's confidence interval, and 
 ## "I tested many factors or strategies. Which results survive?"
 
 Adjust the p-values with [`adjust_pvalues`](guide/multiple-testing.md): Holm to control the chance of any false positive, Benjamini-Yekutieli to control the share of false discoveries.
+
+## "Which lags?"
+
+With autocorrelated returns use `lags="andrews"`, or `lags="auto"` where it needs more periods than you have; with `bootstrap`, pass a number. The [Fama-MacBeth guide](guide/fama-macbeth.md#choosing-the-lags) compares them.

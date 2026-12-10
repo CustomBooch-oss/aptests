@@ -11,6 +11,8 @@ Asset-pricing tests in Python: the standard checks of a factor model, validated 
 | Do the factors price these portfolios (all alphas zero)? | `grs` (exact F, or robust Wald), `kan_zhou_f1`, `pesaran_yamagata` (many assets, `N` can exceed `T`) |
 | Do the benchmark assets span the test assets' mean-variance frontier? | `huberman_kandel` (exact F, or GMM Wald robust to non-normality), `step_down` (`kan_zhou_f1` then `kan_zhou_f2`), `kempf_memmel` |
 | What are the factor risk premia, with honest standard errors? | `fama_macbeth`: Fama-MacBeth, Shanken, robust and misspecification-robust (Kan-Robotti-Shanken) errors, OLS or GLS, and the standard error of the cross-sectional R-squared; `csrt`: Shanken's cross-sectional test that the pricing errors are zero |
+| Do assets start late, end early or have gaps? Do a few assets drive the premia? | `fama_macbeth(unbalanced=True)` (every return is used; Fama-MacBeth standard errors), `leave_out` (the regression without each asset or group) |
+| Are the model's residuals correlated across assets? | `pesaran_cd` (Pesaran's CD test; `N` can exceed `T`) |
 | Is a factor useless, or are the premia not identified? | `beta_test` (zero or equal betas; exact F, or robust Wald), `rank_test` (Kleibergen-Paap rank test of `[1, B]`), `premia_test`, `premia_interval` and `premia_confidence_set` (Anderson-Rubin-type premia test, valid for weak factors, and Kleibergen's GLS-LM, FM-LM, J and CLR tests with exact small-sample versions) |
 | How do several models compare on the same assets and periods? | `compare_models`: GRS, the Fama-French alpha statistics, Sharpe ratio, cross-sectional R-squared and HJ distance side by side |
 | Which of two models prices the assets better? | `rsquared_test` (cross-sectional R-squared, Kan-Robotti-Shanken), `hj_distance_test` (HJ distance, Kan-Robotti), `sharpe_model_test` (maximum Sharpe ratio of traded factors, Barillas-Kan-Robotti-Shanken); nested or non-nested |
@@ -118,7 +120,7 @@ Fast versions of these checks run in `tests/` on every commit. The full-size sim
 
 - **Independent implementation.** The Fama-MacBeth, Shanken, GMM (Newey-West) and Kan-Robotti-Shanken standard errors of `fama_macbeth`, the standard error of its cross-sectional R-squared, `grs` and the robust `beta_test` equal the values from Julian Thimme's code for "A Skeptical Appraisal of Robust Asset Pricing Tests" (Python version) to about `1e-15`, as do `csrt` (both versions) and `grs(robust=True)` (`scripts/thimme_reference.py` regenerates them from a local copy of that code, which aptests does not include).
 
-- **Automatic lags.** `lags="auto"` gives the same long-run variance as R's `sandwich::lrvar(x, type = "Newey-West", prewhite = FALSE)` to `1e-12`.
+- **Automatic lags.** `lags="auto"` gives the same long-run variance as R's `sandwich::lrvar(x, type = "Newey-West", prewhite = FALSE)` to `1e-12`, and `lags="andrews"` the same as `lrvar(x, type = "Andrews", adjust = FALSE)` to `1e-11` (`scripts/sandwich_reference.R`).
 
 - **R reference.** `grs` and `pesaran_yamagata` match the CRAN package spantest 1.1.3 to about `1e-12` on five datasets (`scripts/spantest_reference.R` regenerates the values; no spantest code is used).
 - **Exact null distributions.** With i.i.d. normal residuals and `T = 20`, the p-values of `kan_zhou_f1`, `kan_zhou_f2`, `huberman_kandel` and `kempf_memmel` are uniform under the null (Kolmogorov-Smirnov), as exact F tests must be.

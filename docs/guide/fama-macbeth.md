@@ -47,8 +47,71 @@ On the Fama-French 25 portfolios with the three-factor model, the market premium
 
 - `weighting="gls"` uses \(W = \hat V_R^{-1}\), the inverse sample covariance of returns. GLS estimates are more efficient when the model is right and more sensitive to misspecification. The robust errors account for \(W\) being estimated.
 - `intercept=False` drops the zero-beta rate. Use it with excess returns when the model implies a zero intercept.
-- `lags` sets Newey-West lags for the two robust covariances. `lags="auto"` picks them by the Newey and West (1994) rule, as R's `sandwich::bwNeweyWest` does without prewhitening; every function with `lags` accepts it, except with `bootstrap`.
+- `lags` sets Newey-West lags for the two robust covariances: a number, `"auto"` or `"andrews"` (see [below](#choosing-the-lags)).
+- `unbalanced=True` is for test assets with missing returns (see [below](#assets-with-missing-returns-unbalancedtrue)).
 - `bootstrap=999` (with an `rng`) re-estimates the premia on 999 resamples of the periods, returns and factors together (in blocks of `lags + 1`), as Burnside (2011) does. It adds a fifth standard-error type, `"bootstrap"`, and `res.conf_int("bootstrap")` gives percentile intervals; the draws are in `res.bootstrap_draws`. In 400 simulations the 95% percentile intervals covered the true premium 97% of the time with \(T = 120\) and 95% with \(T = 600\).
+
+## Choosing the lags
+
+Every function with `lags` takes the same values:
+
+| `lags` | What it does |
+|---|---|
+| `0` (default) | robust to heteroskedasticity, not to autocorrelation |
+| a number | Newey-West with that many lags |
+| `"auto"` | Newey-West with the number of lags chosen by the Newey and West (1994) rule, as R's `sandwich::bwNeweyWest` does without prewhitening; the result's `lags` holds the number |
+| `"andrews"` | a first-order vector autoregression takes out most of the autocorrelation (prewhitening), and the quadratic-spectral kernel with Andrews' (1991) automatic bandwidth handles the rest (Andrews and Monahan 1992); equal to R's `sandwich::lrvar(type = "Andrews", adjust = FALSE)` |
+
+Newey-West standard errors are too small when the autocorrelation is strong. In simulations with ten assets, 600 months and residuals with first-order autocorrelation 0.5, t-tests of a true zero alpha rejected this often at the 5% level (10,000 samples):
+
+| `lags=0` | `lags=4` | `lags="auto"` | `lags="andrews"` |
+|---|---|---|---|
+| 25.8% | 9.6% | 7.5% | 5.5% |
+
+`"andrews"` fits an autoregression to all the moments of a test, so it needs more periods than moments and raises an error otherwise. No choice of lags repairs a joint test of many assets in a short sample: the robust `grs` still rejected 12% of the time in this design, and 49% with 120 months. Neither `"auto"` nor `"andrews"` works with `bootstrap`, which needs a number: its blocks are `lags + 1` periods long.
+
+## Assets with missing returns: `unbalanced=True`
+
+By default every asset must have a return in every period, and `dropna=True` drops the periods in which any is missing. With stocks, or portfolios that start at different dates, that can leave very little. `unbalanced=True` uses every return there is:
+
+```python
+import numpy as np
+import aptests as apt
+
+rng = np.random.default_rng(4)
+two_factors = 0.005 + 0.04 * rng.standard_normal((240, 2))
+stocks = two_factors @ rng.uniform(0.3, 1.7, (2, 50)) + 0.06 * rng.standard_normal((240, 50))
+stocks[:120, ::2] = np.nan  # half the stocks start in the middle of the sample
+stocks[rng.random(stocks.shape) < 0.05] = np.nan
+
+res = apt.fama_macbeth(stocks, two_factors, unbalanced=True, lags=3)
+print(res)  # dropna=True would keep only a few periods
+```
+
+1. Each asset's betas come from the periods in which it has a return.
+2. Each period has its own cross-sectional regression, on the assets with a return in that period.
+3. The premia are the averages of the per-period estimates, and their standard error comes from how those estimates vary over time, with `lags` if given.
+
+What to know before using it:
+
+- The only standard error is `"fama_macbeth"`. It ignores that the betas are estimated; the Shanken and misspecification-robust formulas are derived for complete panels.
+- Betas from short histories are noisy, which pulls the premia towards zero. Leave out assets with few returns first (two years or more of monthly data is a common rule).
+- Every period counts the same, however few assets it has. A period with too few to identify the premia is left out and counted in `res.n_dropped`.
+- Missing must mean missing at random. A stock that disappears because it failed needs its delisting return.
+
+In 10,000 simulated samples in which half of 25 assets start in the middle and 5% of the other returns are missing, a true premium was rejected 4.5% to 5.0% of the time at the 5% level.
+
+## Do a few assets drive the result? `leave_out`
+
+`leave_out(test_assets, factors)` repeats the regression without each test asset in turn, or without each group of assets that `groups` names:
+
+```python
+table = apt.leave_out(stocks[120:, 1::4], two_factors[120:], dropna=True)
+print(table.to_frame())
+print(apt.leave_out(stocks[120:, 1::4], two_factors[120:], groups={"first two": [0, 1]}, dropna=True))
+```
+
+On Kenneth French's 25 size/book-to-market portfolios (1963-2023) the OLS \(R^2\) of the three-factor model is 0.63. Without the small-growth portfolio alone it is 0.75, and without any other single portfolio it is between 0.58 and 0.69. `left_out` holds the full result of each regression. This is a description: choosing the assets after looking at the table invalidates the standard errors of what remains.
 
 ## How precise is the R-squared?
 

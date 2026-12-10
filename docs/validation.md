@@ -32,6 +32,20 @@ Design: three traded factors (means 0.6%, 0.2% and 0.3% a month, standard deviat
 
 The power of a test that over-rejects is not comparable with that of one that does not.
 
+### Simulation: size and power of `pesaran_cd`
+
+`pesaran_cd` equals the CD statistic of `pcdtest` in the R package plm (2.6.7) to `1e-12` on four panels (`scripts/plm_reference.R`). In simulations the assets load on K factors. Size: independent residuals. Power: a missing factor, as volatile as the residuals, with loadings between 0 and 0.4, or with loadings that average zero, between about -0.4 and 0.4. 10,000 samples, rejection rates at 5% (`pesaran_cd_rates`):
+
+| T | N | K | size | missing factor, positive loadings | missing factor, loadings average zero |
+|---|---|---|---|---|---|
+| 60 | 25 | 1 | 5.1% | 93.0% | 4.4% |
+| 60 | 25 | 5 | 6.2% | 92.5% | 5.3% |
+| 240 | 25 | 3 | 4.6% | 99.9% | 6.6% |
+| 120 | 200 | 3 | 5.3% | 100.0% | 5.8% |
+| 600 | 25 | 3 | 5.0% | 100.0% | 12.1% |
+
+The test adds correlations with their signs, so it has almost no power against a factor on which the loadings average zero, as Pesaran (2021) states.
+
 ## Two-pass regressions and covariances
 
 - **Independent implementation.** The Fama-MacBeth, Shanken, GMM (Newey-West) and Kan-Robotti-Shanken standard errors of `fama_macbeth`, the standard error of its cross-sectional R-squared, `grs` and the robust `beta_test` equal the values from Julian Thimme's code for "A Skeptical Appraisal of Robust Asset Pricing Tests" (Python version) to about `1e-15`, as do `csrt` (both versions), `grs(robust=True)` and, to about `1e-11` with one and two factors, the Kleibergen statistics of `premia_test` (`grs_far`, `gls_lm`, `jgls`, `fm_lm`, `jfm`) and their p-values; the one exception is the JGLS p-value, where that code uses one denominator degree of freedom fewer than Theorem 4 of Kleibergen, Kong and Zhan (2023), which aptests follows (T - m with m test assets after differencing, the same number the statistic is scaled by; the p-values differ in the fourth digit) (`scripts/thimme_reference.py` regenerates them from a local copy of that code, which aptests does not include). `grs_far` and `gls_lm` also equal, to `1e-9` with one to three factors, the formulas in the MATLAB code that Kleibergen and Zhan published ("Double Robust Inference for Continuous Updating GMM", [10.5281/zenodo.14025673](https://doi.org/10.5281/zenodo.14025673)), after the change of scale described in tests/test_authors_reference.py; those formulas were transcribed to Python line by line, not run in MATLAB.
@@ -48,6 +62,37 @@ The design, null and alternative of the alpha tests above, 10,000 samples, rejec
 |---|---|---|---|---|---|---|
 | `csrt` | 4.9% | 50% | 5.7% | 75% | 4.8% | 100% |
 | `csrt(robust=True)` | 7.7% | 59% | 24.8% | 94% | 7.2% | 100% |
+
+## Autocorrelation and unbalanced panels
+
+- **Lags.** `lags="auto"` equals R's `sandwich::lrvar(x, type = "Newey-West", prewhite = FALSE, adjust = FALSE)` to `1e-12`, and `lags="andrews"` equals `lrvar(x, type = "Andrews", adjust = FALSE)` (sandwich 3.1.3) to `1e-11` in 15 cases: five panels of 1 to 25 series, as they are, with autocorrelation 0.6 added, and one series at a time (`scripts/sandwich_reference.R`).
+- **Unbalanced Fama-MacBeth.** With missing returns, the premia and the covariance of `fama_macbeth(unbalanced=True)` equal those of linearmodels' `FamaMacBeth` given the same betas to `1e-9`, with and without an intercept and with 0 and 3 Newey-West lags, and the same periods are left out. Each beta equals the regression on the asset's own periods. Without missing returns the results equal the ordinary ones.
+- **Leave-out.** Every regression in `leave_out` equals `fama_macbeth` on the data without those assets.
+
+### Simulation: t-tests of alphas with autocorrelated residuals
+
+One traded factor (autocorrelation 0.3) prices the assets exactly, and the residuals are AR(1), independent across assets. 10,000 samples, rejection rates at 5% (`lag_choice_size`): the t-tests of `alphas`, averaged over the assets, and the joint test `grs(robust=True)`.
+
+| AR(1) | T | N | alphas: `0` | `4` | `"auto"` | `"andrews"` | GRS: `0` | `4` | `"auto"` | `"andrews"` |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 0.0 | 120 | 10 | 5.3% | 6.4% | 6.8% | 6.1% | 10.1% | 27.1% | 31.5% | 23.6% |
+| 0.5 | 120 | 10 | 26.4% | 11.3% | 11.7% | 7.3% | 86.3% | 59.6% | 63.8% | 49.0% |
+| 0.5 | 600 | 10 | 25.8% | 9.6% | 7.5% | 5.5% | 81.6% | 26.7% | 22.4% | 11.7% |
+| 0.5 | 600 | 25 | 25.9% | 9.7% | 7.6% | 5.6% | 98.6% | 61.0% | 65.9% | 35.8% |
+| 0.8 | 600 | 10 | 51.3% | 22.2% | 10.8% | 6.7% | 99.7% | 77.2% | 46.4% | 27.1% |
+
+With strong autocorrelation only `"andrews"` comes near 5% for a single alpha. The joint robust test over-rejects with every choice, as in the other chapters: it needs many more periods than assets.
+
+### Simulation: unbalanced Fama-MacBeth
+
+Returns on one traded factor with betas between 0.2 and 1.8. Half of the assets start in the middle of the sample and 5% of the returns are missing at random. 10,000 samples (`unbalanced_premia`): how often the true premium is rejected at 5%, and the root mean squared error of the premium in percent a month, beside the regression on the assets with full histories alone (without their random gaps).
+
+| T | N | size | bias | RMSE | full histories only: size | RMSE |
+|---|---|---|---|---|---|---|
+| 120 | 25 | 4.7% | -0.02% | 0.45% | 4.8% | 0.46% |
+| 240 | 25 | 4.5% | -0.01% | 0.32% | 4.8% | 0.33% |
+| 600 | 25 | 5.0% | 0.00% | 0.20% | 5.0% | 0.21% |
+| 240 | 100 | 4.2% | -0.01% | 0.29% | 4.3% | 0.29% |
 
 ## Weak identification
 
@@ -152,7 +197,7 @@ The test assumes that the errors are only weakly correlated. A correlation commo
 ## Numerical stability and provenance
 
 - **Stress tests.** Every public function was run with warnings and floating-point errors raised on returns and factors scaled by 1e-8 to 1e8 (statistics, p-values and t-statistics unchanged to 1e-7 where the test is scale-free), on factors shifted by up to 1e6 (tests that depend only on the betas unchanged to 1e-6), on factor pairs (f1, f1 + e z), which span the same space as (f1, z) (tests invariant to recombining the factors matched the (f1, z) values to 1e-3 until they refused the data as nearly collinear), on test assets spanned by the factors up to noise of 1e-14, at the shortest sample each function accepts, and on float32, integer and polars inputs. Each call either returned finite results or raised a `ValueError`. tests/test_common.py, tests/test_identification.py and tests/test_sdf.py keep the cases that found the three fixes in the 1.1 changelog.
-- **Provenance.** Each reference file records what produced it: `tests/data/thimme_reference.json` the SHA-256 of every file of Thimme's code that was run, with the Python, NumPy and SciPy versions and the date; `tests/data/authors_reference.json` the source and SHA-256 of each MATLAB file that was transcribed, the Python and NumPy versions and the date; `tests/data/spantest_reference.json` the spantest and R versions and the date; and `tests/data/real_data_results.json` (checked weekly on Kenneth French's data by `scripts/real_data.py`) the SHA-256 of the data and the aptests, Python, NumPy and SciPy versions. A later copy of the outside code can be compared with the hashes before its values are trusted to stand in for these.
+- **Provenance.** Each reference file records what produced it: `tests/data/thimme_reference.json` the SHA-256 of every file of Thimme's code that was run, with the Python, NumPy and SciPy versions and the date; `tests/data/authors_reference.json` the source and SHA-256 of each MATLAB file that was transcribed, the Python and NumPy versions and the date; `tests/data/spantest_reference.json`, `tests/data/sandwich_reference.json` and `tests/data/plm_reference.json` the versions of the R package and of R and the date; and `tests/data/real_data_results.json` (checked weekly on Kenneth French's data by `scripts/real_data.py`) the SHA-256 of the data and the aptests, Python, NumPy and SciPy versions. A later copy of the outside code can be compared with the hashes before its values are trusted to stand in for these.
 
 ## Differences from spantest
 

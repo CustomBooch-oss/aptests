@@ -21,6 +21,7 @@ theme:
 nav:
   - Home: index.md
   - Getting started: getting-started.md
+  - From raw files to a checked result: from-raw-files.md
   - Which test do I need?: choosing-a-test.md
   - Guides:
       - Alpha tests (GRS and friends): guide/alpha-tests.md
