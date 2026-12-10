@@ -153,20 +153,26 @@ def test_estimates_have_frames_and_tables_labelled_by_name() -> None:
                 assert cells[0] == res.names[i] and float(cells[4]) == float(f"{res.pvalues()[i]:.3g}")
 
 
-def _all_results() -> list:
+def _wide() -> tuple[np.ndarray, np.ndarray]:
     rng = np.random.default_rng(0)
     f = 0.005 + 0.04 * rng.standard_normal((240, 2))
-    r = f @ rng.uniform(0.5, 1.5, (2, 20)) + 0.02 * rng.standard_normal((240, 20))
+    return f @ rng.uniform(0.5, 1.5, (2, 20)) + 0.02 * rng.standard_normal((240, 20)), f
+
+
+def _all_results() -> list:
+    r, f = _wide()
     out = [
         apt.alphas(r, f),
         apt.bayes_alpha_test(r, f),
         apt.check_data(r, f),
+        apt.compare_models(r, {"one": f[:, :1], "two": f}),
         apt.evaluate(r, f),
         apt.hj_factor_selection(1 + r, f),
         apt.hj_distance(1 + r, f),
         apt.residual_factor_check(r, f),
         apt.supervised_pca(r, f),
         apt.omitted_factor_check(r, f),
+        apt.premia_interval(r, f[:, :1]),
         apt.sdf_gmm(r, f),
         apt.sharpe_ratio(f),
         apt.giglio_xiu(r, f),
@@ -272,8 +278,8 @@ def test_asset_frame_has_one_labelled_row_per_test_asset() -> None:
         np.testing.assert_array_equal(frame["beta_HML"], res.betas[:, 1])
     for res, column in [
         (apt.sdf_gmm(p, f), "pricing_errors"),
-        (_all_results()[7], "sdf_weights"),
-        (_all_results()[11], "pricing_errors"),
+        (apt.supervised_pca(*_wide()), "sdf_weights"),
+        (apt.giglio_xiu(*_wide()), "pricing_errors"),
     ]:
         assert list(res.asset_frame().index) == res.asset_names
         np.testing.assert_array_equal(res.asset_frame()[column], getattr(res, column))

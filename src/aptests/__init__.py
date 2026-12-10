@@ -15,10 +15,23 @@ from importlib import metadata as _metadata
 
 from ._common import TestResult
 from .bayes import BayesAlphaResult, bayes_alpha_test
-from .compare import hj_distance_test, rsquared_test, sharpe_model_test
+from .compare import (
+    ModelComparisonResult,
+    compare_models,
+    hj_distance_test,
+    rsquared_test,
+    sharpe_model_test,
+)
 from .data import DataCheckResult, align, check_data, read_returns
 from .evaluate import Evaluation, evaluate
-from .identification import beta_test, premia_confidence_set, premia_test, rank_test
+from .identification import (
+    PremiaIntervalResult,
+    beta_test,
+    premia_confidence_set,
+    premia_interval,
+    premia_test,
+    rank_test,
+)
 from .multiple import adjust_pvalues, tests_frame
 from .sdf import (
     FactorSelectionResult,
@@ -65,7 +78,9 @@ __all__ = [
     "Evaluation",
     "FactorSelectionResult",
     "HJResult",
+    "ModelComparisonResult",
     "OmittedFactorResult",
+    "PremiaIntervalResult",
     "ResidualFactorResult",
     "SDFResult",
     "SharpeResult",
@@ -79,6 +94,7 @@ __all__ = [
     "bayes_alpha_test",
     "beta_test",
     "check_data",
+    "compare_models",
     "csrt",
     "evaluate",
     "fama_macbeth",
@@ -94,6 +110,7 @@ __all__ = [
     "omitted_factor_check",
     "pesaran_yamagata",
     "premia_confidence_set",
+    "premia_interval",
     "premia_test",
     "rank_test",
     "read_returns",

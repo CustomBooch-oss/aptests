@@ -350,6 +350,8 @@ def with_sample(function: Callable[P, T]) -> Callable[P, T]:
 def _fill(x: Any, periods: int, nobs: int, lags: int | None) -> Any:
     if isinstance(x, tuple):
         return tuple(_fill(v, periods, nobs, lags) for v in x)
+    if isinstance(x, dict):
+        return {k: _fill(v, periods, nobs, lags) for k, v in x.items()}
     if isinstance(x, TestResult) and x.nobs is not None:  # filled by an inner call, on cleaned data
         return replace(x, n_dropped=periods - nobs) if x.nobs == nobs else x
     if not isinstance(x, TestResult | Result):
@@ -360,7 +362,7 @@ def _fill(x: Any, periods: int, nobs: int, lags: int | None) -> Any:
         changes["lags"] = lags
     for f in fields(x):  # type: ignore[arg-type]
         value = getattr(x, f.name)
-        if isinstance(value, TestResult | Result | tuple):
+        if isinstance(value, TestResult | Result | tuple | dict):
             changes.setdefault(f.name, _fill(value, periods, nobs, lags))
     return replace(x, **changes)  # type: ignore[type-var]
 

@@ -66,6 +66,7 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "sdf_gmm gls": lambda r, f: apt.sdf_gmm(r, f, weighting="gls", intercept=False),
     "rsquared_test": lambda r, f: apt.rsquared_test(r, *_first_and_rest(f)),
     "hj_distance_test": lambda r, f: apt.hj_distance_test(r, *_first_and_rest(f)),
+    "compare_models": lambda r, f: apt.compare_models(r, {"all": f}, risk_free=np.full(len(r), 0.002)),
     "evaluate": lambda r, f: apt.evaluate(r, f, risk_free=np.full(len(r), 0.002)),
 }
 # Which calls must refuse data where a test asset is constant, duplicated or equal to a factor.
@@ -156,6 +157,7 @@ def test_results_are_the_same_in_percent_and_in_decimal_units() -> None:
             "hj_distance_test",
             "hj_factor_selection",
             "evaluate",
+            "compare_models",
             "premia_test",
             "premia_test gls_lm",
             "premia_test grs_far",
@@ -172,6 +174,8 @@ def _scalars(result: Any) -> list[float]:
     """Every number a result holds outside arrays, in field order, nested results included."""
     if isinstance(result, (tuple, list)):
         return [x for item in result for x in _scalars(item)]
+    if isinstance(result, dict):
+        return _scalars(list(result.values()))
     if dataclasses.is_dataclass(result):
         return [x for field in dataclasses.fields(result) for x in _scalars(getattr(result, field.name))]
     if isinstance(result, (float, np.floating)):

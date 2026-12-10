@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import numpy as np
+import pandas as pd
 import pytest
 import statsmodels.api as sm
 
@@ -225,3 +226,72 @@ def test_models_nested_by_a_combination_or_other_units_are_refused() -> None:
                 test(small, large)
             with pytest.raises(ValueError, match="factors2 are combinations of factors1"):
                 test(large, small)
+
+
+def _named_models() -> tuple[pd.DataFrame, pd.DataFrame, dict[str, pd.DataFrame], np.ndarray]:
+    f, r = _panel(4, 240)
+    assets = pd.DataFrame(r).add_prefix("p")
+    factors = pd.DataFrame(f[:, :3], columns=["Mkt", "SMB", "HML"])
+    models = {"CAPM": factors[["Mkt"]], "FF3": factors}
+    return assets, factors, models, np.full(240, 0.002)
+
+
+def test_compare_models_holds_the_results_of_the_separate_functions() -> None:
+    r, _, models, rf = _named_models()
+    res = apt.compare_models(r, models, risk_free=rf, lags=2)
+    frame = res.to_frame()
+    assert list(frame.index) == ["CAPM", "FF3"] and list(frame["n_factors"]) == [1, 3]
+    for name, f in models.items():
+        a, fm = apt.alphas(r, f, lags=2), apt.fama_macbeth(r, f, lags=2)
+        assert res.alphas[name] == a and res.fama_macbeth[name] == fm and res.grs[name] == apt.grs(r, f)
+        assert res.hj_distance[name].distance == pytest.approx(
+            apt.hj_distance(1.002 + r, f).distance, rel=1e-9
+        )
+        row = frame.loc[name]
+        assert row["grs_pvalue"] == apt.grs(r, f).pvalue and row["rsquared"] == fm.rsquared
+        assert row["mean_absolute_alpha"] == a.mean_absolute_alpha
+        x = f.to_numpy()
+        assert row["sharpe_ratio"] == pytest.approx(
+            np.sqrt(x.mean(0) @ np.linalg.solve(np.cov(x.T, bias=True).reshape(x.shape[1], -1), x.mean(0)))
+        )
+    text = res.summary()
+    assert "T = 240" in text and "HJ dist." in text and len(text.splitlines()) == 4
+    assert "hj_distance" not in apt.compare_models(r, models).to_frame()
+
+
+def test_compare_models_drops_a_period_missing_in_any_model_for_all_of_them() -> None:
+    r, f, models, rf = _named_models()
+    f.iloc[3, 2] = np.nan  # only in FF3
+    r.iloc[8, 0] = np.nan
+    rf[11] = np.nan
+    models = {"CAPM": f[["Mkt"]], "FF3": f}
+    res = apt.compare_models(r, models, risk_free=rf, dropna=True)
+    keep = [i for i in range(240) if i not in (3, 8, 11)]
+    expected = apt.compare_models(
+        r.iloc[keep], {n: m.iloc[keep] for n, m in models.items()}, risk_free=rf[keep]
+    )
+    pd.testing.assert_frame_equal(res.to_frame(), expected.to_frame())
+    assert (res.nobs, res.n_dropped) == (237, 3) and "3 of 240 periods dropped" in res.summary()
+    for name in models:
+        for result in (res.grs[name], res.alphas[name], res.fama_macbeth[name], res.hj_distance[name]):
+            assert (result.nobs, result.n_dropped) == (237, 3)
+    with pytest.raises(ValueError, match=r"factors of 'FF3' contains NaN .* in column 'HML'"):
+        apt.compare_models(r.fillna(0), models)
+    with pytest.raises(ValueError, match="risk_free contains NaN"):
+        apt.compare_models(r.fillna(0), {"CAPM": f[["Mkt"]]}, risk_free=rf)
+
+
+def test_compare_models_reports_a_test_that_cannot_run_and_refuses_bad_models() -> None:
+    rng = np.random.default_rng(0)
+    r, f = 0.05 * rng.standard_normal((60, 80)), 0.04 * rng.standard_normal((60, 2))
+    res = apt.compare_models(r, {"wide": f})
+    assert "needs T - K - N >= 1" in res.grs["wide"] and np.isnan(res.to_frame().loc["wide", "grs"])
+    assert "n/a" in res.summary()
+    for models, error, message in [
+        (f, TypeError, "models must map a name"),
+        ({}, ValueError, "models is empty"),
+        ({"a": f, "b": f[:-1]}, ValueError, "factors of 'b' and test_assets need the same number"),
+        ({"a": f * 0}, ValueError, "factors of 'a' column 0 is constant"),
+    ]:
+        with pytest.raises(error, match=message):
+            apt.compare_models(r, models)

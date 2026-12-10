@@ -11,6 +11,8 @@ Added:
 - `to_frame(kind, confidence_level=...)`: estimates, standard errors, t-statistics, p-values and confidence bounds for one type of standard error. `to_frame()` is unchanged.
 - `asset_frame()` on the results of `fama_macbeth`, `sdf_gmm`, `giglio_xiu` and `supervised_pca`: pricing errors, and for `fama_macbeth` mean returns, fitted means and betas, labelled by test asset.
 - `tests_frame`: several test results as one table, with p-values adjusted for multiple testing if asked.
+- `compare_models` and `ModelComparisonResult`: several factor models side by side on the same test assets and periods (GRS, the Fama-French alpha statistics, the factors' Sharpe ratio, cross-sectional R-squared and, with the risk-free rate, the HJ distance).
+- `premia_interval` and `PremiaIntervalResult`: the confidence set of a one-factor model's premium as intervals, without a grid. For `"grs_far"` it equals the exact solution of the test's quadratic inequality (validation page).
 - Results can be compared with `==`, which used to raise an error for those that hold arrays.
 
 Changed (error messages only):

@@ -1,8 +1,11 @@
-"""Comparing two factor models on the same test assets."""
+"""Comparing factor models on the same test assets."""
 
 from __future__ import annotations
 
-from typing import Literal
+from collections.abc import Mapping
+from dataclasses import dataclass
+from functools import partial
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -11,18 +14,30 @@ from scipy import stats
 from ._common import (
     Array,
     Lags,
+    Result,
     TestResult,
     as_matrix,
+    as_panel,
     check_lags,
     check_regressors,
     check_same_index,
     paired,
+    pandas_module,
+    same_periods,
     with_sample,
 )
-from .sdf import hj_distance
-from .two_pass import FLAT_MEANS, _long_run, _rsquared_influence, fama_macbeth
+from .evaluate import _rate, _rows, _run
+from .sdf import HJResult, hj_distance
+from .spanning import AlphaResult, alphas, grs
+from .two_pass import FLAT_MEANS, TwoPassResult, _long_run, _rsquared_influence, fama_macbeth
 
-__all__ = ["hj_distance_test", "rsquared_test", "sharpe_model_test"]
+__all__ = [
+    "ModelComparisonResult",
+    "compare_models",
+    "hj_distance_test",
+    "rsquared_test",
+    "sharpe_model_test",
+]
 
 
 def _sharpe_influence(f: Array) -> tuple[float, Array]:
@@ -270,4 +285,130 @@ def hj_distance_test(
         "Non-nested HJ distance test",
         "the two models have the same HJ distance",
         "both SDFs price the assets exactly",
+    )
+
+
+@dataclass(frozen=True, eq=False)
+class ModelComparisonResult(Result):
+    """Several factor models evaluated on the same test assets and periods.
+
+    ``names`` are the models and ``n_factors`` their numbers of factors. ``alphas``, ``grs``,
+    ``fama_macbeth`` and ``hj_distance`` hold each model's result of the function of that name, by model
+    name, or the reason as text when it could not run; ``hj_distance`` is empty without ``risk_free``.
+    ``sharpe_ratios`` are the highest Sharpe ratios per period that each model's factors attain in
+    the sample. ``to_frame()`` gives the statistics side by side.
+    """
+
+    names: list[str]
+    n_factors: list[int]
+    alphas: dict[str, AlphaResult | str]
+    grs: dict[str, TestResult | str]
+    fama_macbeth: dict[str, TwoPassResult | str]
+    hj_distance: dict[str, HJResult | str]
+    sharpe_ratios: Array
+    nobs: int | None = None
+    n_dropped: int = 0
+    lags: int | None = None
+
+    def _columns(self) -> dict[str, list[float]]:
+        def column(results: dict[str, Any], attribute: str) -> list[float]:
+            values = (getattr(results[n], attribute, None) for n in self.names)  # None: text, or undefined
+            return [np.nan if v is None else float(v) for v in values]
+
+        out = {
+            "grs": column(self.grs, "statistic"),
+            "grs_pvalue": column(self.grs, "pvalue"),
+            "mean_absolute_alpha": column(self.alphas, "mean_absolute_alpha"),
+            "relative_mean_absolute_alpha": column(self.alphas, "relative_mean_absolute_alpha"),
+            "unexplained_share": column(self.alphas, "unexplained_share"),
+            "mean_rsquared": column(self.alphas, "mean_rsquared"),
+            "sharpe_ratio": [float(v) for v in self.sharpe_ratios],
+            "rsquared": column(self.fama_macbeth, "rsquared"),
+        }
+        if self.hj_distance:
+            out["hj_distance"] = column(self.hj_distance, "distance")
+        return out
+
+    def to_frame(self) -> Any:
+        """One row per model as a pandas DataFrame (needs pandas): ``n_factors``, the GRS statistic and
+        p-value, the Fama-French statistics of ``AlphaResult``, the factors' highest Sharpe ratio, the
+        cross-sectional R-squared of ``fama_macbeth`` (``rsquared``) and, with ``risk_free``, the HJ
+        distance. A statistic that could not be computed is NaN."""
+        return pandas_module().DataFrame({"n_factors": self.n_factors, **self._columns()}, index=self.names)
+
+    def summary(self) -> str:
+        """A text table with one row per model."""
+        heads = ["GRS", "p", "A|a|", "A|a|/A|r|", "unexpl.", "TS R^2", "Sharpe", "CS R^2", "HJ dist."]
+        columns = list(self._columns().values())
+        width = max(len(n) for n in [*self.names, "model"]) + 2
+        n_assets = next((len(a.names) for a in self.alphas.values() if not isinstance(a, str)), 0)
+        lines = [
+            f"Factor models on the same {n_assets} test assets, T = {self._periods()}",
+            f"{'model':{width}s}{'K':>3s}" + "".join(f"{h:>11s}" for h in heads[: len(columns)]),
+        ]
+        for i, (name, k) in enumerate(zip(self.names, self.n_factors, strict=True)):
+            cells = ("n/a" if np.isnan(c[i]) else f"{c[i]:.4g}" for c in columns)
+            lines.append(f"{name:{width}s}{k:3d}" + "".join(f"{c:>11s}" for c in cells))
+        return "\n".join(lines)
+
+
+@with_sample
+def compare_models(
+    test_assets: ArrayLike,
+    models: Mapping[str, ArrayLike],
+    *,
+    risk_free: ArrayLike | None = None,
+    lags: Lags = 0,
+    dropna: bool = False,
+) -> ModelComparisonResult:
+    """Evaluate several factor models side by side on the same test assets and periods.
+
+    ``models`` maps a name to the factors of that model, for example
+    ``{"CAPM": f[["Mkt-RF"]], "FF3": f[["Mkt-RF", "SMB", "HML"]]}``. For each model the result holds
+    ``alphas``, ``grs`` and ``fama_macbeth`` (OLS weights) and, given ``risk_free``, ``hj_distance`` with
+    gross returns formed as in ``evaluate``. Returns are excess returns. ``lags`` applies to the
+    standard errors. With ``dropna`` a period missing in any model is dropped for all of them, so the
+    statistics are comparable.
+
+    The table describes the models; it does not test which is better. A larger model has the higher
+    Sharpe ratio and R-squared in any sample. To test a difference use ``sharpe_model_test``,
+    ``rsquared_test`` or ``hj_distance_test`` on two models.
+    """
+    if not isinstance(models, Mapping):
+        raise TypeError("models must map a name to the factors of each model, as in {'CAPM': market}")
+    if not models:
+        raise ValueError("models is empty")
+    check_lags(lags)
+    names = [str(n) for n in models]
+    panels: list[Any] = list(models.values())
+    labels = [f"factors of {n!r}" for n in names]
+    arrays = [same_periods(f, test_assets, n, "test_assets")[0] for f, n in zip(panels, labels, strict=True)]
+    rf = None if risk_free is None else _rate(risk_free, test_assets, panels[0])
+    every = np.hstack([*arrays, *([] if rf is None else [rf])])
+    assets: Any = test_assets
+    if dropna:
+        paired(every, test_assets, "the factors (and risk_free)", "test_assets", dropna)
+        keep = np.isfinite(np.hstack([every, as_panel(test_assets, "test_assets")])).all(axis=1)
+        assets, panels = _rows(assets, keep), [_rows(f, keep) for f in panels]
+        rf = None if rf is None else rf[keep]
+    elif rf is not None:
+        as_matrix(rf, "risk_free")
+    sharpe = []
+    for f, label in zip(panels, labels, strict=True):
+        x, _ = paired(f, assets, label, "test_assets")
+        check_regressors(x, label, f)
+        mu, fc = x.mean(axis=0), x - x.mean(axis=0)
+        sharpe.append(float(np.sqrt(mu @ np.linalg.solve(fc.T @ fc / len(x), mu))))
+    gross = None if rf is None else 1.0 + as_panel(assets, "test_assets") + rf
+    by_name = dict(zip(names, panels, strict=True))
+    return ModelComparisonResult(
+        names=names,
+        n_factors=[a.shape[1] for a in arrays],
+        alphas={n: _run(partial(alphas, assets, f, lags=lags)) for n, f in by_name.items()},
+        grs={n: _run(partial(grs, assets, f)) for n, f in by_name.items()},
+        fama_macbeth={n: _run(partial(fama_macbeth, assets, f, lags=lags)) for n, f in by_name.items()},
+        hj_distance={}
+        if gross is None
+        else {n: _run(partial(hj_distance, gross, f, lags=lags)) for n, f in by_name.items()},
+        sharpe_ratios=np.array(sharpe),
     )

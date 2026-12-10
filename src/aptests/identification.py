@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
-from scipy import integrate, special, stats
+from scipy import integrate, optimize, special, stats
 
 from . import _bootstrap
 from ._common import (
     Array,
     Lags,
+    Result,
     TestResult,
     check_assets,
     check_lags,
@@ -26,7 +29,14 @@ from ._common import (
 )
 from .two_pass import _long_run, nw_bandwidth
 
-__all__ = ["beta_test", "premia_confidence_set", "premia_test", "rank_test"]
+__all__ = [
+    "PremiaIntervalResult",
+    "beta_test",
+    "premia_confidence_set",
+    "premia_interval",
+    "premia_test",
+    "rank_test",
+]
 
 
 def _sym_power(a: Array, power: float) -> Array:
@@ -558,7 +568,8 @@ def premia_confidence_set(
     Returns the values in ``grid`` that ``premia_test`` does not reject at ``1 - confidence_level``. The set
     has the stated coverage whether or not the factor is weak; it can be unbounded (the whole grid)
     when the factor's betas are too small to identify its premium, and empty when no premium makes
-    the model price the assets. Choose a ``grid`` wide enough to show which. ``method`` is as in
+    the model price the assets. Choose a ``grid`` wide enough to show which, or use ``premia_interval``,
+    which needs no grid. ``method`` is as in
     ``premia_test``; a set from ``"gls_lm"`` or ``"fm_lm"`` also contains the points where the model
     fits worst, since their statistics are zero wherever the AR statistic is flat. ``factor_means`` is as
     in ``premia_test``: use ``"estimated"`` for a traded factor.
@@ -580,3 +591,130 @@ def premia_confidence_set(
     )
     out: Array = values[keep]
     return out
+
+
+@dataclass(frozen=True, eq=False)
+class PremiaIntervalResult(Result):
+    """Confidence set for the risk premium of a one-factor model, as intervals.
+
+    ``intervals`` has one row per interval, its lower and upper end, in increasing order. An end is
+    infinite where the set is unbounded, and there is no row when the set is empty. ``name`` is the
+    factor and ``method`` the test that was inverted (see ``premia_test``).
+    """
+
+    name: str
+    intervals: Array
+    confidence_level: float
+    method: str
+    nobs: int | None = None
+    n_dropped: int = 0
+    lags: int | None = None
+
+    def summary(self) -> str:
+        """The set on one line, and what it means when it is empty or unbounded."""
+        title = (
+            f"{100 * self.confidence_level:g}% confidence set for the premium of {self.name} "
+            f"({_NAMES[self.method]}, T = {self._periods()}):"
+        )
+        if len(self.intervals) == 0:
+            return f"{title} empty\nNo premium makes the model price the test assets."
+        text = " and ".join(f"[{a:.4g}, {b:.4g}]" for a, b in self.intervals)
+        text = text.replace("[-inf", "(-inf").replace("inf]", "inf)")
+        if not np.isfinite(self.intervals).all():
+            text += "\nThe set is unbounded: the betas are too weak to identify the premium."
+        return f"{title} {text}"
+
+
+def _crossings(accept: Callable[[float], float], points: Array) -> list[float]:
+    """Roots of ``accept`` between neighbours of ``points`` (sorted), and around a peak or a dip that
+    changes sign between them."""
+    values = [accept(x) for x in points]
+    xs, vs = [points[0]], [values[0]]
+    for i in range(1, len(points) - 1):
+        sign = 1.0 if values[i] < 0 else -1.0  # a peak below zero, or a dip above it, may reach zero
+        drops = [sign * (values[i] - v) for v in (values[i - 1], values[i + 1])]
+        if min(drops) >= 0 and max(drops) > 1e-9:
+            best = optimize.minimize_scalar(
+                lambda x, sign=sign: -sign * accept(x),
+                bounds=(points[i - 1], points[i + 1]),
+                method="bounded",
+                options={"xatol": 1e-6 * (points[i + 1] - points[i - 1])},
+            )
+            if sign * accept(best.x) > 0:
+                xs.append(float(best.x))
+                vs.append(accept(best.x))
+        xs.append(points[i])
+        vs.append(values[i])
+    xs.append(points[-1])
+    vs.append(values[-1])
+    order = np.argsort(xs)
+    x, v = np.array(xs)[order], np.array(vs)[order]
+    return [
+        float(optimize.brentq(accept, x[i], x[i + 1], xtol=1e-14, rtol=1e-13))
+        for i in np.flatnonzero((v[:-1] < 0) != (v[1:] < 0))
+    ]
+
+
+@with_sample
+def premia_interval(
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    confidence_level: float = 0.95,
+    method: Literal["ar", "grs_far", "gls_lm", "fm_lm", "clr"] = "ar",
+    factor_means: Literal["fixed", "estimated"] = "fixed",
+    intercept: bool = True,
+    lags: Lags = 0,
+    dropna: bool = False,
+) -> PremiaIntervalResult:
+    r"""Confidence set for the risk premium of a one-factor model as intervals, without a grid.
+
+    The set is the one of ``premia_confidence_set``, the premia that ``premia_test`` does not reject
+    at ``1 - confidence_level``, with the same options. Its ends are found by root-finding over the
+    whole real line, so it cannot be missed or cut off by the choice of a grid. The set covers the
+    true premium with the stated probability whether or not the factor is weak. It can be
+
+    - one interval, the usual case;
+    - unbounded, when the factor's betas are too small to identify the premium: the whole line, or
+      everything outside an interval;
+    - empty, when no premium makes the model price the test assets;
+    - more than one interval with ``"gls_lm"`` and ``"fm_lm"``, whose statistics are also zero
+      where the model fits worst.
+
+    Use ``factor_means="estimated"`` for a traded factor with a method other than ``"ar"`` (see
+    ``premia_test``).
+    """
+    check_level(confidence_level)
+    check_lags(lags)
+    _check_factor_means(factor_means)
+    f, r, _ = _premia_inputs(factors, test_assets, intercept, dropna, method)
+    if f.shape[1] != 1:
+        raise ValueError("premia_interval handles one-factor models; use premia_test for more")
+    if method not in {"ar", "grs_far", "gls_lm", "fm_lm", "clr"}:
+        raise ValueError(f"method must be 'ar', 'grs_far', 'gls_lm', 'fm_lm' or 'clr'; got {method!r}")
+
+    def accept(gamma: float) -> float:
+        return _premia(f, r, np.array([gamma]), method, lags, factor_means)[1] - (1 - confidence_level)
+
+    # The statistics are smooth in the angle arctan(gamma / sd), so an even grid of angles covers the
+    # line. Sets much narrower than the factor's standard deviation lie around the least-squares
+    # premium and, where the model fits worst, around its mirror image -sd^2 / premium.
+    t, sd = f.shape[0], float(f.std())
+    fc = (f - f.mean())[:, 0]
+    betas = fc @ r / (fc @ fc)
+    resid = (r - r.mean(axis=0) - np.outer(fc, betas)).std(axis=0)
+    centre = float(betas / resid**2 @ r.mean(axis=0) / (betas / resid**2 @ betas))
+    width = 1.0 / np.sqrt(t * (betas / resid) @ (betas / resid)) + sd / np.sqrt(t)
+    angles = np.linspace(-np.pi / 2, np.pi / 2, 402)[1:-1]
+    near = centre + width * np.tan(angles[::2])
+    far = -(sd**2) / near[near != 0]
+    top = 1e6 * max(sd, abs(centre))  # the statistics have settled on their limits
+    points = np.unique(np.concatenate([[-top, centre, top], sd * np.tan(angles), near, far]))
+    points = points[np.abs(points) <= top]
+    ends = _crossings(accept, points)
+    if accept(points[0]) >= 0:
+        ends.insert(0, -np.inf)
+    if len(ends) % 2:
+        ends.append(np.inf)
+    name = column_names(factors, 1, "factor")[0]
+    return PremiaIntervalResult(name, np.array(ends).reshape(-1, 2), confidence_level, method)

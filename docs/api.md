@@ -74,6 +74,10 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ## Model comparison
 
+::: aptests.compare_models
+
+::: aptests.ModelComparisonResult
+
 ::: aptests.rsquared_test
 
 ::: aptests.sharpe_model_test
@@ -89,6 +93,10 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 ::: aptests.premia_test
 
 ::: aptests.premia_confidence_set
+
+::: aptests.premia_interval
+
+::: aptests.PremiaIntervalResult
 
 ## Stochastic discount factors
 

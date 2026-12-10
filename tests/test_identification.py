@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 import pytest
 import statsmodels.api as sm
 from scipy import stats
@@ -491,3 +492,81 @@ def test_equal_beta_test_refuses_two_assets_that_differ_by_a_constant() -> None:
     r[:, 3] = r[:, 0] + 0.01
     with pytest.raises(ValueError, match="columns 0 and 3 are the same, up to a constant"):
         apt.beta_test(r, f, null="equal")
+
+
+def _grs_far_set(f: np.ndarray, r: np.ndarray, level: float = 0.95) -> np.ndarray:
+    """The GRS-FAR confidence set from its quadratic inequality: T (m - b g)'S^-1 (m - b g) / (1 + g^2/q)
+    is below the critical value, for the return differences' means m, betas b and residual covariance S."""
+    d = r[:, :-1] - r[:, -1:]
+    (t, n), fd, m = d.shape, f - f.mean(), d.mean(axis=0)
+    q = float((fd**2).mean())
+    b = ((d - m).T @ fd)[:, 0] / (t * q)
+    u = d - m - fd * b
+    s_inv = np.linalg.inv(u.T @ u / (t - 2))
+    c = stats.f.isf(1 - level, n, t - 1 - n) * n * (t - 2) / (t - 1 - n) / t
+    coefs = [b @ s_inv @ b - c / q, -2 * b @ s_inv @ m, m @ s_inv @ m - c]
+    if coefs[1] ** 2 < 4 * coefs[0] * coefs[2]:
+        return np.array([[-np.inf, np.inf]]) if coefs[0] < 0 else np.empty((0, 2))
+    low, high = sorted(np.roots(coefs))
+    return np.array([[low, high]] if coefs[0] > 0 else [[-np.inf, low], [high, np.inf]])
+
+
+def test_premia_interval_solves_the_quadratic_of_grs_far_for_every_shape_of_set() -> None:
+    shapes = set()
+    for seed in range(30):
+        rng = np.random.default_rng(seed)
+        t, n, unit = int(rng.choice([60, 600, 5000])), int(rng.choice([2, 8])), 10.0 ** rng.uniform(-3, 2)
+        f = unit * (rng.choice([0, 0.1, 1]) + rng.standard_normal((t, 1)))
+        r = f @ (rng.choice([0, 0.05, 1]) * rng.standard_normal((1, n))) + unit * rng.standard_normal((t, n))
+        r += unit * rng.choice([0, 0.2]) * rng.standard_normal(n)
+        exact, got = _grs_far_set(f, r), apt.premia_interval(r, f, method="grs_far").intervals
+        assert got.shape == exact.shape, seed
+        np.testing.assert_allclose(got, exact, rtol=1e-7, atol=1e-9 * unit)
+        shapes.add((len(exact), int(np.isinf(exact).sum())))
+    assert shapes == {(0, 0), (1, 0), (1, 2), (2, 2)}  # empty, bounded, the line, outside an interval
+
+
+@pytest.mark.parametrize(
+    ("method", "options"),
+    [
+        ("ar", {}),
+        ("ar", {"lags": 3, "intercept": False}),
+        ("ar", {"lags": "auto"}),
+        ("grs_far", {"factor_means": "estimated"}),
+        ("gls_lm", {}),
+        ("fm_lm", {"factor_means": "estimated"}),
+        ("clr", {}),
+    ],
+)
+def test_premia_interval_holds_exactly_the_premia_that_are_not_rejected(method: str, options: dict) -> None:
+    for seed, strength in [(0, 1.0), (1, 0.15), (2, 0.0)]:
+        rng = np.random.default_rng(seed)
+        f = 0.005 + 0.04 * rng.standard_normal((240, 1))
+        r = f @ (1 + strength * rng.standard_normal((1, 6))) + 0.05 * rng.standard_normal((240, 6))
+        sets = apt.premia_interval(r, f, method=method, confidence_level=0.9, **options).intervals
+        points = np.concatenate([0.04 * np.tan(rng.uniform(-1.5, 1.5, 40)), rng.normal(0.005, 0.01, 20)])
+        for x in points:
+            p = apt.premia_test(r, f, [x], method=method, **options).pvalue
+            inside = bool(((sets[:, 0] <= x) & (x <= sets[:, 1])).any())
+            assert inside == (p >= 0.1) or abs(p - 0.1) < 1e-6, (seed, x, p)
+
+
+def test_premia_interval_says_when_the_set_is_empty_or_unbounded() -> None:
+    rng = np.random.default_rng(3)
+    f = pd.DataFrame(0.005 + 0.04 * rng.standard_normal((240, 1)), columns=["Mkt"])
+    noise = 0.02 * rng.standard_normal((240, 6))
+    strong = f.to_numpy() @ rng.uniform(0.5, 1.5, (1, 6)) + noise
+    res = apt.premia_interval(strong, f)
+    assert res.name == "Mkt" and res.intervals.shape == (1, 2) and "unbounded" not in str(res)
+    grid = np.linspace(-0.05, 0.05, 2001)
+    cs = apt.premia_confidence_set(strong, f, grid)
+    assert res.intervals[0, 0] <= cs.min() < res.intervals[0, 0] + 5e-5
+    assert res.intervals[0, 1] - 5e-5 < cs.max() <= res.intervals[0, 1]
+    weak = apt.premia_interval(noise, f)
+    assert np.isinf(weak.intervals).any() and "too weak to identify" in str(weak) and "inf]" not in str(weak)
+    empty = apt.premia_interval(strong + 0.05 * rng.standard_normal(6), f)
+    assert empty.intervals.shape == (0, 2) and "empty" in str(empty)
+    with pytest.raises(ValueError, match="one-factor models"):
+        apt.premia_interval(strong, np.hstack([f, rng.standard_normal((240, 1))]))
+    with pytest.raises(ValueError, match="method must be"):
+        apt.premia_interval(strong, f, method="jgls")  # type: ignore[arg-type]

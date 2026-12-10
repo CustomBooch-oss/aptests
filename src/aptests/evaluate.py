@@ -305,7 +305,17 @@ def _run(fn: Callable[[], R]) -> R | str:
         return str(exc)
 
 
-def _rows(x: Any, keep: Array) -> Any:
+def _rate(risk_free: ArrayLike, test_assets: ArrayLike, factors: ArrayLike) -> Array:
+    """The risk-free rate as a column, one rate per period of the panels."""
+    check_same_index(test_assets, risk_free, "test_assets", "risk_free")
+    check_same_index(factors, risk_free, "factors", "risk_free")
+    rf, t = as_panel(risk_free, "risk_free"), as_panel(test_assets, "test_assets").shape[0]
+    if rf.size != t or 1 not in rf.shape:
+        raise ValueError(f"risk_free must be one rate per period ({t}); got shape {rf.shape}")
+    return rf.reshape(-1, 1)
+
+
+def _rows(x: Any, keep: Any) -> Any:
     """The rows of ``x`` where ``keep``, in its own type, so that column names survive."""
     if hasattr(x, "iloc"):
         return x.iloc[keep]
@@ -350,12 +360,7 @@ def evaluate(
     _bootstrap.check_draws(bootstrap)
     rf = None
     if risk_free is not None:
-        check_same_index(test_assets, risk_free, "test_assets", "risk_free")
-        check_same_index(factors, risk_free, "factors", "risk_free")
-        rf, t = as_panel(risk_free, "risk_free"), as_panel(test_assets, "test_assets").shape[0]
-        if rf.size != t or 1 not in rf.shape:
-            raise ValueError(f"risk_free must be one rate per period ({t}); got shape {rf.shape}")
-        rf = rf.reshape(-1, 1)
+        rf = _rate(risk_free, test_assets, factors)
         known = np.isfinite(rf[:, 0])
         if dropna and known.any() and not known.all():  # so that every test uses the same periods
             paired(factors, test_assets, "factors", "test_assets", dropna)  # refuse mismatches first

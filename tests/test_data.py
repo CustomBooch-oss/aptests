@@ -221,7 +221,13 @@ def test_check_data_tries_every_function_that_needs_only_test_assets_and_factors
         and [p.name for p in inspect.signature(fn).parameters.values() if p.default is p.empty]
         in (["test_assets", "factors"], ["test_assets", "benchmarks"])
     }
-    assert needed - set(data._FUNCTIONS) == {"check_data", "evaluate", "kan_zhou_f1", "kan_zhou_f2"}
+    assert needed - set(data._FUNCTIONS) == {
+        "check_data",
+        "evaluate",
+        "kan_zhou_f1",
+        "kan_zhou_f2",
+        "premia_interval",  # one factor only
+    }
 
 
 def test_check_data_survives_hopeless_data_without_warnings() -> None:

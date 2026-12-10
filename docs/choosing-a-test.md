@@ -34,7 +34,7 @@ First check that the premia are identified: a factor with no betas, or betas tha
 |---|---|
 | Does each factor have betas, or is it useless? | [`beta_test`](guide/identification.md#does-every-factor-have-betas-beta_test) |
 | Are the premia identified as a whole? | [`rank_test`](guide/identification.md#are-the-premia-identified-rank_test) |
-| Is the premium equal to a given value, even if the betas are weak? | [`premia_test`, `premia_confidence_set`](guide/identification.md#testing-premia-when-identification-is-weak-premia_test) |
+| Is the premium equal to a given value, even if the betas are weak? | [`premia_test`, and `premia_interval` for the whole confidence set](guide/identification.md#testing-premia-when-identification-is-weak-premia_test) |
 | Are the betas all equal, so the factor cannot explain the cross-section? | [`beta_test(null="equal")`](guide/identification.md#equal-betas-nullequal) |
 | Are all the premia zero? | [`TwoPassResult.wald_test`](guide/fama-macbeth.md#are-all-the-premia-zero-wald_test), or `premia_test` at zero if identification is in doubt |
 | Does a traded factor's premium equal its mean return? | [`traded_premia_test`](guide/fama-macbeth.md#does-a-traded-factor-price-itself-traded_premia_test) |
@@ -53,6 +53,8 @@ For nested models of traded factors (for example CAPM inside FF3), ask whether t
 - Bayesian: `bayes_alpha_test(extra_factors, small_model_factors)`, which gives a posterior probability for the smaller model.
 
 The test assets drop out of this comparison (Barillas and Shanken 2018), so you do not need them.
+
+For the usual statistics of several models side by side, use [`compare_models`](guide/model-comparison.md#several-models-side-by-side-compare_models). It describes the models and tests nothing.
 
 To compare two models by how well they price the same test assets, nested or not and with traded or non-traded factors, use [`rsquared_test`](guide/model-comparison.md): it tests whether their cross-sectional R-squared are equal. [`hj_distance_test`](guide/model-comparison.md#comparing-by-hj-distance-hj_distance_test) compares two SDFs by their HJ distances, and [`sharpe_model_test`](guide/model-comparison.md#comparing-by-sharpe-ratio-sharpe_model_test) compares models of traded factors by the highest Sharpe ratio their factors attain, without test assets.
 

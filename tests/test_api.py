@@ -29,6 +29,7 @@ DATA = {
     "x",
     "weights",
     "path",
+    "models",
 }
 OPTIONS = {
     "intercept",
@@ -76,7 +77,9 @@ def test_panels_come_in_the_conventional_order() -> None:
     for name, fn in FUNCTIONS.items():
         args = list(inspect.signature(fn).parameters)
         if "test_assets" in args:
-            assert args[0] == "test_assets" and args[1] in ("factors", "benchmarks", "factors1"), name
+            assert args[0] == "test_assets" and args[1] in ("factors", "benchmarks", "factors1", "models"), (
+                name
+            )
 
 
 def test_shared_options_have_the_conventional_defaults() -> None:
@@ -170,6 +173,9 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
     r = f @ rng.uniform(0.5, 1.5, (2, 24)) + 0.02 * rng.standard_normal((250, 24))
     data = {"test_assets": r, "factors": f, "benchmarks": f, "factors1": f[:, :1], "factors2": f[:, 1:]}
     data |= {"returns": r[:, :1], "returns1": r[:, :1], "returns2": r[:, 1:2], "risk_premia": [0.005, 0.005]}
+    data["models"] = {"small": f[:, :1], "both": f}
+    if name == "premia_interval":
+        data["factors"] = f[:, :1]
     for x in (r, f):
         x[:10, 0] = x[10:13, 1] = np.nan
     if "hj" in name:

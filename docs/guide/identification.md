@@ -69,7 +69,14 @@ If a factor's betas are small, Fama-MacBeth t-statistics are unreliable even whe
 
 where the returns are differenced against the last asset to remove the zero-beta rate, and \(\hat\Omega(\gamma)\) is the robust covariance of the pricing errors, which includes the error in \(\hat B\). Its distribution does not depend on how well the betas identify the premia, so it keeps its size for weak and useless factors. In simulations with \(N = 10\), \(T = 600\) and heteroskedastic errors, it rejected a true null 5% to 7% of the time at the 5% level, whether the betas were strong, ten times smaller, or zero.
 
-For one factor, `premia_confidence_set` inverts the test over a grid:
+For one factor, `premia_interval` inverts the test and gives the whole confidence set. It needs no grid: the ends are found by root-finding over the real line. The set can be one interval, unbounded (the betas are too weak to identify the premium) or empty (no premium makes the model price the assets), and `print` says which:
+
+```python
+print(apt.premia_interval(assets, market))
+print(apt.premia_interval(assets, noise))  # the useless factor: not identified
+```
+
+`premia_confidence_set` inverts it over a grid of your own, for example to check particular values:
 
 ```python
 grid = np.linspace(-0.02, 0.03, 101)

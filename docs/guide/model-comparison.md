@@ -49,6 +49,29 @@ Kan and Robotti (2009) compare two linear SDFs by their Hansen-Jagannathan dista
 
 The same limitation as for the R-squared test applies to both: the non-nested z test is not normal when the models overlap and the factors they do not share add nothing in either model.
 
+## Several models side by side: `compare_models`
+
+`compare_models` takes the models by name and evaluates each on the same test assets and periods:
+
+```python
+import numpy as np
+
+import aptests as apt
+
+rng = np.random.default_rng(0)
+f = 0.005 + 0.04 * rng.standard_normal((600, 3))
+portfolios = f @ rng.uniform(0.3, 1.5, (3, 25)) + 0.03 * rng.standard_normal((600, 25))
+
+models = {"CAPM": f[:, :1], "two factors": f[:, :2], "three factors": f}
+result = apt.compare_models(portfolios, models, risk_free=np.full(600, 0.002))
+print(result)
+result.grs["CAPM"]  # every model's results are kept; result.to_frame() gives the table
+```
+
+The columns are the GRS statistic and p-value, the Fama and French (2015) alpha statistics, the average time-series R-squared, the highest Sharpe ratio the factors attain, the cross-sectional R-squared and, with `risk_free`, the HJ distance. With `dropna=True` a period missing in one model is dropped for all, so that the statistics are comparable.
+
+The table describes the sample. Adding a factor never lowers the Sharpe ratio or the R-squared, so a larger model looks better whether or not it is. The tests above say whether a difference between two models is more than noise.
+
 ## What has been checked
 
 - The non-nested standard error matches the leave-one-out jackknife (within 1% at T = 500 and 0.3% at T = 2000, OLS and GLS).
