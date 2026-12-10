@@ -435,7 +435,7 @@ def _check_factor_means(factor_means: str) -> None:
 
 
 def _premia_inputs(
-    factors: ArrayLike, test_assets: ArrayLike, intercept: bool, dropna: bool
+    factors: ArrayLike, test_assets: ArrayLike, intercept: bool, dropna: bool, method: str
 ) -> tuple[Array, Array, int]:
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors")
@@ -447,6 +447,14 @@ def _premia_inputs(
         r = r[:, :-1] - r[:, -1:]
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     _check(t, k, n, "premia_test")
+    if method != "ar":  # they invert the residual covariance, which is singular for spanned assets
+        try:
+            check_assets(f, r, "test_assets", "factors")
+        except ValueError as exc:
+            raise ValueError(
+                f"method={method!r} cannot use test assets that the factors span, such as the factors "
+                "themselves; leave them out or use method='ar'"
+            ) from exc
     return f, r, n
 
 
@@ -511,7 +519,7 @@ def premia_test(
     """
     check_lags(lags)
     _check_factor_means(factor_means)
-    f, r, _ = _premia_inputs(factors, test_assets, intercept, dropna)
+    f, r, _ = _premia_inputs(factors, test_assets, intercept, dropna, method)
     g = np.atleast_1d(np.asarray(risk_premia, dtype=np.float64))
     if g.shape != (f.shape[1],):
         raise ValueError(f"risk_premia needs one premium per factor ({f.shape[1]}); got shape {g.shape}")
@@ -554,7 +562,7 @@ def premia_confidence_set(
     values = np.asarray(grid, dtype=np.float64).ravel()
     if values.size == 0 or not np.all(np.isfinite(values)):
         raise ValueError("grid must be a non-empty array of finite values")
-    f, r, _ = _premia_inputs(factors, test_assets, intercept, dropna)
+    f, r, _ = _premia_inputs(factors, test_assets, intercept, dropna, method)
     if f.shape[1] != 1:
         raise ValueError("premia_confidence_set handles one-factor models; use premia_test for more")
     if method not in {"ar", "grs_far", "gls_lm", "fm_lm", "clr"}:

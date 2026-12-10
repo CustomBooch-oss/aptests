@@ -472,3 +472,15 @@ def test_premia_tests_with_fewer_return_differences_than_factors(factor_means) -
         for method in ("gls_lm", "fm_lm"):
             with pytest.raises(ValueError, match="at least as many assets as factors"):
                 apt.premia_test(r, f, [0.0] * 3, method=method, factor_means=factor_means)
+
+
+def test_iid_premia_tests_refuse_test_assets_that_the_factors_span() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((160, 2))
+    r = f @ rng.normal(1, 0.5, (2, 8)) + 0.03 * rng.standard_normal((160, 8))
+    with_factors = np.column_stack([r, f])
+    assert np.isfinite(apt.premia_test(with_factors, f, [0.0, 0.0]).statistic)
+    for method in ("grs_far", "gls_lm", "jgls", "fm_lm", "jfm"):
+        with pytest.raises(ValueError, match="that the factors span"):
+            apt.premia_test(with_factors, f, [0.0, 0.0], method=method)
+        apt.premia_test(with_factors[:, :9], f, [0.0, 0.0], method=method)  # one factor among them is fine
