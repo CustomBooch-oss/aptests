@@ -377,7 +377,7 @@ def test_unbalanced_fama_macbeth_matches_linearmodels(intercept: bool, lags: int
     for i in range(r.shape[1]):  # each beta from the asset's own periods
         own = np.isfinite(r[:, i])
         x = np.column_stack([np.ones(own.sum()), f[own]])
-        np.testing.assert_allclose(res.betas[i], np.linalg.lstsq(x, r[own, i])[0][1:], rtol=1e-10)
+        np.testing.assert_allclose(res.betas[i], np.linalg.lstsq(x, r[own, i], rcond=None)[0][1:], rtol=1e-10)
     t, n = r.shape
     index = pd.MultiIndex.from_product([range(n), range(t)])
     data = pd.DataFrame(np.repeat(res.betas, t, axis=0), index=index, columns=["b0", "b1"])
