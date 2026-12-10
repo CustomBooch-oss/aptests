@@ -515,6 +515,7 @@ def premia_test(
         raise ValueError(f"method must be one of {', '.join(map(repr, _NAMES))}; got {method!r}")
     stat, p, dist, df = _premia(f, r, g, method, lags, factor_means)
     value = ", ".join(f"{v:g}" for v in g)
+    value = f"({value})" if len(g) > 1 else value
     null = f"E[R] = B gamma_1 at gamma_1 = {value}" if method in {"jgls", "jfm"} else f"gamma_1 = {value}"
     return TestResult(_NAMES[method], stat, p, dist, df, null)
 

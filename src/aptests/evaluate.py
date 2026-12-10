@@ -109,7 +109,7 @@ class Evaluation(Result):
             else f"Barillas-Shanken (2018) Bayes factor for alpha = 0: {b.bayes_factor:.3g} "
             f"(posterior probability {b.posterior_null:.3g})."
         )
-        alpha.notes.append("All but the R-squared test assume i.i.d. errors.")
+        alpha.notes.append("All but the R-squared test assume errors i.i.d. over time.")
         betas, equal = self.beta_test, self.equal_beta_test
         ident = report.results_table(
             "Tests of identification",
@@ -117,7 +117,7 @@ class Evaluation(Result):
             + ([("Equal-beta test", equal)] if isinstance(equal, str) else [(x.name, x) for x in equal])
             + [("Kleibergen-Paap rank test", self.rank_test)],
         )
-        ident.notes.append("The beta tests assume i.i.d. errors.")
+        ident.notes.append("The beta tests assume errors i.i.d. over time.")
         rank = self.rank_test
         weak = [] if isinstance(betas, str) else [x.name.split(", ", 1)[1] for x in betas if x.pvalue > 0.05]
         unranked = not isinstance(rank, str) and rank.pvalue > 0.05

@@ -13,8 +13,8 @@ Changed (printed text only; no number changes):
 
 - `print(result)` shows the summary for every result class, not the raw dataclass, which `repr(result)` still gives.
 - The summaries of `hj_distance`, `sdf_gmm` and `giglio_xiu` share one coefficient table, with p-values, and the `fama_macbeth` table is narrower.
-- The `evaluate` report states its Newey-West lags and which tests assume i.i.d. errors or ignore the lags. Its notes are shorter and wrapped at 100 characters, the significance stars are explained once, and the tables use the results' own names `const` and `alpha`.
-- `TestResult.null` is in words for the Wald test of the risk premia (`"all factor premia = 0"`, was `"gamma_1 = 0"`) and the Hansen-Jagannathan test (`"HJ distance = 0"`, was `"delta = 0"`).
+- The `evaluate` report states its Newey-West lags and which tests assume errors i.i.d. over time or ignore the lags. Its notes are shorter and wrapped at 100 characters, the significance stars are explained once, and the tables use the results' own names `const` and `alpha`.
+- `TestResult.null` is in words for the Wald test of the risk premia (`"all factor premia = 0"`, was `"gamma_1 = 0"`) and the Hansen-Jagannathan test (`"HJ distance = 0"`, was `"delta = 0"`), and `premia_test` writes several premia as one vector, `"gamma_1 = (0.005, 0.002)"`.
 
 ## 1.1.0 (2026-12-09)
 

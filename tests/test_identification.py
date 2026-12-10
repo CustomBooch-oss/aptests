@@ -451,3 +451,11 @@ def test_factor_means_leave_ar_unchanged_and_refuse_methods_without_a_correction
         apt.premia_confidence_set(r, f, [0.0], factor_means="random")  # type: ignore[arg-type]
     grid = np.linspace(-0.02, 0.03, 51)
     assert apt.premia_confidence_set(r, f, grid, method="gls_lm", factor_means="estimated").size > 0
+
+
+def test_premia_test_writes_several_premia_as_one_vector_in_the_null() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.04 * rng.standard_normal((240, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((240, 6))
+    assert apt.premia_test(r, f, [0.005, 0.002]).null == "gamma_1 = (0.005, 0.002)"
+    assert apt.premia_test(r, f[:, :1], [0.005]).null == "gamma_1 = 0.005"
