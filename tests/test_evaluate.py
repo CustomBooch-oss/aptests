@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
+import polars as pl
 import pytest
 
 import aptests as apt
@@ -108,3 +110,17 @@ def test_evaluate_saves_html_markdown_or_text_by_file_suffix(tmp_path) -> None:
         assert (tmp_path / name).read_text(encoding="utf-8") == text
     with pytest.raises(IsADirectoryError, match="is a directory"):
         ev.save(tmp_path)
+
+
+def test_evaluate_uses_the_same_periods_for_every_test_when_the_risk_free_rate_is_missing() -> None:
+    rng = np.random.default_rng(3)
+    f = 0.005 + 0.04 * rng.standard_normal((150, 2))
+    r = f @ rng.normal(1, 0.5, (2, 6)) + 0.03 * rng.standard_normal((150, 6))
+    rf = np.full(150, 0.002)
+    rf[5] = np.nan
+    expected = str(apt.evaluate(*(np.delete(x, 5, 0) for x in (r, f)), risk_free=np.delete(rf, 5)))
+    assert str(apt.evaluate(r, f, risk_free=rf, dropna=True)) == expected
+    res = apt.evaluate(pd.DataFrame(r).add_prefix("p"), pd.DataFrame(f), risk_free=pd.Series(rf), dropna=True)
+    assert res.nobs == 149 and res.alphas.names[0] == "p0"
+    assert apt.evaluate(pl.DataFrame(r), pl.DataFrame(f), risk_free=rf, dropna=True).nobs == 149
+    assert apt.evaluate(r, f, risk_free=rf).hj_distance == "risk_free contains NaN or infinite values"

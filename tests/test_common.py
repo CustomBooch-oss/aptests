@@ -174,3 +174,19 @@ def _all_results() -> list:
     results = {n for n in apt.__all__ if n.endswith("Result") or n == "Evaluation"} - {"TestResult"}
     assert {type(res).__name__ for res in out} == results  # a new result class must be added here
     return out
+
+
+def test_missing_values_of_masked_and_nullable_inputs_are_never_read_as_data() -> None:
+    rng = np.random.default_rng(0)
+    f, r = rng.standard_normal((80, 1)), rng.standard_normal((80, 3))
+    masked = np.ma.masked_array(r, mask=np.zeros_like(r, dtype=bool))
+    masked[3, 1] = np.ma.masked
+    nullable = pd.DataFrame(r).astype("Float64")
+    nullable.iloc[3, 1] = pd.NA
+    expected = apt.grs(np.delete(r, 3, 0), np.delete(f, 3, 0)).statistic
+    for x in (masked, nullable):
+        with pytest.raises(ValueError, match="dropna"):
+            apt.grs(x, f)
+        assert apt.grs(x, f, dropna=True).statistic == pytest.approx(expected)
+    with pytest.raises(TypeError, match="dates or times"):
+        apt.grs(np.full((80, 2), "2000-01-01", dtype="M8[D]"), f)

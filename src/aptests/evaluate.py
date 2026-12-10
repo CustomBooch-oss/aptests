@@ -7,14 +7,24 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TypeVar
+from typing import Any, TypeVar
 
 import numpy as np
 from numpy.random import Generator
 from numpy.typing import ArrayLike
 
 from . import _bootstrap, report
-from ._common import Lags, Result, TestResult, check_lags, check_regressors, check_same_index, paired
+from ._common import (
+    Array,
+    Lags,
+    Result,
+    TestResult,
+    as_panel,
+    check_lags,
+    check_regressors,
+    check_same_index,
+    paired,
+)
 from .bayes import BayesAlphaResult, bayes_alpha_test
 from .identification import beta_test, rank_test
 from .sdf import HJResult, SDFResult, hj_distance, sdf_gmm
@@ -293,6 +303,13 @@ def _run(fn: Callable[[], R]) -> R | str:
         return str(exc)
 
 
+def _rows(x: Any, keep: Array) -> Any:
+    """The rows of ``x`` where ``keep``, in its own type, so that column names survive."""
+    if hasattr(x, "iloc"):
+        return x.iloc[keep]
+    return x.filter(keep.tolist()) if hasattr(x, "filter") else np.asanyarray(x)[keep]
+
+
 def evaluate(
     test_assets: ArrayLike,
     factors: ArrayLike,
@@ -316,7 +333,8 @@ def evaluate(
     - ``beta_test`` with ``null="equal"`` among the identification tests;
     - ``sdf_gmm``, the GMM estimate of the SDF;
     - ``hj_distance``, only if ``risk_free`` (the per-period risk-free rate, in the same units) is
-      given, since it needs gross returns: ``1 + test_assets + risk_free``.
+      given, since it needs gross returns: ``1 + test_assets + risk_free``. With ``dropna``, periods
+      with a missing risk-free rate are dropped from every test.
 
     ``lags`` goes to the tests with Newey-West errors (``alphas``, ``rank_test``, ``fama_macbeth``,
     ``hj_distance``, ``sdf_gmm``, the R-squared and traded-factor tests), and ``bootstrap`` and
@@ -327,20 +345,28 @@ def evaluate(
     """
     check_lags(lags)
     _bootstrap.check_draws(bootstrap)
+    rf = None
+    if risk_free is not None:
+        check_same_index(test_assets, risk_free, "test_assets", "risk_free")
+        rf, t = as_panel(risk_free, "risk_free"), as_panel(test_assets, "test_assets").shape[0]
+        if rf.size != t or 1 not in rf.shape:
+            raise ValueError(f"risk_free must be one rate per period ({t}); got shape {rf.shape}")
+        rf = rf.reshape(-1, 1)
+        known = np.isfinite(rf[:, 0])
+        if dropna and known.any() and not known.all():  # so that every test uses the same periods
+            paired(factors, test_assets, "factors", "test_assets", dropna)  # refuse mismatches first
+            test_assets, factors, rf = _rows(test_assets, known), _rows(factors, known), rf[known]
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors")
-    if risk_free is None:
+    if rf is None:
         hj: HJResult | str = "pass risk_free, as it needs gross returns"
     else:
-        check_same_index(test_assets, risk_free, "test_assets", "risk_free")
-        rf = np.asarray(risk_free, dtype=np.float64)
-        excess = np.asarray(test_assets, dtype=np.float64)
-        if rf.size != excess.shape[0] or (rf.ndim == 2 and 1 not in rf.shape) or rf.ndim > 2:
-            raise ValueError(
-                f"risk_free must be one rate per period ({excess.shape[0]}); got shape {rf.shape}"
-            )
-        gross = 1.0 + excess.reshape(excess.shape[0], -1) + rf.reshape(-1, 1)
-        hj = _run(lambda: hj_distance(gross, factors, lags=lags, dropna=dropna, bootstrap=bootstrap, rng=rng))
+        gross = 1.0 + as_panel(test_assets, "test_assets") + rf
+        hj = (
+            _run(lambda: hj_distance(gross, factors, lags=lags, dropna=dropna, bootstrap=bootstrap, rng=rng))
+            if np.isfinite(rf).all()
+            else "risk_free contains NaN or infinite values"
+        )
     return Evaluation(
         nobs=f.shape[0],
         n_factors=f.shape[1],

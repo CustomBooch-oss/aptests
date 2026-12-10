@@ -56,7 +56,22 @@ def _non_numeric_columns(x: object) -> list[str]:
     return []
 
 
-def _two_d(x: ArrayLike, name: str) -> Array:
+def _floats(x: Any) -> Array:
+    """``x`` as a float array, the missing values of masked arrays and nullable pandas columns as NaN."""
+    if isinstance(x, np.ma.MaskedArray):
+        filled: Array = np.ma.filled(x.astype(np.float64), np.nan)
+        return filled
+    try:
+        return np.asarray(x, dtype=np.float64)
+    except TypeError:
+        if not hasattr(x, "iloc"):
+            raise
+        out: Array = x.to_numpy(dtype=np.float64, na_value=np.nan)
+        return out
+
+
+def as_panel(x: ArrayLike, name: str) -> Array:
+    """``x`` as a 2-D float array with observations in rows, missing values included."""
     bad = _non_numeric_columns(x)
     if bad:
         raise TypeError(
@@ -65,7 +80,9 @@ def _two_d(x: ArrayLike, name: str) -> Array:
         )
     if np.iscomplexobj(x):
         raise TypeError(f"{name} must be real numbers, got complex values")
-    a = np.asarray(x, dtype=np.float64)
+    if getattr(getattr(x, "dtype", None), "kind", "f") in "mM":
+        raise TypeError(f"{name} must be numbers, got dates or times")
+    a = _floats(x)
     if a.ndim == 1:
         a = a[:, None]
     if a.ndim != 2:
@@ -85,7 +102,7 @@ def _check_finite(a: Array, name: str) -> Array:
 
 def as_matrix(x: ArrayLike, name: str) -> Array:
     """Return ``x`` as a finite 2-D float array with observations in rows (1-D becomes one column)."""
-    return _check_finite(_two_d(x, name), name)
+    return _check_finite(as_panel(x, name), name)
 
 
 def check_same_index(x1: object, x2: object, n1: str, n2: str) -> None:
@@ -106,7 +123,7 @@ def paired(r1: ArrayLike, r2: ArrayLike, n1: str, n2: str, dropna: bool = False)
     missing or infinite value are dropped.
     """
     check_same_index(r1, r2, n1, n2)
-    a, b = _two_d(r1, n1), _two_d(r2, n2)
+    a, b = as_panel(r1, n1), as_panel(r2, n2)
     if a.shape[0] != b.shape[0]:
         raise ValueError(f"{n1} and {n2} need the same number of periods: {a.shape[0]} != {b.shape[0]}")
     if dropna:

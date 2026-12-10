@@ -26,6 +26,8 @@ Fixed:
 - `premia_test` with fewer test-asset return differences than factors: `"gls_lm"` and `"fm_lm"`, which are not defined there, stopped with "Singular matrix" or returned a p-value with the wrong degrees of freedom, and now say what is wrong; `"grs_far"`, which is defined, now works.
 - `kan_zhou_f2` could stop with "not positive definite" at the smallest sample it allows, T = K + N.
 - `fama_macbeth(bootstrap=1)` returned NaN standard errors; it now asks for at least 2 draws.
+- Masked NumPy arrays were read without their mask, so masked values counted as data; they are now missing values. Nullable pandas columns with missing values raised "float() argument must be...", also with `dropna=True`, and now work like NaN. NumPy arrays of dates are refused.
+- `evaluate(..., dropna=True)` with a missing risk-free rate computed the HJ distance on fewer periods than the other tests; those periods are now dropped from every test.
 - `aptests report` reads semicolon files with decimal points and quoted column names that hold the separator, and names the row of a missing date.
 
 ## 1.1.0 (2026-12-09)

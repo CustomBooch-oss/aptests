@@ -14,8 +14,8 @@ from ._common import (
     Estimates,
     Lags,
     TestResult,
-    _two_d,
     as_matrix,
+    as_panel,
     check_lags,
     check_level,
     column_names,
@@ -103,7 +103,7 @@ def sharpe_ratio(
     """
     check_level(confidence_level)
     check_lags(lags)
-    x = _two_d(returns, "returns") if dropna else as_matrix(returns, "returns")
+    x = as_panel(returns, "returns") if dropna else as_matrix(returns, "returns")
     names = column_names(returns, x.shape[1], "series")
     sr, se = np.empty(x.shape[1]), np.empty(x.shape[1])
     for i in range(x.shape[1]):
