@@ -16,6 +16,10 @@ Changed (printed text only; no number changes):
 - The `evaluate` report states its Newey-West lags and which tests assume errors i.i.d. over time or ignore the lags. Its notes are shorter and wrapped at 100 characters, the significance stars are explained once, and the tables use the results' own names `const` and `alpha`.
 - `TestResult.null` is in words for the Wald test of the risk premia (`"all factor premia = 0"`, was `"gamma_1 = 0"`) and the Hansen-Jagannathan test (`"HJ distance = 0"`, was `"delta = 0"`), and `premia_test` writes several premia as one vector, `"gamma_1 = (0.005, 0.002)"`.
 
+Fixed:
+
+- `giglio_xiu` refused panels with at least as many test assets as periods ("test_assets are collinear"), although the estimator is made for many assets. It now takes them.
+
 ## 1.1.0 (2026-12-09)
 
 Added:

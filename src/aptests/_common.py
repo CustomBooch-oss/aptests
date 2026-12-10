@@ -150,12 +150,13 @@ def check_assets(f: Array, r: Array, name: str, regressors: str, joint: bool = T
         )
 
 
-def check_returns(r: Array, name: str) -> None:
-    """Raise if a column of ``r`` is constant or the columns are collinear."""
+def check_returns(r: Array, name: str, joint: bool = True) -> None:
+    """Raise if a column of ``r`` is constant or, with ``joint``, if the columns are collinear (as
+    they always are with more columns than periods)."""
     sd = r.std(axis=0)
     for j in np.flatnonzero(sd <= 1e-12 * np.abs(r).max(axis=0)):
         raise ValueError(f"{name} column {j} is constant")
-    if r.shape[1] > 1 and _collinear((r - r.mean(axis=0)) / sd):
+    if joint and r.shape[1] > 1 and _collinear((r - r.mean(axis=0)) / sd):
         raise ValueError(f"{name} are collinear (or nearly): a column is a linear combination of the others")
 
 

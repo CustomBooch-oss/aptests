@@ -51,3 +51,11 @@ def test_giglio_xiu_options_summary_and_validation() -> None:
         apt.giglio_xiu(r, g, n_components=2.0)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="constant"):
         apt.giglio_xiu(np.column_stack([r, np.full(200, 0.01)]), g)
+
+
+def test_principal_component_methods_accept_more_assets_than_periods() -> None:
+    r, g, truth = _omitted(np.random.default_rng(53), n=300, t=240)
+    res = apt.giglio_xiu(r, g)
+    assert res.n_components == 3 and abs(res.tstats()[1] - truth / res.std_errors()[1]) < 3
+    check = apt.residual_factor_check(r, g)
+    assert check.eigenvalues.shape == (300,) and 0 < check.share < check.raw_share < 1

@@ -558,7 +558,7 @@ def residual_factor_check(
     """
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors")
-    check_returns(r, "test_assets")
+    check_returns(r, "test_assets", joint=False)
     t, n = r.shape
     if isinstance(n_components, bool) or not isinstance(n_components, int | np.integer):
         raise TypeError(f"n_components must be an integer, got {type(n_components).__name__}")
