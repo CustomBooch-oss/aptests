@@ -7,6 +7,11 @@ Added:
 - `align`: matches two or more panels by date, pandas objects with a date index or Polars frames with a date column. Monthly data are matched by month, so month-start and month-end dates match.
 - `read_returns`: reads a CSV file of returns, such as Kenneth French's as downloaded, with the reader of `aptests report`.
 - `check_data` and `DataCheckResult`: gaps in the dates, missing values and the periods `dropna=True` would cost, returns that look like percent or gross returns, constant and collinear columns, and the functions that cannot run on the data, with the reason. `aptests check` does the same on CSV files.
+- Every result records `nobs`, `n_dropped` (the periods `dropna=True` left out, also in the printed text) and, where the function takes `lags`, the number of lags used, so also the one `lags="auto"` chose.
+- `to_frame(kind, confidence_level=...)`: estimates, standard errors, t-statistics, p-values and confidence bounds for one type of standard error. `to_frame()` is unchanged.
+- `asset_frame()` on the results of `fama_macbeth`, `sdf_gmm`, `giglio_xiu` and `supervised_pca`: pricing errors, and for `fama_macbeth` mean returns, fitted means and betas, labelled by test asset.
+- `tests_frame`: several test results as one table, with p-values adjusted for multiple testing if asked.
+- Results can be compared with `==`, which used to raise an error for those that hold arrays.
 
 Changed (error messages only):
 

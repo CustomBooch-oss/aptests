@@ -19,7 +19,7 @@ from .compare import hj_distance_test, rsquared_test, sharpe_model_test
 from .data import DataCheckResult, align, check_data, read_returns
 from .evaluate import Evaluation, evaluate
 from .identification import beta_test, premia_confidence_set, premia_test, rank_test
-from .multiple import adjust_pvalues
+from .multiple import adjust_pvalues, tests_frame
 from .sdf import (
     FactorSelectionResult,
     HJResult,
@@ -106,6 +106,7 @@ __all__ = [
     "sharpe_test",
     "step_down",
     "supervised_pca",
+    "tests_frame",
     "traded_premia_test",
     "weighted_chi2_sf",
 ]

@@ -8,7 +8,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy.special import expit
 
-from ._common import Result, check_assets, check_regressors, paired
+from ._common import Result, check_assets, check_regressors, paired, with_sample
 
 __all__ = ["BayesAlphaResult", "bayes_alpha_test"]
 
@@ -29,11 +29,12 @@ class BayesAlphaResult(Result):
     factor_sharpe: float
     wald: float
     nobs: int
+    n_dropped: int = 0
 
     def summary(self) -> str:
         """A text summary of the Bayes factor, the posterior probability and the prior."""
         return (
-            f"Barillas-Shanken Bayesian alpha test (T = {self.nobs})\n"
+            f"Barillas-Shanken Bayesian alpha test (T = {self._periods()})\n"
             f"Bayes factor (null / alternative) = {self.bayes_factor:.4g}, "
             f"posterior probability of the null = {self.posterior_null:.3f}\n"
             f"prior: k = {self.k:.4g} (k0 = {self.k0:.4g}), factor Sharpe ratio = {self.factor_sharpe:.3f}, "
@@ -53,6 +54,7 @@ def _log_ml(wald: float, t: int, k_factors: int, n: int, a: float, k: float) -> 
     return float(0.5 * n * np.log(ratio) - 0.5 * (t - k_factors) * np.log1p(wald / t * ratio))
 
 
+@with_sample
 def bayes_alpha_test(
     test_assets: ArrayLike,
     factors: ArrayLike,

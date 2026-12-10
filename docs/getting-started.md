@@ -80,8 +80,18 @@ Every test returns a `TestResult` with the same fields:
 | `distribution` | the reference distribution (`"F"`, `"chi2"`, `"normal"`, `"weighted chi2"`, or a bootstrap such as `"wild bootstrap, 999 draws"`) |
 | `df` | its degrees of freedom |
 | `null` | the null hypothesis in words, e.g. `"alpha = 0"` |
+| `nobs`, `n_dropped` | the periods used, and those that `dropna=True` left out |
+| `lags` | the Newey-West lags used (the number chosen with `lags="auto"`; `None` for a test without lags) |
 
-`fama_macbeth`, `hj_distance` and `bayes_alpha_test` return richer result objects, described in their guides. Each prints a readable report (`print(result)`, or `result.summary()` for the text). Results with estimates also have `to_frame()`, which returns the estimates, standard errors and t-statistics as a pandas DataFrame labelled by name; `std_errors()`, `tstats()`, `pvalues()` and `conf_int()` return plain arrays in the order of `result.names`.
+`fama_macbeth`, `hj_distance` and `bayes_alpha_test` return richer result objects, described in their guides. Each prints a readable report (`print(result)`, or `result.summary()` for the text). They also record `nobs`, `n_dropped` and `lags`.
+
+**Results as tables.** These return pandas DataFrames with labelled rows:
+
+- `result.to_frame()`: the estimates, standard errors and t-statistics of every type. `result.to_frame("shanken")` gives one type in full, with p-values and confidence bounds (`confidence_level=0.9` changes the level).
+- `result.asset_frame()`: one row per test asset, for `fama_macbeth` with the mean return, the fitted mean, the pricing error and the betas.
+- `apt.tests_frame(grs_result, beta_results, ...)`: many tests in one table. `method="holm"` (or another method of `adjust_pvalues`) adds p-values adjusted for testing all of them.
+
+`std_errors()`, `tstats()`, `pvalues()` and `conf_int()` return plain arrays in the order of `result.names`.
 
 ## Every check at once
 

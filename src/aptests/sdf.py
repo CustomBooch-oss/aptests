@@ -24,6 +24,7 @@ from ._common import (
     column_names,
     paired,
     pandas_module,
+    with_sample,
 )
 from .two_pass import _long_run
 
@@ -107,7 +108,7 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
     return float(min(1.0, max(0.0, 0.5 + value / np.pi)))
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class HJResult(Estimates):
     r"""Hansen-Jagannathan distance \(\delta\) of \(m_t = \lambda'[1, f_t']'\) and its specification test.
 
@@ -127,6 +128,8 @@ class HJResult(Estimates):
     nobs: int
     names: list[str]
     cov: dict[str, Array]
+    n_dropped: int = 0
+    lags: int | None = None
 
     def _estimates(self) -> Array:
         return self.params
@@ -134,11 +137,13 @@ class HJResult(Estimates):
     def summary(self) -> str:
         """A text summary: the distance, the SDF coefficients and the specification test."""
         return (
-            f"Hansen-Jagannathan distance = {self.distance:.4f} (T = {self.nobs})\n{self.test}\n"
+            f"Hansen-Jagannathan distance = {self.distance:.4f} (T = {self._periods()})\n"
+            f"{self.test._line()}\n"
             f"SDF coefficients, misspecification-robust standard errors:\n{self._table()}"
         )
 
 
+@with_sample
 def hj_distance(
     test_assets: ArrayLike,
     factors: ArrayLike,
@@ -250,7 +255,7 @@ def hj_distance(
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class SDFResult(Estimates):
     r"""GMM estimate of the SDF \(m_t = 1 - b'(f_t - E f_t)\) for excess returns.
 
@@ -271,6 +276,8 @@ class SDFResult(Estimates):
     names: list[str]
     cov: dict[str, Array]
     asset_names: list[str]
+    n_dropped: int = 0
+    lags: int | None = None
 
     def _estimates(self) -> Array:
         return self.params
@@ -282,18 +289,22 @@ class SDFResult(Estimates):
 
         return dots(self.pricing_errors, self.asset_names, "Pricing error", ax)
 
+    def asset_frame(self) -> Any:
+        """The pricing error of each test asset as a pandas DataFrame, one row per asset (needs pandas)."""
+        return pandas_module().DataFrame({"pricing_errors": self.pricing_errors}, index=self.asset_names)
+
     def summary(self) -> str:
         """A text summary: the SDF coefficients, the implied risk premia and the test."""
         names = self.names[len(self.names) - len(self.risk_premia) :]
         premia = "  ".join(f"{n} = {v:.4g}" for n, v in zip(names, self.risk_premia, strict=True))
         return (
-            f"GMM SDF, m = 1 - b'(f - Ef) (T = {self.nobs})\n{self.test}\n"
+            f"GMM SDF, m = 1 - b'(f - Ef) (T = {self._periods()})\n{self.test._line()}\n"
             f"SDF coefficients, misspecification-robust standard errors:\n{self._table()}\n"
             f"Implied risk premia: {premia}"
         )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class FactorSelectionResult(Result):
     r"""The factors kept by the Gospodinov, Kan and Robotti (2014) sequential selection, the factors
     dropped (in the order they were dropped), each step's misspecification-robust t-statistics of
@@ -307,13 +318,17 @@ class FactorSelectionResult(Result):
     threshold: float
     hj_distance: HJResult | None
     names: list[str]
+    nobs: int | None = None
+    n_dropped: int = 0
+    lags: int | None = None
 
     def summary(self) -> str:
         """A text summary: the factors kept, the factors dropped and the Bonferroni level."""
         kept = ", ".join(self.kept) or "none"
         dropped = ", ".join(self.dropped) or "none"
         return (
-            f"Gospodinov-Kan-Robotti factor selection (each |t| compared at p <= {self.threshold:.4g})\n"
+            f"Gospodinov-Kan-Robotti factor selection (each |t| compared at p <= {self.threshold:.4g}), "
+            f"T = {self._periods()}\n"
             f"Kept: {kept}\nDropped, in order: {dropped}"
         )
 
@@ -334,6 +349,7 @@ class FactorSelectionResult(Result):
         return pd.DataFrame(rows, index=self.names)
 
 
+@with_sample
 def hj_factor_selection(
     test_assets: ArrayLike,
     factors: ArrayLike,
@@ -381,6 +397,7 @@ def hj_factor_selection(
     return FactorSelectionResult([names[j] for j in keep], dropped, steps, threshold, res, names)
 
 
+@with_sample
 def sdf_gmm(
     test_assets: ArrayLike,
     factors: ArrayLike,

@@ -159,6 +159,41 @@ def test_test_results_use_the_conventional_labels() -> None:
         )
 
 
+@pytest.mark.parametrize(
+    "name", sorted(n for n, f in FUNCTIONS.items() if "dropna" in str(inspect.signature(f)))
+)
+def test_every_result_records_its_sample_and_lags(name: str) -> None:
+    if name == "premia_confidence_set":  # returns an array
+        return
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((250, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 24)) + 0.02 * rng.standard_normal((250, 24))
+    data = {"test_assets": r, "factors": f, "benchmarks": f, "factors1": f[:, :1], "factors2": f[:, 1:]}
+    data |= {"returns": r[:, :1], "returns1": r[:, :1], "returns2": r[:, 1:2], "risk_premia": [0.005, 0.005]}
+    for x in (r, f):
+        x[:10, 0] = x[10:13, 1] = np.nan
+    if "hj" in name:
+        data["test_assets"] = 1 + r
+    params = inspect.signature(FUNCTIONS[name]).parameters
+    args = [data[p.name] for p in params.values() if p.default is p.empty]
+    robust = {"robust": True} if "robust" in params else {}
+    lags = {"lags": 2} if "lags" in params else {}
+    res = FUNCTIONS[name](*args, dropna=True, **robust, **lags)
+    for x in res if isinstance(res, tuple) else [res]:
+        dropped = 10 if name == "sharpe_ratio" else 13
+        assert np.all(x.nobs == 250 - dropped) and np.all(x.n_dropped == dropped)
+        if hasattr(x, "lags"):
+            assert np.all(x.lags == lags.get("lags"))
+        assert "dropped" in str(x) or name == "sharpe_ratio"
+        test = getattr(x, "test", None)
+        if test is not None and name != "omitted_factor_check":  # its test uses half the sample
+            assert (test.nobs, test.n_dropped, test.lags) == (x.nobs, x.n_dropped, x.lags)
+    if lags:  # "auto" is replaced by the number it chose
+        auto = FUNCTIONS[name](*args, dropna=True, **robust, lags="auto")
+        for x in auto if isinstance(auto, tuple) else [auto]:
+            assert x.lags == "auto" if name == "evaluate" else np.all(np.asarray(x.lags) >= 0)
+
+
 def test_every_public_name_is_documented_in_the_api_reference() -> None:
     from pathlib import Path
 

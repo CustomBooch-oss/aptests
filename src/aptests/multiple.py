@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
 
-from ._common import Array
+from ._common import Array, TestResult, pandas_module
 
-__all__ = ["adjust_pvalues"]
+__all__ = ["adjust_pvalues", "tests_frame"]
 
 
 def adjust_pvalues(
@@ -46,3 +46,23 @@ def adjust_pvalues(
     out = np.empty(m)
     out[order] = np.minimum(adj, 1.0)
     return out.reshape(p.shape)
+
+
+def tests_frame(
+    *results: TestResult | tuple[TestResult, ...],
+    method: Literal["bonferroni", "holm", "bh", "by"] | None = None,
+) -> Any:
+    """Several test results as one pandas DataFrame, a row per test (needs pandas).
+
+    Give ``TestResult`` objects and the tuples that functions such as ``beta_test`` and ``step_down``
+    return. The columns are the fields of ``TestResult``. With ``method`` the column
+    ``adjusted_pvalues`` is added: ``adjust_pvalues`` applied to all the tests in the table as one
+    family.
+    """
+    tests = [t for res in results for t in (res if isinstance(res, tuple) else (res,))]
+    if not tests or not all(isinstance(t, TestResult) for t in tests):
+        raise TypeError("tests_frame takes TestResult objects and tuples of them")
+    frame = pandas_module("tests_frame").DataFrame([vars(t) for t in tests])
+    if method is not None:
+        frame.insert(3, "adjusted_pvalues", adjust_pvalues(frame["pvalue"], method=method))
+    return frame

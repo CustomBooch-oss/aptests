@@ -197,3 +197,83 @@ def test_a_polars_series_of_dates_is_refused() -> None:
     dates = pl.Series("date", pd.date_range("2000-01-31", periods=240)).cast(pl.Date)
     with pytest.raises(TypeError, match="got dates or times"):
         apt.grs(_frames()[1], dates)
+
+
+def test_results_compare_by_value_with_arrays_inside() -> None:
+    import pickle
+
+    first, second = _all_results(), _all_results()
+    for a, b in zip(first, second, strict=True):
+        assert a == b and a == pickle.loads(pickle.dumps(a)), type(a).__name__
+        assert a != "text" and a != first[first.index(a) - 1]
+    f, p = _frames()
+    assert apt.fama_macbeth(p, f) != apt.fama_macbeth(p, f, lags=3)
+    flat = p - p.mean() + 0.01  # R-squared NaN, which equals itself here
+    assert apt.fama_macbeth(flat, f) == apt.fama_macbeth(flat, f)
+
+
+def test_the_lag_chosen_automatically_is_recorded() -> None:
+    from aptests.two_pass import nw_bandwidth
+
+    rng = np.random.default_rng(5)
+    e = rng.standard_normal((500, 2))
+    for t in range(1, 500):
+        e[t] += 0.8 * e[t - 1]
+    x = 0.01 + 0.02 * e
+    h = np.hstack([x[:, :1] - x[:, :1].mean(), x[:, :1] ** 2 - (x[:, :1] ** 2).mean()])
+    res = apt.sharpe_ratio(x, lags="auto")
+    assert res.lags is not None and res.lags[0] == nw_bandwidth(h) > 0
+    by_hand = apt.sharpe_ratio(x[:, 0], lags=int(res.lags[0]))
+    assert by_hand.std_errors()[0] == pytest.approx(res.std_errors()[0], rel=1e-14)
+    test = apt.sharpe_test(x[:, 0], x[:, 1], lags="auto")
+    assert test.lags is not None and test.lags > 0
+    assert apt.sharpe_test(x[:, 0], x[:, 1], lags=test.lags).statistic == pytest.approx(
+        test.statistic, rel=1e-14
+    )
+
+
+def test_a_test_result_says_how_many_periods_were_dropped() -> None:
+    f, p = _frames()
+    p.iloc[:40, 0] = np.nan
+    res = apt.grs(p, f, dropna=True)
+    assert (res.nobs, res.n_dropped, res.lags) == (200, 40, 0)
+    assert str(res).endswith("(null: alpha = 0; 40 of 240 periods dropped)")
+    assert "T = 200 (40 of 240 periods dropped)" in apt.alphas(p, f, dropna=True).summary()
+
+
+def test_to_frame_with_a_kind_holds_the_inference_for_that_standard_error() -> None:
+    f, p = _frames()
+    columns = ["std_errors", "tstats", "pvalues", "lower", "upper"]
+    for res, label, kind in [
+        (apt.fama_macbeth(p, f), "risk_premia", "shanken"),
+        (apt.alphas(p, f), "alphas", "robust"),
+        (apt.hj_distance(1 + p, f), "params", "robust"),
+        (apt.sharpe_ratio(p), "sharpe_ratio", "robust"),
+        (apt.fama_macbeth(p, f, bootstrap=50, rng=0), "risk_premia", "bootstrap"),
+    ]:
+        frame = res.to_frame(kind, confidence_level=0.9)
+        assert list(frame.columns) == [label, *columns] and list(frame.index) == res.names
+        np.testing.assert_array_equal(frame[["lower", "upper"]], res.conf_int(kind, 0.9))
+        np.testing.assert_array_equal(frame["pvalues"], res.pvalues(kind))
+        default = res.to_frame(confidence_level=0.95)
+        np.testing.assert_array_equal(default["std_errors"], res.std_errors())
+    with pytest.raises(ValueError, match="unknown standard-error type"):
+        apt.alphas(p, f).to_frame("hac")
+
+
+def test_asset_frame_has_one_labelled_row_per_test_asset() -> None:
+    f, p = _frames()
+    for intercept in (True, False):
+        res = apt.fama_macbeth(p, f, intercept=intercept)
+        frame = res.asset_frame()
+        assert list(frame.index) == list(p.columns)
+        np.testing.assert_allclose(frame["mean_returns"], p.mean(), atol=1e-15)
+        np.testing.assert_allclose(frame["fitted"] + frame["pricing_errors"], p.mean(), atol=1e-15)
+        np.testing.assert_array_equal(frame["beta_HML"], res.betas[:, 1])
+    for res, column in [
+        (apt.sdf_gmm(p, f), "pricing_errors"),
+        (_all_results()[7], "sdf_weights"),
+        (_all_results()[11], "pricing_errors"),
+    ]:
+        assert list(res.asset_frame().index) == res.asset_names
+        np.testing.assert_array_equal(res.asset_frame()[column], getattr(res, column))

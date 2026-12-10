@@ -21,13 +21,14 @@ from ._common import (
     column_names,
     paired,
     pandas_module,
+    with_sample,
 )
-from .two_pass import _long_run
+from .two_pass import _long_run, nw_bandwidth
 
 __all__ = ["SharpeResult", "sharpe_ratio", "sharpe_test"]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class SharpeResult(Estimates):
     """Sharpe ratios of several return series, with delta-method standard errors and intervals.
 
@@ -35,13 +36,20 @@ class SharpeResult(Estimates):
     each series is estimated on its own, so covariances between the ratios are not estimated (use
     ``sharpe_test`` to compare two). ``std_errors()``, ``tstats()`` (against zero) and ``pvalues()``
     use it; ``conf_int()`` uses ``confidence_level`` unless given another.
+
+    ``nobs``, ``n_dropped`` and ``lags`` have one entry per series: the periods used, the missing ones
+    left out by ``dropna=True`` and the Newey-West lags (chosen series by series with ``"auto"``).
     """
 
     names: list[str]
     sharpe_ratios: Array
     cov: dict[str, Array]
     confidence_level: float
+    nobs: Array | None = None
+    n_dropped: Array | None = None
+    lags: Array | None = None
     _default_kind: ClassVar[str] = "robust"
+    _label: ClassVar[str] = "sharpe_ratio"
 
     def _estimates(self) -> Array:
         return self.sharpe_ratios
@@ -50,9 +58,12 @@ class SharpeResult(Estimates):
         """Confidence intervals for the Sharpe ratios, shape (N, 2): lower and upper bounds."""
         return super().conf_int(kind, self.confidence_level if confidence_level is None else confidence_level)
 
-    def to_frame(self) -> Any:
+    def to_frame(self, kind: str | None = None, *, confidence_level: float | None = None) -> Any:
         """The Sharpe ratios, standard errors and interval bounds as a pandas DataFrame, one row per
-        name in ``names``."""
+        name in ``names``. With ``kind`` (``"robust"``) or ``confidence_level`` the t-statistics and
+        p-values against zero are added."""
+        if kind is not None or confidence_level is not None:
+            return self._one_kind(kind, confidence_level)
         pd = pandas_module()
         ci = self.conf_int()
         data = {
@@ -106,15 +117,19 @@ def sharpe_ratio(
     x = as_panel(returns, "returns") if dropna else as_matrix(returns, "returns")
     names = column_names(returns, x.shape[1], "series")
     sr, se = np.empty(x.shape[1]), np.empty(x.shape[1])
+    nobs, used = np.empty(x.shape[1], dtype=int), np.empty(x.shape[1], dtype=int)
     for i in range(x.shape[1]):
         xi = x[np.isfinite(x[:, i]), i : i + 1]
         if xi.shape[0] < 3:
             raise ValueError(f"returns column {names[i]} needs at least three observations")
         s, h, grad = _moments(xi)
-        sr[i], se[i] = s[0], np.sqrt(grad @ _long_run(h, lags) @ grad / xi.shape[0])
-    return SharpeResult(names, sr, {"robust": np.diag(se**2)}, confidence_level)
+        nobs[i], used[i] = len(xi), nw_bandwidth(h) if lags == "auto" else lags
+        sr[i], se[i] = s[0], np.sqrt(grad @ _long_run(h, int(used[i])) @ grad / xi.shape[0])
+    cov = {"robust": np.diag(se**2)}
+    return SharpeResult(names, sr, cov, confidence_level, nobs, x.shape[0] - nobs, used)
 
 
+@with_sample
 def sharpe_test(
     returns1: ArrayLike, returns2: ArrayLike, *, lags: Lags = 0, dropna: bool = False
 ) -> TestResult:

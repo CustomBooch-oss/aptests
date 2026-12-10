@@ -35,6 +35,7 @@ from ._common import (
     paired,
     pandas_module,
     residual_cov,
+    with_sample,
 )
 from .two_pass import _long_run
 
@@ -79,6 +80,7 @@ def _check_dims(t: int, k: int, n: int, need: int, test: str) -> None:
         raise ValueError(f"{test} needs T - K - N >= {need}; got T={t}, K={k}, N={n}")
 
 
+@with_sample
 def kan_zhou_f1(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool = False) -> TestResult:
     r"""F test of \(\alpha = 0\): the benchmarks span the means of the test assets.
 
@@ -97,6 +99,7 @@ def kan_zhou_f1(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool =
     return TestResult("Kan-Zhou F1", float(stat), float(stats.f.sf(stat, n, d2)), "F", (n, d2), "alpha = 0")
 
 
+@with_sample
 def grs(
     test_assets: ArrayLike,
     factors: ArrayLike,
@@ -147,7 +150,7 @@ def grs(
     return TestResult("GRS", stat, float(stats.f.sf(stat, n, d2)), "F", (n, d2), "alpha = 0")
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class AlphaResult(Estimates):
     r"""Time-series regressions \(R_{it} = \alpha_i + \beta_i' f_t + \varepsilon_{it}\), one per test asset.
 
@@ -183,7 +186,10 @@ class AlphaResult(Estimates):
     mean_rsquared: float
     nobs: int
     factor_names: list[str]
+    n_dropped: int = 0
+    lags: int | None = None
     _default_kind: ClassVar[str] = "ols"
+    _label: ClassVar[str] = "alphas"
 
     def plot(self, ax: Any = None, kind: str | None = None, confidence_level: float = 0.95) -> Any:
         """Each asset's alpha with its confidence interval (``conf_int(kind, confidence_level)``);
@@ -196,9 +202,15 @@ class AlphaResult(Estimates):
     def _estimates(self) -> Array:
         return self.alphas
 
-    def to_frame(self) -> Any:
+    def to_frame(self, kind: str | None = None, *, confidence_level: float | None = None) -> Any:
         """One row per test asset: ``alphas``, ``std_errors_<kind>`` and ``tstats_<kind>`` for
-        ``"ols"`` and ``"robust"``, ``rsquared`` and ``beta_<factor>``."""
+        ``"ols"`` and ``"robust"``, ``rsquared`` and ``beta_<factor>``.
+
+        With ``kind`` or ``confidence_level`` the columns are instead ``alphas``, ``std_errors``,
+        ``tstats``, ``pvalues`` and the confidence bounds ``lower`` and ``upper`` for one type of
+        standard error (by default ``"ols"``) and one level (by default 0.95)."""
+        if kind is not None or confidence_level is not None:
+            return self._one_kind(kind, confidence_level)
         pd = pandas_module()
         data: dict[str, Array] = {"alphas": self.alphas}
         for kind in ("ols", "robust"):
@@ -214,7 +226,7 @@ class AlphaResult(Estimates):
         width = max(len(n) for n in self.names) + 2
         lines = [
             f"Time-series regressions on {len(self.factor_names)} factors, "
-            f"T = {self.nobs}, N = {len(self.names)}",
+            f"T = {self._periods()}, N = {len(self.names)}",
             f"{'':{width}s}{'alpha':>12s}{'t ols':>10s}{'t robust':>10s}{'R^2':>8s}",
         ]
         t_ols, t_rob = self.tstats("ols"), self.tstats("robust")
@@ -234,6 +246,7 @@ def _fmt(x: float | None) -> str:
     return "n/a" if x is None else f"{x:.3f}"
 
 
+@with_sample
 def alphas(
     test_assets: ArrayLike, factors: ArrayLike, *, lags: Lags = 0, dropna: bool = False
 ) -> AlphaResult:
@@ -289,6 +302,7 @@ def alphas(
     )
 
 
+@with_sample
 def kan_zhou_f2(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool = False) -> TestResult:
     r"""F test of \(\delta = 0\) given \(\alpha = 0\).
 
@@ -313,6 +327,7 @@ def kan_zhou_f2(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool =
     )
 
 
+@with_sample
 def huberman_kandel(
     test_assets: ArrayLike,
     benchmarks: ArrayLike,
@@ -382,6 +397,7 @@ def huberman_kandel(
     )
 
 
+@with_sample
 def kempf_memmel(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool = False) -> TestResult:
     r"""Kempf and Memmel (2006) test of \(\delta = 0\), with \(\alpha\) left free.
 
@@ -402,6 +418,7 @@ def kempf_memmel(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool 
     return TestResult("Kempf-Memmel", float(stat), float(stats.f.sf(stat, n, d2)), "F", (n, d2), "delta = 0")
 
 
+@with_sample
 def step_down(
     test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool = False
 ) -> tuple[TestResult, TestResult]:
@@ -417,6 +434,7 @@ def step_down(
     )
 
 
+@with_sample
 def pesaran_yamagata(
     test_assets: ArrayLike,
     factors: ArrayLike,

@@ -118,6 +118,8 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.adjust_pvalues
 
+::: aptests.tests_frame
+
 ## Bayesian
 
 ::: aptests.bayes_alpha_test

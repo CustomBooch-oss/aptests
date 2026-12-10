@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import importlib
-from collections.abc import Iterable
-from dataclasses import dataclass
-from typing import Any, ClassVar, Literal
+from collections.abc import Callable, Iterable
+from contextvars import ContextVar
+from dataclasses import dataclass, field, fields, replace
+from functools import wraps
+from inspect import signature
+from typing import Any, ClassVar, Literal, ParamSpec, TypeVar
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from scipy import stats
 
 Array = NDArray[np.float64]
+P = ParamSpec("P")
+T = TypeVar("T")
 
 
 @dataclass(frozen=True)
@@ -20,6 +25,10 @@ class TestResult:
 
     ``df`` holds the degrees of freedom of the reference distribution (``(d1, d2)`` for an F test,
     ``(d,)`` for a chi-square test, ``()`` for a standard normal reference).
+
+    ``nobs`` is the number of periods the test used and ``n_dropped`` the number that ``dropna=True``
+    left out. ``lags`` are the Newey-West lags used: with ``lags="auto"`` the number chosen, and
+    ``None`` for a test without that option.
     """
 
     __test__ = False  # not a pytest test class
@@ -30,12 +39,22 @@ class TestResult:
     distribution: str
     df: tuple[float, ...]
     null: str
+    nobs: int | None = None
+    n_dropped: int = 0
+    lags: int | None = None
 
     def __str__(self) -> str:
+        return self._line(f"; {self.n_dropped} of {(self.nobs or 0) + self.n_dropped} periods dropped")
+
+    def _line(self, note: str = "") -> str:
+        """The result on one line. The result it belongs to leaves out the note on dropped periods."""
         dist = self.distribution
         if self.df:
             dist += "(" + ", ".join(f"{d:g}" for d in self.df) + ")"
-        return f"{self.name}: {self.statistic:.4g} ~ {dist}, p = {self.pvalue:.3g} (null: {self.null})"
+        return (
+            f"{self.name}: {self.statistic:.4g} ~ {dist}, p = {self.pvalue:.3g} "
+            f"(null: {self.null}{note * (self.n_dropped > 0)})"
+        )
 
 
 def pandas_module(what: str = "to_frame") -> Any:
@@ -153,11 +172,16 @@ def paired(r1: ArrayLike, r2: ArrayLike, n1: str, n2: str, dropna: bool = False)
     missing or infinite value are dropped.
     """
     a, b = same_periods(r1, r2, n1, n2)
+    record = _RECORD.get()
+    if record is not None:
+        record.periods.append(a.shape[0])
     if dropna:
         keep = np.isfinite(a).all(axis=1) & np.isfinite(b).all(axis=1)
         if not keep.any():
             raise ValueError(f"no period has complete data in both {n1} and {n2}")
         a, b = a[keep], b[keep]
+    if record is not None:
+        record.kept.append(a.shape[0])
     return _check_finite(a, n1, r1), _check_finite(b, n2, r2)
 
 
@@ -243,13 +267,102 @@ def check_level(level: float) -> None:
 
 
 class Result:
-    """A result whose ``print`` output is its ``summary()``."""
+    """A result whose ``print`` output is its ``summary()``. Two results are equal when all their
+    fields are, arrays included (NaN equals NaN)."""
 
     def summary(self) -> str:
         raise NotImplementedError
 
     def __str__(self) -> str:
         return self.summary()
+
+    def __eq__(self, other: object) -> bool:
+        if type(self) is not type(other):
+            return NotImplemented
+        return all(_same(getattr(self, f.name), getattr(other, f.name)) for f in fields(self))  # type: ignore[arg-type]
+
+    __hash__ = None  # type: ignore[assignment]  # the fields hold arrays
+
+    def _periods(self) -> str:
+        """The number of periods for a summary, with those dropped."""
+        nobs: int = getattr(self, "nobs", 0)
+        dropped: int = getattr(self, "n_dropped", 0)
+        return f"{nobs}" + f" ({dropped} of {nobs + dropped} periods dropped)" * (dropped > 0)
+
+
+def _same(a: Any, b: Any) -> bool:
+    if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
+        return np.array_equal(a, b, equal_nan=True)
+    if isinstance(a, dict) and isinstance(b, dict):
+        return a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
+    if isinstance(a, list | tuple) and type(a) is type(b):
+        return len(a) == len(b) and all(map(_same, a, b))
+    return bool(a == b or (a != a and b != b))
+
+
+@dataclass
+class _Record:
+    """What the shared helpers saw during one call of a public function."""
+
+    periods: list[int] = field(default_factory=list)  # rows of the panels before and
+    kept: list[int] = field(default_factory=list)  # after dropping missing values
+    lags: list[int] = field(default_factory=list)  # chosen by lags="auto"
+
+
+_RECORD: ContextVar[_Record | None] = ContextVar("aptests_record", default=None)
+
+
+def record_lag(lag: int) -> int:
+    """Note a lag that ``lags="auto"`` chose, for the result's ``lags``."""
+    record = _RECORD.get()
+    if record is not None:
+        record.lags.append(lag)
+    return lag
+
+
+def with_sample(function: Callable[P, T]) -> Callable[P, T]:
+    """Fill in ``nobs``, ``n_dropped`` and ``lags`` of the results a public function returns, from
+    what ``paired`` and the automatic lag selection saw while it ran. The functions themselves then
+    need not pass these on at every ``return``."""
+    has_lags = "lags" in signature(function).parameters
+
+    @wraps(function)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
+        outer, record = _RECORD.get(), _Record()
+        token = _RECORD.set(record)
+        try:
+            out = function(*args, **kwargs)
+        finally:
+            _RECORD.reset(token)
+        if outer is not None:  # called by another public function, whose result needs them too
+            outer.periods += record.periods
+            outer.kept += record.kept
+            outer.lags += record.lags
+        lags: Any = kwargs.get("lags", 0) if has_lags else None
+        if lags == "auto":
+            lags = max(record.lags, default=0)
+        filled: T = _fill(out, max(record.periods), record.kept[0], None if lags is None else int(lags))
+        return filled
+
+    return wrapper
+
+
+def _fill(x: Any, periods: int, nobs: int, lags: int | None) -> Any:
+    if isinstance(x, tuple):
+        return tuple(_fill(v, periods, nobs, lags) for v in x)
+    if isinstance(x, TestResult) and x.nobs is not None:  # filled by an inner call, on cleaned data
+        return replace(x, n_dropped=periods - nobs) if x.nobs == nobs else x
+    if not isinstance(x, TestResult | Result):
+        return x
+    nobs = getattr(x, "nobs", None) or nobs
+    changes: dict[str, Any] = {"nobs": nobs, "n_dropped": periods - nobs}
+    if getattr(x, "lags", 0) is None:
+        changes["lags"] = lags
+    for f in fields(x):  # type: ignore[arg-type]
+        value = getattr(x, f.name)
+        if isinstance(value, TestResult | Result | tuple):
+            changes.setdefault(f.name, _fill(value, periods, nobs, lags))
+    return replace(x, **changes)  # type: ignore[type-var]
 
 
 class Estimates(Result):
@@ -286,15 +399,33 @@ class Estimates(Result):
         est, se = self._estimates(), self.std_errors(kind)
         return np.column_stack((est - z * se, est + z * se))
 
-    def to_frame(self) -> Any:
+    def to_frame(self, kind: str | None = None, *, confidence_level: float | None = None) -> Any:
         """The estimates as a pandas DataFrame, then ``std_errors_<kind>`` and ``tstats_<kind>`` for
-        every standard-error type in ``cov``, one row per name in ``names`` (needs pandas)."""
+        every standard-error type in ``cov``, one row per name in ``names`` (needs pandas).
+
+        With ``kind`` or ``confidence_level`` the columns are instead the estimates, ``std_errors``,
+        ``tstats``, ``pvalues`` and the confidence bounds ``lower`` and ``upper`` for one type of
+        standard error (by default as in ``std_errors``) and one level (by default 0.95)."""
+        if kind is not None or confidence_level is not None:
+            return self._one_kind(kind, confidence_level)
         pd = pandas_module()
         data: dict[str, Array] = {self._label: self._estimates()}
         for kind in self.cov:
             data[f"std_errors_{kind}"] = self.std_errors(kind)
             data[f"tstats_{kind}"] = self.tstats(kind)
         return pd.DataFrame(data, index=self.names)
+
+    def _one_kind(self, kind: str | None, confidence_level: float | None) -> Any:
+        ci = self.conf_int(kind) if confidence_level is None else self.conf_int(kind, confidence_level)
+        data = {
+            self._label: self._estimates(),
+            "std_errors": self.std_errors(kind),
+            "tstats": self.tstats(kind),
+            "pvalues": self.pvalues(kind),
+            "lower": ci[:, 0],
+            "upper": ci[:, 1],
+        }
+        return pandas_module().DataFrame(data, index=self.names)
 
     def _table(self) -> str:
         """Estimates, standard errors, t-statistics and p-values of the default kind, one per line."""

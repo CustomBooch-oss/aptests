@@ -22,6 +22,7 @@ from ._common import (
     logdet,
     paired,
     residual_cov,
+    with_sample,
 )
 from .two_pass import _long_run, nw_bandwidth
 
@@ -96,6 +97,7 @@ def _wald_draws(e: Array, a: Array, z: Array, j: int, signs: Array) -> Array:
     return out
 
 
+@with_sample
 def beta_test(
     test_assets: ArrayLike,
     factors: ArrayLike,
@@ -233,6 +235,7 @@ def _kp(f: Array, r: Array, lags: Lags) -> tuple[float, Array, Array]:
     return stat, b_null, e
 
 
+@with_sample
 def rank_test(
     test_assets: ArrayLike,
     factors: ArrayLike,
@@ -461,6 +464,7 @@ def _premia_inputs(
     return f, r, n
 
 
+@with_sample
 def premia_test(
     test_assets: ArrayLike,
     factors: ArrayLike,

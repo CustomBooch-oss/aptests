@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import ClassVar
+from typing import Any, ClassVar
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -17,13 +17,15 @@ from ._common import (
     check_returns,
     column_names,
     paired,
+    pandas_module,
+    with_sample,
 )
 from .two_pass import _flat, _long_run
 
 __all__ = ["ThreePassResult", "giglio_xiu"]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class ThreePassResult(Estimates):
     r"""Risk premia of observable factors from the three-pass regression of Giglio and Xiu (2021).
 
@@ -44,21 +46,28 @@ class ThreePassResult(Estimates):
     rsquared: float
     nobs: int
     asset_names: list[str]
+    n_dropped: int = 0
+    lags: int | None = None
     _default_kind: ClassVar[str] = "robust"
     _label: ClassVar[str] = "risk_premia"
 
     def _estimates(self) -> Array:
         return self.risk_premia
 
+    def asset_frame(self) -> Any:
+        """The pricing error of each test asset as a pandas DataFrame, one row per asset (needs pandas)."""
+        return pandas_module().DataFrame({"pricing_errors": self.pricing_errors}, index=self.asset_names)
+
     def summary(self) -> str:
         """A text table of the estimates, standard errors, t-statistics and p-values."""
         return (
             f"Giglio-Xiu three-pass risk premia, {self.n_components} latent factors, "
-            f"T = {self.nobs}, N = {len(self.asset_names)}, cross-sectional R^2 = {self.rsquared:.3f}\n"
+            f"T = {self._periods()}, N = {len(self.asset_names)}, cross-sectional R^2 = {self.rsquared:.3f}\n"
             f"{self._table()}"
         )
 
 
+@with_sample
 def giglio_xiu(
     test_assets: ArrayLike,
     factors: ArrayLike,

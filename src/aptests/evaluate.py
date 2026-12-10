@@ -24,6 +24,7 @@ from ._common import (
     check_regressors,
     check_same_index,
     paired,
+    with_sample,
 )
 from .bayes import BayesAlphaResult, bayes_alpha_test
 from .identification import beta_test, rank_test
@@ -45,7 +46,7 @@ _SE_LABELS = {
 NOT_RUN = "not computed"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class Evaluation(Result):
     """Results of ``evaluate``. A test that could not run on these data holds the reason as a string."""
 
@@ -66,6 +67,7 @@ class Evaluation(Result):
     traded_premia_test: tuple[TestResult, ...] | str = NOT_RUN
     sdf_gmm: SDFResult | str = NOT_RUN
     lags: Lags = 0
+    n_dropped: int = 0
 
     def _alpha_table(self) -> report.Table:
         a = self.alphas
@@ -232,7 +234,7 @@ class Evaluation(Result):
                 ],
                 [
                     "m = 1 - b'(f - Ef), by GMM with identity weights; alpha is the common pricing error "
-                    f"(Burnside 2011). t-statistics in parentheses. {g.test}.",
+                    f"(Burnside 2011). t-statistics in parentheses. {g.test._line()}.",
                 ],
                 group=("t-statistic", 2, 2),
             )
@@ -245,7 +247,7 @@ class Evaluation(Result):
         return [
             f"{k} factor{'s' if k != 1 else ''}{names}",
             f"{self.n_assets} test asset{'s' if self.n_assets != 1 else ''}",
-            f"T = {self.nobs}",
+            f"T = {self._periods()}",
             f"Newey-West lags: {self.lags}",
             report.STARS_NOTE,
         ]
@@ -310,6 +312,7 @@ def _rows(x: Any, keep: Array) -> Any:
     return x.filter(keep.tolist()) if hasattr(x, "filter") else np.asanyarray(x)[keep]
 
 
+@with_sample
 def evaluate(
     test_assets: ArrayLike,
     factors: ArrayLike,

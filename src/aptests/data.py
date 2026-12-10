@@ -281,7 +281,7 @@ _FUNCTIONS: dict[str, Callable[[Any, Any], object]] = {
 }
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class DataCheckResult(Result):
     """What ``check_data`` found.
 

@@ -22,7 +22,10 @@ from ._common import (
     check_returns,
     column_names,
     paired,
+    pandas_module,
+    record_lag,
     residual_cov,
+    with_sample,
 )
 
 __all__ = [
@@ -42,7 +45,7 @@ FLAT_MEANS = (
 SE_TYPES = ("fama_macbeth", "shanken", "robust", "misspecification_robust")
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class TwoPassResult(Estimates):
     r"""Estimates of a two-pass cross-sectional regression \(E[R] = \gamma_0 + B\gamma_1\).
 
@@ -78,6 +81,8 @@ class TwoPassResult(Estimates):
     nobs: int
     asset_names: list[str]
     bootstrap_draws: Array | None = None
+    n_dropped: int = 0
+    lags: int | None = None
     _label: ClassVar[str] = "risk_premia"
 
     def _estimates(self) -> Array:
@@ -97,7 +102,7 @@ class TwoPassResult(Estimates):
         width = max(len(n) for n in self.names) + 2
         lines = [
             f"Two-pass cross-sectional regression ({self.weighting.upper()} weights), "
-            f"T = {self.nobs}, N = {len(self.asset_names)}, "
+            f"T = {self._periods()}, N = {len(self.asset_names)}, "
             f"cross-sectional R^2 = {self.rsquared:.3f} (se {self.rsquared_std_error:.3f})",
             "t-statistics by standard-error type:",
             f"{'':{width}s}{'estimate':>12s}" + "".join(f"  {k:>6s}" for k in self.cov),
@@ -112,10 +117,26 @@ class TwoPassResult(Estimates):
         returns the matplotlib Axes (drawn on ``ax`` if given; needs ``pip install aptests[plot]``)."""
         from ._plot import fitted_vs_realised
 
-        n = len(self.asset_names)
-        x = np.hstack([np.ones((n, 1)), self.betas]) if len(self.names) > self.betas.shape[1] else self.betas
-        fitted = x @ self.risk_premia
+        fitted = self._fitted()
         return fitted_vs_realised(fitted, fitted + self.pricing_errors, ax)
+
+    def _fitted(self) -> Array:
+        """The mean returns the model implies: the intercept, if any, plus betas times premia."""
+        k = self.betas.shape[1]
+        fitted: Array = self.betas @ self.risk_premia[-k:] + self.risk_premia[:-k].sum()
+        return fitted
+
+    def asset_frame(self) -> Any:
+        """One row per test asset as a pandas DataFrame (needs pandas): its mean return, the mean the
+        model implies (``fitted``), their difference (``pricing_errors``) and ``beta_<factor>``."""
+        fitted, k = self._fitted(), self.betas.shape[1]
+        data = {
+            "mean_returns": fitted + self.pricing_errors,
+            "fitted": fitted,
+            "pricing_errors": self.pricing_errors,
+        }
+        data |= {f"beta_{name}": self.betas[:, j] for j, name in enumerate(self.names[-k:])}
+        return pandas_module().DataFrame(data, index=self.asset_names)
 
     def wald_test(self, kind: str | None = None) -> TestResult:
         r"""Wald test that all factor risk premia are zero, \(\gamma_1 = 0\), with the covariance
@@ -136,6 +157,9 @@ class TwoPassResult(Estimates):
             "chi2",
             (k,),
             "all factor premia = 0",
+            self.nobs,
+            self.n_dropped,
+            self.lags,
         )
 
 
@@ -155,7 +179,7 @@ def nw_bandwidth(h: Array) -> int:
     if s0 <= 0:
         return 0
     s1 = 2 * float(np.arange(1, n + 1) @ sig[1:])
-    return int(min(1.1447 * abs(s1 / s0) ** (2 / 3) * t ** (1 / 3), t - 1))
+    return record_lag(int(min(1.1447 * abs(s1 / s0) ** (2 / 3) * t ** (1 / 3), t - 1)))
 
 
 def _long_run(h: Array, lags: Lags) -> Array:
@@ -212,6 +236,7 @@ def _rsquared_influence(f: Array, r: Array, weighting: str, intercept: bool) -> 
     return 1.0 - q / q0, -h_q / q0 + q * h_q0 / q0**2
 
 
+@with_sample
 def fama_macbeth(
     test_assets: ArrayLike,
     factors: ArrayLike,
@@ -359,6 +384,7 @@ def _two_pass(
     return res, f, r, h_robust, h_mis
 
 
+@with_sample
 def csrt(
     test_assets: ArrayLike,
     factors: ArrayLike,
@@ -413,6 +439,7 @@ def csrt(
     )
 
 
+@with_sample
 def rsquared_value_test(
     test_assets: ArrayLike,
     factors: ArrayLike,
@@ -483,6 +510,7 @@ def rsquared_value_test(
     )
 
 
+@with_sample
 def traded_premia_test(
     test_assets: ArrayLike,
     factors: ArrayLike,
@@ -529,7 +557,7 @@ def traded_premia_test(
     return tuple(out)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class ResidualFactorResult(Result):
     r"""How much factor structure the factors leave in the test assets' first-pass residuals.
 
@@ -544,11 +572,12 @@ class ResidualFactorResult(Result):
     eigenvalues: Array
     n_components: int
     nobs: int
+    n_dropped: int = 0
 
     def summary(self) -> str:
         """The two shares, with the Kleibergen-Zhan reading."""
         return (
-            f"Kleibergen-Zhan residual factor check, {self.n_components} components, T = {self.nobs}, "
+            f"Kleibergen-Zhan residual factor check, {self.n_components} components, T = {self._periods()}, "
             f"N = {len(self.eigenvalues)}\n"
             f"Share of variation in the largest components: residuals {self.share:.1%}, "
             f"returns {self.raw_share:.1%}\n"
@@ -556,6 +585,7 @@ class ResidualFactorResult(Result):
         )
 
 
+@with_sample
 def residual_factor_check(
     test_assets: ArrayLike,
     factors: ArrayLike,

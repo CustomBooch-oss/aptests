@@ -47,3 +47,20 @@ def test_adjust_pvalues_input_validation() -> None:
         apt.adjust_pvalues([])
     with pytest.raises(ValueError, match="unknown method"):
         apt.adjust_pvalues([0.1], method="sidak")  # type: ignore[arg-type]
+
+
+def test_tests_frame_stacks_results_and_tuples_and_adjusts_their_pvalues() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((240, 6))
+    grs, betas = apt.grs(r, f), apt.beta_test(r, f)
+    frame = apt.tests_frame(grs, betas)
+    assert list(frame["name"]) == [grs.name, betas[0].name, betas[1].name]
+    assert list(frame["nobs"]) == [240] * 3 and "adjusted_pvalues" not in frame
+    adjusted = apt.tests_frame(grs, betas, method="bh")["adjusted_pvalues"]
+    np.testing.assert_array_equal(
+        adjusted, apt.adjust_pvalues([grs.pvalue, *(b.pvalue for b in betas)], method="bh")
+    )
+    for bad in [(), (grs, 0.05), ([grs],)]:
+        with pytest.raises(TypeError, match="takes TestResult objects"):
+            apt.tests_frame(*bad)

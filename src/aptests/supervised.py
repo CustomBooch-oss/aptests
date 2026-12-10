@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import ClassVar, NamedTuple
+from typing import Any, ClassVar, NamedTuple
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -20,6 +20,8 @@ from ._common import (
     check_returns,
     column_names,
     paired,
+    pandas_module,
+    with_sample,
 )
 from .sharpe import sharpe_test
 from .two_pass import _long_run
@@ -142,7 +144,7 @@ def _choose(r: Array, f: Array, n_components: int | None, n_selected: int | None
     return (ps[0], qs[0]) if len(ps) == len(qs) == 1 else _tune(r, f, ps, qs)
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class SupervisedPCAResult(Estimates):
     r"""Risk premia of observable factors from supervised principal components.
 
@@ -169,18 +171,24 @@ class SupervisedPCAResult(Estimates):
     sdf_weights: Array
     nobs: int
     asset_names: list[str]
+    n_dropped: int = 0
+    lags: int | None = None
     _default_kind: ClassVar[str] = "robust"
     _label: ClassVar[str] = "risk_premia"
 
     def _estimates(self) -> Array:
         return self.risk_premia
 
+    def asset_frame(self) -> Any:
+        """The SDF weight of each test asset as a pandas DataFrame, one row per asset (needs pandas)."""
+        return pandas_module().DataFrame({"sdf_weights": self.sdf_weights}, index=self.asset_names)
+
     def summary(self) -> str:
         """A text table of the estimates, and how much of each factor the latent factors explain."""
         rsq = "  ".join(f"{n} = {v:.3f}" for n, v in zip(self.names, self.rsquared, strict=True))
         return (
             f"Supervised PCA risk premia, {self.n_components} latent factors from {self.n_selected} "
-            f"selected assets each, T = {self.nobs}, N = {len(self.asset_names)}\n{self._table()}\n"
+            f"selected assets each, T = {self._periods()}, N = {len(self.asset_names)}\n{self._table()}\n"
             f"R^2 of each factor on the latent factors: {rsq}"
         )
 
@@ -192,6 +200,7 @@ def _sdf_weights(r: Array, weights: Array) -> Array:
     return out
 
 
+@with_sample
 def supervised_pca(
     test_assets: ArrayLike,
     factors: ArrayLike,
@@ -252,7 +261,7 @@ def supervised_pca(
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class OmittedFactorResult(Result):
     """Out-of-sample Sharpe ratios of a model's factors and of the latent factors they lead to.
 
@@ -270,20 +279,23 @@ class OmittedFactorResult(Result):
     n_selected: int
     nobs_train: int
     nobs: int
+    n_dropped: int = 0
+    lags: int | None = None
 
     def summary(self) -> str:
         """The two Sharpe ratios, the test that they are equal and how to read them."""
         return (
             f"Giglio-Xiu-Zhang omitted-factor check, Sharpe ratios over the last "
-            f"{self.nobs - self.nobs_train} of {self.nobs} periods\n"
+            f"{self.nobs - self.nobs_train} periods of T = {self._periods()}\n"
             f"Model's factors: {self.model_sharpe:.4f}\n"
             f"Latent factors:  {self.latent_sharpe:.4f} ({self.n_components} from {self.n_selected} "
-            f"selected assets each)\n{self.test}\n"
+            f"selected assets each)\n{self.test._line()}\n"
             "Latent higher: the model misses a priced factor.\n"
             "Model higher: the test assets barely load on one of its factors, or estimation noise."
         )
 
 
+@with_sample
 def omitted_factor_check(
     test_assets: ArrayLike,
     factors: ArrayLike,

@@ -17,6 +17,7 @@ from ._common import (
     check_regressors,
     check_same_index,
     paired,
+    with_sample,
 )
 from .sdf import hj_distance
 from .two_pass import FLAT_MEANS, _long_run, _rsquared_influence, fama_macbeth
@@ -98,6 +99,7 @@ def _z(v1: float, v2: float, h1: Array, h2: Array, lags: Lags, name: str, null: 
     return TestResult(name, z, float(2.0 * stats.norm.sf(abs(z))), "normal", (), null)
 
 
+@with_sample
 def rsquared_test(
     test_assets: ArrayLike,
     factors1: ArrayLike,
@@ -161,6 +163,7 @@ def rsquared_test(
     )
 
 
+@with_sample
 def sharpe_model_test(
     factors1: ArrayLike, factors2: ArrayLike, *, lags: Lags = 0, dropna: bool = False
 ) -> TestResult:
@@ -216,6 +219,7 @@ def sharpe_model_test(
     )
 
 
+@with_sample
 def hj_distance_test(
     test_assets: ArrayLike,
     factors1: ArrayLike,
