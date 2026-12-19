@@ -517,6 +517,65 @@ def unbalanced_premia(reps: int = 10_000) -> None:
         check(0.03 < size[0] < 0.08, f"unbalanced Fama-MacBeth size (T={t}, N={n})")
 
 
+def fan_liao_yao_rates(reps: int = 10_000) -> None:
+    """Fan, Liao and Yao (2015) section 6.1: their Table 1 calibration of the Fama-French three-factor
+    model, block-diagonal residual covariance (blocks of 4, equicorrelation drawn from U[0, 0.5], drawn
+    once per design), the null, the sparse alternative (0.3 for i <= N/T) and the weak one
+    (sqrt(log N / T) for i <= N^0.4). Rejection rates at 5% of J_wald, J = J0 + J_wald and
+    pesaran_yamagata on the same samples, and the share with no alpha past the screen. Then the size
+    at T = 120, N = 300 with uncorrelated residuals, where dividing by T over-rejects."""
+    mu_b = np.array([0.9833, -0.1233, 0.0839])
+    s_b = np.array([[0.0921, -0.0178, 0.0436], [-0.0178, 0.0862, -0.0211], [0.0436, -0.0211, 0.7624]])
+    mu_f = np.array([0.0260, 0.0211, -0.0043])
+    s_f = np.array([[3.2351, 0.1783, 0.7783], [0.1783, 0.5069, 0.0102], [0.7783, 0.0102, 0.6586]])
+    for t, n, blocks in (
+        (300, 500, True),
+        (300, 1000, True),
+        (500, 500, True),
+        (500, 1000, True),
+        (120, 300, False),
+    ):
+        rng = np.random.default_rng(42)
+        sd = np.sqrt(1 + (rng.normal(0, 0.1, (n, 3)) ** 2).sum(axis=1))
+        cov = np.eye(n)
+        if blocks:
+            for b in range(n // 4):
+                rho = rng.uniform(0, 0.5)
+                cov[4 * b : 4 * b + 4, 4 * b : 4 * b + 4] = rho + (1 - rho) * np.eye(4)
+        chol = np.linalg.cholesky(cov * np.outer(sd, sd))
+        i = np.arange(1, n + 1)
+        designs = {
+            "null": np.zeros(n),
+            "sparse": np.where(i <= n / t, 0.3, 0.0),
+            "weak": np.where(i <= n**0.4, np.sqrt(np.log(n) / t), 0.0),
+        }
+        print(
+            f"Fan-Liao-Yao, T={t}, N={n}, {'blocks' if blocks else 'uncorrelated'}, {reps} samples, at 5%:",
+            flush=True,
+        )
+        for label, alpha in designs.items() if blocks else [("null", designs["null"])]:
+            wald = pe = py = empty = 0
+            for _ in range(reps):
+                beta = rng.multivariate_normal(mu_b, s_b, n)
+                f = rng.multivariate_normal(mu_f, s_f, t)
+                r = alpha + f @ beta.T + rng.standard_normal((t, n)) @ chol.T
+                res = apt.fan_liao_yao(r, f)
+                wald += res.wald.pvalue < 0.05
+                pe += res.test.pvalue < 0.05
+                empty += not res.screened
+                py += apt.pesaran_yamagata(r, f).pvalue < 0.05
+            print(
+                f"  {label:7s} J_wald {wald / reps:.4f}  J {pe / reps:.4f}  pesaran_yamagata {py / reps:.4f}"
+                f"  no alpha screened {empty / reps:.4f}",
+                flush=True,
+            )
+            if label == "null" and blocks:
+                # with threshold_c = 1 the test is conservative at T = 500 (about 2.5%); over-rejection fails
+                check(0.015 < pe / reps < 0.08, f"Fan-Liao-Yao size (T={t}, N={n})")
+            if label == "sparse":
+                check(pe / reps > wald / reps + 0.2, f"Fan-Liao-Yao power gain, sparse (T={t}, N={n})")
+
+
 CHECKS = (
     spanning_size,
     alpha_and_beta_rates,
@@ -532,6 +591,7 @@ CHECKS = (
     beta_bootstrap_rates,
     pesaran_cd_rates,
     unbalanced_premia,
+    fan_liao_yao_rates,
 )
 
 if __name__ == "__main__":

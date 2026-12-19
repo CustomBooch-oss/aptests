@@ -11,6 +11,7 @@ The null is that every test asset's alpha (intercept on the factors) is zero.
 | Each asset's alpha and t-statistic, and the Fama-French summary statistics | [`alphas`](guide/alpha-tests.md#each-assets-alpha-alphas) |
 | Traded factors, more periods than assets (the usual case) | [`grs`](guide/alpha-tests.md) |
 | Many assets, possibly more than periods (individual stocks) | [`pesaran_yamagata`](guide/alpha-tests.md#many-assets-pesaran-yamagata) |
+| Many assets, of which only a few may be mispriced | [`fan_liao_yao`](guide/alpha-tests.md#a-few-mispriced-assets-among-many-fan_liao_yao) |
 | Do the residuals still move together, as if a factor were missing? | [`pesaran_cd`](guide/alpha-tests.md#are-the-residuals-correlated-across-assets-pesaran_cd) |
 | You want the strength of evidence for the model, not a p-value | [`bayes_alpha_test`](guide/bayesian.md) |
 | Non-traded factors (macro, consumption), or the pricing errors of a cross-sectional regression | [`csrt`](guide/fama-macbeth.md#are-the-pricing-errors-zero-csrt) |

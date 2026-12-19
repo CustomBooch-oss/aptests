@@ -84,6 +84,27 @@ print(apt.pesaran_yamagata(stocks + 0.004, factors).pvalue)  # 0.4% a month of a
 
 `threshold_p` (default 0.05) controls which residual correlations count when estimating cross-sectional dependence; `None` keeps them all. The default matches the R package spantest.
 
+## A few mispriced assets among many: `fan_liao_yao`
+
+Tests built on the sum of squared alphas, such as `pesaran_yamagata`, spread their power over all \(N\) alphas. When only a few assets are mispriced, those alphas are lost among the others. Fan, Liao and Yao (2015) add a screening term \(J_0\) to the standardized Wald statistic \(J_{wald}\): it adds up the squared t-statistics of the alphas that exceed \(\log(\log T)\sqrt{\log N}\), a level that estimation noise almost never reaches. Under the null no alpha passes, so \(J = J_0 + J_{wald}\) has the null distribution of \(J_{wald}\); one large alpha is enough to reject.
+
+```python
+rng = np.random.default_rng(2)
+T, N = 300, 500
+factors = 0.005 + 0.04 * rng.standard_normal((T, 3))
+stocks = factors @ rng.uniform(0.5, 1.5, (3, N)) + 0.05 * rng.standard_normal((T, N))
+print(apt.fan_liao_yao(stocks, factors).test.pvalue)  # 0.47: no alpha
+
+stocks[:, :2] += 0.012  # two mispriced stocks, 1.2% a month
+res = apt.fan_liao_yao(stocks, factors)
+print(res.test.pvalue, res.screened)  # 0.0, ['asset_0']: rejected, through the screen
+print(res.wald.pvalue, apt.pesaran_yamagata(stocks, factors).pvalue)  # 0.12 and 0.23: not rejected
+```
+
+`res.screened` names the assets whose alphas passed the screen; when it is empty, the test is the Wald test. \(J_{wald}\) uses the residual covariance with its correlations below `threshold_c` \(\times \sqrt{\log N / T}\) set to zero (`thresholding="soft"`, the default, also shrinks the others; `"hard"` keeps them). The paper leaves the constant open; with the POET rule, the smallest value that keeps the matrix invertible, the test rejected a true null almost every time when \(N > T\), and with the default 1 its size was near 5% in the paper's design at T = 300 and about 2.5% at T = 500, on the safe side ([validation](../validation.md#many-test-assets)).
+
+The test needs a long sample. As in the paper, the residual variances are divided by \(T\), which with \(T = 120\) and 300 assets made a 5% test reject about a quarter of the time. Use `pesaran_yamagata` for short samples. When many assets each have a small alpha, the screen adds little and `pesaran_yamagata` was the more powerful of the two in the same simulations. Both tests assume residuals that are not autocorrelated.
+
 ## Are the residuals correlated across assets? `pesaran_cd`
 
 `pesaran_cd` adds up the correlations between the residuals of all pairs of assets (Pesaran 2021):

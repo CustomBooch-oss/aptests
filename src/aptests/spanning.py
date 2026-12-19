@@ -26,6 +26,7 @@ from ._common import (
     Array,
     Estimates,
     Lags,
+    Result,
     TestResult,
     check_assets,
     check_lags,
@@ -41,7 +42,9 @@ from .two_pass import _long_run
 
 __all__ = [
     "AlphaResult",
+    "PowerEnhancementResult",
     "alphas",
+    "fan_liao_yao",
     "grs",
     "huberman_kandel",
     "kan_zhou_f1",
@@ -485,6 +488,130 @@ def pesaran_yamagata(
         m * np.sqrt(2.0 * (v - 1.0) / (v - 4.0) * (1.0 + (n - 1) * rho2))
     )
     return TestResult("Pesaran-Yamagata", float(stat), float(stats.norm.sf(stat)), "normal", (), "alpha = 0")
+
+
+@dataclass(frozen=True, eq=False)
+class PowerEnhancementResult(Result):
+    r"""Fan, Liao and Yao's (2015) power-enhanced test of \(\alpha = 0\).
+
+    ``test`` is the test of \(J = J_0 + J_{wald}\); ``wald`` the test of the standardized Wald
+    statistic \(J_{wald}\) alone; ``screening`` the screening component \(J_0\); ``screened`` the
+    test assets whose alphas passed the screen (empty: \(J = J_{wald}\), the test is the quadratic
+    test).
+    """
+
+    test: TestResult
+    wald: TestResult
+    screening: float
+    screened: list[str]
+    nobs: int
+    n_dropped: int = 0
+    lags: int | str | None = None
+
+    def summary(self) -> str:
+        """The test, its two parts and the screened test assets."""
+        n = len(self.screened)
+        which = (
+            "no alpha passed the screen, so the test is the Wald test"
+            if n == 0
+            else f"{n} alpha{'s' * (n > 1)} passed the screen: "
+            + ", ".join(self.screened[:10])
+            + ", ..." * (n > 10)
+        )
+        return (
+            f"Fan-Liao-Yao power-enhanced alpha test, T = {self._periods()}\n"
+            f"{self.test._line()}\n{self.wald._line()}\nJ0 = {self.screening:.4g}; {which}"
+        )
+
+
+def _thresholded(corr: Array, level: float, soft: bool) -> Array:
+    """Residual correlations with the off-diagonal entries below ``level`` in size set to zero and,
+    ``soft``, the others moved towards zero by ``level``."""
+    out = (
+        np.sign(corr) * np.maximum(np.abs(corr) - level, 0.0)
+        if soft
+        else np.where(np.abs(corr) > level, corr, 0.0)
+    )
+    np.fill_diagonal(out, 1.0)
+    return out
+
+
+@with_sample
+def fan_liao_yao(
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    thresholding: str = "soft",
+    threshold_c: float = 1.0,
+    dropna: bool = False,
+) -> PowerEnhancementResult:
+    r"""Fan, Liao and Yao's (2015) power-enhanced test of \(\alpha = 0\) for many test assets.
+
+    \(N\) may exceed \(T\). With the OLS alphas \(\hat\alpha_j\),
+    \(a = 1 - \bar f' (T^{-1} \sum_t f_t f_t')^{-1} \bar f\)
+    and \(\hat v_j = T^{-1} \sum_t \hat u_{jt}^2 / (T a)\) (their section 4.2):
+
+    \[ J_{wald} = \frac{T a\, \hat\alpha' \hat\Sigma_u^{-1} \hat\alpha - N}{\sqrt{2N}}, \qquad
+    J_0 = \sqrt{N} \sum_{j \in \hat S} \hat\alpha_j^2 / \hat v_j, \qquad J = J_0 + J_{wald}, \]
+
+    where \(\hat S = \{j : |\hat\alpha_j| > \hat v_j^{1/2} \log(\log T) \sqrt{\log N}\}\) and
+    \(\hat\Sigma_u\) is the residual covariance (divided by \(T\)) with its correlations thresholded
+    at \(c \sqrt{\log N / T}\) with \(c\) = ``threshold_c``, ``thresholding`` ``"soft"`` (as in
+    the paper's simulations) or ``"hard"``. The paper leaves \(c\) to the user; the default 1 kept
+    the size near 5% in its simulation design and variants (scripts/validation.py), where the
+    smallest \(c\) that keeps \(\hat\Sigma_u\) positive definite, the POET rule, rejected a true
+    null almost always when \(N > T\).
+
+    \(J_0\) is zero under the null with probability tending to one, so \(J\) has the standard normal
+    limit of \(J_{wald}\), one-sided; under sparse alternatives, a few large alphas, \(J_0\) adds the
+    power the quadratic test lacks. The test assumes residuals that are not autocorrelated and a
+    sparse residual covariance. It needs \(T\) of several hundred: the residual variances are divided
+    by \(T\), as in the paper, which with \(T = 120\) and 300 test assets lifted the size of a 5%
+    test to about a quarter; ``pesaran_yamagata`` corrects for this. At \(T = 500\) the default is
+    conservative (size about 2.5%).
+    """
+    if thresholding not in ("soft", "hard"):
+        raise ValueError(f'thresholding must be "soft" or "hard"; got {thresholding!r}')
+    c = threshold_c
+    if isinstance(c, bool) or not (isinstance(c, int | float | np.number) and np.isfinite(c) and c >= 0):
+        raise ValueError(f"threshold_c must be a number of at least 0; got {c!r}")
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    t, k, n = f.shape[0], f.shape[1], r.shape[1]
+    if n < 2:
+        raise ValueError("fan_liao_yao needs at least 2 test assets")
+    if t - k - 1 < 1 or t < 3:
+        raise ValueError(f"fan_liao_yao needs T > K + 1 and T >= 3; got T = {t}, K = {k}")
+    check_regressors(f, "factors", factors)
+    check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
+    x = np.hstack([np.ones((t, 1)), f])
+    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
+    alpha, e = coef[0], r - x @ coef
+    fbar = f.mean(axis=0)
+    a = float(1.0 - fbar @ np.linalg.solve(f.T @ f / t, fbar))
+    s2 = (e * e).mean(axis=0)
+    sd = np.sqrt(s2)
+    corr = (e.T @ e / t) / np.outer(sd, sd)
+    rate, soft = np.sqrt(np.log(n) / t), thresholding == "soft"
+    c = float(c)
+    rho = _thresholded(corr, c * rate, soft)
+    if np.linalg.eigvalsh(rho)[0] <= 0:
+        raise ValueError(
+            f"the thresholded residual covariance is not positive definite with threshold_c = {c:g}; "
+            "use a larger one"
+        )
+    z = alpha / sd
+    jwald = float((t * a * z @ np.linalg.solve(rho, z) - n) / np.sqrt(2.0 * n))
+    v = s2 / (t * a)
+    keep = np.abs(alpha) > np.sqrt(v) * np.log(np.log(t)) * np.sqrt(np.log(n))
+    j0 = float(np.sqrt(n) * np.sum(alpha[keep] ** 2 / v[keep]))
+    names = column_names(test_assets, n, "asset")
+    return PowerEnhancementResult(
+        TestResult("Fan-Liao-Yao", j0 + jwald, float(stats.norm.sf(j0 + jwald)), "normal", (), "alpha = 0"),
+        TestResult("Fan-Liao-Yao Wald", jwald, float(stats.norm.sf(jwald)), "normal", (), "alpha = 0"),
+        j0,
+        [names[j] for j in np.flatnonzero(keep)],
+        t,
+    )
 
 
 @with_sample

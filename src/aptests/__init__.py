@@ -45,7 +45,9 @@ from .sdf import (
 from .sharpe import SharpeResult, sharpe_ratio, sharpe_test
 from .spanning import (
     AlphaResult,
+    PowerEnhancementResult,
     alphas,
+    fan_liao_yao,
     grs,
     huberman_kandel,
     kan_zhou_f1,
@@ -84,6 +86,7 @@ __all__ = [
     "LeaveOutResult",
     "ModelComparisonResult",
     "OmittedFactorResult",
+    "PowerEnhancementResult",
     "PremiaIntervalResult",
     "ResidualFactorResult",
     "SDFResult",
@@ -102,6 +105,7 @@ __all__ = [
     "csrt",
     "evaluate",
     "fama_macbeth",
+    "fan_liao_yao",
     "giglio_xiu",
     "grs",
     "hj_distance",

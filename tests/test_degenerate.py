@@ -32,6 +32,7 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "grs": lambda r, f: apt.grs(r, f),
     "pesaran_yamagata": lambda r, f: apt.pesaran_yamagata(r, f),
     "pesaran_cd": lambda r, f: apt.pesaran_cd(r, f),
+    "fan_liao_yao": lambda r, f: apt.fan_liao_yao(r, f).test,
     "kan_zhou_f1": lambda r, f: apt.kan_zhou_f1(r, f),
     "kan_zhou_f2": lambda r, f: apt.kan_zhou_f2(r, f),
     "huberman_kandel": lambda r, f: apt.huberman_kandel(r, f),
@@ -221,6 +222,10 @@ def test_options_of_the_wrong_type_raise_type_error(call: Callable[[], Any]) -> 
     [
         (lambda: apt.fama_macbeth(R, F).std_errors("hac"), "unknown standard-error type"),
         (lambda: apt.pesaran_yamagata(R, F, threshold_p=2.0), "threshold_p"),
+        (lambda: apt.fan_liao_yao(R, F, thresholding="scad"), "thresholding"),
+        (lambda: apt.fan_liao_yao(R, F, threshold_c=-1), "threshold_c"),
+        (lambda: apt.fan_liao_yao(R, F, threshold_c=np.inf), "threshold_c"),
+        (lambda: apt.fan_liao_yao(R, F, threshold_c=True), "threshold_c"),
         (lambda: apt.premia_test(R, F, [np.nan, 0.0]), "risk_premia"),
         (lambda: apt.premia_confidence_set(R, F[:, :1], [np.nan, 0.0]), "grid"),
         (lambda: apt.premia_confidence_set(R, F[:, :1], []), "grid"),

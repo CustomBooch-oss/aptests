@@ -32,6 +32,8 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.pesaran_yamagata
 
+::: aptests.fan_liao_yao
+
 ::: aptests.pesaran_cd
 
 ## Spanning
@@ -71,6 +73,8 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 ::: aptests.SupervisedPCAResult
 
 ::: aptests.OmittedFactorResult
+
+::: aptests.PowerEnhancementResult
 
 ::: aptests.TwoPassResult
 

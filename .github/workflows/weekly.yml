@@ -33,6 +33,7 @@ jobs:
           - beta_bootstrap_rates
           - pesaran_cd_rates
           - unbalanced_premia
+          - fan_liao_yao_rates
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

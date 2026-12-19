@@ -273,3 +273,77 @@ def test_pesaran_cd_keeps_its_size_with_many_assets_and_finds_an_omitted_factor(
         apt.pesaran_cd(e[:, :1], f)
     with pytest.raises(ValueError, match="needs T > K"):
         apt.pesaran_cd(e[:4], f[:4])
+
+
+def _fly_by_hand(r: np.ndarray, f: np.ndarray, c: float, soft: bool) -> tuple[float, float, list[int]]:
+    """Fan, Liao and Yao's J_wald, J0 and screened set written out as in their section 4."""
+    t, n = r.shape
+    fbar = f.mean(axis=0)
+    w = np.linalg.solve(f.T @ f / t, fbar)
+    a = 1 - fbar @ w
+    alpha = (1 - f @ w) @ r / (t * a)  # their (4.2)
+    x = np.column_stack([np.ones(t), f])
+    u = r - x @ np.linalg.lstsq(x, r, rcond=None)[0]
+    s = u.T @ u / t
+    sigma = s.copy()
+    for i in range(n):
+        for j in range(n):
+            if i != j:
+                tau = c * np.sqrt(s[i, i] * s[j, j] * np.log(n) / t)
+                sigma[i, j] = (
+                    np.sign(s[i, j]) * max(abs(s[i, j]) - tau, 0) if soft else s[i, j] * (abs(s[i, j]) > tau)
+                )
+    jwald = (t * a * alpha @ np.linalg.inv(sigma) @ alpha - n) / np.sqrt(2 * n)
+    v = np.diag(s) / (t * a)
+    screened = [j for j in range(n) if abs(alpha[j]) > np.sqrt(v[j]) * np.log(np.log(t)) * np.sqrt(np.log(n))]
+    return jwald, np.sqrt(n) * sum(alpha[j] ** 2 / v[j] for j in screened), screened
+
+
+@pytest.mark.parametrize("thresholding", ["soft", "hard"])
+@pytest.mark.parametrize("c", [0.5, 1.0, 3.0])
+def test_fan_liao_yao_equals_its_formulas_written_out(thresholding: str, c: float) -> None:
+    rng = np.random.default_rng(5)
+    t, n = 80, 12
+    f = 0.005 + 0.04 * rng.standard_normal((t, 2))
+    common = rng.standard_normal((t, 1))
+    r = (
+        0.03 * (np.arange(n) < 2)
+        + f @ rng.uniform(0.5, 1.5, (2, n))
+        + 0.02 * (rng.standard_normal((t, n)) + 0.5 * common)
+    )
+    res = apt.fan_liao_yao(r, f, thresholding=thresholding, threshold_c=c)
+    jwald, j0, screened = _fly_by_hand(r, f, c, thresholding == "soft")
+    assert res.wald.statistic == pytest.approx(jwald, rel=1e-10)
+    assert res.screening == pytest.approx(j0, rel=1e-10)
+    assert res.screened == [f"asset_{j}" for j in screened] and screened
+    assert res.test.statistic == pytest.approx(jwald + j0, rel=1e-10)
+    assert res.test.pvalue == pytest.approx(stats.norm.sf(jwald + j0), rel=1e-10)
+
+
+def test_fan_liao_yao_names_the_screened_assets_and_is_the_wald_test_when_none_pass() -> None:
+    pd = pytest.importorskip("pandas")
+    rng = np.random.default_rng(8)
+    t, n = 300, 60
+    f = 0.005 + 0.04 * rng.standard_normal((t, 3))
+    r = f @ rng.uniform(0.5, 1.5, (3, n)) + 0.03 * rng.standard_normal((t, n))
+    names = [f"stock {i}" for i in range(n)]
+    null = apt.fan_liao_yao(pd.DataFrame(r, columns=names), f)
+    assert null.screened == [] and null.screening == 0 and null.test.statistic == null.wald.statistic
+    r[:, 7] += 0.009
+    res = apt.fan_liao_yao(pd.DataFrame(r, columns=names), f)
+    assert res.screened == ["stock 7"] and res.test.pvalue < 1e-6 < res.wald.pvalue
+    assert "stock 7" in str(res) and "no alpha passed" in str(null)
+    assert res.nobs == t and res.test.nobs == t
+
+
+def test_fan_liao_yao_runs_with_more_assets_than_periods_and_refuses_a_singular_covariance() -> None:
+    rng = np.random.default_rng(9)
+    t, n = 60, 200
+    f = 0.005 + 0.04 * rng.standard_normal((t, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, n)) + 0.03 * rng.standard_normal((t, n))
+    res = apt.fan_liao_yao(r, f)
+    assert np.isfinite(res.test.statistic) and 0 <= res.test.pvalue <= 1
+    with pytest.raises(ValueError, match="not positive definite with threshold_c = 0"):
+        apt.fan_liao_yao(r, f, threshold_c=0)
+    with pytest.raises(ValueError, match="at least 2 test assets"):
+        apt.fan_liao_yao(r[:, :1], f)

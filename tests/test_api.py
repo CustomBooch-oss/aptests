@@ -45,6 +45,8 @@ OPTIONS = {
     "rng",
     # method-specific options
     "threshold_p",
+    "thresholding",
+    "threshold_c",
     "null",
     "n_components",
     "n_selected",
@@ -124,6 +126,8 @@ def _results() -> list[apt.TestResult]:
         apt.csrt(r, f),
         apt.csrt(r, f, robust=True, lags=2),
         apt.pesaran_yamagata(r, f),
+        apt.fan_liao_yao(r, f).test,
+        apt.fan_liao_yao(r, f).wald,
         apt.pesaran_cd(r, f),
         apt.huberman_kandel(r, f),
         apt.kempf_memmel(r, f),

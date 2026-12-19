@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+Added:
+
+- `fan_liao_yao` and `PowerEnhancementResult`: Fan, Liao and Yao's (2015) power-enhanced test of alpha = 0 for many test assets, which keeps its size and rejects when only a few assets are mispriced, and names them. Validated in the paper's simulation design (validation page).
+
+Changed:
+
+- The weekly simulations run one job per check, since together they take longer than GitHub's six-hour limit; `scripts/validation.py` runs the checks named on the command line.
+
 ## 1.3.0 (2026-12-10)
 
 Added:
