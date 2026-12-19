@@ -12,15 +12,34 @@ permissions:
 
 jobs:
   simulations:
+    # One job per check: in one job they take longer than GitHub's six-hour limit.
     runs-on: ubuntu-latest
     timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        check:
+          - spanning_size
+          - alpha_and_beta_rates
+          - jackknife_convergence
+          - hj_size
+          - premia_size
+          - factor_means_size
+          - gkr_selection
+          - kz_residual_check
+          - spca_premia
+          - omitted_factor_rates
+          - lag_choice_size
+          - beta_bootstrap_rates
+          - pesaran_cd_rates
+          - unbalanced_premia
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: python -m pip install -e .
-      - run: python scripts/validation.py
+      - run: python -u scripts/validation.py ${{ matrix.check }}
 
   real-data:
     runs-on: ubuntu-latest

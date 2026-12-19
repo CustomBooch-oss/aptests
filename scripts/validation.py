@@ -1,6 +1,8 @@
 """Full-size simulations behind the figures in README.md ("How it is checked").
 
-Slow (several minutes); the test suite runs smaller versions. Run: python scripts/validation.py
+Slow (hours in all); the test suite runs smaller versions. Run: python scripts/validation.py, or name the
+checks to run, such as python scripts/validation.py spanning_size hj_size (the weekly workflow runs each
+check in its own job).
 """
 
 from __future__ import annotations
@@ -515,20 +517,29 @@ def unbalanced_premia(reps: int = 10_000) -> None:
         check(0.03 < size[0] < 0.08, f"unbalanced Fama-MacBeth size (T={t}, N={n})")
 
 
+CHECKS = (
+    spanning_size,
+    alpha_and_beta_rates,
+    jackknife_convergence,
+    hj_size,
+    premia_size,
+    factor_means_size,
+    gkr_selection,
+    kz_residual_check,
+    spca_premia,
+    omitted_factor_rates,
+    lag_choice_size,
+    beta_bootstrap_rates,
+    pesaran_cd_rates,
+    unbalanced_premia,
+)
+
 if __name__ == "__main__":
-    spanning_size()
-    alpha_and_beta_rates()
-    jackknife_convergence()
-    hj_size()
-    premia_size()
-    factor_means_size()
-    gkr_selection()
-    kz_residual_check()
-    spca_premia()
-    omitted_factor_rates()
-    lag_choice_size()
-    beta_bootstrap_rates()
-    pesaran_cd_rates()
-    unbalanced_premia()
+    by_name = {c.__name__: c for c in CHECKS}
+    unknown = [a for a in sys.argv[1:] if a not in by_name]
+    if unknown:
+        sys.exit(f"unknown checks {unknown}; choose from {list(by_name)}")
+    for name in sys.argv[1:] or by_name:
+        by_name[name]()
     print(f"{len(FAILED)} checks failed: {FAILED}" if FAILED else "all checks passed")
     sys.exit(1 if FAILED else 0)
