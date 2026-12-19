@@ -9,6 +9,7 @@ Added:
 
 Changed:
 
+- Every function refuses a column whose largest value is above 1e8 or below 1e-10 in size (zero columns aside), with a message to rescale it. Data scaled by 1e20 or more, or 1e-20 or less, gave wrong results without a warning (least squares dropped the intercept or a factor; `grs` returned p = 1), and squares overflowed from about 1e80.
 - The weekly simulations run one job per check, since together they take longer than GitHub's six-hour limit; `scripts/validation.py` runs the checks named on the command line.
 
 ## 1.3.0 (2026-12-10)

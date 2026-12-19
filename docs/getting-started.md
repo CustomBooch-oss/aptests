@@ -28,6 +28,7 @@ Both must cover the same `T` periods, in the same order.
 - Use **excess returns** (returns minus the risk-free rate) for the alpha tests, the Bayesian test and `fama_macbeth`. With excess returns and traded factors, "all alphas are zero" means the model prices the assets.
 - Use **returns** (not excess returns) for the spanning tests `huberman_kandel`, `step_down`, `kan_zhou_f2` and `kempf_memmel`. Their minimum-variance part is about portfolios whose weights sum to one, which needs raw returns.
 - Use **gross returns** (1 + return) for `hj_distance`, whose default prices are 1.
+- Give returns in **decimals or percent**. A column whose largest value is above 1e8 or below 1e-10 in size is refused, since least squares then loses digits or whole columns, and the spanning tests refuse benchmarks and test assets whose sizes differ by a factor of a million or more.
 - Decimals (0.01 for 1%) are the safe default; `check_data` points out returns that look like percent or gross returns. The alpha and spanning test statistics do not depend on the units, but risk premia, standard errors and the HJ distance do.
 
 ## Preparing the data

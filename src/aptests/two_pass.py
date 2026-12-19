@@ -417,7 +417,7 @@ def _estimates(f: Array, r: Array, weighting: str, intercept: bool) -> tuple[Arr
     eps = rc - fc @ betas.T  # first-pass residuals
     x = np.hstack([np.ones((n, 1)), betas]) if intercept else betas
     w = np.linalg.inv(rc.T @ rc / t) if weighting == "gls" else np.eye(n)
-    if np.linalg.matrix_rank(x) < x.shape[1]:
+    if not _full_rank(x):
         raise ValueError(
             "the betas are collinear"
             + (" with the intercept" if intercept else "")
@@ -901,6 +901,13 @@ class FourSplitResult(Estimates):
         )
 
 
+def _full_rank(m: Array) -> bool:
+    """Whether the columns of ``m`` are linearly independent, judged with each scaled to length 1, so
+    that factors of very different sizes do not look collinear."""
+    size = np.linalg.norm(m, axis=0)
+    return bool((size > 0).all()) and int(np.linalg.matrix_rank(m / size)) == m.shape[1]
+
+
 @with_sample
 def four_split(
     test_assets: ArrayLike,
@@ -959,7 +966,7 @@ def four_split(
     betas = []
     for rows in np.array_split(np.arange(t), 4):
         fc, rc = f[rows] - f[rows].mean(axis=0), r[rows] - r[rows].mean(axis=0)
-        if np.linalg.matrix_rank(fc) < k:
+        if not _full_rank(fc):
             raise ValueError("factors are collinear within one of the four blocks of periods")
         betas.append(np.linalg.solve(fc.T @ fc, fc.T @ rc).T)  # (N, K)
     rbar = r.mean(axis=0)
@@ -969,11 +976,11 @@ def four_split(
         b1, b2, b3, b4 = (betas[(j + i) % 4] for i in range(4))
         x = np.hstack([b1, (b1 - b2) @ a.T])
         z = np.hstack([b3, b3 - b4])
-        if np.linalg.matrix_rank(z) < 2 * k:
+        if not _full_rank(z):
             raise ValueError("the betas of the four blocks are collinear; the premia are not identified")
         zt = z @ np.linalg.solve(z.T @ z, z.T @ x)  # projection of X on the instruments
-        gj = x.T @ zt / n
-        if np.linalg.matrix_rank(gj) < width:
+        gj = x.T @ zt / n  # = zt' zt / n
+        if not _full_rank(zt):
             raise ValueError("the betas of the four blocks are collinear; the premia are not identified")
         theta = np.linalg.solve(zt.T @ x, zt.T @ rbar)
         blocks.append(theta[:k])

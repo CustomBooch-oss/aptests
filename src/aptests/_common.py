@@ -139,6 +139,18 @@ def as_panel(x: ArrayLike, name: str) -> Array:
         raise ValueError(f"{name} must be 1-D or 2-D, got {a.ndim} dimensions")
     if a.shape[0] == 0 or a.shape[1] == 0:
         raise ValueError(f"{name} is empty")
+    # Outside these sizes least squares drops the intercept or a column without a word (stress tests
+    # lost it at 1e12 and 1e-14) and squares overflow.
+    size = np.where(np.isfinite(a), np.abs(a), 0.0).max(axis=0)
+    off = np.flatnonzero((size > 1e8) | ((size > 0) & (size < 1e-10)))
+    if off.size:
+        j = off[0]
+        how = "as large as" if size[j] > 1 else "no larger than"
+        raise ValueError(
+            f"{name} column {_columns(x, a.shape[1], [j])[0]} has values {how} {size[j]:.3g} in size; "
+            "aptests needs returns in decimals or percent, so each column's largest value must be between "
+            "1e-10 and 1e8 in size: rescale it"
+        )
     return a
 
 

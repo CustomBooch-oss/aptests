@@ -73,6 +73,12 @@ def _sigmas(r1: Array, r2: Array) -> tuple[float, float, float, float]:
 
 def _spanning_inputs(benchmarks: ArrayLike, test_assets: ArrayLike, dropna: bool) -> tuple[Array, Array]:
     r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets", dropna)
+    s1, s2 = np.abs(r1).max(), np.abs(r2).max()
+    if max(s1, s2) > 1e6 * min(s1, s2):  # the tests lose the alphas at 1e8 (residuals cancel to zero)
+        raise ValueError(
+            f"benchmarks (largest value {s1:.3g} in size) and test_assets ({s2:.3g}) look like returns in "
+            "different units; give both in decimals or both in percent"
+        )
     check_regressors(r1, "benchmarks", benchmarks)
     if r2.shape[0] > r1.shape[1] + r2.shape[1]:
         check_assets(r1, r2, "test_assets", "benchmarks", test_assets)

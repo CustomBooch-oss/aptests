@@ -90,6 +90,8 @@ NEEDS_INVERTIBLE_RESIDUALS = {
     "rank_test",
 }
 
+SPANNING = {"kan_zhou_f1", "kan_zhou_f2", "huberman_kandel", "kempf_memmel", "step_down"}
+
 
 def _no_warnings(fn: Callable[[], Any]) -> Any:
     with warnings.catch_warnings():
@@ -144,6 +146,20 @@ def test_missing_values_mismatched_periods_and_bad_shapes_are_refused(name: str)
         CALLS[name](R, F[:, :, None])
     with pytest.raises(TypeError, match="complex"):
         CALLS[name](R.astype(complex), F)
+
+
+@pytest.mark.parametrize("name", sorted(CALLS))
+def test_values_too_large_or_too_small_for_floating_point_are_refused(name: str) -> None:
+    # 1e20 made least squares drop the intercept (grs p = 1) and 1e160 overflowed.
+    for r, f in ((R * 1e160, F), (R, F * 1e-160), (R * 1e20, F * 1e20), (R, F * [1, 1e12])):
+        with pytest.raises(ValueError, match="rescale it"):
+            _no_warnings(lambda r=r, f=f: CALLS[name](r, f))
+    _no_warnings(lambda: CALLS[name](R, F * [1, 1e-9]))  # within the limits: runs
+    if name in SPANNING:  # benchmarks and test assets are returns, so in the same units
+        with pytest.raises(ValueError, match="different units"):
+            CALLS[name](R * 1e-7, F)
+    else:
+        _no_warnings(lambda: CALLS[name](R * 1e6, F * 1e-7))  # within the limits apart: runs
 
 
 @pytest.mark.parametrize("name", sorted(CALLS))
