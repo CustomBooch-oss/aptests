@@ -33,11 +33,13 @@ from ._common import (
 )
 
 __all__ = [
+    "FourSplitResult",
     "LeaveOutResult",
     "ResidualFactorResult",
     "TwoPassResult",
     "csrt",
     "fama_macbeth",
+    "four_split",
     "leave_out",
     "residual_factor_check",
     "rsquared_value_test",
@@ -841,3 +843,152 @@ def residual_factor_check(
     raw, res = (np.linalg.eigvalsh(residual_cov(r, x))[::-1] for x in (ones, np.hstack([ones, f])))
     k = int(n_components)
     return ResidualFactorResult(float(res[:k].sum() / res.sum()), float(raw[:k].sum() / raw.sum()), res, k, t)
+
+
+@dataclass(frozen=True, eq=False)
+class FourSplitResult(Estimates):
+    r"""Risk premia from the four-split estimator of Anatolyev and Mikusheva (2022).
+
+    ``risk_premia`` are the factors' premia, labelled by ``names``; ``cov["robust"]`` is their
+    covariance \(\hat\Sigma_{4S}\) (their section 5.2). ``block_premia`` holds the four estimates
+    \(\hat\lambda^{(j)}\) whose mean is ``risk_premia``, one row each. ``cross_section_cov`` is the
+    first term of \(\hat\Sigma_{4S}\), without the factors' long-run variance; ``traded_test`` uses
+    it. ``factor_means`` are the factors' sample means.
+    """
+
+    names: list[str]
+    risk_premia: Array
+    cov: dict[str, Array]
+    block_premia: Array
+    cross_section_cov: Array
+    factor_means: Array
+    n_missing: int
+    n_assets: int
+    nobs: int
+    n_dropped: int = 0
+    lags: int | str | None = None
+    _default_kind: ClassVar[str] = "robust"
+    _label: ClassVar[str] = "risk_premia"
+
+    def _estimates(self) -> Array:
+        return self.risk_premia
+
+    def traded_test(self) -> TestResult:
+        r"""Wald test that the premia equal the factors' sample means, for traded factors priced by the
+        model (Anatolyev and Mikusheva 2022, end of section 6): \(d' \hat\Sigma_{IV}^{-1} d\) with
+        \(d\) the premia minus the means and \(\hat\Sigma_{IV}\) = ``cross_section_cov``, chi-square
+        with as many degrees of freedom as factors."""
+        d = self.risk_premia - self.factor_means
+        stat = float(d @ np.linalg.solve(self.cross_section_cov, d))
+        k = len(d)
+        return TestResult(
+            "Four-split traded factors",
+            stat,
+            float(stats.chi2.sf(stat, k)),
+            "chi2",
+            (k,),
+            "risk premia = factor means",
+            self.nobs,
+            self.n_dropped,
+            self.lags,
+        )
+
+    def summary(self) -> str:
+        """A text table of the estimates, standard errors, t-statistics and p-values."""
+        return (
+            f"Anatolyev-Mikusheva four-split risk premia, {self.n_missing} missing factor"
+            f"{'s' * (self.n_missing != 1)}, T = {self._periods()}, N = {self.n_assets}\n{self._table()}"
+        )
+
+
+@with_sample
+def four_split(
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    n_missing: int = 1,
+    proxy_weights: ArrayLike | None = None,
+    lags: Lags = 0,
+    dropna: bool = False,
+) -> FourSplitResult:
+    r"""Risk premia robust to weak and missing factors: the four-split estimator (Anatolyev-Mikusheva 2022).
+
+    A two-pass regression is inconsistent when the errors share factors that the model leaves out or
+    when a factor is weak. The four-split estimator (their section 5.2) splits the periods into four
+    consecutive blocks (sizes differing by at most one period) and estimates the betas
+    \(\hat\beta_i^{(j)}\) in each, by OLS with a constant. It then regresses the mean returns
+    \(\bar r_i\) on \(\hat\beta_i^{(1)}\) and \(A(\hat\beta_i^{(1)} - \hat\beta_i^{(2)})\), a proxy
+    for the loadings on the missing factors, by two-stage least squares across assets with the
+    instruments \(\hat\beta_i^{(3)}\) and \(\hat\beta_i^{(3)} - \hat\beta_i^{(4)}\); it repeats
+    this with the blocks rotated and averages the four estimates of the premia.
+
+    ``n_missing`` is the number \(k_v\) of missing factors, at most the number of factors (0: no
+    proxy); the paper takes it as known. ``proxy_weights`` is \(A\), \(k_v \times k_F\) of full
+    rank, by default the first \(k_v\) rows of the identity. The covariance
+    \(\hat\Sigma_{4S} = N^{-1} R' G^{-1} \hat\Sigma_0 G^{-1} R + T^{-1} \hat\Omega_F\) adds the
+    factors' long-run variance \(\hat\Omega_F\), with ``lags``, and needs no knowledge of which
+    factors are strong. The estimate is the premium plus the factors' sampling error, \(\lambda +
+    \bar F - E F\), as in their Theorem 2; t-statistics are standard normal as \(N\) and \(T\)
+    grow. Each beta uses a quarter of the periods, so intervals are wider than those of
+    ``fama_macbeth`` when nothing is missing.
+    """
+    check_lags(lags)
+    if isinstance(n_missing, bool) or not isinstance(n_missing, int | np.integer):
+        raise TypeError(f"n_missing must be an integer, got {type(n_missing).__name__}")
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    t, k = f.shape
+    n = r.shape[1]
+    kv = int(n_missing)
+    if not 0 <= kv <= k:
+        raise ValueError(f"n_missing must be between 0 and the number of factors, {k}; got {kv}")
+    if t < 4 * (k + 2):
+        raise ValueError(f"four_split needs at least {4 * (k + 2)} periods, {k + 2} in each block; got {t}")
+    if n <= 2 * k:
+        raise ValueError(f"four_split needs more test assets than 2K = {2 * k} instruments; got {n}")
+    check_regressors(f, "factors", factors)
+    check_returns(r, "test_assets", test_assets, joint=False)
+    if proxy_weights is None:
+        a = np.eye(kv, k)
+    else:
+        a = np.atleast_2d(np.asarray(proxy_weights, dtype=float))
+        if a.shape != (kv, k) or not np.isfinite(a).all() or np.linalg.matrix_rank(a) < kv:
+            raise ValueError(f"proxy_weights must be a finite {kv} x {k} matrix of rank {kv}")
+    betas = []
+    for rows in np.array_split(np.arange(t), 4):
+        fc, rc = f[rows] - f[rows].mean(axis=0), r[rows] - r[rows].mean(axis=0)
+        if np.linalg.matrix_rank(fc) < k:
+            raise ValueError("factors are collinear within one of the four blocks of periods")
+        betas.append(np.linalg.solve(fc.T @ fc, fc.T @ rc).T)  # (N, K)
+    rbar = r.mean(axis=0)
+    width = k + kv
+    blocks, g, h = [], np.zeros((4 * width, 4 * width)), []
+    for j in range(4):
+        b1, b2, b3, b4 = (betas[(j + i) % 4] for i in range(4))
+        x = np.hstack([b1, (b1 - b2) @ a.T])
+        z = np.hstack([b3, b3 - b4])
+        zt = z @ np.linalg.solve(z.T @ z, z.T @ x)  # projection of X on the instruments
+        gj = x.T @ zt / n
+        if np.linalg.matrix_rank(gj) < width:
+            raise ValueError("the betas of the four blocks are collinear; the premia are not identified")
+        theta = np.linalg.solve(zt.T @ x, zt.T @ rbar)
+        blocks.append(theta[:k])
+        g[j * width : (j + 1) * width, j * width : (j + 1) * width] = gj
+        h.append(zt * (rbar - x @ theta)[:, None])
+    hs = np.hstack(h)
+    sigma0 = hs.T @ hs / n
+    rmat = np.kron(np.ones((4, 1)), np.vstack([np.eye(k) / 4, np.zeros((kv, k))]))
+    gr = np.linalg.solve(g, rmat)
+    cross = gr.T @ sigma0 @ gr / n
+    cross = (cross + cross.T) / 2
+    cov = cross + _long_run(f - f.mean(axis=0), lags) / t
+    return FourSplitResult(
+        column_names(factors, k, "factor"),
+        np.mean(blocks, axis=0),
+        {"robust": cov},
+        np.array(blocks),
+        cross,
+        f.mean(axis=0),
+        kv,
+        n,
+        t,
+    )

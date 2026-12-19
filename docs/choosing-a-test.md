@@ -42,6 +42,7 @@ First check that the premia are identified: a factor with no betas, or betas tha
 | Does a traded factor's premium equal its mean return? | [`traded_premia_test`](guide/fama-macbeth.md#does-a-traded-factor-price-itself-traded_premia_test) |
 | The model may omit factors, or the factor is measured with noise? | [`giglio_xiu`](guide/fama-macbeth.md#omitted-factors-giglio_xiu), with many test assets |
 | The model may omit factors, and few test assets load on the factor? | [`supervised_pca`](guide/fama-macbeth.md#weak-factors-supervised_pca), with many test assets |
+| A weak factor, and the errors share a factor the model leaves out? | [`four_split`](guide/fama-macbeth.md#weak-and-missing-factors-together-four_split) |
 | Does a model of traded factors miss a priced factor? | [`omitted_factor_check`](guide/fama-macbeth.md#does-the-model-miss-a-factor-omitted_factor_check) |
 | Test assets that start late, end early or have gaps? | [`fama_macbeth(unbalanced=True)`](guide/fama-macbeth.md#assets-with-missing-returns-unbalancedtrue) |
 | Do the premia or the R-squared rest on a few test assets? | [`leave_out`](guide/fama-macbeth.md#do-a-few-assets-drive-the-result-leave_out) |

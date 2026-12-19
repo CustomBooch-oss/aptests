@@ -43,7 +43,14 @@ from .spanning import (
 )
 from .supervised import omitted_factor_check, supervised_pca
 from .three_pass import giglio_xiu
-from .two_pass import csrt, fama_macbeth, residual_factor_check, rsquared_value_test, traded_premia_test
+from .two_pass import (
+    csrt,
+    fama_macbeth,
+    four_split,
+    residual_factor_check,
+    rsquared_value_test,
+    traded_premia_test,
+)
 
 __all__ = ["DataCheckResult", "align", "check_data", "read_returns"]
 
@@ -290,6 +297,7 @@ _FUNCTIONS: dict[str, Callable[[Any, Any], object]] = {
     "rank_test": lambda r, f: rank_test(r, f, dropna=True),
     "premia_test": lambda r, f: premia_test(r, f, np.zeros(f.shape[1]), dropna=True),
     "fama_macbeth": lambda r, f: fama_macbeth(r, f, dropna=True),
+    "four_split": lambda r, f: four_split(r, f, dropna=True),
     "rsquared_value_test": lambda r, f: rsquared_value_test(r, f, dropna=True),
     "traded_premia_test": lambda r, f: traded_premia_test(r, f, dropna=True),
     "residual_factor_check": lambda r, f: residual_factor_check(r, f, dropna=True),

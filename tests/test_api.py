@@ -47,6 +47,8 @@ OPTIONS = {
     "threshold_p",
     "thresholding",
     "threshold_c",
+    "n_missing",
+    "proxy_weights",
     "null",
     "n_components",
     "n_selected",
@@ -152,6 +154,7 @@ def _results() -> list[apt.TestResult]:
         apt.rsquared_value_test(r, f),
         apt.rsquared_value_test(r, f, null="zero"),
         apt.fama_macbeth(r, f).wald_test(),
+        apt.four_split(r, f).traded_test(),
         *apt.traded_premia_test(r, f),
     ]
     return out

@@ -576,6 +576,106 @@ def fan_liao_yao_rates(reps: int = 10_000) -> None:
                 check(pe / reps > wald / reps + 0.2, f"Fan-Liao-Yao power gain, sparse (T={t}, N={n})")
 
 
+def four_split_rates(time_draws: int = 100, section_draws: int = 100) -> None:
+    """Anatolyev and Mikusheva (2022) section 7.1: the design calibrated to Kenneth French's 100 size and
+    book-to-market portfolios (value-weighted, missing values set to zero; 504 months, January 1975 to
+    December 2016, as N = 100 and T = 504 in the paper), the three Fama-French factors and momentum,
+    downloaded at run time. Bias, absolute bias, standard deviation and 95% coverage of the momentum
+    premium for the two-pass estimator without intercept and four_split with one missing factor, as the
+    missing factor's strength grows (their Figure 1): time_draws x section_draws samples each."""
+    from real_data import _first_monthly_table
+
+    tables = {
+        key: _first_monthly_table(name)
+        for key, name in (
+            ("ff3", "F-F_Research_Data_Factors_CSV.zip"),
+            ("mom", "F-F_Momentum_Factor_CSV.zip"),
+            ("p100", "100_Portfolios_10x10_CSV.zip"),
+        )
+    }
+    data = {}
+    for key, (_, dates, values) in tables.items():
+        data[key] = (
+            100 * values[(dates >= 197501) & (dates <= 201612)]
+        )  # in percent, as the paper's constants
+    p100 = np.where(data["p100"] <= -99.99, 0.0, data["p100"]) - data["ff3"][:, [3]]
+    ff, mom = data["ff3"][:, :3], data["mom"][:, 0]
+    t, n = p100.shape
+    rc = p100 - p100.mean(axis=0)
+    u_svd, _, _ = np.linalg.svd(rc, full_matrices=False)
+    pcs = u_svd[:, :4]  # sum over t of pcs pcs' = I: each has variance 1/T
+    load = rc.T @ pcs  # (N, 4)
+    resid = rc - pcs @ load.T
+    s2_eps = resid.var()
+    x = np.column_stack([np.ones(t), pcs[:, :3]])
+    cf = np.linalg.lstsq(x, ff, rcond=None)[0]
+    s_res = np.cov((ff - x @ cf).T)
+    cm = np.linalg.lstsq(x, mom, rcond=None)[0]
+    s2_mom = (mom - x @ cm).var()
+    eta_f, eta_m = cf[1:].T, cm[1:]  # (3, 3) and (3,)
+    mu_g, v_g = load[:, :3].mean(axis=0), np.cov(load[:, :3].T)
+    mu_p, v_p = load[:, 3].mean(), load[:, 3].var()
+    lam = np.r_[ff.mean(axis=0), mom.mean()]
+    phi, alpha_c, s2_xi = 0.001, 0.1, 0.3
+    var_fm = np.zeros((4, 4))
+    var_fm[:3, :3] = eta_f @ eta_f.T / t + s_res
+    var_fm[:3, 3] = var_fm[3, :3] = eta_f @ eta_m / t
+    var_fm[3, 3] = eta_m @ eta_m / t + s2_mom
+    strengths = [float(load[:, k] @ load[:, k] / t) for k in range(4)]  # their (1/T) sum of squared loadings
+    print(
+        f"Anatolyev-Mikusheva design, T={t}, N={n}, {time_draws} x {section_draws} samples; strength of the "
+        f"four PCs {', '.join(f'{x:.0f}' for x in strengths)} (theirs 2816, 239, 113, 50):",
+        flush=True,
+    )
+    for scale in (0, 1, 2, 3, 4, 5):
+        rng = np.random.default_rng(42)
+        err: dict[str, list[list[float]]] = {"two-pass": [], "four-split": []}
+        cover = dict.fromkeys(err, 0)
+        for _ in range(time_draws):
+            g3 = rng.standard_normal((t, 3)) / np.sqrt(t)
+            g = rng.standard_normal(t) / np.sqrt(t)
+            f = cf[0] + g3 @ eta_f.T + rng.multivariate_normal(np.zeros(3), s_res, t)
+            u = np.sqrt((1 - phi) * s2_mom) * rng.standard_normal(t)
+            m = cm[0] + g3 @ eta_m + u + np.sqrt(phi * s2_mom) * rng.standard_normal(t)
+            factors = np.column_stack([f, m])
+            for key in err:
+                err[key].append([])
+            for _ in range(section_draws):
+                gam = rng.multivariate_normal(mu_g, v_g, n)
+                ph = scale * (mu_p + np.sqrt(v_p) * rng.standard_normal(n))
+                delta = (alpha_c * ph / np.sqrt(t) + np.sqrt(s2_xi) * rng.standard_normal(n)) / np.sqrt(
+                    (1 - phi) * s2_mom
+                )
+                beta = np.linalg.solve(
+                    var_fm, np.vstack([eta_f @ gam.T / t, eta_m @ gam.T / t + (1 - phi) * s2_mom * delta])
+                ).T
+                r = (
+                    g3 @ gam.T
+                    + np.outer(g, ph)
+                    + np.outer(u, delta)
+                    + np.sqrt(s2_eps) * rng.standard_normal((t, n))
+                )
+                r += beta @ lam
+                tp = apt.fama_macbeth(r, factors, intercept=False)
+                fs = apt.four_split(r, factors)
+                for key, est, se in (
+                    ("two-pass", tp.risk_premia[3], tp.std_errors("shanken")[3]),
+                    ("four-split", fs.risk_premia[3], fs.std_errors()[3]),
+                ):
+                    err[key][-1].append(est - lam[3])
+                    cover[key] += abs(est - lam[3]) < 1.96 * se
+        reps = time_draws * section_draws
+        line = []
+        for key, e in err.items():
+            a = np.array(e)
+            line.append(
+                f"{key} bias {a.mean():+.4f} absolute bias {np.abs(a.mean(axis=1)).mean():.4f} "
+                f"sd {a.std():.4f} coverage {cover[key] / reps:.3f}"
+            )
+        print(f"  strength {scale**2 * strengths[3]:5.0f}: " + "; ".join(line), flush=True)
+        check(0.88 < cover["four-split"] / reps < 0.99, f"four_split coverage (scale {scale})")
+
+
 CHECKS = (
     spanning_size,
     alpha_and_beta_rates,
@@ -592,6 +692,7 @@ CHECKS = (
     pesaran_cd_rates,
     unbalanced_premia,
     fan_liao_yao_rates,
+    four_split_rates,
 )
 
 if __name__ == "__main__":

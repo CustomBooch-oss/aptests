@@ -52,6 +52,8 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.fama_macbeth
 
+::: aptests.four_split
+
 ::: aptests.leave_out
 
 ::: aptests.LeaveOutResult
@@ -77,6 +79,8 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 ::: aptests.PowerEnhancementResult
 
 ::: aptests.TwoPassResult
+
+::: aptests.FourSplitResult
 
 ::: aptests.residual_factor_check
 

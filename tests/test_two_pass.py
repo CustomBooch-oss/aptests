@@ -485,3 +485,123 @@ def test_leave_out_refuses_repeated_names() -> None:
         apt.leave_out(pd.DataFrame(r, columns=list("AABC")), f)
     with pytest.raises(ValueError, match="groups has more than one '1'"):
         apt.leave_out(r, f, groups={1: [0], "1": [1]})
+
+
+def _four_split_by_hand(
+    r: np.ndarray, f: np.ndarray, a: np.ndarray, lags: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Anatolyev and Mikusheva's section 5.2 written out: betas by OLS with a constant in each block,
+    TSLS through the projection matrix, and the covariance of step 5."""
+    t, k = f.shape
+    n, kv = r.shape[1], a.shape[0]
+    betas = []
+    for rows in np.array_split(np.arange(t), 4):
+        x = np.column_stack([np.ones(len(rows)), f[rows]])
+        betas.append(np.linalg.lstsq(x, r[rows], rcond=None)[0][1:].T)
+    rbar = r.mean(axis=0)
+    lam, gs, h = [], [], []
+    for j in range(4):
+        b1, b2, b3, b4 = betas[j], betas[(j + 1) % 4], betas[(j + 2) % 4], betas[(j + 3) % 4]
+        x = np.column_stack([b1, (b1 - b2) @ a.T])
+        z = np.column_stack([b3, b3 - b4])
+        pz = z @ np.linalg.inv(z.T @ z) @ z.T
+        theta = np.linalg.inv(x.T @ pz @ x) @ x.T @ pz @ rbar
+        lam.append(theta[:k])
+        gs.append(x.T @ pz @ x / n)
+        eps = rbar - x @ theta
+        h.append(np.array([x.T @ z @ np.linalg.inv(z.T @ z) @ z[i] * eps[i] for i in range(n)]))
+    hs = np.hstack(h)
+    w = k + kv
+    g = np.zeros((4 * w, 4 * w))
+    for j in range(4):
+        g[j * w : (j + 1) * w, j * w : (j + 1) * w] = gs[j]
+    rmat = np.kron(np.ones((4, 1)), np.vstack([np.eye(k) / 4, np.zeros((kv, k))]))
+    gi = np.linalg.inv(g)
+    cov = rmat.T @ gi @ (hs.T @ hs / n) @ gi @ rmat / n + _long_run(f - f.mean(axis=0), lags) / t
+    return np.mean(lam, axis=0), cov
+
+
+@pytest.mark.parametrize(("k", "kv", "lags"), [(1, 1, 0), (2, 1, 3), (3, 2, 0), (2, 0, 0)])
+def test_four_split_equals_its_algorithm_written_out(k: int, kv: int, lags: int) -> None:
+    rng = np.random.default_rng(k + kv)
+    t, n = 203, 60  # not divisible by 4: blocks of 51, 51, 51 and 50 periods
+    f = 0.5 + 4 * rng.standard_normal((t, k))
+    v = 4 * rng.standard_normal((t, 2))
+    r = (
+        (0.5 + f) @ rng.standard_normal((k, n))
+        + v @ rng.standard_normal((2, n))
+        + 5 * rng.standard_normal((t, n))
+    )
+    a = rng.standard_normal((kv, k))
+    res = apt.four_split(r, f, n_missing=kv, proxy_weights=a, lags=lags)
+    lam, cov = _four_split_by_hand(r, f, a, lags)
+    np.testing.assert_allclose(res.risk_premia, lam, rtol=1e-10)
+    np.testing.assert_allclose(res.cov["robust"], cov, rtol=1e-9, atol=1e-14)
+    np.testing.assert_allclose(res.block_premia.mean(axis=0), res.risk_premia, rtol=1e-12)
+    assert res.block_premia.shape == (4, k) and res.n_assets == n and res.nobs == t
+
+
+def test_four_split_default_proxy_weights_are_the_first_rows_of_the_identity() -> None:
+    rng = np.random.default_rng(3)
+    f = rng.standard_normal((160, 3))
+    r = f @ rng.standard_normal((3, 40)) + rng.standard_normal((160, 40))
+    for kv in (1, 2):
+        assert apt.four_split(r, f, n_missing=kv) == apt.four_split(
+            r, f, n_missing=kv, proxy_weights=np.eye(kv, 3)
+        )
+
+
+def test_four_split_keeps_coverage_where_fama_macbeth_loses_it() -> None:
+    # A weak observed factor and a strong missing factor whose loadings are related to its betas, the
+    # case of Anatolyev and Mikusheva's Corollary 3: the two-pass intervals miss the premium.
+    rng = np.random.default_rng(1)
+    t, n, reps, lam = 480, 200, 200, 0.5
+    cover = {"fama_macbeth": 0, "four_split": 0}
+    for _ in range(reps):
+        beta = 0.05 * rng.standard_normal(n)
+        mu = 1 + 2 * (0.3 * rng.standard_normal(n) + 2 * beta)
+        f = 4 * rng.standard_normal((t, 1))
+        r = 0.6 * mu + (lam + f) @ beta[None] + np.outer(4 * rng.standard_normal(t), mu)
+        r += 5 * rng.standard_normal((t, n))
+        fm = apt.fama_macbeth(r, f)
+        fs = apt.four_split(r, f)
+        cover["fama_macbeth"] += abs(fm.risk_premia[-1] - lam) < 1.96 * fm.std_errors("shanken")[-1]
+        cover["four_split"] += abs(fs.risk_premia[0] - lam) < 1.96 * fs.std_errors()[0]
+    assert cover["four_split"] / reps > 0.88 and cover["fama_macbeth"] / reps < 0.6
+
+
+def test_four_split_traded_test_compares_the_premia_with_the_factor_means() -> None:
+    rng = np.random.default_rng(4)
+    t, n = 400, 80
+    f = 0.5 + 4 * rng.standard_normal((t, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, n)) + 3 * rng.standard_normal((t, n))
+    res = apt.four_split(r, f, n_missing=0)
+    test = res.traded_test()
+    d = res.risk_premia - f.mean(axis=0)
+    assert test.statistic == pytest.approx(d @ np.linalg.solve(res.cross_section_cov, d), rel=1e-12)
+    assert test.df == (2,) and test.pvalue == pytest.approx(stats.chi2.sf(test.statistic, 2), rel=1e-12)
+    assert "missing factors" in str(res) and "N = 80" in str(res)
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "error", "match"),
+    [
+        ({"n_missing": 3}, ValueError, "between 0 and the number of factors"),
+        ({"n_missing": -1}, ValueError, "between 0"),
+        ({"n_missing": True}, TypeError, "integer"),
+        ({"proxy_weights": [[1.0, 0.0]]}, ValueError, "1 x 1 matrix"),
+        ({"proxy_weights": [[0.0]]}, ValueError, "of rank 1"),
+    ],
+)
+def test_four_split_refuses_impossible_options(kwargs: dict, error: type, match: str) -> None:
+    rng = np.random.default_rng(5)
+    f = rng.standard_normal((100, 1))
+    r = f @ rng.standard_normal((1, 20)) + rng.standard_normal((100, 20))
+    if "n_missing" in kwargs and kwargs["n_missing"] == 3:
+        f = rng.standard_normal((100, 2))
+    with pytest.raises(error, match=match):
+        apt.four_split(r, f, **kwargs)
+    with pytest.raises(ValueError, match="at least 12 periods"):
+        apt.four_split(r[:11], f[:11, :1])
+    with pytest.raises(ValueError, match="more test assets than 2K"):
+        apt.four_split(r[:, :2], f[:, :1])

@@ -53,6 +53,7 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
         r, f, np.full(np.shape(f)[1], 0.005), method="gls_lm", factor_means="estimated"
     ),
     "fama_macbeth": lambda r, f: apt.fama_macbeth(r, f),
+    "four_split": lambda r, f: apt.four_split(r, f).traded_test(),
     "leave_out": lambda r, f: apt.leave_out(r, f).full,  # its other results depend on the order
     "csrt": lambda r, f: apt.csrt(r, f),
     "csrt robust": lambda r, f: apt.csrt(r, f, robust=True),
@@ -196,9 +197,10 @@ def test_results_do_not_depend_on_the_order_of_assets_or_periods(name: str, seed
     assert base, name
     periods = rng.permutation(T)
     assets = rng.permutation(N)
-    np.testing.assert_allclose(
-        _scalars(CALLS[name](r[periods], f[periods])), base, rtol=1e-8, atol=1e-12, err_msg=name
-    )
+    if name != "four_split":  # splits the periods into four consecutive blocks on purpose
+        np.testing.assert_allclose(
+            _scalars(CALLS[name](r[periods], f[periods])), base, rtol=1e-8, atol=1e-12, err_msg=name
+        )
     np.testing.assert_allclose(
         _scalars(CALLS[name](r[:, assets], f)), base, rtol=1e-8, atol=1e-12, err_msg=name
     )

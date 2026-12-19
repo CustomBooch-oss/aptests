@@ -5,6 +5,7 @@
 Added:
 
 - `fan_liao_yao` and `PowerEnhancementResult`: Fan, Liao and Yao's (2015) power-enhanced test of alpha = 0 for many test assets, which keeps its size and rejects when only a few assets are mispriced, and names them. Validated in the paper's simulation design (validation page).
+- `four_split` and `FourSplitResult`: Anatolyev and Mikusheva's (2022) four-split estimator of the risk premia, consistent with weak factors and a factor missing from the model, with their standard errors and their test that traded factors' premia equal their means.
 
 Changed:
 

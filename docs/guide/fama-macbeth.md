@@ -151,6 +151,29 @@ A two-pass premium is biased when the model leaves out factors that the test ass
 
 In 150 simulations with 100 assets on three latent factors and one observed factor that proxies two of them with noise, the 95% intervals covered the true premium 88% to 99% of the time, where Fama-MacBeth on the observed factor is biased.
 
+## Weak and missing factors together: `four_split`
+
+When a factor is weak (small betas) and the errors share a strong factor that the model leaves out, the two-pass premium is not even consistent, and its t-statistics are not normal (Anatolyev and Mikusheva 2022). Their four-split estimator splits the periods into four consecutive blocks and estimates the betas in each. The difference between two blocks' betas is a proxy for the loadings on the missing factor, and the betas of the other two blocks are instruments that remove the errors in both. It averages the four rotations of the blocks.
+
+```python
+rng = np.random.default_rng(3)
+T, N = 480, 200
+beta = 0.05 * rng.standard_normal(N)  # a weak factor: small betas
+mu = 1 + 2 * (0.3 * rng.standard_normal(N) + 2 * beta)  # loadings on a missing factor, related to them
+factor = 4 * rng.standard_normal((T, 1))
+returns = 0.6 * mu + (0.5 + factor) @ beta[None] + np.outer(4 * rng.standard_normal(T), mu)
+returns += 5 * rng.standard_normal((T, N))
+print(apt.fama_macbeth(returns, factor).conf_int("shanken")[-1])  # [1.59 5.44]: misses the true 0.5
+print(apt.four_split(returns, factor).conf_int()[0])  # [-49.99 47.39]: the data cannot tell
+```
+
+- **`n_missing`:** the number of missing factors, at most the number of factors (the paper takes it as known). With `n_missing=0` there is no proxy; with a proxy where nothing is missing, the estimate is valid but much noisier.
+- **`proxy_weights`:** the matrix \(A\) that turns the beta differences into the proxy, by default the first rows of the identity.
+- **Standard errors:** `res.std_errors()` need no knowledge of which factors are strong, and include the factors' long-run variance, with `lags`. With a weak factor the estimate has heavy tails, so read its interval rather than its point estimate.
+- **`res.traded_test()`:** for traded factors priced by the model, the paper's Wald test that the premia equal the factors' means.
+
+Each beta uses a quarter of the periods, so with strong factors and nothing missing the intervals are wider than those of `fama_macbeth`. In 200 simulations of the design above, the 95% intervals of `four_split` covered the true premium more than 88% of the time and those of `fama_macbeth` less than 60%. In the paper's own design (100 portfolios, 504 months) it kept its coverage near 95% while the missing factor grew ([validation](../validation.md#many-test-assets)).
+
 ## Weak factors: `supervised_pca`
 
 Principal components of all the test assets, as in `giglio_xiu`, find the factors that move most assets. A weak factor, which only a few of them load on, is lost in the noise, and the premia of the factors related to it are biased. Supervised PCA (Giglio, Xiu and Zhang 2025) looks for it among the assets that matter: it selects the `n_selected` test assets most correlated with the observable factors, takes their first principal component, removes that component from every return and factor, and repeats `n_components` times.
