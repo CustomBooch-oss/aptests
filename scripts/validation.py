@@ -581,8 +581,9 @@ def four_split_rates(time_draws: int = 100, section_draws: int = 100) -> None:
     book-to-market portfolios (value-weighted, missing values set to zero; 504 months, January 1975 to
     December 2016, as N = 100 and T = 504 in the paper), the three Fama-French factors and momentum,
     downloaded at run time. Bias, absolute bias, standard deviation and 95% coverage of the momentum
-    premium for the two-pass estimator without intercept, four_split with one missing factor and giglio_xiu, as the
-    missing factor's strength grows (their Figure 1): time_draws x section_draws samples each."""
+    premium for the two-pass estimator without intercept, four_split with one missing factor and
+    giglio_xiu, as the missing factor's strength grows (their Figure 1): time_draws x section_draws
+    samples each."""
     from real_data import _first_monthly_table
 
     tables = {
