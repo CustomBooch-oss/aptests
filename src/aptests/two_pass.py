@@ -951,7 +951,7 @@ def four_split(
         a = np.eye(kv, k)
     else:
         a = np.atleast_2d(np.asarray(proxy_weights, dtype=float))
-        if a.shape != (kv, k) or not np.isfinite(a).all() or np.linalg.matrix_rank(a) < kv:
+        if a.shape != (kv, k) or not np.isfinite(a).all() or (kv > 0 and np.linalg.matrix_rank(a) < kv):
             raise ValueError(f"proxy_weights must be a finite {kv} x {k} matrix of rank {kv}")
     betas = []
     for rows in np.array_split(np.arange(t), 4):
