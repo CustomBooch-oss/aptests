@@ -605,3 +605,6 @@ def test_four_split_refuses_impossible_options(kwargs: dict, error: type, match:
         apt.four_split(r[:11], f[:11, :1])
     with pytest.raises(ValueError, match="more test assets than 2K"):
         apt.four_split(r[:, :2], f[:, :1])
+    same = np.vstack([r[:50], r[50:75], r[50:75]])  # blocks 3 and 4 equal: instruments collinear
+    with pytest.raises(ValueError, match="not identified"):
+        apt.four_split(same, np.vstack([f[:50], f[50:75], f[50:75]])[:, :1], n_missing=0)

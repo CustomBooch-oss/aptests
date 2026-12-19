@@ -345,5 +345,8 @@ def test_fan_liao_yao_runs_with_more_assets_than_periods_and_refuses_a_singular_
     assert np.isfinite(res.test.statistic) and 0 <= res.test.pvalue <= 1
     with pytest.raises(ValueError, match="not positive definite with threshold_c = 0"):
         apt.fan_liao_yao(r, f, threshold_c=0)
+    twin = np.hstack([r, r[:, :1]])  # hard thresholding keeps the correlation of 1: singular
+    with pytest.raises(ValueError, match="repeats another"):
+        apt.fan_liao_yao(twin, f, thresholding="hard")
     with pytest.raises(ValueError, match="at least 2 test assets"):
         apt.fan_liao_yao(r[:, :1], f)

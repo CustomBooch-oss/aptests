@@ -930,7 +930,10 @@ def four_split(
     factors are strong. The estimate is the premium plus the factors' sampling error, \(\lambda +
     \bar F - E F\), as in their Theorem 2; t-statistics are standard normal as \(N\) and \(T\)
     grow. Each beta uses a quarter of the periods, so intervals are wider than those of
-    ``fama_macbeth`` when nothing is missing.
+    ``fama_macbeth`` when nothing is missing. With ``n_missing`` equal to the number of factors
+    the estimator is exactly identified (as many instruments as regressors), so its estimates
+    have heavy tails: with one factor and none missing, 1% of simulated samples gave standard
+    errors over 100 times the usual.
     """
     check_lags(lags)
     if isinstance(n_missing, bool) or not isinstance(n_missing, int | np.integer):
@@ -966,6 +969,8 @@ def four_split(
         b1, b2, b3, b4 = (betas[(j + i) % 4] for i in range(4))
         x = np.hstack([b1, (b1 - b2) @ a.T])
         z = np.hstack([b3, b3 - b4])
+        if np.linalg.matrix_rank(z) < 2 * k:
+            raise ValueError("the betas of the four blocks are collinear; the premia are not identified")
         zt = z @ np.linalg.solve(z.T @ z, z.T @ x)  # projection of X on the instruments
         gj = x.T @ zt / n
         if np.linalg.matrix_rank(gj) < width:

@@ -594,10 +594,11 @@ def fan_liao_yao(
     rate, soft = np.sqrt(np.log(n) / t), thresholding == "soft"
     c = float(c)
     rho = _thresholded(corr, c * rate, soft)
-    if np.linalg.eigvalsh(rho)[0] <= 0:
+    if np.linalg.eigvalsh(rho)[0] <= 1e-8:  # exactly singular matrices can round to tiny positives
         raise ValueError(
             f"the thresholded residual covariance is not positive definite with threshold_c = {c:g}; "
-            "use a larger one"
+            "use a larger one (the residuals are strongly correlated, as when a factor is missing or "
+            "a test asset repeats another)"
         )
     z = alpha / sd
     jwald = float((t * a * z @ np.linalg.solve(rho, z) - n) / np.sqrt(2.0 * n))
