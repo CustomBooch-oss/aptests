@@ -581,7 +581,7 @@ def four_split_rates(time_draws: int = 100, section_draws: int = 100) -> None:
     book-to-market portfolios (value-weighted, missing values set to zero; 504 months, January 1975 to
     December 2016, as N = 100 and T = 504 in the paper), the three Fama-French factors and momentum,
     downloaded at run time. Bias, absolute bias, standard deviation and 95% coverage of the momentum
-    premium for the two-pass estimator without intercept and four_split with one missing factor, as the
+    premium for the two-pass estimator without intercept, four_split with one missing factor and giglio_xiu, as the
     missing factor's strength grows (their Figure 1): time_draws x section_draws samples each."""
     from real_data import _first_monthly_table
 
@@ -629,7 +629,7 @@ def four_split_rates(time_draws: int = 100, section_draws: int = 100) -> None:
     )
     for scale in (0, 1, 2, 3, 4, 5):
         rng = np.random.default_rng(42)
-        err: dict[str, list[list[float]]] = {"two-pass": [], "four-split": []}
+        err: dict[str, list[list[float]]] = {"two-pass": [], "four-split": [], "three-pass": []}
         cover = dict.fromkeys(err, 0)
         for _ in range(time_draws):
             g3 = rng.standard_normal((t, 3)) / np.sqrt(t)
@@ -658,9 +658,11 @@ def four_split_rates(time_draws: int = 100, section_draws: int = 100) -> None:
                 r += beta @ lam
                 tp = apt.fama_macbeth(r, factors, intercept=False)
                 fs = apt.four_split(r, factors)
+                gx = apt.giglio_xiu(r, factors)
                 for key, est, se in (
                     ("two-pass", tp.risk_premia[3], tp.std_errors("shanken")[3]),
                     ("four-split", fs.risk_premia[3], fs.std_errors()[3]),
+                    ("three-pass", gx.risk_premia[-1], gx.std_errors()[-1]),
                 ):
                     err[key][-1].append(est - lam[3])
                     cover[key] += abs(est - lam[3]) < 1.96 * se
