@@ -296,7 +296,13 @@ def _fly_by_hand(r: np.ndarray, f: np.ndarray, c: float, soft: bool) -> tuple[fl
     jwald = (t * a * alpha @ np.linalg.inv(sigma) @ alpha - n) / np.sqrt(2 * n)
     v = np.diag(s) / (t * a)
     screened = [j for j in range(n) if abs(alpha[j]) > np.sqrt(v[j]) * np.log(np.log(t)) * np.sqrt(np.log(n))]
-    return jwald, np.sqrt(n) * sum(alpha[j] ** 2 / v[j] for j in screened), screened
+    return (
+        jwald,
+        np.sqrt(n) * sum(alpha[j] ** 2 / v[j] for j in screened),
+        screened,
+        alpha,
+        alpha / np.sqrt(v),
+    )
 
 
 @pytest.mark.parametrize("thresholding", ["soft", "hard"])
@@ -312,7 +318,10 @@ def test_fan_liao_yao_equals_its_formulas_written_out(thresholding: str, c: floa
         + 0.02 * (rng.standard_normal((t, n)) + 0.5 * common)
     )
     res = apt.fan_liao_yao(r, f, thresholding=thresholding, threshold_c=c)
-    jwald, j0, screened = _fly_by_hand(r, f, c, thresholding == "soft")
+    jwald, j0, screened, alpha, tstats = _fly_by_hand(r, f, c, thresholding == "soft")
+    np.testing.assert_allclose(res.alphas, alpha, rtol=1e-10)
+    np.testing.assert_allclose(res.tstats, tstats, rtol=1e-10)
+    assert res.screening_threshold == pytest.approx(np.log(np.log(t)) * np.sqrt(np.log(n)), rel=1e-12)
     assert res.wald.statistic == pytest.approx(jwald, rel=1e-10)
     assert res.screening == pytest.approx(j0, rel=1e-10)
     assert res.screened == [f"asset_{j}" for j in screened] and screened
@@ -333,6 +342,9 @@ def test_fan_liao_yao_names_the_screened_assets_and_is_the_wald_test_when_none_p
     res = apt.fan_liao_yao(pd.DataFrame(r, columns=names), f)
     assert res.screened == ["stock 7"] and res.test.pvalue < 1e-6 < res.wald.pvalue
     assert "stock 7" in str(res) and "no alpha passed" in str(null)
+    frame = res.to_frame()
+    assert list(frame.columns) == ["alphas", "tstats", "screened"] and list(frame.index) == names
+    assert list(frame.index[frame["screened"]]) == res.screened
     assert res.nobs == t and res.test.nobs == t
 
 

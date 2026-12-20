@@ -503,25 +503,45 @@ class PowerEnhancementResult(Result):
     ``test`` is the test of \(J = J_0 + J_{wald}\); ``wald`` the test of the standardized Wald
     statistic \(J_{wald}\) alone; ``screening`` the screening component \(J_0\); ``screened`` the
     test assets whose alphas passed the screen (empty: \(J = J_{wald}\), the test is the quadratic
-    test).
+    test). ``alphas`` are the OLS alphas of the test assets labelled by ``names``, ``tstats`` the
+    alphas divided by \(\hat v_j^{1/2}\), and an alpha passes the screen when its t-statistic exceeds
+    ``screening_threshold``, \(\log(\log T) \sqrt{\log N}\), in size.
     """
 
     test: TestResult
     wald: TestResult
     screening: float
     screened: list[str]
+    names: list[str]
+    alphas: Array
+    tstats: Array
+    screening_threshold: float
     nobs: int
     n_dropped: int = 0
     lags: int | str | None = None
 
+    def to_frame(self) -> Any:
+        """One row per test asset: ``alphas``, ``tstats`` and ``screened`` (whether the alpha passed the
+        screen)."""
+        return pandas_module().DataFrame(
+            {
+                "alphas": self.alphas,
+                "tstats": self.tstats,
+                "screened": np.abs(self.tstats) > self.screening_threshold,
+            },
+            index=self.names,
+        )
+
     def summary(self) -> str:
         """The test, its two parts and the screened test assets."""
         n = len(self.screened)
+        passed = np.flatnonzero(np.abs(self.tstats) > self.screening_threshold)
         which = (
             "no alpha passed the screen, so the test is the Wald test"
             if n == 0
-            else f"{n} alpha{'s' * (n > 1)} passed the screen: "
-            + ", ".join(self.screened[:10])
+            else f"{n} alpha{'s' * (n > 1)} passed the screen (t-statistic beyond "
+            f"{self.screening_threshold:.3g}): "
+            + ", ".join(f"{self.names[j]} (t = {self.tstats[j]:.3g})" for j in passed[:10])
             + ", ..." * (n > 10)
         )
         return (
@@ -610,14 +630,19 @@ def fan_liao_yao(
     z = alpha / sd
     jwald = float((t * a * z @ np.linalg.solve(rho, z) - n) / np.sqrt(2.0 * n))
     v = s2 / (t * a)
-    keep = np.abs(alpha) > np.sqrt(v) * np.log(np.log(t)) * np.sqrt(np.log(n))
-    j0 = float(np.sqrt(n) * np.sum(alpha[keep] ** 2 / v[keep]))
+    tstats, delta = alpha / np.sqrt(v), float(np.log(np.log(t)) * np.sqrt(np.log(n)))
+    keep = np.abs(tstats) > delta
+    j0 = float(np.sqrt(n) * np.sum(tstats[keep] ** 2))
     names = column_names(test_assets, n, "asset")
     return PowerEnhancementResult(
         TestResult("Fan-Liao-Yao", j0 + jwald, float(stats.norm.sf(j0 + jwald)), "normal", (), "alpha = 0"),
         TestResult("Fan-Liao-Yao Wald", jwald, float(stats.norm.sf(jwald)), "normal", (), "alpha = 0"),
         j0,
         [names[j] for j in np.flatnonzero(keep)],
+        names,
+        alpha,
+        tstats,
+        delta,
         t,
     )
 

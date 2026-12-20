@@ -64,3 +64,5 @@ def test_tests_frame_stacks_results_and_tuples_and_adjusts_their_pvalues() -> No
     for bad in [(), (grs, 0.05), ([grs],)]:
         with pytest.raises(TypeError, match="takes TestResult objects"):
             apt.tests_frame(*bad)
+    with pytest.raises(TypeError, match=r"separate arguments: tests_frame\(\*results\)"):
+        apt.tests_frame([grs, betas[0]])

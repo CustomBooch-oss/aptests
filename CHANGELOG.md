@@ -4,11 +4,12 @@
 
 Added:
 
-- `fan_liao_yao` and `PowerEnhancementResult`: Fan, Liao and Yao's (2015) power-enhanced test of alpha = 0 for many test assets, which, with several hundred periods, keeps its size and rejects when only a few assets are mispriced, and names them. Validated in the paper's simulation design (validation page).
+- `fan_liao_yao` and `PowerEnhancementResult`: Fan, Liao and Yao's (2015) power-enhanced test of alpha = 0 for many test assets, which, with several hundred periods, keeps its size and rejects when only a few assets are mispriced, and names them; `to_frame()` gives each asset's alpha, t-statistic and screen result. Validated in the paper's simulation design (validation page).
 - `four_split` and `FourSplitResult`: Anatolyev and Mikusheva's (2022) four-split estimator of the risk premia, consistent with weak factors and a factor missing from the model, with their standard errors and their test that traded factors' premia equal their means.
 
 Changed:
 
+- `tests_frame` given a list says to pass the results as separate arguments.
 - The weekly simulations run one job per check, since together they take longer than GitHub's six-hour limit; `scripts/validation.py` runs the checks named on the command line.
 
 Fixed:

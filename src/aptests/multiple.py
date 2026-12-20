@@ -61,7 +61,12 @@ def tests_frame(
     """
     tests = [t for res in results for t in (res if isinstance(res, tuple) else (res,))]
     if not tests or not all(isinstance(t, TestResult) for t in tests):
-        raise TypeError("tests_frame takes TestResult objects and tuples of them")
+        hint = (
+            " as separate arguments: tests_frame(*results)"
+            if any(isinstance(x, list) for x in results)
+            else ""
+        )
+        raise TypeError(f"tests_frame takes TestResult objects and tuples of them{hint}")
     frame = pandas_module("tests_frame").DataFrame([vars(t) for t in tests])
     if method is not None:
         frame.insert(3, "adjusted_pvalues", adjust_pvalues(frame["pvalue"], method=method))
