@@ -45,6 +45,8 @@ jobs:
           - giglio_xiu_coverage
           - four_split_coverage
           - sdf_gmm_size
+          - fixed_b_rates
+          - fixed_b_truncation
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

@@ -15,7 +15,7 @@ from concurrent.futures import ProcessPoolExecutor
 from typing import Any
 
 import numpy as np
-from scipy import signal, stats
+from scipy import optimize, signal, stats
 
 import aptests as apt
 
@@ -1035,6 +1035,74 @@ def sdf_gmm_size(reps: int = 10_000) -> None:
     check(bool((rates < 0.08).all() and (rates > 0.03).all()), "sdf_gmm J and t-test size")
 
 
+FIXED_B_LAGS = (0, 4, 12, 24, 60, 120, "auto")
+
+
+def _fixed_b_sample(rng: np.random.Generator, rho: float, alpha: float) -> list[float]:
+    t, n = 240, 5
+    f = 0.006 + 0.045 * ar_panel(rng, t, 1, 0.3 if rho else 0.0)
+    r = alpha + f @ rng.uniform(0.5, 1.5, (1, n)) + 0.02 * ar_panel(rng, t, n, rho)
+    out = []
+    for lags in FIXED_B_LAGS:
+        res = apt.alphas(r, f, lags=lags)
+        out += [
+            float(np.mean(res.pvalues("robust") < 0.05)),
+            float(np.mean(res.pvalues("robust", fixed_b=True) < 0.05)),
+        ]
+    for lags in (4, 24):
+        out += [apt.grs(r, f, robust=True, lags=lags, fixed_b=fb).pvalue < 0.05 for fb in (False, True)]
+    return out
+
+
+def fixed_b_rates(reps: int = 10_000) -> None:
+    """Rejection rates at 5% of the alpha t-tests (five assets, one traded factor, T = 240) and of the
+    robust GRS test, with the normal or chi-square p-values and with ``fixed_b=True``, by lags: with
+    independent errors, with errors of autocorrelation 0.5 and a factor of autocorrelation 0.3 (size),
+    and with every alpha 0.3% a month in the autocorrelated design (power)."""
+    labels = [f"lags={k}" for k in FIXED_B_LAGS] + ["GRS lags=4", "GRS lags=24"]
+    for rho, alpha, what in (
+        (0.0, 0.0, "size, independent"),
+        (0.5, 0.0, "size, AR(1) 0.5"),
+        (0.5, 0.003, "power"),
+    ):
+        rates = np.mean(samples(_fixed_b_sample, reps, 41, rho, alpha), axis=0).reshape(-1, 2)
+        print(f"fixed_b, T=240, N=5, {what}, {reps} samples, at 5% (usual / fixed-b):")
+        for label, (usual, fixed) in zip(labels, rates, strict=True):
+            print(f"  {label:12s} {usual:.4f} / {fixed:.4f}", flush=True)
+        if alpha == 0.0:  # lags 0 and 4 under AR(1) 0.5 are too few for any p-value to hold its size
+            kept = rates[:6, 1] if rho == 0.0 else rates[2:6, 1]
+            check(bool((kept < 0.07).all()), f"fixed-b t-tests keep their size ({what})")
+
+
+def _fixed_b_excess(w: float, q: np.ndarray, p: int) -> float:
+    return float(np.mean(stats.chi2.sf(w * q, p))) - 0.05
+
+
+def fixed_b_truncation() -> None:
+    """The fixed-b draws keep the ``KEPT`` largest eigenvalues of the Bartlett matrix and add the rest as
+    their sum. The 5% critical value of W from those draws, checked against draws from all ``GRID``
+    eigenvalues: the p-value there should be 0.05 within Monte Carlo error, for p = 1, 5, 25 restrictions
+    and b from 0.02 to 1."""
+    from aptests import _fixed_b
+
+    print(f"Fixed-b truncation ({_fixed_b.KEPT} of {_fixed_b.GRID} eigenvalues, {_fixed_b.DRAWS} draws):")
+    kept = _fixed_b.KEPT
+    for p in (1, 5, 25):
+        for b in (0.02, 0.1, 0.3, 0.5, 1.0):
+            m = b * _fixed_b.GRID
+            _fixed_b.KEPT, short = kept, _fixed_b._q.__wrapped__(p, _fixed_b.GRID, m)
+            _fixed_b.KEPT, full = _fixed_b.GRID, _fixed_b._q.__wrapped__(p, _fixed_b.GRID, m)
+            c = optimize.brentq(_fixed_b_excess, 1e-6, 1e6, args=(short, p))
+            a, z = stats.chi2.sf(c * short, p), stats.chi2.sf(c * full, p)
+            se = np.sqrt((a.var() + z.var()) / a.size)
+            print(
+                f"  p={p:2d} b={b:.2f}  critical {c:9.3f}  p-value with all {z.mean():.4f} (se {se:.4f})",
+                flush=True,
+            )
+            check(bool(abs(z.mean() - 0.05) < 3 * se), f"fixed-b truncation, p={p}, b={b}")
+    _fixed_b.KEPT = kept
+
+
 CHECKS = (
     spanning_size,
     alpha_and_beta_rates,
@@ -1062,6 +1130,8 @@ CHECKS = (
     giglio_xiu_coverage,
     four_split_coverage,
     sdf_gmm_size,
+    fixed_b_rates,
+    fixed_b_truncation,
 )
 
 if __name__ == "__main__":
