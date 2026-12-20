@@ -21,7 +21,9 @@ from ._common import (
     check_lags,
     check_regressors,
     check_returns,
+    check_size,
     check_unique,
+    check_values,
     column_names,
     paired,
     pandas_module,
@@ -354,8 +356,12 @@ def _unbalanced(
     """``fama_macbeth`` when test assets have missing returns."""
     check_lags(lags)
     _, r = same_periods(factors, test_assets, "factors", "test_assets")
-    f, rows = paired(factors, np.arange(len(r)), "factors", "test_assets", dropna)
+    f, rows = paired(factors, np.arange(len(r)), "factors", "test_assets", dropna, values=False)
     r = r[rows[:, 0].astype(int)]
+    check_size(f, "factors", factors)
+    check_values(f, "factors", factors)
+    check_size(r, "test_assets", test_assets)
+    check_values(r, "test_assets", test_assets)
     check_regressors(f, "factors", factors)
     present = np.isfinite(r)
     (t, n), k = r.shape, f.shape[1]
@@ -437,6 +443,8 @@ def _two_pass(
         if t <= n:
             raise ValueError(f"GLS weights need T > N to invert the return covariance; got T={t}, N={n}")
         check_returns(r, "test_assets", test_assets)
+    else:
+        check_returns(r, "test_assets", test_assets, joint=False)
 
     mu_r, rc, fc, v_f, v_f_inv, betas, eps, x, w, xwx_inv, a, gamma = _estimates(f, r, weighting, intercept)
     sigma = eps.T @ eps / t

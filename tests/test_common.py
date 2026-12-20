@@ -313,3 +313,69 @@ def test_test_results_hold_plain_numbers() -> None:
     res = apt.grs(f @ rng.standard_normal((1, 5)) + rng.standard_normal((120, 5)), f)
     assert type(res.statistic) is float and type(res.pvalue) is float and type(res.nobs) is int
     assert "np.float64" not in repr(res)
+
+
+def _model(t: int = 240, n: int = 12) -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(9)
+    f = 0.006 + 0.04 * rng.standard_normal((t, 2))
+    return f @ rng.uniform(0.5, 1.5, (2, n)) + 0.02 * rng.standard_normal((t, n)), f
+
+
+@pytest.mark.parametrize(
+    ("change", "match"),
+    [
+        (lambda r, f: (1 + r, f), "test_assets column 0 looks like gross returns"),
+        (lambda r, f: (100 * np.cumprod(1 + r, axis=0), f), "looks like prices or index levels"),
+        (lambda r, f: (np.cumsum(r, axis=0), f), "moves like a level, a cumulative return or a log price"),
+        (lambda r, f: (np.log(100 * np.cumprod(1 + r, axis=0)), f), "looks like prices|moves like a level"),
+        (lambda r, f: (np.column_stack([np.arange(len(r)), r]), f), "column 0 looks like row numbers"),
+        (
+            lambda r, f: (
+                r,
+                np.column_stack([200001 + np.arange(len(r)) % 12 + 100 * (np.arange(len(r)) // 12), f]),
+            ),
+            "factors column 0 looks like dates",
+        ),
+        (
+            lambda r, f: (np.where(np.arange(len(r))[:, None] == 5, -99.99, 100 * r), 100 * f),
+            "-99.99 or -999",
+        ),
+        (lambda r, f: (r, 1 + f), "factors column 0 looks like gross returns"),
+        (lambda r, f: (np.vstack([r, r]), np.vstack([f, f])), "periods 1 and 241 have the same values"),
+    ],
+)
+def test_data_that_cannot_be_returns_is_refused_rather_than_tested(change, match: str) -> None:
+    r, f = change(*_model())
+    for fit in (apt.grs, apt.fama_macbeth, apt.fan_liao_yao, apt.four_split):
+        with pytest.raises(ValueError, match=match):
+            fit(r, f)
+
+
+def test_returns_in_percent_and_non_traded_factor_levels_are_still_accepted() -> None:
+    r, f = _model()
+    level = np.column_stack([f, 20 + np.cumsum(0.5 * np.random.default_rng(0).standard_normal(len(f)))])
+    assert apt.fama_macbeth(100 * r, level).risk_premia.shape == (4,)  # a level as a non-traded factor
+    assert apt.grs(100 * r, 100 * f).pvalue == pytest.approx(apt.grs(r, f).pvalue)
+
+
+def test_true_false_values_are_refused() -> None:
+    r, f = _model()
+    with pytest.raises(TypeError, match="true/false"):
+        apt.grs(r > 0, f)
+    with pytest.raises(TypeError, match="true/false"):
+        apt.grs(pd.DataFrame(r > 0), f)
+
+
+def test_the_hj_functions_take_gross_returns_and_refuse_percent_ones() -> None:
+    r, f = _model()
+    assert 0 <= apt.hj_distance(1 + r, f).test.pvalue <= 1
+    with pytest.raises(ValueError, match=r"does not look like gross returns.*1 \+ r / 100"):
+        apt.hj_distance(100 * r, f)
+    with pytest.raises(ValueError, match="looks like gross returns"):
+        apt.sharpe_ratio(1 + r)
+
+
+def test_a_constant_test_asset_is_refused_by_the_two_pass_regression() -> None:
+    r, f = _model()
+    with pytest.raises(ValueError, match="test_assets column 12 is constant"):
+        apt.fama_macbeth(np.column_stack([r, np.full(len(r), 0.01)]), f)

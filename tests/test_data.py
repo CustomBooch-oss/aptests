@@ -303,6 +303,6 @@ def test_check_data_tells_missing_codes_dates_and_prices_from_returns_in_percent
         return next(i for i in text if words in i)
 
     assert "b" in about("codes for a missing return") and "c" in about("codes for a missing return")
-    assert "d" in about("prices or index levels")
+    assert "d" in about("index levels")
     assert "e" in about("dates, not returns")
     assert "b" in about("percent, not decimals")

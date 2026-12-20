@@ -9,8 +9,11 @@ Added:
 
 Changed:
 
+- Every test refuses data that cannot be returns, which before gave confident and wrong results without a sign of a mistake: Kenneth French's missing-value codes (-99.99, -999) left in, a date or row-number column, prices, index levels, cumulative returns or log prices among the test assets, gross returns (except in the HJ functions, which require them), true/false values, and periods repeated exactly (data stacked twice). Factors may still be levels, as non-traded factors can be. Returns in percent are still accepted. On simulated data where the model holds, French's -99.99 codes made `grs` reject at p = 0.002, gross test assets at p = 0, and a date column among the factors gave a premium of -44.
+- `fama_macbeth` with OLS weights refuses a constant test asset, as GLS and the alpha tests already did.
+- The HJ functions refuse test assets that do not look like gross returns (positive, with a median between 0.5 and 2) when `prices` is left out: net returns gave a distance of about 20 and returns in percent p = 5e-17, with no sign of a mistake. Pass `1 + r`.
+- The spanning tests (`huberman_kandel`, `kan_zhou_f2`, `kempf_memmel`, `step_down`) say in their docstrings that they need total returns: with excess returns a model that prices the assets is rejected (p = 2e-196 in a simulation).
 - `tests_frame` given a list says to pass the results as separate arguments.
-- `hj_distance`, `hj_distance_test` and `hj_factor_selection` refuse test assets that look like net or excess returns (median size below 0.5) when `prices` is left out, since they then price them at 1 as gross returns: net returns gave a distance of about 20 with no sign of a mistake. Pass `1 + r`.
 - `adjust_pvalues` given test results points to `tests_frame(..., method=...)`, and names NaN p-values. Unequal numbers of periods that look like a transposed panel say so. `TestResult` holds plain floats, so its repr no longer shows `np.float64(...)`.
 - `aptests report` refuses an `--output` that does not end in .html, .md or .txt (it wrote text to any name), prints the subcommand's usage with its errors, and, when the factors file has a risk-free column, gives the full flags for Kenneth French's files.
 - Docs: "Which test do I need?" lists `kan_zhou_f1`, `rsquared_value_test`, `residual_factor_check`, `premia_confidence_set`, `hj_factor_selection` and the four-split traded test; the multiple-testing guide shows `tests_frame(..., method=...)`; getting-started says how to see wide tables and print tuples of results; the API page lists `SE_TYPES`.

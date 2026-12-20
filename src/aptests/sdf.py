@@ -16,6 +16,7 @@ from ._common import (
     Lags,
     Result,
     TestResult,
+    _columns,
     as_matrix,
     as_numbers,
     check_lags,
@@ -26,6 +27,7 @@ from ._common import (
     column_names,
     paired,
     pandas_module,
+    takes_gross,
     with_sample,
 )
 from .two_pass import _long_run
@@ -146,6 +148,7 @@ class HJResult(Estimates):
 
 
 @with_sample
+@takes_gross
 def hj_distance(
     test_assets: ArrayLike,
     factors: ArrayLike,
@@ -196,10 +199,13 @@ def hj_distance(
             "prices are all zero, so the SDF m = 0 prices the assets trivially; use gross returns, prices 1"
         )
     check_regressors(f, "factors", factors)
-    if prices is None and np.median(np.abs(r)) < 0.5:
+    med = np.median(r, axis=0)
+    off = np.flatnonzero((r.min(axis=0) <= 0) | (med < 0.5) | (med > 2))
+    if prices is None and off.size:
         raise ValueError(
-            "test_assets look like net or excess returns (median size below 0.5), but with prices left out "
-            "hj_distance prices them at 1, as gross returns: pass 1 + r (excess returns: 1 + r + risk_free)"
+            f"test_assets column {_columns(test_assets, n, off[:1])[0]} does not look like gross returns "
+            "(positive, around 1), but with prices left out hj_distance prices every asset at 1, as gross "
+            "returns: pass 1 + r (excess returns: 1 + r + risk_free, returns in percent: 1 + r / 100)"
         )
     centre = f.mean(axis=0)  # fitted on centred factors: a large mean would make the matrices singular
     y = np.hstack([np.ones((t, 1)), f - centre])
@@ -360,6 +366,7 @@ class FactorSelectionResult(Result):
 
 
 @with_sample
+@takes_gross
 def hj_factor_selection(
     test_assets: ArrayLike,
     factors: ArrayLike,

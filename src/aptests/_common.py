@@ -136,6 +136,14 @@ def as_panel(x: ArrayLike, name: str) -> Array:
         )
     if np.iscomplexobj(x):
         raise TypeError(f"{name} must be real numbers, got complex values")
+    d = getattr(x, "dtypes", None)
+    dtypes = (
+        list(d)
+        if d is not None and not isinstance(d, np.dtype) and hasattr(d, "__iter__")
+        else [getattr(x, "dtype", None) or np.asarray(x).dtype]
+    )
+    if dtypes and all(str(d).lower().startswith("bool") for d in dtypes):
+        raise TypeError(f"{name} must be numbers, got true/false values")
     dtype: Any = getattr(x, "dtype", None)
     if getattr(dtype, "kind", "f") in "mM" or (hasattr(dtype, "is_temporal") and dtype.is_temporal()):
         raise TypeError(f"{name} must be numbers, got dates or times")
@@ -179,6 +187,146 @@ def _columns(source: object, n: int, which: Iterable[int]) -> list[str]:
     return [str(j) if names[j] == f"_{j}" else repr(names[j]) for j in which]
 
 
+# Kenneth French's files code a missing return as -99.99 or -999; neither is a possible return.
+MISSING_CODES = (-99.99, -999.0)
+DATE_RANGES = ((1800, 2200), (180001, 220012), (18000101, 22001231))
+ASSET_NAMES = ("test_assets", "returns", "returns1", "returns2", "benchmarks")
+FACTOR_NAMES = ("factors", "factors1", "factors2")
+_GROSS_OK: ContextVar[bool] = ContextVar("aptests_gross_ok", default=False)
+
+
+def column_kinds(x: Array) -> dict[str, list[int]]:
+    """The columns of ``x`` that look like something other than returns in decimals: missing-value
+    codes, dates, row numbers, prices or index levels, persistent levels (cumulative returns, log
+    prices), gross returns, or percent. A column is listed under its first match in that order
+    (``coded`` aside, which can also match another). Constant columns are left to the checks that
+    refuse them."""
+    kinds: dict[str, list[int]] = {
+        k: [] for k in ("coded", "dates", "rows", "prices", "levels", "gross", "percent")
+    }
+    ok = np.isfinite(x)
+    use = ok.any(axis=0)
+    if not use.any():
+        return kinds
+    full = bool(ok.all())  # the NaN-aware functions are several times slower
+    v = x if full else np.where(ok, x, np.nan)[:, use]
+    cols = np.arange(x.shape[1]) if full else np.flatnonzero(use)
+    rho = np.zeros(v.shape[1])
+    with np.errstate(all="ignore"):
+        if full:
+            lo, hi = v.min(axis=0), v.max(axis=0)
+            med_abs = np.median(np.abs(v), axis=0)
+        else:
+            lo, hi = np.nanmin(v, axis=0), np.nanmax(v, axis=0)
+            med_abs = np.nanmedian(np.abs(v), axis=0)
+        if v.shape[0] >= 24:  # first-order autocorrelation, over consecutive periods with both values
+            a, b = v[1:], v[:-1]
+            pair = np.isfinite(a) & np.isfinite(b)
+            cnt = pair.sum(axis=0)
+            a, b = np.where(pair, a, 0.0), np.where(pair, b, 0.0)
+            ma, mb = a.sum(axis=0) / np.maximum(cnt, 1), b.sum(axis=0) / np.maximum(cnt, 1)
+            da, db = np.where(pair, a - ma, 0.0), np.where(pair, b - mb, 0.0)
+            denom = np.sqrt((da * da).sum(axis=0) * (db * db).sum(axis=0))
+            good = (cnt >= 23) & (denom > 0)
+            rho[good] = (da * db).sum(axis=0)[good] / denom[good]
+    decimals = med_abs <= 0.2
+    low = np.flatnonzero(lo <= -0.99)  # every code, a hundredth of one included, is at most -0.9999
+    if len(low):
+        part = v[:, low]
+        hit = np.zeros(part.shape, dtype=bool)
+        for c in MISSING_CODES:
+            hit |= (np.abs(part - c) <= -1e-9 * c) | ((np.abs(part - c / 100) <= -1e-11 * c) & decimals[low])
+        kinds["coded"] = [int(cols[j]) for j in low[hit.any(axis=0)]]
+    rest = np.flatnonzero((lo < hi) & (~decimals | (rho > 0.95)))  # decimal returns need no more checks
+    med = np.full(len(lo), np.nan)
+    whole = np.zeros(len(lo), dtype=bool)
+    sd = np.zeros(len(lo))
+    if len(rest):
+        part = v[:, rest]
+        sd[rest] = part.std(axis=0) if full else np.nanstd(part, axis=0)
+        med[rest] = np.median(part, axis=0) if full else np.nanmedian(part, axis=0)
+        whole[rest] = ((part == np.round(part)) | ~np.isfinite(part)).all(axis=0)
+    for j in rest:
+        col = int(cols[j])
+        if not decimals[j] and whole[j] and any(a0 <= lo[j] and hi[j] <= b0 for a0, b0 in DATE_RANGES):
+            kinds["dates"].append(col)
+        elif whole[j] and len(step := np.diff(v[np.isfinite(v[:, j]), j])) >= 2 and (step == step[0]).all():
+            kinds["rows"].append(col)
+        elif not decimals[j] and lo[j] > 0 and 0.8 < med[j] < 1.25 and sd[j] < 0.25 * med[j]:
+            kinds["gross"].append(col)
+        elif not decimals[j] and lo[j] > 0 and med[j] > 2 and rho[j] > 0.9:
+            kinds["prices"].append(col)
+        elif rho[j] > 0.95:
+            kinds["levels"].append(col)
+        elif not decimals[j]:
+            kinds["percent"].append(col)
+    return kinds
+
+
+_REFUSED = {
+    "coded": "has the value -99.99 or -999 (or a hundredth of it), Kenneth French's code for a missing "
+    "return; make those values NaN (aptests.read_returns does) and pass dropna=True",
+    "dates": "looks like dates, not returns; leave it out or make it the index",
+    "rows": "looks like row numbers (whole numbers in equal steps), not returns; leave it out",
+    "prices": "looks like prices or index levels, not returns; use their percentage changes",
+    "levels": "moves like a level, a cumulative return or a log price (first-order autocorrelation above "
+    "0.95), not a return; use its changes",
+    "gross": "looks like gross returns (positive, around 1); subtract 1. Only hj_distance, "
+    "hj_distance_test and hj_factor_selection take gross returns",
+}
+
+
+def check_values(a: Array, name: str, source: object = None) -> None:
+    """Refuse columns that cannot be returns: for test assets (and other return panels) every kind in
+    ``column_kinds`` but percent, gross returns aside inside the HJ functions; for factors, which may be
+    non-traded levels, only missing-value codes, dates, row numbers and gross returns."""
+    if name in ASSET_NAMES:
+        refused = ["coded", "dates", "rows", "prices", "levels"] + ["gross"] * (not _GROSS_OK.get())
+    elif name in FACTOR_NAMES:
+        refused = ["coded", "dates", "rows", "gross"]
+    else:
+        return
+    kinds = column_kinds(a)
+    for kind in refused:
+        if kinds[kind]:
+            label = _columns(source, a.shape[1], kinds[kind][:1])[0]
+            raise ValueError(f"{name} column {label} {_REFUSED[kind]}")
+
+
+def takes_gross(func: Callable[P, T]) -> Callable[P, T]:
+    """Let ``func`` accept gross returns as test assets."""
+
+    @wraps(func)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
+        token = _GROSS_OK.set(True)
+        try:
+            return func(*args, **kwargs)
+        finally:
+            _GROSS_OK.reset(token)
+
+    return wrapper
+
+
+def _repeated_periods(a: Array, b: Array, n1: str, n2: str) -> None:
+    """Refuse two periods with the same values in every column of both panels (zero rows aside): data
+    stacked twice, or copied rows."""
+    rows = np.hstack([a, b])
+    if rows.shape[1] < 4:
+        return
+    keep = np.flatnonzero(np.nan_to_num(rows, nan=0.0).any(axis=1))
+    _, group, counts = np.unique(
+        np.nan_to_num(rows[keep], nan=np.pi), axis=0, return_inverse=True, return_counts=True
+    )
+    group = group.ravel()
+    if (counts > 1).any():
+        first = int(np.flatnonzero(counts[group] > 1)[0])  # the earliest period that repeats
+        same = keep[np.flatnonzero(group == group[first])]
+        raise ValueError(
+            f"periods {same[0] + 1} and {same[1] + 1} have the same values in every column of {n1} and {n2}; "
+            "is the data repeated (stacked twice or rows copied)?"
+        )
+
+
 def _check_finite(a: Array, name: str, source: object = None) -> Array:
     check_size(a, name, source)
     bad = (~np.isfinite(a)).sum(axis=0)
@@ -195,7 +343,9 @@ def _check_finite(a: Array, name: str, source: object = None) -> Array:
 
 def as_matrix(x: ArrayLike, name: str) -> Array:
     """Return ``x`` as a finite 2-D float array with observations in rows (1-D becomes one column)."""
-    return _check_finite(as_panel(x, name), name, x)
+    a = _check_finite(as_panel(x, name), name, x)
+    check_values(a, name, x)
+    return a
 
 
 def check_same_index(x1: object, x2: object, n1: str, n2: str) -> None:
@@ -221,11 +371,14 @@ def same_periods(r1: ArrayLike, r2: ArrayLike, n1: str, n2: str) -> tuple[Array,
     return a, b
 
 
-def paired(r1: ArrayLike, r2: ArrayLike, n1: str, n2: str, dropna: bool = False) -> tuple[Array, Array]:
+def paired(
+    r1: ArrayLike, r2: ArrayLike, n1: str, n2: str, dropna: bool = False, values: bool = True
+) -> tuple[Array, Array]:
     """Coerce two return panels that must share their time dimension.
 
     Pandas inputs must have equal indexes. With ``dropna``, periods where either panel has a
-    missing or infinite value are dropped.
+    missing or infinite value are dropped. ``values=False`` leaves out the checks of what the values
+    look like, for a caller that passes something other than returns as ``r2``.
     """
     a, b = same_periods(r1, r2, n1, n2)
     record = _RECORD.get()
@@ -238,7 +391,12 @@ def paired(r1: ArrayLike, r2: ArrayLike, n1: str, n2: str, dropna: bool = False)
         a, b = a[keep], b[keep]
     if record is not None:
         record.kept.append(a.shape[0])
-    return _check_finite(a, n1, r1), _check_finite(b, n2, r2)
+    a, b = _check_finite(a, n1, r1), _check_finite(b, n2, r2)
+    if values:
+        check_values(a, n1, r1)
+        check_values(b, n2, r2)
+        _repeated_periods(a, b, n1, n2)
+    return a, b
 
 
 def _collinear(z: Array) -> list[int] | None:

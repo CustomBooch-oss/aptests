@@ -25,6 +25,7 @@ from ._common import (
     paired,
     pandas_module,
     same_periods,
+    takes_gross,
     with_sample,
 )
 from .evaluate import _rate, _rows, _run
@@ -236,6 +237,7 @@ def sharpe_model_test(
 
 
 @with_sample
+@takes_gross
 def hj_distance_test(
     test_assets: ArrayLike,
     factors1: ArrayLike,

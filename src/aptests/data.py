@@ -16,6 +16,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from ._common import (
+    MISSING_CODES,
     Array,
     Result,
     _columns,
@@ -23,6 +24,7 @@ from ._common import (
     check_assets,
     check_flag,
     check_regressors,
+    column_kinds,
     column_names,
     pandas_module,
     refuse_lazy,
@@ -53,11 +55,6 @@ from .two_pass import (
 )
 
 __all__ = ["DataCheckResult", "align", "check_data", "read_returns"]
-
-# Kenneth French's files code a missing return as -99.99 or -999; neither is a possible return.
-MISSING_CODES = (-99.99, -999.0)
-# Years, months (YYYYMM) and days (YYYYMMDD) written as numbers.
-DATE_RANGES = ((1800, 2200), (180001, 220012), (18000101, 22001231))
 
 
 def _first_table(lines: list[str], sep: str) -> list[str]:
@@ -379,30 +376,13 @@ class DataCheckResult(Result):
 
 
 def _unit_issues(x: Array, name: str, source: Any) -> list[str]:
-    """Columns that look like something other than returns in decimals. A median absolute return above 0.2 per
-    period is not plausible for decimals, and gross returns are positive and centred on 1."""
-    percent: list[int] = []
-    gross: list[int] = []
-    prices: list[int] = []
-    dates: list[int] = []
-    coded: list[int] = []
-    for j in range(x.shape[1]):
-        v = x[np.isfinite(x[:, j]), j]
-        decimals = not len(v) or np.median(np.abs(v)) <= 0.2
-        codes = (*MISSING_CODES, *(c / 100 for c in MISSING_CODES if decimals))
-        if any(np.isclose(v, c, rtol=1e-9, atol=0).any() for c in codes):
-            coded.append(j)
-        if decimals:
-            continue
-        whole = bool((v == np.round(v)).all())
-        if whole and any(a <= v.min() and v.max() <= b for a, b in DATE_RANGES):
-            dates.append(j)
-        elif v.min() > 0 and 0.8 < np.median(v) < 1.25:
-            gross.append(j)
-        elif v.min() > 0 and np.median(v) > 2:
-            prices.append(j)
-        else:
-            percent.append(j)
+    """Columns that look like something other than returns in decimals (``column_kinds``)."""
+    kinds = column_kinds(x)
+    coded, dates, prices, gross, percent = (
+        kinds[k] for k in ("coded", "dates", "prices", "gross", "percent")
+    )
+    prices = sorted(prices + kinds["levels"])
+    rows = kinds["rows"]
     out = []
     for cols, what in [
         (
@@ -410,7 +390,8 @@ def _unit_issues(x: Array, name: str, source: Any) -> list[str]:
             "data with -99.99 or -999 (perhaps divided by 100), codes for a missing return; make them NaN",
         ),
         (dates, "dates, not returns; leave them out or put them in the index"),
-        (prices, "prices or index levels, not returns; use their percentage changes"),
+        (rows, "row numbers (whole numbers in equal steps), not returns; leave them out"),
+        (prices, "prices, index levels or cumulative returns, not returns; use their changes"),
         (gross, "gross returns (around 1); only hj_distance and its relatives take those, as test assets"),
         (percent, "percent, not decimals (median absolute value above 0.2); divide returns by 100"),
     ]:

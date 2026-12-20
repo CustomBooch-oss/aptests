@@ -318,6 +318,9 @@ def alphas(
 def kan_zhou_f2(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool = False) -> TestResult:
     r"""F test of \(\delta = 0\) given \(\alpha = 0\).
 
+    Give total returns, not excess returns, for both panels: with excess returns \(\delta = 0\)
+    has no meaning, and a model that prices the assets is rejected. For excess returns use ``grs``.
+
     The null is that the test assets cannot improve the benchmarks' global minimum-variance
     portfolio.
 
@@ -349,6 +352,9 @@ def huberman_kandel(
     dropna: bool = False,
 ) -> TestResult:
     r"""Huberman and Kandel (1987) joint test of \(\alpha = 0\) and \(\delta = 0\) (mean-variance spanning).
+
+    Give total returns, not excess returns, for both panels: with excess returns \(\delta = 0\)
+    has no meaning, and a model that prices the assets is rejected. For excess returns use ``grs``.
 
     With \(U = |\hat\Sigma| / |\hat\Sigma_R|\), the unrestricted over the restricted residual
     covariance determinant,
@@ -413,6 +419,9 @@ def huberman_kandel(
 def kempf_memmel(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool = False) -> TestResult:
     r"""Kempf and Memmel (2006) test of \(\delta = 0\), with \(\alpha\) left free.
 
+    Give total returns, not excess returns, for both panels: with excess returns \(\delta = 0\)
+    has no meaning, and a model that prices the assets is rejected. For excess returns use ``grs``.
+
     The null is that adding the test assets does not change the global minimum-variance portfolio.
 
     \[ \text{KM} = \frac{T - K - N}{N}\left(\frac{|\hat\Sigma_\delta|}{|\hat\Sigma|} - 1\right)
@@ -435,6 +444,9 @@ def step_down(
     test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool = False
 ) -> tuple[TestResult, TestResult]:
     r"""Kan and Zhou (2012) step-down spanning test: returns \((F_1, F_2)\).
+
+    Give total returns, not excess returns, for both panels: with excess returns \(\delta = 0\)
+    has no meaning, and a model that prices the assets is rejected. For excess returns use ``grs``.
 
     The two statistics are independent under the joint null, so rejecting spanning when \(F_1\)
     rejects at level \(a_1\) or \(F_2\) at level \(a_2\) has size \(1 - (1 - a_1)(1 - a_2)\). Unlike

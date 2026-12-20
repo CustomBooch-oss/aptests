@@ -10,7 +10,7 @@ import pytest
 from scipy import signal, stats
 
 import aptests as apt
-from aptests.two_pass import _long_run
+from aptests.two_pass import _four_split, _long_run
 
 
 def _panel(
@@ -578,9 +578,8 @@ def test_four_split_traded_premia_test_divides_premia_minus_means_by_their_boots
     res = apt.four_split(r, f, n_missing=0, bootstrap=49, rng=3)
     first = np.random.default_rng(3).integers(0, t, t)  # the first i.i.d. resample of the periods
     assert res.bootstrap_draws is not None and res.bootstrap_factor_means is not None
-    assert res.bootstrap_draws[0] == pytest.approx(
-        apt.four_split(r[first], f[first], n_missing=0).risk_premia
-    )
+    # the resample repeats periods, which four_split itself refuses, so the estimator is called directly
+    assert res.bootstrap_draws[0] == pytest.approx(_four_split(f[first], r[first], np.eye(0, 2))[0])
     assert res.bootstrap_factor_means[0] == pytest.approx(f[first].mean(axis=0))
     assert res.cov["bootstrap"] == pytest.approx(np.cov(res.bootstrap_draws.T))
     tests = res.traded_premia_test()
@@ -624,8 +623,8 @@ def test_four_split_refuses_impossible_options(kwargs: dict, error: type, match:
         apt.four_split(r[:11], f[:11, :1])
     with pytest.raises(ValueError, match="more test assets than 2K"):
         apt.four_split(r[:, :2], f[:, :1])
-    same = np.vstack([r[:50], r[50:75], r[50:75]])  # blocks 3 and 4 equal: instruments collinear
-    with pytest.raises(ValueError, match="not identified"):
+    same = np.vstack([r[:50], r[50:75], r[50:75]])  # blocks 3 and 4 equal: repeated periods
+    with pytest.raises(ValueError, match="same values in every column"):
         apt.four_split(same, np.vstack([f[:50], f[50:75], f[50:75]])[:, :1], n_missing=0)
 
 
