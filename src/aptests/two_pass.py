@@ -19,6 +19,7 @@ from ._common import (
     TestResult,
     _columns,
     _repeated_periods,
+    check_flag,
     check_lags,
     check_regressors,
     check_returns,
@@ -26,6 +27,7 @@ from ._common import (
     check_unique,
     check_values,
     column_names,
+    fixed_b_test,
     paired,
     pandas_module,
     record_lag,
@@ -98,6 +100,11 @@ class TwoPassResult(Estimates):
     def _estimates(self) -> Array:
         return self.risk_premia
 
+    def _fixed_b_kinds(self) -> tuple[str, ...]:
+        if set(self.cov) == {"fama_macbeth"}:  # unbalanced: Newey-West on the per-period premia
+            return ("fama_macbeth",)
+        return ("robust", "misspecification_robust")
+
     def summary(self) -> str:
         """A text table of the estimates and their t-statistics under each standard-error type."""
         width = max(len(n) for n in self.names) + 2
@@ -140,19 +147,23 @@ class TwoPassResult(Estimates):
         data |= {f"beta_{name}": self.betas[:, j] for j, name in enumerate(self.names[-k:])}
         return pandas_module().DataFrame(data, index=self.asset_names)
 
-    def wald_test(self, kind: str | None = None) -> TestResult:
+    def wald_test(self, kind: str | None = None, *, fixed_b: bool = False) -> TestResult:
         r"""Wald test that all factor risk premia are zero, \(\gamma_1 = 0\), with the covariance
         ``cov[kind]`` (by default ``"misspecification_robust"``):
-        \(\hat\gamma_1' \hat V^{-1} \hat\gamma_1 \sim \chi^2_K\). The intercept, if any, is left out."""
+        \(\hat\gamma_1' \hat V^{-1} \hat\gamma_1 \sim \chi^2_K\). The intercept, if any, is left out.
+        ``fixed_b=True`` takes the p-value from the fixed-b distribution for the lags used."""
+        check_flag(fixed_b, "fixed_b")
         kind = self._kind(kind)
         self.std_errors(kind)  # validates kind
+        if fixed_b:
+            self._fixed_b(kind)  # refuses a covariance that is not Newey-West alone
         j = slice(len(self.names) - self.betas.shape[1], None)
         g, v = self.risk_premia[j], self.cov[kind][j, j]
         k = len(g)
         if kind == "bootstrap" and self.bootstrap_draws is not None and len(self.bootstrap_draws) <= k:
             raise ValueError(f"the bootstrap Wald test of {k} premia needs more than {k} draws")
         stat = float(g @ np.linalg.solve(v, g))
-        return TestResult(
+        result = TestResult(
             "Wald test of the risk premia",
             stat,
             float(stats.chi2.sf(stat, k)),
@@ -163,6 +174,7 @@ class TwoPassResult(Estimates):
             self.n_dropped,
             self.lags,
         )
+        return fixed_b_test(result, self.lags, self.nobs) if fixed_b else result
 
 
 def nw_bandwidth(h: Array) -> int:
@@ -745,6 +757,7 @@ def traded_premia_test(
     weighting: Literal["ols", "gls"] = "ols",
     intercept: bool = True,
     lags: Lags = 0,
+    fixed_b: bool = False,
     dropna: bool = False,
 ) -> tuple[TestResult, ...]:
     r"""Test, factor by factor, that a traded factor's risk premium equals its mean excess return.
@@ -760,6 +773,8 @@ def traded_premia_test(
     (Newey-West with ``lags``). Only the results for traded factors (excess returns) are
     meaningful; Lewellen, Nagel and Shanken also recommend including the factors among the test
     assets.
+    ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
+    Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
 
     Returns one result per factor, in the order of the columns of ``factors``.
     """

@@ -60,10 +60,13 @@ OPTIONS = {
     "percent",
     "unbalanced",
     "groups",
+    "fixed_b",
 }
-TAIL = ["lags", "dropna", "bootstrap", "rng"]
+TAIL = ["lags", "fixed_b", "dropna", "bootstrap", "rng"]
 ABBREVIATIONS = {"df", "cov", "nobs", "pvalue"}
-DISTRIBUTIONS = re.compile(r"^(F|chi2|normal|weighted chi2|conditional|(wild|block) bootstrap, \d+ draws)$")
+DISTRIBUTIONS = re.compile(
+    r"^(F|chi2|normal|fixed-b|weighted chi2|conditional|(wild|block) bootstrap, \d+ draws)$"
+)
 
 
 @pytest.mark.parametrize("name", sorted(FUNCTIONS))
@@ -75,7 +78,7 @@ def test_data_arguments_are_positional_and_options_keyword_only(name: str) -> No
     assert set(keyword) <= OPTIONS, keyword
     assert all(p.default is inspect.Parameter.empty for p in params if p.name in positional)
     tail = [k for k in keyword if k in TAIL]
-    assert tail == [k for k in TAIL if k in keyword], "options end with lags, dropna, bootstrap, rng"
+    assert tail == [k for k in TAIL if k in keyword], "options end with lags, fixed_b, dropna, bootstrap, rng"
     assert keyword[len(keyword) - len(tail) :] == tail
 
 

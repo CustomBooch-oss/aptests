@@ -39,11 +39,12 @@ ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --st
   | `method` | which variant of a procedure | function-specific |
   | `risk_free`, `prices` | the risk-free rate per period; asset prices | `None` |
   | `lags` | Newey-West lags (an integer, 0 = none, or `"auto"`), or `"andrews"` | `0` |
+  | `fixed_b` | p-values from the fixed-b distribution for the lags used (Kiefer and Vogelsang 2005) | `False` |
   | `dropna` | drop periods with missing values instead of raising | `False` |
   | `bootstrap` | number of bootstrap draws (integer, 0 = no bootstrap) | `0` |
   | `rng` | an integer seed or a NumPy `Generator` for the bootstrap (SPEC 7, as in scipy) | `None` |
 
-- **Option order**: options specific to the method first, then `lags`, `dropna`, `bootstrap`, `rng`.
+- **Option order**: options specific to the method first, then `lags`, `fixed_b`, `dropna`, `bootstrap`, `rng`.
 - **Units**: returns are decimals per period (0.01 = 1%). They are excess returns unless the argument says gross (`hj_distance` takes gross returns).
 - **Pandas** inputs are paired by position and must have equal indexes. Column names are carried into the results.
 

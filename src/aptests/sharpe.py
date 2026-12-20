@@ -58,9 +58,16 @@ class SharpeResult(Estimates):
     def _estimates(self) -> Array:
         return self.sharpe_ratios
 
-    def conf_int(self, kind: str | None = None, confidence_level: float | None = None) -> Array:
-        """Confidence intervals for the Sharpe ratios, shape (N, 2): lower and upper bounds."""
-        return super().conf_int(kind, self.confidence_level if confidence_level is None else confidence_level)
+    def _fixed_b_kinds(self) -> tuple[str, ...]:
+        return ("robust",)
+
+    def conf_int(
+        self, kind: str | None = None, confidence_level: float | None = None, *, fixed_b: bool = False
+    ) -> Array:
+        """Confidence intervals for the Sharpe ratios, shape (N, 2): lower and upper bounds (with
+        ``fixed_b=True``, from the fixed-b distribution for each series' lags)."""
+        level = self.confidence_level if confidence_level is None else confidence_level
+        return super().conf_int(kind, level, fixed_b=fixed_b)
 
     def to_frame(self, kind: str | None = None, *, confidence_level: float | None = None) -> Any:
         """The Sharpe ratios, standard errors and interval bounds as a pandas DataFrame, one row per
@@ -140,7 +147,7 @@ def sharpe_ratio(
 
 @with_sample
 def sharpe_test(
-    returns1: ArrayLike, returns2: ArrayLike, *, lags: Lags = 0, dropna: bool = False
+    returns1: ArrayLike, returns2: ArrayLike, *, lags: Lags = 0, fixed_b: bool = False, dropna: bool = False
 ) -> TestResult:
     r"""Test that two return series have the same Sharpe ratio (Ledoit and Wolf 2008).
 
@@ -150,6 +157,8 @@ def sharpe_test(
     for fat-tailed and, with ``lags``, autocorrelated returns. Ledoit and Wolf use a prewhitened
     kernel with an automatic bandwidth, and a studentised bootstrap for small samples; here the
     bandwidth is ``lags``. ``returns1`` and ``returns2`` are excess returns over the same periods.
+    ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
+    Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
     """
     check_lags(lags)
     a, b = paired(returns1, returns2, "returns1", "returns2", dropna)

@@ -118,6 +118,7 @@ def grs(
     *,
     robust: bool = False,
     lags: Lags = 0,
+    fixed_b: bool = False,
     dropna: bool = False,
 ) -> TestResult:
     r"""Gibbons, Ross and Shanken (1989) test that all test-asset alphas are zero.
@@ -138,10 +139,12 @@ def grs(
     independent normal errors, a 5% test rejected a true null 5.3%, 6.0%, 7.1% and 14.4% of the time
     with 1, 5, 10 and 25 test assets, and 5.8%, 8.5%, 13.9% and 48.3% with 4 lags (10,000 samples).
     With many test assets use each asset's robust t-test in ``alphas``, which kept its size.
+    ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
+    Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
     """
     check_lags(lags)
-    if lags and not robust:
-        raise ValueError("lags apply only with robust=True")
+    if (lags or fixed_b) and not robust:
+        raise ValueError("lags and fixed_b apply only with robust=True")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     _check_dims(t, k, n, 1, "grs")
@@ -217,6 +220,9 @@ class AlphaResult(Estimates):
 
     def _estimates(self) -> Array:
         return self.alphas
+
+    def _fixed_b_kinds(self) -> tuple[str, ...]:
+        return ("robust",)
 
     def to_frame(self, kind: str | None = None, *, confidence_level: float | None = None) -> Any:
         """One row per test asset: ``alphas``, ``std_errors_<kind>`` and ``tstats_<kind>`` for
@@ -353,6 +359,7 @@ def huberman_kandel(
     *,
     robust: bool = False,
     lags: Lags = 0,
+    fixed_b: bool = False,
     dropna: bool = False,
 ) -> TestResult:
     r"""Huberman and Kandel (1987) joint test of \(\alpha = 0\) and \(\delta = 0\) (mean-variance spanning).
@@ -380,8 +387,8 @@ def huberman_kandel(
     \(\varepsilon_t \otimes [1, f_t']'\).
     """
     check_lags(lags)
-    if lags and not robust:
-        raise ValueError("lags apply only with robust=True")
+    if (lags or fixed_b) and not robust:
+        raise ValueError("lags and fixed_b apply only with robust=True")
     r1, r2 = _spanning_inputs(benchmarks, test_assets, dropna)
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
     _check_dims(t, k, n, 1, "huberman_kandel")

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Added:
+
+- `fixed_b=True`: p-values and confidence intervals from the fixed-b distribution of Kiefer and Vogelsang (2005) for the Newey-West lags used, which keep their size when `lags` is not small relative to T (the chi-square and normal ones reject a true null 21% of the time at the 5% level with 120 lags in 240 months). It is an option of `grs` and `huberman_kandel` (with `robust=True`), `beta_test` (with `robust=True`, without `bootstrap`), `premia_test` (`method="ar"`), `sharpe_test`, `traded_premia_test`, `rsquared_test`, `sharpe_model_test` and `hj_distance_test`, and of `pvalues`, `conf_int` and `wald_test` on the results whose covariance is a Newey-West one alone. The reference distribution is simulated once per number of restrictions and bandwidth, and its critical values agree with Kiefer and Vogelsang's within 1%. The tests report it as `fixed-b` with `df = (p, b)`, `b = (lags + 1) / T`.
+
 Docs:
 
 - Every simulation figure in the docs comes from 10,000 samples, from `scripts/validation.py`, where some had 500 to 2,500. Nine checks are new (`lag_size`, `grs_robust_size`, `gls_coverage`, `fan_liao_yao_short_samples`, `bootstrap_coverage`, `rsquared_value_size`, `giglio_xiu_coverage`, `four_split_coverage`, `sdf_gmm_size`), and all run weekly. Figures that moved beyond rounding: 95% bootstrap intervals from `fama_macbeth` with 9, 19 and 49 draws cover 77%, 87% and 91% (1.4.0 said 79%, 88% and 93%; 93% with 99 draws, 95% with 999); `grs(robust=True)` with 25 assets at T = 240 rejects 14.4% (15.6%); GLS `fama_macbeth` intervals at T = 30 cover 84% to 86% (85% to 87%); a 5% t-test with 120 lags at T = 240 rejects 21% (22%); `fan_liao_yao` at T = 120, N = 300 rejects 27% (26%). The comparison of `fan_liao_yao` with the authors' replication formulas is also from 10,000 samples (1,000 before): at T = 60, N = 200 the paper's J rejects 52% (48%). `scripts/validation.py` runs its samples in parallel with `APTESTS_WORKERS`.

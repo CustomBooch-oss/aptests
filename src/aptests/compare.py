@@ -126,6 +126,7 @@ def rsquared_test(
     weighting: Literal["ols", "gls"] = "ols",
     intercept: bool = True,
     lags: Lags = 0,
+    fixed_b: bool = False,
     dropna: bool = False,
 ) -> TestResult:
     r"""Test whether two factor models have the same cross-sectional \(R^2\) (Kan, Robotti and Shanken 2013).
@@ -143,6 +144,10 @@ def rsquared_test(
     the \(R^2\) are equal and at least one model is misspecified. If both models price the assets
     exactly, or the factors they do not share have zero premia in both, the statistic's
     distribution is not normal; Kan, Robotti and Shanken test those cases first.
+
+    In both cases ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and
+    Vogelsang (2005) for the Newey-West lags used, which keeps its size when ``lags`` is not small
+    relative to T.
 
     A positive statistic in the non-nested case means the first model has the higher \(R^2\).
     """
@@ -183,7 +188,7 @@ def rsquared_test(
 
 @with_sample
 def sharpe_model_test(
-    factors1: ArrayLike, factors2: ArrayLike, *, lags: Lags = 0, dropna: bool = False
+    factors1: ArrayLike, factors2: ArrayLike, *, lags: Lags = 0, fixed_b: bool = False, dropna: bool = False
 ) -> TestResult:
     r"""Test whether two models of traded factors have the same maximum squared Sharpe ratio (BKRS 2020).
 
@@ -202,6 +207,8 @@ def sharpe_model_test(
     factors they do not share add nothing to the shared ones in either model (BKRS test that case
     first; this function does not). With small Sharpe ratios and a few hundred periods the test is
     conservative. A positive statistic means the first model has the higher Sharpe ratio.
+    ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
+    Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
     """
     check_same_index(factors1, factors2, "factors1", "factors2")
     f1, f2 = paired(factors1, factors2, "factors1", "factors2", dropna)
@@ -246,6 +253,7 @@ def hj_distance_test(
     *,
     prices: ArrayLike | None = None,
     lags: Lags = 0,
+    fixed_b: bool = False,
     dropna: bool = False,
 ) -> TestResult:
     r"""Test whether two linear SDF models have the same Hansen-Jagannathan distance (Kan and Robotti 2009).
@@ -263,6 +271,8 @@ def hj_distance_test(
     one model is misspecified and the models do not overlap with equal distances (Kan and Robotti test
     those cases first; this function does not). A positive statistic means the first model has the
     larger distance, that is, prices the assets worse.
+    ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
+    Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
     """
     f1, f2, r = _pair_models(test_assets, factors1, factors2, lags, dropna)
     larger, extra = _nesting(f1, f2, "HJ distance")

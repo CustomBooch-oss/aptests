@@ -119,6 +119,7 @@ def beta_test(
     null: Literal["zero", "equal"] = "zero",
     robust: bool = False,
     lags: Lags = 0,
+    fixed_b: bool = False,
     dropna: bool = False,
     bootstrap: int = 0,
     rng: int | np.random.Generator | None = None,
@@ -158,14 +159,19 @@ def beta_test(
     zero exactly when the betas are equal; with ``robust=False`` the statistic is
     \(F(N - 1,\ T - K - N + 1)\) and does not depend on which asset is subtracted.
 
+    ``fixed_b=True`` (with ``robust=True``) takes the p-values from the fixed-b distribution of Kiefer and
+    Vogelsang (2005) for the Newey-West lags used.
+
     Returns one result per factor, in the order of the columns of ``factors``.
     """
     if null not in ("zero", "equal"):
         raise ValueError("null must be 'zero' or 'equal'")
     check_lags(lags)
     _bootstrap.check_draws(bootstrap)
-    if (lags or bootstrap) and not robust:
-        raise ValueError("lags and bootstrap apply only with robust=True")
+    if (lags or bootstrap or fixed_b) and not robust:
+        raise ValueError("lags, fixed_b and bootstrap apply only with robust=True")
+    if fixed_b and bootstrap:
+        raise ValueError("fixed_b=True replaces the chi-square p-values, as bootstrap does; choose one")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     if null == "equal":
         if r.shape[1] < 2:
@@ -488,6 +494,7 @@ def premia_test(
     factor_means: Literal["fixed", "estimated"] = "fixed",
     intercept: bool = True,
     lags: Lags = 0,
+    fixed_b: bool = False,
     dropna: bool = False,
 ) -> TestResult:
     r"""Test that the factor risk premia equal ``risk_premia``, valid even when they are weakly identified.
@@ -537,8 +544,15 @@ def premia_test(
     results assume fixed factors) that keep their size in the simulations of the validation page;
     JFM and CLR are not available. ``"ar"`` always accounts for the factor means, so the option does
     not change it; it over-rejects when N is large relative to T.
+
+    ``fixed_b=True`` takes the p-value of ``"ar"`` from the fixed-b distribution of Kiefer and Vogelsang
+    (2005) for the Newey-West lags used; the other methods have their own distributions.
     """
     check_lags(lags)
+    if fixed_b and method != "ar":
+        raise ValueError(
+            f"fixed_b=True applies to method='ar', whose statistic is a Wald statistic; got {method!r}"
+        )
     _check_factor_means(factor_means)
     f, r, _ = _premia_inputs(factors, test_assets, intercept, dropna, method)
     g = np.atleast_1d(as_numbers(risk_premia, "risk_premia"))

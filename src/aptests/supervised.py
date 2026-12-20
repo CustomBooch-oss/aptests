@@ -179,6 +179,9 @@ class SupervisedPCAResult(Estimates):
     def _estimates(self) -> Array:
         return self.risk_premia
 
+    def _fixed_b_kinds(self) -> tuple[str, ...]:
+        return ("robust",)
+
     def asset_frame(self) -> Any:
         """The SDF weight of each test asset as a pandas DataFrame, one row per asset (needs pandas)."""
         return pandas_module().DataFrame({"sdf_weights": self.sdf_weights}, index=self.asset_names)

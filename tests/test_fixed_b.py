@@ -1,0 +1,140 @@
+from __future__ import annotations
+
+import numpy as np
+import pytest
+from scipy import stats
+
+import aptests as apt
+from aptests import _fixed_b
+from aptests._common import fixed_b_test
+
+
+def _economy(seed: int, t: int = 240, n: int = 5) -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(seed)
+    f = 0.006 + 0.045 * rng.standard_normal((t, 1))
+    return f @ rng.uniform(0.5, 1.5, (1, n)) + 0.02 * rng.standard_normal((t, n)), f
+
+
+@pytest.mark.parametrize("b", [0.02, 0.1, 0.3, 0.5, 1.0])
+def test_critical_values_match_the_polynomial_of_kiefer_and_vogelsang(b: float) -> None:
+    # Kiefer and Vogelsang (2005): 97.5% quantile of the Bartlett fixed-b t limit, 1.96 + 2.9694 b + ...
+    published = 1.9600 + 2.9694 * b + 0.4160 * b**2 - 0.5324 * b**3
+    lags = round(b * 1000) - 1
+    assert _fixed_b.t_critical(0.95, lags, 1000) == pytest.approx(published, rel=0.015)
+
+
+def test_with_few_lags_in_a_long_sample_the_p_values_are_nearly_the_normal_ones() -> None:
+    assert _fixed_b.t_critical(0.95, 0, 5000) == pytest.approx(1.96, abs=0.01)
+    assert _fixed_b.sf(3.84, 1, 0, 5000) == pytest.approx(0.05, abs=0.003)
+    assert _fixed_b.sf(11.07, 5, 0, 5000) == pytest.approx(0.05, abs=0.004)
+
+
+def test_p_values_rise_with_the_lags_and_fall_with_the_statistic() -> None:
+    by_lags = [_fixed_b.sf(6.0, 2, lags, 240) for lags in (0, 12, 60, 239)]
+    assert by_lags == sorted(by_lags) and by_lags[0] < 0.06 and by_lags[-1] > 0.3
+    by_stat = [_fixed_b.sf(w, 3, 24, 240) for w in (0.0, 5.0, 20.0, 200.0)]
+    assert by_stat == sorted(by_stat, reverse=True) and by_stat[0] == pytest.approx(1.0)
+
+
+def test_fixed_b_keeps_the_size_of_t_tests_with_many_lags() -> None:
+    normal, fixed = [], []
+    for seed in range(150):
+        r, f = _economy(seed)
+        res = apt.alphas(r, f, lags=120)
+        normal.append(np.mean(res.pvalues("robust") < 0.05))
+        fixed.append(np.mean(res.pvalues("robust", fixed_b=True) < 0.05))
+    assert np.mean(normal) > 0.15
+    assert 0.02 < np.mean(fixed) < 0.085
+
+
+def test_intervals_and_p_values_agree() -> None:
+    r, f = _economy(1)
+    res = apt.alphas(r, f, lags=30)
+    lo, hi = res.conf_int("robust", 0.9, fixed_b=True).T
+    se = res.std_errors("robust")
+    crit = (hi - lo) / (2 * se)
+    np.testing.assert_allclose(crit, crit[0])
+    assert crit[0] > stats.norm.ppf(0.95)
+    # an estimate on the interval's edge has the fixed-b p-value 0.1
+    assert _fixed_b.sf(float(crit[0]) ** 2, 1, 30, 240) == pytest.approx(0.1, abs=1e-6)
+
+
+def test_every_test_with_fixed_b_has_the_fixed_b_p_value_of_its_statistic() -> None:
+    r, f = _economy(2, n=6)
+    g = 0.005 + 0.04 * np.random.default_rng(3).standard_normal((240, 1))
+    calls = [
+        lambda **kw: apt.grs(r, f, robust=True, lags=12, **kw),
+        lambda **kw: apt.huberman_kandel(f, r[:, :2], robust=True, lags="auto", **kw),
+        lambda **kw: apt.beta_test(r, f, robust=True, lags=6, **kw),
+        lambda **kw: apt.premia_test(r, f, [0.006], lags=6, **kw),
+        lambda **kw: apt.sharpe_test(r[:, 0], r[:, 1], lags=12, **kw),
+        lambda **kw: apt.traded_premia_test(r, f, lags=6, **kw),
+        lambda **kw: apt.rsquared_test(r, np.hstack([f, g]), f, lags=6, **kw),
+        lambda **kw: apt.sharpe_model_test(np.hstack([f, g]), f, lags=6, **kw),
+        lambda **kw: apt.sharpe_model_test(np.hstack([f, g]), np.hstack([f[::-1], g]), lags=6, **kw),
+        lambda **kw: apt.hj_distance_test(1 + r, np.hstack([f, g]), f, lags=6, **kw),
+        lambda **kw: apt.hj_distance_test(1 + r, g, f, lags=6, **kw),
+    ]
+    for call in calls:
+        plain, fixed = call(), call(fixed_b=True)
+        plain, fixed = (plain, fixed) if isinstance(plain, tuple) else ((plain,), (fixed,))
+        for a, b in zip(plain, fixed, strict=True):
+            assert a.distribution in ("chi2", "normal") and b.distribution == "fixed-b"
+            assert b.statistic == a.statistic and b.lags == a.lags and b.nobs == a.nobs
+            assert b == fixed_b_test(a, a.lags, a.nobs)
+            assert b.df == (a.df[0] if a.df else 1.0, (a.lags + 1) / a.nobs)
+            assert b.pvalue >= a.pvalue
+
+
+def test_result_methods_use_the_lags_and_periods_of_the_result() -> None:
+    r, f = _economy(4)
+    fm = apt.fama_macbeth(r, f, lags="auto")
+    lag = fm.lags
+    assert isinstance(lag, int)
+    t = fm.tstats("robust")
+    expected = [_fixed_b.sf(x * x, 1, lag, 240) for x in t]
+    np.testing.assert_allclose(fm.pvalues("robust", fixed_b=True), expected)
+    assert fm.wald_test("robust", fixed_b=True) == fixed_b_test(fm.wald_test("robust"), lag, 240)
+    sr = apt.sharpe_ratio(r, lags="auto")
+    ci = sr.conf_int(fixed_b=True)
+    for i in range(r.shape[1]):
+        c = _fixed_b.t_critical(0.95, int(sr.lags[i]), int(sr.nobs[i]))
+        np.testing.assert_allclose(ci[i], sr.sharpe_ratios[i] + np.array([-c, c]) * sr.std_errors()[i])
+
+
+def test_fixed_b_is_refused_where_it_does_not_apply() -> None:
+    r, f = _economy(5)
+    with pytest.raises(ValueError, match="only with robust=True"):
+        apt.grs(r, f, fixed_b=True)
+    with pytest.raises(ValueError, match="only with robust=True"):
+        apt.beta_test(r, f, fixed_b=True)
+    with pytest.raises(ValueError, match="choose one"):
+        apt.beta_test(r, f, robust=True, fixed_b=True, bootstrap=99, rng=1)
+    with pytest.raises(ValueError, match="method='ar'"):
+        apt.premia_test(r, f, [0.006], method="gls_lm", fixed_b=True)
+    with pytest.raises(ValueError, match="andrews"):
+        apt.grs(r, f, robust=True, lags="andrews", fixed_b=True)
+    with pytest.raises(ValueError, match="andrews"):
+        apt.alphas(r, f, lags="andrews").pvalues("robust", fixed_b=True)
+    fm = apt.fama_macbeth(r, f, lags=4)
+    for kind in ("fama_macbeth", "shanken"):
+        with pytest.raises(ValueError, match="Newey-West covariance alone"):
+            fm.pvalues(kind, fixed_b=True)
+    with pytest.raises(ValueError, match="Newey-West covariance alone"):
+        apt.alphas(r, f).conf_int("ols", fixed_b=True)
+    rng = np.random.default_rng(6)
+    big = f @ rng.uniform(0.5, 1.5, (1, 40)) + 0.02 * rng.standard_normal((240, 40))
+    with pytest.raises(ValueError, match="FourSplitResult's 'robust' is not one"):
+        apt.four_split(big, f).pvalues(fixed_b=True)
+    with pytest.raises(TypeError, match="fixed_b must be True or False"):
+        apt.grs(r, f, robust=True, fixed_b="yes")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="fixed_b must be True or False"):
+        fm.pvalues("robust", fixed_b="no")  # type: ignore[arg-type]
+
+
+def test_an_unbalanced_panel_takes_fixed_b_on_its_fama_macbeth_errors() -> None:
+    r, f = _economy(7, n=8)
+    r[:100, :4] = np.nan
+    res = apt.fama_macbeth(r, f, unbalanced=True, lags=6)
+    expected = [_fixed_b.sf(x * x, 1, 6, res.nobs) for x in res.tstats()]
+    np.testing.assert_allclose(res.pvalues(fixed_b=True), expected)

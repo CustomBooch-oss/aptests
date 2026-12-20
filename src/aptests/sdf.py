@@ -138,6 +138,9 @@ class HJResult(Estimates):
     def _estimates(self) -> Array:
         return self.params
 
+    def _fixed_b_kinds(self) -> tuple[str, ...]:
+        return ("robust", "misspecification_robust")
+
     def summary(self) -> str:
         """A text summary: the distance, the SDF coefficients and the specification test."""
         return (
@@ -297,6 +300,9 @@ class SDFResult(Estimates):
 
     def _estimates(self) -> Array:
         return self.params
+
+    def _fixed_b_kinds(self) -> tuple[str, ...]:
+        return ("robust", "misspecification_robust")
 
     def plot(self, ax: Any = None) -> Any:
         """The pricing errors, one row per test asset; returns the matplotlib Axes (drawn on ``ax``

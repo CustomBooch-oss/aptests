@@ -24,7 +24,8 @@ class TestResult:
     """Outcome of a hypothesis test.
 
     ``df`` holds the degrees of freedom of the reference distribution (``(d1, d2)`` for an F test,
-    ``(d,)`` for a chi-square test, ``()`` for a standard normal reference).
+    ``(d,)`` for a chi-square test, ``()`` for a standard normal reference, and ``(p, b)`` for the
+    ``"fixed-b"`` reference of ``fixed_b=True``: ``p`` restrictions and the bandwidth ``b = (lags + 1) / T``).
 
     ``nobs`` is the number of periods the test used and ``n_dropped`` the number that ``dropna=True``
     left out. ``lags`` are the Newey-West lags used: with ``lags="auto"`` the number chosen,
@@ -117,6 +118,18 @@ def check_order(x: object, name: str, labels: list[str], columns: str) -> None:
     given = [str(i) for i in x.index] if hasattr(x, "iloc") and hasattr(x, "index") else labels
     if given != labels and sorted(given) == sorted(labels):
         raise ValueError(f"{name} is not in the order of the {columns}: use {name}[{columns}.columns]")
+
+
+def fixed_b_test(test: TestResult, lags: Any, nobs: int) -> TestResult:
+    """``test``, a chi-square Wald or normal t statistic with a Newey-West covariance of ``lags`` lags
+    from ``nobs`` periods, with its p-value from the fixed-b distribution (Kiefer and Vogelsang 2005)."""
+    from . import _fixed_b
+
+    normal = test.distribution == "normal"
+    p = 1 if normal else int(test.df[0])
+    stat = test.statistic**2 if normal else test.statistic
+    b = (int(lags) + 1) / nobs
+    return replace(test, pvalue=_fixed_b.sf(stat, p, lags, nobs), distribution="fixed-b", df=(float(p), b))
 
 
 def check_flag(value: object, name: str) -> None:
@@ -583,6 +596,11 @@ def with_sample(function: Callable[P, T]) -> Callable[P, T]:
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
         for name in flags:
             check_flag(kwargs.get(name), name)
+        if kwargs.get("fixed_b") and kwargs.get("lags") == "andrews":
+            raise ValueError(
+                "fixed_b=True needs a number of Newey-West lags (an integer or 'auto'); lags='andrews' uses "
+                "another kernel and prewhitening"
+            )
         outer, record = _RECORD.get(), _Record()
         token = _RECORD.set(record)
         try:
@@ -599,9 +617,21 @@ def with_sample(function: Callable[P, T]) -> Callable[P, T]:
         if isinstance(lags, np.integer):
             lags = int(lags)
         filled: T = _fill(out, max(record.periods), record.kept[0], lags)
+        if kwargs.get("fixed_b"):
+            filled = _fixed_b_all(filled, lags, record.kept[0])
         return filled
 
     return wrapper
+
+
+def _fixed_b_all(x: Any, lags: Any, nobs: int) -> Any:
+    """``fixed_b_test`` on every chi-square or normal ``TestResult`` in ``x``; the public functions with a
+    ``fixed_b`` option refuse the statistics it does not apply to before they get here."""
+    if isinstance(x, tuple):
+        return tuple(_fixed_b_all(v, lags, nobs) for v in x)
+    if isinstance(x, TestResult) and x.distribution in ("chi2", "normal"):
+        return fixed_b_test(x, lags, nobs)
+    return x
 
 
 def _fill(x: Any, periods: int, nobs: int, lags: int | str | None) -> Any:
@@ -650,22 +680,66 @@ class Estimates(Result):
         """t-statistics: the estimates divided by ``std_errors(kind)``."""
         return self._estimates() / self.std_errors(kind)
 
-    def pvalues(self, kind: str | None = None) -> Array:
-        """Two-sided normal p-values of ``tstats(kind)``."""
-        return 2 * stats.norm.sf(np.abs(self.tstats(kind)))
+    def pvalues(self, kind: str | None = None, *, fixed_b: bool = False) -> Array:
+        """Two-sided normal p-values of ``tstats(kind)``, or with ``fixed_b=True`` from the fixed-b
+        distribution of Kiefer and Vogelsang (2005) for the Newey-West lags used (see ``fixed_b`` in the
+        guide to choosing lags)."""
+        check_flag(fixed_b, "fixed_b")
+        t = self.tstats(kind)
+        if not fixed_b:
+            return 2 * stats.norm.sf(np.abs(t))
+        from . import _fixed_b
 
-    def conf_int(self, kind: str | None = None, confidence_level: float = 0.95) -> Array:
+        lags, nobs = self._fixed_b(kind)
+        return np.array([_fixed_b.sf(x * x, 1, g, n) for x, g, n in zip(t, lags, nobs, strict=True)])
+
+    def conf_int(
+        self, kind: str | None = None, confidence_level: float = 0.95, *, fixed_b: bool = False
+    ) -> Array:
         """Confidence intervals, shape (P, 2): normal (the estimates -/+ z ``std_errors(kind)``), or
-        bootstrap percentile intervals for ``kind="bootstrap"`` when the result holds ``bootstrap_draws``."""
+        bootstrap percentile intervals for ``kind="bootstrap"`` when the result holds ``bootstrap_draws``.
+        With ``fixed_b=True`` the critical value is from the fixed-b distribution (Kiefer and Vogelsang
+        2005) instead of the normal."""
         check_level(confidence_level)
+        check_flag(fixed_b, "fixed_b")
         draws = getattr(self, "bootstrap_draws", None)
-        if kind == "bootstrap" and draws is not None:
+        if kind == "bootstrap" and draws is not None and not fixed_b:
             tail = (1.0 - confidence_level) / 2
             out: Array = np.quantile(draws, [tail, 1.0 - tail], axis=0).T
             return out
-        z = stats.norm.ppf(0.5 + confidence_level / 2)
         est, se = self._estimates(), self.std_errors(kind)
+        if fixed_b:
+            from . import _fixed_b
+
+            lags, nobs = self._fixed_b(kind)
+            z: Any = np.array(
+                [_fixed_b.t_critical(confidence_level, g, n) for g, n in zip(lags, nobs, strict=True)]
+            )
+        else:
+            z = stats.norm.ppf(0.5 + confidence_level / 2)
         return np.column_stack((est - z * se, est + z * se))
+
+    def _fixed_b_kinds(self) -> tuple[str, ...]:
+        """The types in ``cov`` that are a Newey-West long-run covariance and nothing else, so that the
+        fixed-b distribution applies."""
+        return ()
+
+    def _fixed_b(self, kind: str | None) -> tuple[list[Any], list[Any]]:
+        """The lags and periods behind each estimate, for fixed-b p-values with ``cov[kind]``."""
+        kind = self._kind(kind)
+        self.std_errors(kind)  # validates kind
+        if kind not in self._fixed_b_kinds():
+            allowed = self._fixed_b_kinds()
+            raise ValueError(
+                f"fixed_b=True applies to a Newey-West covariance alone; {type(self).__name__}'s {kind!r} "
+                + (f"is not one (use {', '.join(map(repr, allowed))})" if allowed else "is not one")
+            )
+        p = len(self._estimates())
+        lags, nobs = getattr(self, "lags", None), getattr(self, "nobs", None)
+        return (
+            list(lags) if isinstance(lags, np.ndarray) else [lags] * p,
+            list(nobs) if isinstance(nobs, np.ndarray) else [nobs] * p,
+        )
 
     def to_frame(self, kind: str | None = None, *, confidence_level: float | None = None) -> Any:
         """The estimates as a pandas DataFrame, then ``std_errors_<kind>`` and ``tstats_<kind>`` for
