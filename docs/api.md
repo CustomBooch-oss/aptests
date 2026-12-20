@@ -124,6 +124,14 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.FactorSelectionResult
 
+::: aptests.harvey_liu
+
+::: aptests.HarveyLiuResult
+
+::: aptests.feng_giglio_xiu
+
+::: aptests.FengGiglioXiuResult
+
 ::: aptests.sdf_gmm
 
 ::: aptests.SDFResult

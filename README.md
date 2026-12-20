@@ -22,6 +22,8 @@ Asset-pricing tests in Python: the standard checks of a factor model, validated 
 | How far is a linear SDF from pricing the assets? | `hj_distance`: Hansen-Jagannathan distance, the Jagannathan-Wang test, and misspecification-robust standard errors of the SDF coefficients |
 | What are the SDF loadings b in m = 1 - b'(f - Ef)? | `sdf_gmm`: GMM on excess returns (Cochrane), with Burnside's common pricing error, OLS or GLS weights, misspecification-robust standard errors (Gospodinov-Kan-Robotti) and the J test |
 | Is one Sharpe ratio higher than another, and how precise is each? | `sharpe_ratio` (robust confidence intervals), `sharpe_test` (Ledoit-Wolf test of a difference) |
+| Which of many candidate factors does a model need? | `harvey_liu`: Harvey-Liu bootstrap selection, one factor at a time, with the multiple-testing adjustment for the number of candidates; individual stocks with missing returns allowed |
+| Does a new factor add to a zoo of hundreds of existing ones? | `feng_giglio_xiu`: Feng-Giglio-Xiu double-selection LASSO estimate and t-test of the new factor's SDF loading, controlling for the factors that matter among many |
 | Many factors or strategies tested at once? | `adjust_pvalues`: Bonferroni, Holm, Benjamini-Hochberg, Benjamini-Yekutieli |
 | How strongly do the data favour the model, given a prior on mispricing? | `bayes_alpha_test`: Barillas-Shanken (2018) Bayes factor and posterior probability; also compares nested models |
 
@@ -187,6 +189,11 @@ If you use aptests in research, please cite it: DOI [10.5281/zenodo.24988722](ht
 - Holm (1979), A simple sequentially rejective multiple test procedure, *Scandinavian Journal of Statistics*.
 - Benjamini and Hochberg (1995), Controlling the false discovery rate: a practical and powerful approach to multiple testing, *Journal of the Royal Statistical Society B*.
 - Benjamini and Yekutieli (2001), The control of the false discovery rate in multiple testing under dependency, *Annals of Statistics*.
+- Harvey and Liu (2021), Lucky factors, *Journal of Financial Economics*.
+- Feng, Giglio and Xiu (2020), Taming the factor zoo: a test of new factors, *Journal of Finance*.
+- Belloni, Chernozhukov and Hansen (2014), Inference on treatment effects after selection among high-dimensional controls, *Review of Economic Studies*.
+- Efron, Hastie, Johnstone and Tibshirani (2004), Least angle regression, *Annals of Statistics*.
+- White (2000), A reality check for data snooping, *Econometrica*.
 - Harvey, Liu and Zhu (2016), ... and the cross-section of expected returns, *Review of Financial Studies*.
 - Imhof (1961), Computing the distribution of quadratic forms in normal variables, *Biometrika*.
 

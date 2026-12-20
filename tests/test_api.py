@@ -30,6 +30,7 @@ DATA = {
     "weights",
     "path",
     "models",
+    "controls",
 }
 OPTIONS = {
     "intercept",
@@ -61,6 +62,11 @@ OPTIONS = {
     "unbalanced",
     "groups",
     "fixed_b",
+    "baseline",
+    "market_values",
+    "penalty",
+    "folds",
+    "repeats",
 }
 TAIL = ["lags", "fixed_b", "dropna", "bootstrap", "rng"]
 ABBREVIATIONS = {"df", "cov", "nobs", "pvalue"}
@@ -102,7 +108,7 @@ def test_shared_options_have_the_conventional_defaults() -> None:
     }
     for name, fn in FUNCTIONS.items():
         for p in inspect.signature(fn).parameters.values():
-            if p.name in defaults:
+            if p.name in defaults and (name, p.name) != ("harvey_liu", "bootstrap"):  # a bootstrap test
                 assert p.default == defaults[p.name], (name, p.name)
 
 
@@ -189,6 +195,8 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
     data["models"] = {"small": f[:, :1], "both": f}
     if name == "premia_interval":
         data["factors"] = f[:, :1]
+    if name == "feng_giglio_xiu":
+        data["factors"], data["controls"] = f[:, :1], f[:, 1:]
     for x in (r, f):
         x[:10, 0] = x[10:13, 1] = np.nan
     if "hj" in name:
@@ -207,7 +215,9 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
         test = getattr(x, "test", None)
         if test is not None and name != "omitted_factor_check":  # its test uses half the sample
             assert (test.nobs, test.n_dropped, test.lags) == (x.nobs, x.n_dropped, x.lags)
-    if lags:  # "auto" is replaced by the number it chose
+    if (
+        lags and name != "harvey_liu"
+    ):  # "auto" is replaced by the number it chose; harvey_liu's lags are a block length
         auto = FUNCTIONS[name](*args, dropna=True, **robust, lags="auto")
         for x in auto if isinstance(auto, tuple) else [auto]:
             assert x.lags == "auto" if name == "evaluate" else np.all(np.asarray(x.lags) >= 0)

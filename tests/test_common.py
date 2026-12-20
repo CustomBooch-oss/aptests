@@ -135,6 +135,7 @@ def test_every_result_prints_its_summary_and_keeps_the_dataclass_repr() -> None:
 def test_estimates_have_frames_and_tables_labelled_by_name() -> None:
     by_type = {type(res).__name__: res for res in _all_results()}
     for name, label in [
+        ("FengGiglioXiuResult", "params"),
         ("HJResult", "params"),
         ("SDFResult", "params"),
         ("SupervisedPCAResult", "risk_premia"),
@@ -180,6 +181,8 @@ def _all_results() -> list:
         apt.giglio_xiu(r, f),
         apt.fama_macbeth(r, f),
         apt.leave_out(r, f),
+        apt.harvey_liu(r, f, bootstrap=99, rng=0),
+        apt.feng_giglio_xiu(r, f[:, :1], f[:, 1:], repeats=1, rng=0),
     ]
     results = {n for n in apt.__all__ if n.endswith("Result") or n == "Evaluation"} - {"TestResult"}
     assert {type(res).__name__ for res in out} == results  # a new result class must be added here

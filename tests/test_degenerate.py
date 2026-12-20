@@ -65,6 +65,8 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "fama_macbeth gls": lambda r, f: apt.fama_macbeth(r, f, weighting="gls"),
     "hj_distance": lambda r, f: apt.hj_distance(1 + r, f),
     "hj_factor_selection": lambda r, f: apt.hj_factor_selection(1 + r, f),
+    "harvey_liu": lambda r, f: apt.harvey_liu(r, f, bootstrap=99, rng=0),
+    "feng_giglio_xiu": lambda r, f: apt.feng_giglio_xiu(r, *_first_and_rest(f), penalty=(1e-3, 1e-3, 1e-3)),
     "residual_factor_check": lambda r, f: apt.residual_factor_check(r, f),
     "sdf_gmm": lambda r, f: apt.sdf_gmm(r, f),
     "sdf_gmm gls": lambda r, f: apt.sdf_gmm(r, f, weighting="gls", intercept=False),
@@ -216,7 +218,9 @@ def test_results_do_not_depend_on_the_order_of_assets_or_periods(name: str, seed
     assert base, name
     periods = rng.permutation(T)
     assets = rng.permutation(N)
-    if name != "four_split":  # splits the periods into four consecutive blocks on purpose
+    # four_split splits the periods into four consecutive blocks on purpose, and the seeded bootstrap of
+    # harvey_liu draws different periods once they are reordered
+    if name not in ("four_split", "harvey_liu"):
         np.testing.assert_allclose(
             _scalars(CALLS[name](r[periods], f[periods])), base, rtol=1e-8, atol=1e-12, err_msg=name
         )

@@ -42,6 +42,7 @@ from .sdf import (
     sdf_gmm,
     weighted_chi2_sf,
 )
+from .selection import FengGiglioXiuResult, HarveyLiuResult, feng_giglio_xiu, harvey_liu
 from .sharpe import SharpeResult, sharpe_ratio, sharpe_test
 from .spanning import (
     AlphaResult,
@@ -84,8 +85,10 @@ __all__ = [
     "DataCheckResult",
     "Evaluation",
     "FactorSelectionResult",
+    "FengGiglioXiuResult",
     "FourSplitResult",
     "HJResult",
+    "HarveyLiuResult",
     "LeaveOutResult",
     "ModelComparisonResult",
     "OmittedFactorResult",
@@ -109,9 +112,11 @@ __all__ = [
     "evaluate",
     "fama_macbeth",
     "fan_liao_yao",
+    "feng_giglio_xiu",
     "four_split",
     "giglio_xiu",
     "grs",
+    "harvey_liu",
     "hj_distance",
     "hj_distance_test",
     "hj_factor_selection",

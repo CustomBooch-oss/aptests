@@ -224,6 +224,7 @@ def test_check_data_tries_every_function_that_needs_only_test_assets_and_factors
     assert needed - set(data._FUNCTIONS) == {
         "check_data",
         "evaluate",
+        "harvey_liu",  # a bootstrap selection: too slow to try on every call
         "kan_zhou_f1",
         "kan_zhou_f2",
         "leave_out",  # as fama_macbeth, but one regression per test asset
