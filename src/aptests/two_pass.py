@@ -869,8 +869,10 @@ class FourSplitResult(Estimates):
         and its variance over the bootstrap resamples of the periods, so fit ``four_split`` with
         ``bootstrap`` draws (999 is a common choice). The paper's Wald test with the first term of
         \(\hat\Sigma_{4S}\) is not offered: it rejected true premia 21% to 59% of the time at the 5%
-        level in simulations with a missing factor, this test 2% to 5% (validation page). Returns one
-        result per factor, in the order of the columns of ``factors``."""
+        level in simulations with a missing factor, this test 2% to 5% (validation page). One rotation
+        in ``block_premia`` far from the others signals weak instruments for the proxy (as when
+        nothing is missing): the test can then reject while the standard errors are wide, so compare
+        ``n_missing=0``. Returns one result per factor, in the order of the columns of ``factors``."""
         if self.bootstrap_draws is None or self.bootstrap_factor_means is None:
             raise ValueError(
                 "traded_premia_test needs four_split(..., bootstrap=999) or another number of draws"
