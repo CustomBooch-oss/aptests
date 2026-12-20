@@ -42,3 +42,45 @@ Two caveats:
 
 - **Count every test you ran**, not just those you report. The adjustment only helps if the family is complete. Factors tried in earlier papers count too, which is the point of the t > 3 rule.
 - **These methods take the p-values as given.** They do not fix a p-value that is wrong to begin with, such as a Fama-MacBeth t-statistic for a useless factor. Check [identification](identification.md) first.
+
+## Choosing factors from many candidates: `harvey_liu`
+
+Harvey and Liu (2021) select factors one at a time and adjust for the number of candidates tried. Each test asset's time-series intercept measures what the model leaves unexplained; a candidate is judged by how much adding it shrinks the intercepts, scaled by their standard errors (the statistic SI, negative when the candidate helps). To ask whether the best candidate's SI could be luck, each candidate is replaced by its part that the factors already selected explain (its regression on them minus the intercept), which by construction adds nothing in the sample, and the periods are resampled. The minimum SI over all candidates in each resample gives the distribution of the best result luck alone produces.
+
+```python
+import numpy as np
+import aptests as apt
+
+rng = np.random.default_rng(1)
+mkt = 0.012 + 0.045 * rng.standard_normal(240)
+noise = 0.03 * rng.standard_normal((240, 2))  # two candidates that price nothing
+returns = np.outer(mkt, rng.uniform(0.5, 1.5, 20)) + 0.03 * rng.standard_normal((240, 20))
+res = apt.harvey_liu(returns, np.column_stack([mkt, noise]), bootstrap=199, rng=0)
+print(res)
+print(res.to_frame().round(3))
+```
+
+- `baseline` keeps some factors in the model from the start: only the others are candidates.
+- `method="median"` uses medians of the scaled intercepts, which the paper prefers with individual stocks; `market_values` (periods by assets) weights the assets by size.
+- `unbalanced=True` takes individual stocks that enter and leave the sample. The null is then imposed asset by asset, so that the pseudo-factor leaves each asset's intercept unchanged over its own periods.
+- `lags` resamples blocks of `lags + 1` periods, the paper's robustness check for autocorrelated returns.
+
+## A new factor against the zoo: `feng_giglio_xiu`
+
+Feng, Giglio and Xiu (2020) ask whether a new factor adds to hundreds of existing ones. Its SDF loading, not its risk premium, answers that: a factor can earn a premium only because it is correlated with factors already in the SDF. With many controls the regression of mean returns on all covariances is infeasible or noisy, and choosing the controls by LASSO alone leaves out some that matter and biases the estimate. The double selection keeps both the controls that explain mean returns and those whose exposures move with the new factor's, then estimates the loading by OLS on those, with a standard t-test.
+
+```python
+rng = np.random.default_rng(2)
+zoo = 0.03 * rng.standard_normal((300, 12))  # existing factors; the first two are priced
+new = 0.5 * zoo[:, :1] + 0.02 * rng.standard_normal((300, 1))  # tracks the first; not in the SDF
+betas = rng.standard_normal((60, 13))
+mean = 0.004 + betas[:, :3] @ np.array([0.006, 0.012, 0.009])  # the new factor's premium: half the first's
+returns = mean + np.column_stack([new, zoo]) @ betas.T + 0.02 * rng.standard_normal((300, 60))
+res = apt.feng_giglio_xiu(returns, new, zoo, repeats=3, rng=0)
+print(res)
+print(res.selection_frequency)
+```
+
+- The penalties are chosen by cross-validation over random folds of periods. Different random splits choose different penalties, so the paper averages over 200 splits; `repeats` (20 by default) does the same, and `selection_frequency` shows how often each control was selected across the splits.
+- `penalty` fixes the three penalties instead, for checks of how much the conclusion depends on them.
+- `params_single` is the estimate with the first selection alone, which the paper shows can be biased; compare it with `params`.

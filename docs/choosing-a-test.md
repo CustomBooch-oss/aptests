@@ -79,6 +79,8 @@ Use [`sharpe_ratio`](guide/sharpe.md) for each ratio's confidence interval, and 
 
 Adjust the p-values with [`adjust_pvalues`](guide/multiple-testing.md): Holm to control the chance of any false positive, Benjamini-Yekutieli to control the share of false discoveries.
 
+To pick factors from many candidates with the adjustment built in, use [`harvey_liu`](guide/multiple-testing.md#choosing-factors-from-many-candidates-harvey_liu). To ask whether one new factor adds to a zoo of hundreds of existing ones, use [`feng_giglio_xiu`](guide/multiple-testing.md#a-new-factor-against-the-zoo-feng_giglio_xiu).
+
 ## "Which lags?"
 
 With autocorrelated returns use `lags="andrews"`, or `lags="auto"` where it needs more periods than you have; with `bootstrap`, pass a number. The [Fama-MacBeth guide](guide/fama-macbeth.md#choosing-the-lags) compares them.

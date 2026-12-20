@@ -148,12 +148,12 @@ def test_an_asset_with_no_returns_and_too_short_a_sample_are_refused() -> None:
 
 
 def _zoo(seed: int, n: int = 60, p: int = 12, t: int = 300) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Returns priced by the first two of ``p`` controls; the tested factor, not priced, tracks the first."""
+    """Returns priced by controls 0 and 1; the tested factor tracks control 0 but has SDF loading 0."""
     rng = np.random.default_rng(seed)
     h = 0.03 * rng.standard_normal((t, p))
     g = 0.5 * h[:, :1] + 0.02 * rng.standard_normal((t, 1))
     betas = rng.standard_normal((n, p + 1))
-    mu = 0.004 + betas[:, 1:3] @ np.array([0.012, 0.009])
+    mu = 0.004 + betas[:, :3] @ np.array([0.006, 0.012, 0.009])  # g's premium comes from h_0 alone
     r = mu + np.column_stack([g, h]) @ betas.T + 0.02 * rng.standard_normal((t, n))
     return r, g, h
 
