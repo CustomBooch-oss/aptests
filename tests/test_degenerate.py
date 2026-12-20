@@ -63,13 +63,13 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "grs robust": lambda r, f: apt.grs(r, f, robust=True),
     "alphas": lambda r, f: apt.alphas(r, f, lags=2),
     "fama_macbeth gls": lambda r, f: apt.fama_macbeth(r, f, weighting="gls"),
-    "hj_distance": lambda r, f: apt.hj_distance(r, f),
-    "hj_factor_selection": lambda r, f: apt.hj_factor_selection(r, f),
+    "hj_distance": lambda r, f: apt.hj_distance(1 + r, f),
+    "hj_factor_selection": lambda r, f: apt.hj_factor_selection(1 + r, f),
     "residual_factor_check": lambda r, f: apt.residual_factor_check(r, f),
     "sdf_gmm": lambda r, f: apt.sdf_gmm(r, f),
     "sdf_gmm gls": lambda r, f: apt.sdf_gmm(r, f, weighting="gls", intercept=False),
     "rsquared_test": lambda r, f: apt.rsquared_test(r, *_first_and_rest(f)),
-    "hj_distance_test": lambda r, f: apt.hj_distance_test(r, *_first_and_rest(f)),
+    "hj_distance_test": lambda r, f: apt.hj_distance_test(1 + r, *_first_and_rest(f)),
     "compare_models": lambda r, f: apt.compare_models(r, {"all": f}, risk_free=np.full(len(r), 0.002)),
     "evaluate": lambda r, f: apt.evaluate(r, f, risk_free=np.full(len(r), 0.002)),
 }
@@ -346,7 +346,7 @@ def test_values_given_in_another_order_than_the_columns_are_refused() -> None:
         apt.premia_test(R, f, premia[::-1])
     r = pd.DataFrame(1 + R, columns=list("abcdef"))
     with pytest.raises(ValueError, match="not in the order of the test_assets"):
-        apt.hj_distance(r, f, prices=pd.Series(1.0, index=list("fedcba")))
+        apt.hj_distance(1 + r, f, prices=pd.Series(1.0, index=list("fedcba")))
 
 
 def test_infinite_prior_settings_are_refused() -> None:

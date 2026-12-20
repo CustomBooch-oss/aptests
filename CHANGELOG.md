@@ -10,6 +10,9 @@ Added:
 Changed:
 
 - `tests_frame` given a list says to pass the results as separate arguments.
+- `hj_distance`, `hj_distance_test` and `hj_factor_selection` refuse test assets that look like net or excess returns (median size below 0.5) when `prices` is left out, since they then price them at 1 as gross returns: net returns gave a distance of about 20 with no sign of a mistake. Pass `1 + r`.
+- `adjust_pvalues` given test results points to `tests_frame(..., method=...)`, and names NaN p-values. Unequal numbers of periods that look like a transposed panel say so. `TestResult` holds plain floats, so its repr no longer shows `np.float64(...)`.
+- `aptests report` refuses an `--output` that does not end in .html, .md or .txt (it wrote text to any name), prints the subcommand's usage with its errors, and, when the factors file has a risk-free column, gives the full flags for Kenneth French's files.
 - The weekly simulations run one job per check, since together they take longer than GitHub's six-hour limit; `scripts/validation.py` runs the checks named on the command line.
 
 Fixed:

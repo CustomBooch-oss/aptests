@@ -28,7 +28,13 @@ def adjust_pvalues(
 
     ``pvalues`` can have any shape; the adjustment treats all of its entries as one family.
     """
+    if any(isinstance(x, TestResult) for x in np.atleast_1d(np.asarray(pvalues, dtype=object)).ravel()):
+        raise TypeError(
+            "pvalues must be numbers; for test results use tests_frame(*results, method=...) or .pvalue"
+        )
     p = as_numbers(pvalues, "pvalues")
+    if p.size and np.isnan(p).any():
+        raise ValueError(f"pvalues has {int(np.isnan(p).sum())} NaN values; drop them first")
     if p.size == 0 or not np.all((p >= 0) & (p <= 1)):
         raise ValueError("pvalues must be a non-empty array of numbers between 0 and 1")
     flat, m = p.ravel(), p.size

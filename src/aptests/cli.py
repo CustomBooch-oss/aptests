@@ -8,6 +8,7 @@ import importlib
 import os
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
 import numpy as np
 
@@ -76,6 +77,8 @@ def _parser() -> argparse.ArgumentParser:
         ),
     )
     _add_file_options(check)
+    for one in (rep, check):  # errors print the subcommand's usage, with its options
+        one.set_defaults(fail=one.error)
     return parser
 
 
@@ -85,35 +88,39 @@ def main(argv: Sequence[str] | None = None) -> int:
             stream.reconfigure(errors="backslashreplace")
     parser = _parser()
     args = parser.parse_args(argv)
+    fail = args.fail
     try:
         pd = importlib.import_module("pandas")
     except ImportError:
-        parser.error("aptests reads CSV files with pandas: pip install pandas")
+        fail("aptests reads CSV files with pandas: pip install pandas")
     lags: Lags = 0
     if args.command == "report":
         try:
             lags = args.lags if args.lags in ("auto", "andrews") else int(args.lags)
         except ValueError:
-            parser.error(f"--lags must be an integer, 'auto' or 'andrews'; got {args.lags!r}")
+            fail(f"--lags must be an integer, 'auto' or 'andrews'; got {args.lags!r}")
         for name in (args.test_assets, args.factors):
             if args.output and os.path.exists(args.output) and os.path.exists(name):
                 if os.path.samefile(args.output, name):
-                    parser.error(f"--output {args.output} is one of the data files; give another name")
+                    fail(f"--output {args.output} is one of the data files; give another name")
         if args.bootstrap < 0:
-            parser.error("--bootstrap must be a non-negative number of draws")
+            fail("--bootstrap must be a non-negative number of draws")
         if args.bootstrap and isinstance(lags, str):
-            parser.error(f"--bootstrap needs an integer --lags (its block length), not {lags!r}")
+            fail(f"--bootstrap needs an integer --lags (its block length), not {lags!r}")
+        suffix = Path(args.output or "r.txt").suffix.lower()
+        if not os.path.isdir(args.output or "") and suffix not in {".html", ".htm", ".md", ".txt"}:
+            fail(f"--output {args.output}: use a name ending in .html, .md or .txt")
         if args.seed is not None and args.seed < 0:
-            parser.error("--seed must be a non-negative integer")
+            fail("--seed must be a non-negative integer")
     paths = (args.test_assets, args.factors)
     try:
         (assets, codes_a), (factors, codes_f) = read_table(pd, paths[0]), read_table(pd, paths[1])
         rows = (len(assets), len(factors))
         assets, factors = match_dates(pd, (assets, factors), paths)
     except OSError as exc:
-        parser.error(f"cannot read {exc.filename}: {exc.strerror}")
+        fail(f"cannot read {exc.filename}: {exc.strerror}")
     except ValueError as exc:
-        parser.error(str(exc))
+        fail(str(exc))
     note = f"aptests: {len(assets)} dates in both files, {assets.index[0]} to {assets.index[-1]}"
     print(f"{note} ({paths[0]}: {rows[0]} rows, {paths[1]}: {rows[1]} rows)", file=sys.stderr)
     if codes_a + codes_f:
@@ -126,28 +133,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     risk_free = None
     if args.risk_free is not None:
         if args.risk_free not in factors.columns:
-            parser.error(f"--risk-free column {args.risk_free!r} is not in {args.factors}")
+            fail(f"--risk-free column {args.risk_free!r} is not in {args.factors}")
         risk_free = factors.pop(args.risk_free) * scale
     elif args.total_returns:
-        parser.error("--total-returns needs --risk-free")
+        fail("--total-returns needs --risk-free")
     if args.factor_columns is not None:
         wanted = [c.strip() for c in args.factor_columns.split(",")]
         if "" in wanted or len(set(wanted)) < len(wanted):
-            parser.error(
-                f"--factor-columns must name distinct columns, comma-separated; got {args.factor_columns!r}"
-            )
+            fail(f"--factor-columns must name distinct columns, comma-separated; got {args.factor_columns!r}")
         if args.risk_free in wanted:
-            parser.error(f"--factor-columns includes the --risk-free column {args.risk_free!r}")
+            fail(f"--factor-columns includes the --risk-free column {args.risk_free!r}")
         missing = [c for c in wanted if c not in factors.columns]
         if missing:
-            parser.error(f"--factor-columns not in {args.factors}: {', '.join(missing)}")
+            fail(f"--factor-columns not in {args.factors}: {', '.join(missing)}")
         factors = factors[wanted]
     elif args.risk_free is None:
         rf = [c for c in factors.columns if c.lower().replace("-", "_") in {"rf", "risk_free", "riskfree"}]
         if rf:
-            parser.error(
+            fail(
                 f"{args.factors} has a column {rf[0]!r}, which looks like the risk-free rate; pass "
-                f"--risk-free {rf[0]}, or choose the factors with --factor-columns"
+                f"--risk-free {rf[0]} (for Kenneth French's files, whose returns are in percent and include "
+                f"the risk-free rate: --percent --risk-free {rf[0]} --total-returns), or choose the factors "
+                "with --factor-columns"
             )
     assets = assets * scale
     typical = float(np.nanmedian(np.abs(assets.to_numpy())))
@@ -180,12 +187,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             rng=args.seed,
         )
     except (TypeError, ValueError) as exc:
-        parser.error(str(exc).replace("pass dropna=True", "pass --dropna"))
+        fail(str(exc).replace("pass dropna=True", "pass --dropna"))
     if args.output:
         try:
             result.save(args.output)
         except OSError as exc:
-            parser.error(f"cannot write {args.output}: {exc.strerror or exc}")
+            fail(f"cannot write {args.output}: {exc.strerror or exc}")
         print(f"wrote {args.output}", file=sys.stderr)
     else:
         result.show(color=False if args.no_color else None)

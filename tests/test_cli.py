@@ -396,3 +396,21 @@ def test_output_never_overwrites_a_data_file(tmp_path: Path, capsys) -> None:
         main(["report", str(a), str(b), "--risk-free", "RF", "-o", str(tmp_path / "." / "assets.csv")])
     assert "is one of the data files" in capsys.readouterr().err
     assert a.read_bytes() == before
+
+
+def test_report_command_refuses_an_output_format_it_cannot_write(tmp_path: Path, capsys) -> None:
+    a, b, _ = _clean(tmp_path)
+    with pytest.raises(SystemExit):
+        _report(a, b, "-o", str(tmp_path / "report.pdf"))
+    err = capsys.readouterr().err
+    assert "use a name ending in .html, .md or .txt" in err and "usage: aptests report" in err
+    assert not (tmp_path / "report.pdf").exists()
+
+
+def test_a_risk_free_column_left_unnamed_is_explained_with_the_full_command_for_french_files(
+    tmp_path: Path, capsys
+) -> None:
+    a, b, _ = _clean(tmp_path)
+    with pytest.raises(SystemExit):
+        main(["report", str(a), str(b)])
+    assert "--percent --risk-free RF --total-returns" in capsys.readouterr().err

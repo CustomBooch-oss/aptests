@@ -296,3 +296,20 @@ def test_the_size_limit_ignores_periods_that_dropna_drops() -> None:
     assert apt.grs(r, f, dropna=True).nobs == 99
     with pytest.raises(ValueError, match="as large as 1e"):
         apt.grs(np.where(np.isnan(r), 0.0, r), f)
+
+
+def test_a_transposed_panel_is_named_as_the_likely_cause_of_unequal_periods() -> None:
+    rng = np.random.default_rng(7)
+    f, r = rng.standard_normal((120, 2)), rng.standard_normal((120, 10))
+    with pytest.raises(ValueError, match=r"120 != 10; periods go in rows.*transposed"):
+        apt.fama_macbeth(r.T, f)
+    with pytest.raises(ValueError, match=r"120 != 100$"):
+        apt.fama_macbeth(r[:100], f)
+
+
+def test_test_results_hold_plain_numbers() -> None:
+    rng = np.random.default_rng(8)
+    f = rng.standard_normal((120, 1))
+    res = apt.grs(f @ rng.standard_normal((1, 5)) + rng.standard_normal((120, 5)), f)
+    assert type(res.statistic) is float and type(res.pvalue) is float and type(res.nobs) is int
+    assert "np.float64" not in repr(res)

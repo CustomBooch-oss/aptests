@@ -196,6 +196,11 @@ def hj_distance(
             "prices are all zero, so the SDF m = 0 prices the assets trivially; use gross returns, prices 1"
         )
     check_regressors(f, "factors", factors)
+    if prices is None and np.median(np.abs(r)) < 0.5:
+        raise ValueError(
+            "test_assets look like net or excess returns (median size below 0.5), but with prices left out "
+            "hj_distance prices them at 1, as gross returns: pass 1 + r (excess returns: 1 + r + risk_free)"
+        )
     centre = f.mean(axis=0)  # fitted on centred factors: a large mean would make the matrices singular
     y = np.hstack([np.ones((t, 1)), f - centre])
     d = r.T @ y / t

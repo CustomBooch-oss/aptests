@@ -44,6 +44,13 @@ class TestResult:
     n_dropped: int = 0
     lags: int | str | None = None
 
+    def __post_init__(self) -> None:
+        # Plain numbers, so the repr reads statistic=1.23 rather than statistic=np.float64(1.23)
+        object.__setattr__(self, "statistic", float(self.statistic))
+        object.__setattr__(self, "pvalue", float(self.pvalue))
+        if self.nobs is not None:
+            object.__setattr__(self, "nobs", int(self.nobs))
+
     def __str__(self) -> str:
         return self._line(f"; {self.n_dropped} of {(self.nobs or 0) + self.n_dropped} periods dropped")
 
@@ -207,7 +214,10 @@ def same_periods(r1: ArrayLike, r2: ArrayLike, n1: str, n2: str) -> tuple[Array,
     check_same_index(r1, r2, n1, n2)
     a, b = as_panel(r1, n1), as_panel(r2, n2)
     if a.shape[0] != b.shape[0]:
-        raise ValueError(f"{n1} and {n2} need the same number of periods: {a.shape[0]} != {b.shape[0]}")
+        hint = ""
+        if a.shape[1] == b.shape[0] or b.shape[1] == a.shape[0]:
+            hint = "; periods go in rows, one column per series: was one of them transposed?"
+        raise ValueError(f"{n1} and {n2} need the same number of periods: {a.shape[0]} != {b.shape[0]}{hint}")
     return a, b
 
 
