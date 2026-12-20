@@ -19,7 +19,6 @@ from ._common import (
     TestResult,
     _columns,
     check_lags,
-    check_level,
     check_regressors,
     check_returns,
     check_unique,
@@ -95,15 +94,6 @@ class TwoPassResult(Estimates):
 
     def _estimates(self) -> Array:
         return self.risk_premia
-
-    def conf_int(self, kind: str | None = None, confidence_level: float = 0.95) -> Array:
-        """Confidence intervals, shape (P, 2): normal (the estimates -/+ z ``std_errors(kind)``), or
-        bootstrap percentile intervals for ``kind="bootstrap"``."""
-        if kind != "bootstrap" or self.bootstrap_draws is None:
-            return super().conf_int(kind, confidence_level)
-        check_level(confidence_level)
-        tail = (1.0 - confidence_level) / 2
-        return np.quantile(self.bootstrap_draws, [tail, 1.0 - tail], axis=0).T
 
     def summary(self) -> str:
         """A text table of the estimates and their t-statistics under each standard-error type."""
@@ -349,11 +339,9 @@ def fama_macbeth(
     if not bootstrap:
         return res
     need = 1 + max(f.shape[1] + 1, r.shape[1] if weighting == "gls" else 0)
-    draws = np.array(
-        [
-            _estimates(f[ix], r[ix], weighting, intercept)[-1]  # the premia only, without the checks
-            for ix in _bootstrap.block_indices(len(r), bootstrap, lags, np.random.default_rng(rng), need)
-        ]
+    draws = _bootstrap.resample(
+        _bootstrap.block_indices(len(r), bootstrap, lags, np.random.default_rng(rng), need),
+        lambda ix: _estimates(f[ix], r[ix], weighting, intercept)[-1],  # the premia only, without the checks
     )
     p = len(res.risk_premia)
     covs = {**res.cov, "bootstrap": np.cov(draws.T, ddof=1).reshape(p, p)}
@@ -959,8 +947,10 @@ def four_split(
     errors over 100 times the usual.
 
     ``bootstrap`` re-estimates the premia on that many resamples of the periods (returns and factors
-    together, in circular blocks of ``lags + 1``), adds the ``"bootstrap"`` covariance and enables
-    ``traded_premia_test``.
+    together, in circular blocks of ``lags + 1``), adds the ``"bootstrap"`` covariance and percentile
+    intervals (``conf_int("bootstrap")``) and enables ``traded_premia_test``. A resample holds about
+    63% of the periods once, so the bootstrap needs about 1.6 times the \(4(K + 2)\) periods the
+    estimator itself needs.
     """
     _bootstrap.check_draws(bootstrap)
     if bootstrap == 1:
@@ -991,7 +981,7 @@ def four_split(
     draws = means = None
     if bootstrap:
         rows = _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng), 4 * (k + 2))
-        draws = np.array([_four_split(f[ix], r[ix], a)[0] for ix in rows])
+        draws = _bootstrap.resample(rows, lambda ix: _four_split(f[ix], r[ix], a)[0])
         means = np.array([f[ix].mean(axis=0) for ix in rows])
         cov["bootstrap"] = np.cov(draws.T, ddof=1).reshape(k, k)
     return FourSplitResult(

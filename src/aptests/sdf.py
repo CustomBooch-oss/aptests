@@ -226,15 +226,17 @@ def hj_distance(
     df: tuple[float, ...]
     if bootstrap:
         target = d @ lam  # recentring: the resampled pricing errors are measured from q + err
-        draws = np.empty(bootstrap)
-        for i, ix in enumerate(
-            _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng), n + 1)
-        ):
+
+        def draw(ix: np.ndarray) -> float:
             rb, yb = r[ix], y[ix]
             db = rb.T @ yb / t
             a = db.T @ np.linalg.inv(rb.T @ rb / t)
             eb = db @ np.linalg.solve(a @ db, a @ target) - target
-            draws[i] = t * eb @ np.linalg.solve(rb.T @ rb / t, eb)
+            return float(t * eb @ np.linalg.solve(rb.T @ rb / t, eb))
+
+        draws = _bootstrap.resample(
+            _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng), n + 1), draw
+        )
         pval, dist, df = _bootstrap.pvalue(stat, draws), _bootstrap.label("block", bootstrap), ()
     else:
         pval, dist, df = weighted_chi2_sf(stat, weights), "weighted chi2", (n - k - 1,)

@@ -284,7 +284,7 @@ def test_factor_selection_can_drop_every_factor_and_checks_the_level() -> None:
     res = apt.hj_factor_selection(r, rng.standard_normal((300, 2)))
     assert res.kept == [] and res.hj_distance is None and len(res.dropped) == 2
     assert "Kept: none" in res.summary()
-    with pytest.raises(ValueError, match="level must be between 0 and 1"):
+    with pytest.raises(ValueError, match="confidence_level must be between 0 and 1"):
         apt.hj_factor_selection(r, rng.standard_normal((300, 2)), confidence_level=1.5)
 
 

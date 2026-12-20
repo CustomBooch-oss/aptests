@@ -15,6 +15,8 @@ Changed:
 Fixed:
 
 - Every function refuses a column whose largest value is above 1e8 or below 1e-10 in size (zero columns aside), with a message to rescale it. Data scaled by 1e20 or more, or 1e-20 or less, gave wrong results without a warning (least squares dropped the intercept or a factor; `grs` returned p = 1), and squares overflowed from about 1e80. The spanning tests also refuse benchmarks and test assets a million times apart in size, where they lost the alphas.
+- A bootstrap resample that leaves the data degenerate (a factor non-zero in only a few periods, say) now raises one `ValueError` that says so, in `fama_macbeth`, `four_split` and `hj_distance`; `fama_macbeth` let NumPy's `LinAlgError` escape. When the resamples hold too few distinct periods, the message says to use more periods (it said fewer test assets).
+- `conf_int("bootstrap")` gives percentile intervals for every result with bootstrap draws, `four_split` included (it gave normal ones). A wrong `confidence_level` is named in the error (it said "level"), and a non-number raises `TypeError`.
 - `fama_macbeth` and the functions built on it judge whether the betas are collinear with each column scaled to length 1, so betas of very different sizes (returns 1e14 times larger than the factors) are no longer refused as collinear.
 
 ## 1.3.0 (2026-12-10)

@@ -627,3 +627,31 @@ def test_four_split_refuses_impossible_options(kwargs: dict, error: type, match:
     same = np.vstack([r[:50], r[50:75], r[50:75]])  # blocks 3 and 4 equal: instruments collinear
     with pytest.raises(ValueError, match="not identified"):
         apt.four_split(same, np.vstack([f[:50], f[50:75], f[50:75]])[:, :1], n_missing=0)
+
+
+def test_a_bootstrap_resample_that_leaves_a_rare_factor_collinear_gives_one_clear_error() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((120, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 10)) + 0.02 * rng.standard_normal((120, 10))
+    f[:, 1] = 0.0
+    f[[3, 40, 80, 110], 1] = 0.05  # non-zero in four periods: fine in the sample, not in every resample
+    apt.fama_macbeth(r, f)
+    apt.four_split(r, f)
+    for fit in (
+        lambda: apt.fama_macbeth(r, f, bootstrap=199, rng=0),
+        lambda: apt.four_split(r, f, bootstrap=199, rng=0),
+    ):
+        with pytest.raises(ValueError, match="bootstrap resample of the periods left the data degenerate"):
+            fit()
+
+
+def test_four_split_bootstrap_intervals_are_percentiles_of_the_draws() -> None:
+    rng = np.random.default_rng(1)
+    f = 0.005 + 0.04 * rng.standard_normal((200, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 30)) + 0.02 * rng.standard_normal((200, 30))
+    res = apt.four_split(r, f, bootstrap=99, rng=0)
+    assert res.bootstrap_draws is not None
+    expected = np.quantile(res.bootstrap_draws, [0.05, 0.95], axis=0).T
+    assert res.conf_int("bootstrap", confidence_level=0.9) == pytest.approx(expected)
+    with pytest.raises(ValueError, match="more periods"):
+        apt.four_split(r[:30], f[:30], bootstrap=99, rng=0)

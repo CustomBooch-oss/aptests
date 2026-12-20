@@ -302,9 +302,11 @@ def check_lags(lags: Lags) -> None:
         raise ValueError("lags must be non-negative")
 
 
-def check_level(level: float) -> None:
+def check_level(level: float, name: str = "confidence_level") -> None:
+    if isinstance(level, bool) or not isinstance(level, int | float | np.number):
+        raise TypeError(f"{name} must be a number between 0 and 1, got {type(level).__name__}")
     if not 0 < level < 1:
-        raise ValueError("level must be between 0 and 1")
+        raise ValueError(f"{name} must be between 0 and 1; got {level}")
 
 
 class Result:
@@ -445,8 +447,14 @@ class Estimates(Result):
         return 2 * stats.norm.sf(np.abs(self.tstats(kind)))
 
     def conf_int(self, kind: str | None = None, confidence_level: float = 0.95) -> Array:
-        """Normal confidence intervals, shape (P, 2): the estimates -/+ z ``std_errors(kind)``."""
+        """Confidence intervals, shape (P, 2): normal (the estimates -/+ z ``std_errors(kind)``), or
+        bootstrap percentile intervals for ``kind="bootstrap"`` when the result holds ``bootstrap_draws``."""
         check_level(confidence_level)
+        draws = getattr(self, "bootstrap_draws", None)
+        if kind == "bootstrap" and draws is not None:
+            tail = (1.0 - confidence_level) / 2
+            out: Array = np.quantile(draws, [tail, 1.0 - tail], axis=0).T
+            return out
         z = stats.norm.ppf(0.5 + confidence_level / 2)
         est, se = self._estimates(), self.std_errors(kind)
         return np.column_stack((est - z * se, est + z * se))

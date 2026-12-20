@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 import numpy as np
 
 from ._common import Array, Lags
@@ -56,9 +59,23 @@ def block_indices(t: int, draws: int, lags: Lags, rng: np.random.Generator, need
     if fewest < need:
         raise ValueError(
             f"too few periods for the bootstrap: a resample of the {t} periods holds only {fewest} different "
-            f"ones, and at least {need} are needed; use fewer test assets or leave out the bootstrap"
+            f"ones, and at least {need} are needed; use more periods or leave out the bootstrap"
         )
     return out
+
+
+def resample(rows: np.ndarray, estimate: Callable[[np.ndarray], Any]) -> Array:
+    """``estimate(ix)`` for each resample of the periods in ``rows``, as an array. A resample that leaves
+    the data degenerate raises one ValueError rather than the estimator's own error, which would
+    blame data that pass without the bootstrap."""
+    try:
+        return np.array([estimate(ix) for ix in rows])
+    except (np.linalg.LinAlgError, ValueError) as err:
+        raise ValueError(
+            "a bootstrap resample of the periods left the data degenerate (collinear factors or a singular "
+            "matrix: is a factor or test asset non-zero in only a few periods?); use more periods or leave "
+            "out the bootstrap"
+        ) from err
 
 
 def pvalue(stat: float, draws: Array) -> float:
