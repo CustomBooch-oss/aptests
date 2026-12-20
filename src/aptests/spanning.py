@@ -574,7 +574,8 @@ def fan_liao_yao(
     sparse residual covariance. It needs \(T\) of several hundred: the residual variances are divided
     by \(T\), as in the paper, which with \(T = 120\) and 300 test assets lifted the size of a 5%
     test to about a quarter; ``pesaran_yamagata`` corrects for this. At \(T = 500\) the default is
-    conservative (size about 2.5%).
+    conservative (size about 2.5%). The formulas are the paper's; the authors' replication code differs
+    (finite-sample corrections and another threshold), as the validation page sets out.
     """
     if thresholding not in ("soft", "hard"):
         raise ValueError(f'thresholding must be "soft" or "hard"; got {thresholding!r}')

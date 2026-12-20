@@ -1,16 +1,20 @@
 # Changelog
 
-## Unreleased
+## 1.4.0 (2026-12-20)
 
 Added:
 
-- `fan_liao_yao` and `PowerEnhancementResult`: Fan, Liao and Yao's (2015) power-enhanced test of alpha = 0 for many test assets, which keeps its size and rejects when only a few assets are mispriced, and names them. Validated in the paper's simulation design (validation page).
+- `fan_liao_yao` and `PowerEnhancementResult`: Fan, Liao and Yao's (2015) power-enhanced test of alpha = 0 for many test assets, which, with several hundred periods, keeps its size and rejects when only a few assets are mispriced, and names them. Validated in the paper's simulation design (validation page).
 - `four_split` and `FourSplitResult`: Anatolyev and Mikusheva's (2022) four-split estimator of the risk premia, consistent with weak factors and a factor missing from the model, with their standard errors and their test that traded factors' premia equal their means.
 
 Changed:
 
-- Every function refuses a column whose largest value is above 1e8 or below 1e-10 in size (zero columns aside), with a message to rescale it. Data scaled by 1e20 or more, or 1e-20 or less, gave wrong results without a warning (least squares dropped the intercept or a factor; `grs` returned p = 1), and squares overflowed from about 1e80.
 - The weekly simulations run one job per check, since together they take longer than GitHub's six-hour limit; `scripts/validation.py` runs the checks named on the command line.
+
+Fixed:
+
+- Every function refuses a column whose largest value is above 1e8 or below 1e-10 in size (zero columns aside), with a message to rescale it. Data scaled by 1e20 or more, or 1e-20 or less, gave wrong results without a warning (least squares dropped the intercept or a factor; `grs` returned p = 1), and squares overflowed from about 1e80. The spanning tests also refuse benchmarks and test assets a million times apart in size, where they lost the alphas.
+- `fama_macbeth` and the functions built on it judge whether the betas are collinear with each column scaled to length 1, so betas of very different sizes (returns 1e14 times larger than the factors) are no longer refused as collinear.
 
 ## 1.3.0 (2026-12-10)
 
