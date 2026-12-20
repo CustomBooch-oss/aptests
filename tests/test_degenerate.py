@@ -53,7 +53,7 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
         r, f, np.full(np.shape(f)[1], 0.005), method="gls_lm", factor_means="estimated"
     ),
     "fama_macbeth": lambda r, f: apt.fama_macbeth(r, f),
-    "four_split": lambda r, f: apt.four_split(r, f).traded_test(),
+    "four_split": lambda r, f: apt.four_split(r, f, bootstrap=9, rng=0).traded_premia_test(),
     "leave_out": lambda r, f: apt.leave_out(r, f).full,  # its other results depend on the order
     "csrt": lambda r, f: apt.csrt(r, f),
     "csrt robust": lambda r, f: apt.csrt(r, f, robust=True),

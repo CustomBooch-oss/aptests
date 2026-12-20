@@ -570,17 +570,36 @@ def test_four_split_keeps_coverage_where_fama_macbeth_loses_it() -> None:
     assert cover["four_split"] / reps > 0.88 and cover["fama_macbeth"] / reps < 0.6
 
 
-def test_four_split_traded_test_compares_the_premia_with_the_factor_means() -> None:
+def test_four_split_traded_premia_test_divides_premia_minus_means_by_their_bootstrap_variance() -> None:
     rng = np.random.default_rng(4)
     t, n = 400, 80
     f = 0.5 + 4 * rng.standard_normal((t, 2))
     r = f @ rng.uniform(0.5, 1.5, (2, n)) + 3 * rng.standard_normal((t, n))
-    res = apt.four_split(r, f, n_missing=0)
-    test = res.traded_test()
+    res = apt.four_split(r, f, n_missing=0, bootstrap=49, rng=3)
+    first = np.random.default_rng(3).integers(0, t, t)  # the first i.i.d. resample of the periods
+    assert res.bootstrap_draws is not None and res.bootstrap_factor_means is not None
+    assert res.bootstrap_draws[0] == pytest.approx(
+        apt.four_split(r[first], f[first], n_missing=0).risk_premia
+    )
+    assert res.bootstrap_factor_means[0] == pytest.approx(f[first].mean(axis=0))
+    assert res.cov["bootstrap"] == pytest.approx(np.cov(res.bootstrap_draws.T))
+    tests = res.traded_premia_test()
     d = res.risk_premia - f.mean(axis=0)
-    assert test.statistic == pytest.approx(d @ np.linalg.solve(res.cross_section_cov, d), rel=1e-12)
-    assert test.df == (2,) and test.pvalue == pytest.approx(stats.chi2.sf(test.statistic, 2), rel=1e-12)
+    var = (res.bootstrap_draws - res.bootstrap_factor_means).var(axis=0, ddof=1)
+    assert [x.statistic for x in tests] == pytest.approx(d**2 / var, rel=1e-12)
+    assert tests[1].df == (1,) and tests[1].pvalue == pytest.approx(stats.chi2.sf(tests[1].statistic, 1))
+    assert tests[1].name.endswith("factor_1")
     assert "missing factors" in str(res) and "N = 80" in str(res)
+
+
+def test_four_split_traded_premia_test_needs_bootstrap_draws() -> None:
+    rng = np.random.default_rng(5)
+    f = rng.standard_normal((100, 1))
+    r = f @ rng.standard_normal((1, 20)) + rng.standard_normal((100, 20))
+    with pytest.raises(ValueError, match="bootstrap=999"):
+        apt.four_split(r, f).traded_premia_test()
+    with pytest.raises(ValueError, match="at least 2 draws"):
+        apt.four_split(r, f, bootstrap=1)
 
 
 @pytest.mark.parametrize(

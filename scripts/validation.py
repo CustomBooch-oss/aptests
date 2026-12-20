@@ -583,7 +583,9 @@ def four_split_rates(time_draws: int = 100, section_draws: int = 100) -> None:
     downloaded at run time. Bias, absolute bias, standard deviation and 95% coverage of the momentum
     premium for the two-pass estimator without intercept, four_split with one missing factor and
     giglio_xiu, as the missing factor's strength grows (their Figure 1): time_draws x section_draws
-    samples each."""
+    samples each. In the first five section draws of each time draw, four_split also takes 199
+    bootstrap draws: how often traded_premia_test and the paper's Wald test (first term of the
+    covariance) reject the true premia (each factor's mean) at 5%, averaged over the four factors."""
     from real_data import _first_monthly_table
 
     tables = {
@@ -632,6 +634,7 @@ def four_split_rates(time_draws: int = 100, section_draws: int = 100) -> None:
         rng = np.random.default_rng(42)
         err: dict[str, list[list[float]]] = {"two-pass": [], "four-split": [], "three-pass": []}
         cover = dict.fromkeys(err, 0)
+        traded, wald, booted = 0.0, 0, 0
         for _ in range(time_draws):
             g3 = rng.standard_normal((t, 3)) / np.sqrt(t)
             g = rng.standard_normal(t) / np.sqrt(t)
@@ -641,7 +644,7 @@ def four_split_rates(time_draws: int = 100, section_draws: int = 100) -> None:
             factors = np.column_stack([f, m])
             for key in err:
                 err[key].append([])
-            for _ in range(section_draws):
+            for s in range(section_draws):
                 gam = rng.multivariate_normal(mu_g, v_g, n)
                 ph = scale * (mu_p + np.sqrt(v_p) * rng.standard_normal(n))
                 delta = (alpha_c * ph / np.sqrt(t) + np.sqrt(s2_xi) * rng.standard_normal(n)) / np.sqrt(
@@ -658,7 +661,13 @@ def four_split_rates(time_draws: int = 100, section_draws: int = 100) -> None:
                 )
                 r += beta @ lam
                 tp = apt.fama_macbeth(r, factors, intercept=False)
-                fs = apt.four_split(r, factors)
+                fs = apt.four_split(r, factors, bootstrap=199 if s < 5 else 0, rng=s)
+                if s < 5:
+                    booted += 1
+                    traded += np.mean([x.pvalue < 0.05 for x in fs.traded_premia_test()])
+                    d = fs.risk_premia - fs.factor_means
+                    cross = fs.cov["robust"] - np.cov(factors.T, ddof=0) / t
+                    wald += stats.chi2.sf(d @ np.linalg.solve(cross, d), 4) < 0.05
                 gx = apt.giglio_xiu(r, factors)
                 for key, est, se in (
                     ("two-pass", tp.risk_premia[3], tp.std_errors("shanken")[3]),
@@ -675,8 +684,52 @@ def four_split_rates(time_draws: int = 100, section_draws: int = 100) -> None:
                 f"{key} bias {a.mean():+.4f} absolute bias {np.abs(a.mean(axis=1)).mean():.4f} "
                 f"sd {a.std():.4f} coverage {cover[key] / reps:.3f}"
             )
+        line.append(f"traded_premia_test size {traded / booted:.3f}, paper's Wald test {wald / booted:.3f}")
         print(f"  strength {scale**2 * strengths[3]:5.0f}: " + "; ".join(line), flush=True)
         check(0.88 < cover["four-split"] / reps < 0.99, f"four_split coverage (scale {scale})")
+
+
+def four_split_traded_rates(reps: int = 2000, draws: int = 199) -> None:
+    """Size and power of four_split's traded_premia_test, with ``draws`` bootstrap resamples, beside the
+    paper's Wald test with the first term of the covariance (Anatolyev and Mikusheva 2022, end of
+    section 6), which aptests does not offer. Three traded factors (means 0.6%, 0.2% and 0.3% a month,
+    standard deviations 4.5%, 3% and 3%), T = 504, N = 100, betas with means 1, 0.3 and 0.2 and
+    standard deviation 0.5 drawn once, errors with standard deviation 2%. With a missing factor in the
+    errors (standard deviation 3%), its loadings are 0.5 + beta_1 / 2 plus noise of standard deviation
+    0.5, so related to the betas; as in the paper it carries no premium. Null: the premia are the
+    factors' means (size: rejections averaged over the three factors). Alternative: factor 1's premium
+    is its mean plus 0.2% a month (power: rejections of factor 1). Rates at 5%."""
+    t, n = 504, 100
+    means, sds = np.array([0.006, 0.002, 0.003]), np.array([0.045, 0.03, 0.03])
+    rng = np.random.default_rng(7)
+    betas = np.array([1.0, 0.3, 0.2]) + 0.5 * rng.standard_normal((n, 3))
+    loadings = 0.5 + betas[:, 0] / 2 + 0.5 * rng.standard_normal(n)
+    print(f"four_split traded-factor tests, T={t}, N={n}, {reps} samples, {draws} draws:", flush=True)
+    for missing, n_missing in ((False, 0), (False, 1), (True, 1)):
+        size, power, wald = 0.0, 0, 0
+        for shift in (0.0, 0.002):
+            for i in range(reps):
+                f = means + sds * rng.standard_normal((t, 3))
+                r = f @ betas.T + 0.02 * rng.standard_normal((t, n)) + betas[:, 0] * shift
+                if missing:
+                    r += np.outer(0.03 * rng.standard_normal(t), loadings)
+                res = apt.four_split(r, f, n_missing=n_missing, bootstrap=draws, rng=i)
+                reject = np.array([x.pvalue < 0.05 for x in res.traded_premia_test()])
+                if shift:
+                    power += reject[0]
+                    continue
+                size += reject.mean() / reps
+                d = res.risk_premia - res.factor_means
+                cross = (
+                    res.cov["robust"] - np.cov(f.T, ddof=0) / t
+                )  # the first term of the covariance (lags 0)
+                wald += stats.chi2.sf(d @ np.linalg.solve(cross, d), 3) < 0.05
+        label = f"{'missing factor' if missing else 'nothing missing'}, n_missing={n_missing}"
+        print(
+            f"  {label:34s} size {size:.4f} power {power / reps:.4f}; paper's Wald test {wald / reps:.4f}",
+            flush=True,
+        )
+        check(0.01 < size < 0.08, f"four_split traded_premia_test size ({label})")
 
 
 CHECKS = (
@@ -696,6 +749,7 @@ CHECKS = (
     unbalanced_premia,
     fan_liao_yao_rates,
     four_split_rates,
+    four_split_traded_rates,
 )
 
 if __name__ == "__main__":

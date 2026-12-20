@@ -851,20 +851,22 @@ class FourSplitResult(Estimates):
 
     ``risk_premia`` are the factors' premia, labelled by ``names``; ``cov["robust"]`` is their
     covariance \(\hat\Sigma_{4S}\) (their section 5.2). ``block_premia`` holds the four estimates
-    \(\hat\lambda^{(j)}\) whose mean is ``risk_premia``, one row each. ``cross_section_cov`` is the
-    first term of \(\hat\Sigma_{4S}\), without the factors' long-run variance; ``traded_test`` uses
-    it. ``factor_means`` are the factors' sample means.
+    \(\hat\lambda^{(j)}\) whose mean is ``risk_premia``, one row each. ``factor_means`` are the
+    factors' sample means. With ``bootstrap`` draws, ``cov["bootstrap"]`` is the covariance of the
+    premia over the resamples of the periods, ``bootstrap_draws`` holds them and
+    ``bootstrap_factor_means`` the factor means of the same resamples; ``traded_premia_test`` uses both.
     """
 
     names: list[str]
     risk_premia: Array
     cov: dict[str, Array]
     block_premia: Array
-    cross_section_cov: Array
     factor_means: Array
     n_missing: int
     n_assets: int
     nobs: int
+    bootstrap_draws: Array | None = None
+    bootstrap_factor_means: Array | None = None
     n_dropped: int = 0
     lags: int | str | None = None
     _default_kind: ClassVar[str] = "robust"
@@ -873,25 +875,37 @@ class FourSplitResult(Estimates):
     def _estimates(self) -> Array:
         return self.risk_premia
 
-    def traded_test(self) -> TestResult:
-        r"""Wald test that the premia equal the factors' sample means, for traded factors priced by the
-        model (Anatolyev and Mikusheva 2022, end of section 6): \(d' \hat\Sigma_{IV}^{-1} d\) with
-        \(d\) the premia minus the means and \(\hat\Sigma_{IV}\) = ``cross_section_cov``, chi-square
-        with as many degrees of freedom as factors."""
+    def traded_premia_test(self) -> tuple[TestResult, ...]:
+        r"""Test, factor by factor, that a traded factor's premium equals its mean: \(d_k^2 /
+        \widehat{\mathrm{Var}}(d_k) \sim \chi^2_1\) with \(d_k\) the premium minus the factor's mean
+        and its variance over the bootstrap resamples of the periods, so fit ``four_split`` with
+        ``bootstrap`` draws (999 is a common choice). The paper's Wald test with the first term of
+        \(\hat\Sigma_{4S}\) is not offered: it rejected true premia 21% to 59% of the time at the 5%
+        level in simulations with a missing factor, this test 2% to 5% (validation page). Returns one
+        result per factor, in the order of the columns of ``factors``."""
+        if self.bootstrap_draws is None or self.bootstrap_factor_means is None:
+            raise ValueError(
+                "traded_premia_test needs four_split(..., bootstrap=999) or another number of draws"
+            )
         d = self.risk_premia - self.factor_means
-        stat = float(d @ np.linalg.solve(self.cross_section_cov, d))
-        k = len(d)
-        return TestResult(
-            "Four-split traded factors",
-            stat,
-            float(stats.chi2.sf(stat, k)),
-            "chi2",
-            (k,),
-            "risk premia = factor means",
-            self.nobs,
-            self.n_dropped,
-            self.lags,
-        )
+        var = (self.bootstrap_draws - self.bootstrap_factor_means).var(axis=0, ddof=1)
+        out = []
+        for name, dk, vk in zip(self.names, d, var, strict=True):
+            stat = float(dk * dk / vk)
+            out.append(
+                TestResult(
+                    f"Four-split traded-factor premium test, {name}",
+                    stat,
+                    float(stats.chi2.sf(stat, 1)),
+                    "chi2",
+                    (1,),
+                    "lambda_k = E[f_k]",
+                    self.nobs,
+                    self.n_dropped,
+                    self.lags,
+                )
+            )
+        return tuple(out)
 
     def summary(self) -> str:
         """A text table of the estimates, standard errors, t-statistics and p-values."""
@@ -917,6 +931,8 @@ def four_split(
     proxy_weights: ArrayLike | None = None,
     lags: Lags = 0,
     dropna: bool = False,
+    bootstrap: int = 0,
+    rng: int | np.random.Generator | None = None,
 ) -> FourSplitResult:
     r"""Risk premia robust to weak and missing factors: the four-split estimator (Anatolyev-Mikusheva 2022).
 
@@ -941,7 +957,14 @@ def four_split(
     the estimator is exactly identified (as many instruments as regressors), so its estimates
     have heavy tails: with one factor and none missing, 1% of simulated samples gave standard
     errors over 100 times the usual.
+
+    ``bootstrap`` re-estimates the premia on that many resamples of the periods (returns and factors
+    together, in circular blocks of ``lags + 1``), adds the ``"bootstrap"`` covariance and enables
+    ``traded_premia_test``.
     """
+    _bootstrap.check_draws(bootstrap)
+    if bootstrap == 1:
+        raise ValueError("bootstrap standard errors need at least 2 draws")
     check_lags(lags)
     if isinstance(n_missing, bool) or not isinstance(n_missing, int | np.integer):
         raise TypeError(f"n_missing must be an integer, got {type(n_missing).__name__}")
@@ -963,6 +986,32 @@ def four_split(
         a = np.atleast_2d(np.asarray(proxy_weights, dtype=float))
         if a.shape != (kv, k) or not np.isfinite(a).all() or (kv > 0 and np.linalg.matrix_rank(a) < kv):
             raise ValueError(f"proxy_weights must be a finite {kv} x {k} matrix of rank {kv}")
+    premia, blocks, cross = _four_split(f, r, a)
+    cov = {"robust": cross + _long_run(f - f.mean(axis=0), lags) / t}
+    draws = means = None
+    if bootstrap:
+        rows = _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng), 4 * (k + 2))
+        draws = np.array([_four_split(f[ix], r[ix], a)[0] for ix in rows])
+        means = np.array([f[ix].mean(axis=0) for ix in rows])
+        cov["bootstrap"] = np.cov(draws.T, ddof=1).reshape(k, k)
+    return FourSplitResult(
+        column_names(factors, k, "factor"),
+        premia,
+        cov,
+        blocks,
+        f.mean(axis=0),
+        kv,
+        n,
+        t,
+        bootstrap_draws=draws,
+        bootstrap_factor_means=means,
+    )
+
+
+def _four_split(f: Array, r: Array, a: Array) -> tuple[Array, Array, Array]:
+    """The four-split premia, the four block estimates and the first term of the covariance."""
+    t, k = f.shape
+    n, kv = r.shape[1], a.shape[0]
     betas = []
     for rows in np.array_split(np.arange(t), 4):
         fc, rc = f[rows] - f[rows].mean(axis=0), r[rows] - r[rows].mean(axis=0)
@@ -992,15 +1041,4 @@ def four_split(
     gr = np.linalg.solve(g, rmat)
     cross = gr.T @ sigma0 @ gr / n
     cross = (cross + cross.T) / 2
-    cov = cross + _long_run(f - f.mean(axis=0), lags) / t
-    return FourSplitResult(
-        column_names(factors, k, "factor"),
-        np.mean(blocks, axis=0),
-        {"robust": cov},
-        np.array(blocks),
-        cross,
-        f.mean(axis=0),
-        kv,
-        n,
-        t,
-    )
+    return np.mean(blocks, axis=0), np.array(blocks), cross

@@ -192,6 +192,16 @@ A longer sample does not help: GLS-LM rejects 24% of the time at T = 4000 (2,500
     As in their Figure 1, the two-pass estimate's absolute bias and spread grow with the missing factor while the four-split's stay nearly flat, and the four-split intervals keep their coverage. Unlike their figure, the two-pass intervals here also kept theirs, with every type of standard error (96% to 98% over all strengths), so the paper's loss of two-pass coverage, to about 60% at the strength of SMB, was not reproduced from the design as described. In a design with a weak factor (betas of standard deviation 0.05) and a strong missing factor whose loadings are related to its betas, tests/test_two_pass.py finds two-pass coverage below 60% and four-split coverage above 88%.
 
     `giglio_xiu` on the same samples, with its default number of latent factors, had an absolute bias of 0.18 and coverage of 92.4% to 92.6% at every strength: the missing factor is one of the latent factors it estimates, so its estimate does not move with it, but it is biased by -0.16 throughout. With 5, 6 or 8 latent factors fixed (100 samples), the bias was the same, so it does not come from the number of factors chosen. Its absolute bias is below the two-pass one from strength 417 on and above the four-split one at every strength.
+
+    The paper's test that traded factors' premia equal their means (end of their section 6) divides by the first term of \(\hat\Sigma_{4S}\) alone. On 500 of the samples at each strength (the first five loading draws of each factor draw), with every factor's premium equal to its mean, it rejected 48% to 59% of the time at the 5% level, rising with the missing factor; `traded_premia_test` with 199 bootstrap draws, factor by factor, rejected 3.2% to 4.3% of the time, averaged over the four factors. The paper's test was therefore left out. The cause is the variance: the first term treats the assets' pricing errors as independent, and the common part the proxy does not absorb made the spread of the premia minus the means two to four times its estimate.
+
+    A second design (`four_split_traded_rates`, 2,000 samples): three traded factors, T = 504, N = 100, betas drawn once, errors with standard deviation 2%, and in the third row a missing factor in the errors, unpriced, whose loadings are related to the first beta. Size is averaged over the three factors; power is for the first factor's premium 0.2% a month above its mean. Rejection rates at 5%:
+
+    | Design | `traded_premia_test` size | `traded_premia_test` power | Paper's test size |
+    |---|---|---|---|
+    | Nothing missing, `n_missing=0` | 5.1% | 100% | 8.6% |
+    | Nothing missing, `n_missing=1` | 3.6% | 100% | 4.5% |
+    | Missing factor, `n_missing=1` | 2.4% | 93.7% | 21.3% |
 - **Omitted-factor check.** `omitted_factor_check` equals the two portfolios computed by hand from the first half of the sample. Rates over 1,000 samples in the same design with traded factors (N = 300, T = 480, so 240 periods for each half; Monte Carlo standard error at most 1.6 points), one-sided at 5%:
 
     | Model | Errors | `lags` | Latent factors' ratio significantly higher | Model's ratio significantly higher |

@@ -154,7 +154,7 @@ def _results() -> list[apt.TestResult]:
         apt.rsquared_value_test(r, f),
         apt.rsquared_value_test(r, f, null="zero"),
         apt.fama_macbeth(r, f).wald_test(),
-        apt.four_split(r, f).traded_test(),
+        *apt.four_split(r, f, bootstrap=9, rng=0).traded_premia_test(),
         *apt.traded_premia_test(r, f),
     ]
     return out
