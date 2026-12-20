@@ -319,14 +319,14 @@ def fama_macbeth(
 
     With GLS weights, \(W\) inverts a covariance of \(N\) returns estimated from \(T\) periods, and
     the standard errors are asymptotic: in simulations with 25 test assets and three factors, where the
-    model holds, 95% intervals covered the true premia 85% to 87% of the time at \(T = 30\), 91% to 93%
-    at 40, 94% at 60 and 95% at 120. With \(T\) not several times \(N\), use OLS weights.
+    model holds, 95% intervals covered the true premia 84% to 86% of the time at \(T = 30\), 91% to 93%
+    at 40, 94% at 60 and 95% at 120 (10,000 samples). With \(T\) not several times \(N\), use OLS weights.
 
     ``bootstrap`` re-estimates \(\hat\gamma\) on that many resamples of the periods (returns and
     factors together, in circular blocks of ``lags + 1``), as in Burnside (2011), and adds the
     ``"bootstrap"`` covariance and percentile intervals to the result. It needs at least 99 draws:
-    with 9, 19 and 49, 95% intervals covered the true premia 79%, 88% and 93% of the time in
-    simulations (94% with 99); 999 is a common choice.
+    with 9, 19 and 49, 95% intervals covered the true premia 77%, 87% and 91% of the time in
+    simulations (93% with 99 and 95% with 999, 10,000 samples); 999 is a common choice.
 
     ``unbalanced=True`` is for test assets that start late, end early or have gaps. Missing returns stay
     missing: each beta comes from the asset's own periods, each period's cross-sectional regression

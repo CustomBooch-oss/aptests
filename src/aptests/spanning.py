@@ -135,9 +135,9 @@ def grs(
     autocorrelation-robust GMM covariance of the OLS intercepts, from the moments
     \(\varepsilon_t \otimes [1, f_t']'\). Its chi-square limit needs many more periods than test
     assets, as Ferson and Foerster (1994) found for GMM tests: with \(T = 240\), one factor and
-    independent normal errors, a 5% test rejected a true null 5.0%, 6.9%, 7.7% and 15.6% of the time with
-    1, 5, 10 and 25 test assets, and 6.0%, 9.9%, 14.5% and 51.1% with 4 lags. With many test assets use
-    each asset's robust t-test in ``alphas``, which kept its size.
+    independent normal errors, a 5% test rejected a true null 5.3%, 6.0%, 7.1% and 14.4% of the time
+    with 1, 5, 10 and 25 test assets, and 5.8%, 8.5%, 13.9% and 48.3% with 4 lags (10,000 samples).
+    With many test assets use each asset's robust t-test in ``alphas``, which kept its size.
     """
     check_lags(lags)
     if lags and not robust:
@@ -613,11 +613,12 @@ def fan_liao_yao(
     power the quadratic test lacks. The test assumes residuals that are not autocorrelated and a
     sparse residual covariance. It needs \(T\) of several hundred: the residual variances are divided
     by \(T\), as in the paper. In simulations with independent errors and three factors, a 5% test
-    rejected a true null 47% of the time with \(T = 60\) and 100 test assets, 20% with \(T = 120\),
-    26% with \(T = 120\) and 300 test assets, 14% with \(T = 200\) and 11% with \(T = 300\);
-    ``pesaran_yamagata`` corrects for this. At \(T = 500\) the default is conservative (size about
-    2.5%). The formulas are the paper's; the authors' replication code differs
-    (finite-sample corrections and another threshold), as the validation page sets out.
+    rejected a true null 48% of the time with \(T = 60\) and 100 test assets, 22% with \(T = 120\),
+    27% with \(T = 120\) and 300 test assets, 15% with \(T = 200\) and 11% with \(T = 300\)
+    (10,000 samples); ``pesaran_yamagata`` rejected 5.2% to 5.8% of the same samples. At \(T = 500\)
+    the default is conservative (size about 2.5%). The formulas are the paper's; the authors'
+    replication code differs (finite-sample corrections and another threshold), as the validation
+    page sets out.
     """
     if thresholding not in ("soft", "hard"):
         raise ValueError(f'thresholding must be "soft" or "hard"; got {thresholding!r}')

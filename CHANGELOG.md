@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+Docs:
+
+- Every simulation figure in the docs comes from 10,000 samples, from `scripts/validation.py`, where some had 500 to 2,500. Nine checks are new (`lag_size`, `grs_robust_size`, `gls_coverage`, `fan_liao_yao_short_samples`, `bootstrap_coverage`, `rsquared_value_size`, `giglio_xiu_coverage`, `four_split_coverage`, `sdf_gmm_size`), and all run weekly. Figures that moved beyond rounding: 95% bootstrap intervals from `fama_macbeth` with 9, 19 and 49 draws cover 77%, 87% and 91% (1.4.0 said 79%, 88% and 93%; 93% with 99 draws, 95% with 999); `grs(robust=True)` with 25 assets at T = 240 rejects 14.4% (15.6%); GLS `fama_macbeth` intervals at T = 30 cover 84% to 86% (85% to 87%); a 5% t-test with 120 lags at T = 240 rejects 21% (22%); `fan_liao_yao` at T = 120, N = 300 rejects 27% (26%). `scripts/validation.py` runs its samples in parallel with `APTESTS_WORKERS`.
+
 ## 1.4.0 (2026-12-20)
 
 Added:

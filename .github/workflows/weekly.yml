@@ -36,6 +36,15 @@ jobs:
           - fan_liao_yao_rates
           - four_split_rates
           - four_split_traded_rates
+          - lag_size
+          - grs_robust_size
+          - gls_coverage
+          - fan_liao_yao_short_samples
+          - bootstrap_coverage
+          - rsquared_value_size
+          - giglio_xiu_coverage
+          - four_split_coverage
+          - sdf_gmm_size
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -43,6 +52,8 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install -e .
       - run: python -u scripts/validation.py ${{ matrix.check }}
+        env:
+          APTESTS_WORKERS: "4"  # the runner's cores
 
   real-data:
     runs-on: ubuntu-latest

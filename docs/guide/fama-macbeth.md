@@ -49,7 +49,7 @@ On the Fama-French 25 portfolios with the three-factor model, the market premium
 - `intercept=False` drops the zero-beta rate. Use it with excess returns when the model implies a zero intercept.
 - `lags` sets Newey-West lags for the two robust covariances: a number, `"auto"` or `"andrews"` (see [below](#choosing-the-lags)).
 - `unbalanced=True` is for test assets with missing returns (see [below](#assets-with-missing-returns-unbalancedtrue)).
-- `bootstrap=999` (with an `rng`) re-estimates the premia on 999 resamples of the periods, returns and factors together (in blocks of `lags + 1`), as Burnside (2011) does. It adds a fifth standard-error type, `"bootstrap"`, and `res.conf_int("bootstrap")` gives percentile intervals; the draws are in `res.bootstrap_draws`. In 400 simulations the 95% percentile intervals covered the true premium 97% of the time with \(T = 120\) and 95% with \(T = 600\).
+- `bootstrap=999` (with an `rng`) re-estimates the premia on 999 resamples of the periods, returns and factors together (in blocks of `lags + 1`), as Burnside (2011) does. It adds a fifth standard-error type, `"bootstrap"`, and `res.conf_int("bootstrap")` gives percentile intervals; the draws are in `res.bootstrap_draws`. In 10,000 simulations with one non-traded factor and ten assets, the 95% percentile intervals with 999 draws covered the true premium 95.6% of the time with \(T = 120\) and 94.5% with \(T = 600\) (`bootstrap_coverage` in `scripts/validation.py`).
 
 ## Choosing the lags
 
@@ -70,11 +70,11 @@ Newey-West standard errors are too small when the autocorrelation is strong. In 
 
 `"andrews"` fits an autoregression to all the moments of a test, so it needs more periods than moments and raises an error otherwise. No choice of lags repairs a joint test of many assets in a short sample: the robust `grs` still rejected 12% of the time in this design, and 49% with 120 months. Neither `"auto"` nor `"andrews"` works with `bootstrap`, which needs a number: its blocks are `lags + 1` periods long.
 
-Too many lags make p-values too small even without autocorrelation, because the p-values assume that the number of lags is small relative to T (Kiefer and Vogelsang 2005 give critical values for when it is not). With independent residuals and 240 months, a 5% t-test of a true zero alpha rejected this often (1,000 samples):
+Too many lags make p-values too small even without autocorrelation, because the p-values assume that the number of lags is small relative to T (Kiefer and Vogelsang 2005 give critical values for when it is not). With independent residuals and 240 months, a 5% t-test of a true zero alpha rejected this often (10,000 samples, `lag_size`):
 
 | `lags` | 0 | 4 | 12 | 24 | 60 | 120 | 239 |
 |---|---|---|---|---|---|---|---|
-| rejected | 5.7% | 6.4% | 7.7% | 9.6% | 14.1% | 22.3% | 35.0% |
+| rejected | 5.2% | 5.7% | 6.7% | 8.4% | 13.2% | 21.2% | 33.6% |
 
 The automatic choices grow slowly with T and pick few lags when the autocorrelation is weak. Choose a number by hand only for a known reason, such as overlapping returns over \(h\) periods, which need \(h - 1\).
 
@@ -125,7 +125,7 @@ On Kenneth French's 25 size/book-to-market portfolios (1963-2023) the OLS \(R^2\
 
 `res.rsquared_std_error` is the standard error of the cross-sectional \(R^2\) from Kan, Robotti and Shanken (2013), valid when the model is misspecified. It is usually large: on Kenneth French's 25 size/book-to-market portfolios (1963-2023) the OLS \(R^2\) of the three-factor model is 0.63 with a standard error of 0.16, and the five-factor model's 0.75 has 0.12. Lewellen, Nagel and Shanken (2010) make the same point: a high sample \(R^2\) on these portfolios says little. To compare two models' \(R^2\), use [`rsquared_test`](model-comparison.md).
 
-`rsquared_value_test(test_assets, factors, null="one")` tests that the OLS \(R^2\) is 1 (the model prices the assets exactly), and `null="zero"` that it is 0 (the factors explain none of the cross-section), as in Kan, Robotti and Shanken (2013). Their statistics, \(T(1 - \hat R^2)\) and \(T\hat R^2\), converge to weighted sums of \(\chi^2_1\) variables, and the p-values come from `weighted_chi2_sf`. Both are robust to heteroskedasticity and, with `lags`, autocorrelation, and both apply to the OLS regression with an intercept. In 1,000 simulations with \(N = 10\) and one factor, they rejected a true null 3.8% to 5.1% of the time at the 5% level with \(T = 240\) and \(T = 600\). On French's 25 portfolios the three-factor model's \(R^2\) is significantly below 1 (p = 3e-5) and above 0 (p = 0.04).
+`rsquared_value_test(test_assets, factors, null="one")` tests that the OLS \(R^2\) is 1 (the model prices the assets exactly), and `null="zero"` that it is 0 (the factors explain none of the cross-section), as in Kan, Robotti and Shanken (2013). Their statistics, \(T(1 - \hat R^2)\) and \(T\hat R^2\), converge to weighted sums of \(\chi^2_1\) variables, and the p-values come from `weighted_chi2_sf`. Both are robust to heteroskedasticity and, with `lags`, autocorrelation, and both apply to the OLS regression with an intercept. In 10,000 simulations with \(N = 10\) and one factor, they rejected a true null 4.3% to 5.0% of the time at the 5% level with \(T = 240\) and \(T = 600\) (`rsquared_value_size`). On French's 25 portfolios the three-factor model's \(R^2\) is significantly below 1 (p = 3e-5) and above 0 (p = 0.04).
 
 ## Is a high R-squared real? `residual_factor_check`
 
@@ -157,7 +157,7 @@ A traded factor is itself a portfolio, so its premium should equal its mean exce
 
 A two-pass premium is biased when the model leaves out factors that the test assets load on, and when the factor is measured with noise. `giglio_xiu(test_assets, factors)` is the three-pass estimator of Giglio and Xiu (2021), which avoids both: it extracts latent factors from the test assets by principal components, estimates their premia by a cross-sectional regression, and maps them to the observable factors by a time-series regression. The number of latent factors is chosen by their criterion (`res.n_components`), or set with `n_components`. It needs a large cross-section of test assets, at least 20 and preferably hundreds; there may be more of them than periods. `res.std_errors()` are the standard errors of their Theorem 4, with `lags` Newey-West lags.
 
-In 150 simulations with 100 assets on three latent factors and one observed factor that proxies two of them with noise, the 95% intervals covered the true premium 88% to 99% of the time, where Fama-MacBeth on the observed factor is biased.
+In 10,000 simulations with 100 assets on three latent factors and one observed factor that proxies two of them with noise (T = 600, premium 0.45%), the 95% intervals covered the true premium 95.6% of the time. The bias was -0.9 basis points, against +2.5 for Fama-MacBeth on the observed factor, which leaves out the third factor (`giglio_xiu_coverage`).
 
 ## Weak and missing factors together: `four_split`
 
@@ -180,7 +180,7 @@ print(apt.four_split(returns, factor).conf_int()[0])  # [-49.99 47.39]: the data
 - **Standard errors:** `res.std_errors()` need no knowledge of which factors are strong, and include the factors' long-run variance, with `lags`. With a weak factor the estimate has heavy tails, so read its interval rather than its point estimate.
 - **`bootstrap` and `res.traded_premia_test()`:** `four_split(..., bootstrap=999)` re-estimates the premia on resamples of the periods, and `traded_premia_test()` then tests, factor by factor, that a traded factor's premium equals its mean, with the bootstrap variance of the difference. The paper's own test of this, with the first term of its covariance, is not offered: in simulations with a missing factor it rejected true premia 21% to 59% of the time at the 5% level, and the bootstrap test 2% to 5% ([validation](../validation.md#many-test-assets)). `conf_int("bootstrap")` gives percentile intervals of the premia. When one of the four rotations in `res.block_premia` is far from the others, the instruments of the proxy are weak, as when `n_missing` is 1 but nothing is missing: the test can then reject while the standard errors of the premia are wide, so compare the result with `n_missing=0`.
 
-Each beta uses a quarter of the periods, so with strong factors and nothing missing the intervals are wider than those of `fama_macbeth`. In 200 simulations of the design above, the 95% intervals of `four_split` covered the true premium more than 88% of the time and those of `fama_macbeth` less than 60%. In the paper's own design (100 portfolios, 504 months) it kept its coverage near 95% while the missing factor grew ([validation](../validation.md#many-test-assets)).
+Each beta uses a quarter of the periods, so with strong factors and nothing missing the intervals are wider than those of `fama_macbeth`. In 10,000 simulations of the design above, the 95% intervals of `four_split` covered the true premium 93.1% of the time and those of `fama_macbeth` 42.4% (`four_split_coverage`). In the paper's own design (100 portfolios, 504 months) it kept its coverage near 95% while the missing factor grew ([validation](../validation.md#many-test-assets)).
 
 ## Weak factors: `supervised_pca`
 

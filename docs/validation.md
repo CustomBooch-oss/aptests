@@ -142,31 +142,31 @@ Without lags the bootstrap breaks the autocorrelation and over-rejects. The bloc
 
 ### Simulation: a traded factor tested at its true premium
 
-One traded factor (mean 0.5%, standard deviation 4.5%), T = 600, N = 25, betas between 0.8 and 1.3, independent errors. Null: the premium equals the factor's mean, which is true. 5,000 samples (standard error 0.3 points at 5%, 0.6 at 25%), rejection rates at 5% (`premia_size`):
+One traded factor (mean 0.5%, standard deviation 4.5%), T = 600, N = 25, betas between 0.8 and 1.3, independent errors. Null: the premium equals the factor's mean, which is true. 10,000 samples (standard error 0.2 points at 5%, 0.4 at 25%), rejection rates at 5% (`premia_size`):
 
 | `method` | Factor drawn afresh | Factor's sample mean held at the true mean |
 |---|---|---|
-| `"ar"` | 7.2% | 6.5% |
-| `"grs_far"` | 9.0% | 5.0% |
-| `"gls_lm"` | 25.0% | 5.9% |
-| `"jgls"` | 4.8% | 5.0% |
-| `"fm_lm"` | 19.3% | 5.0% |
-| `"jfm"` | 8.7% | 7.3% |
-| `"clr"` | 25.0% | 5.9% |
+| `"ar"` | 7.4% | 6.4% |
+| `"grs_far"` | 9.0% | 5.2% |
+| `"gls_lm"` | 24.8% | 6.0% |
+| `"jgls"` | 4.9% | 5.0% |
+| `"fm_lm"` | 19.0% | 4.9% |
+| `"jfm"` | 8.9% | 7.5% |
+| `"clr"` | 24.8% | 5.9% |
 
-A longer sample does not help: GLS-LM rejects 24% of the time at T = 4000 (2,500 samples). Use `factor_means="estimated"` for traded factors. The figures of FM-LM and JFM also depend on which asset comes last.
+A longer sample does not help: GLS-LM rejects 23.4% of the time at T = 4000 (10,000 samples; 5.4% with the factor's sample mean held at the true mean). Use `factor_means="estimated"` for traded factors. The figures of FM-LM and JFM also depend on which asset comes last.
 
 ## Misspecification and useless factors
 
 - **HJ distance.** The distance matches direct numerical minimisation. The Imhof p-values match the exact chi-square and simulated weighted sums. With a correct linear SDF and 8 assets, the Jagannathan-Wang test rejects 5.3% of the time at T = 600 and 5.1% at T = 3000 at the 5% level (10,000 samples, standard error 0.2 points; `hj_size`).
-- **GMM SDF.** With one factor, `sdf_gmm` equals Thimme's code (methods 6.01 to 6.04) to about `1e-12`: the estimates in all four variants, and the t-statistics with the common pricing error (OLS weights) and with GLS weights (both kinds). Two differences come from that code. Without the common pricing error and with OLS weights, its standard error transposes one factor of the GMM sandwich, \((a'D)^{-1} a'Sa\,(a'D)^{-1}\) instead of \((a'D)^{-1} a'Sa\,(a'D)^{-1\prime}\), which matters because \(D\) includes the estimation of the factor means (t of 2.130 against 2.110 in one example). With two or more factors, its GLS t-statistics take an element-wise square root of the covariance matrix rather than of its diagonal. Reproducing either step reproduces its number exactly. Its J test also treats the factor means as known; aptests accounts for their estimation. Independently of that code, the `robust` covariance and the J test equal the textbook GMM formulas (Cochrane 2005, ch. 11 and 13) to `1e-10`. The `misspecification_robust` covariance equals the variance of the influence functions obtained by numerically differentiating the estimator, to `1e-4`, for both weightings with and without the common pricing error. In 2,000 simulations with T = 600, N = 8 and one factor, the J test rejected a correct SDF 5.6% to 7.0% of the time at the 5% level, and the t-test of the true b 4.5% to 5.6%.
+- **GMM SDF.** With one factor, `sdf_gmm` equals Thimme's code (methods 6.01 to 6.04) to about `1e-12`: the estimates in all four variants, and the t-statistics with the common pricing error (OLS weights) and with GLS weights (both kinds). Two differences come from that code. Without the common pricing error and with OLS weights, its standard error transposes one factor of the GMM sandwich, \((a'D)^{-1} a'Sa\,(a'D)^{-1}\) instead of \((a'D)^{-1} a'Sa\,(a'D)^{-1\prime}\), which matters because \(D\) includes the estimation of the factor means (t of 2.130 against 2.110 in one example). With two or more factors, its GLS t-statistics take an element-wise square root of the covariance matrix rather than of its diagonal. Reproducing either step reproduces its number exactly. Its J test also treats the factor means as known; aptests accounts for their estimation. Independently of that code, the `robust` covariance and the J test equal the textbook GMM formulas (Cochrane 2005, ch. 11 and 13) to `1e-10`. The `misspecification_robust` covariance equals the variance of the influence functions obtained by numerically differentiating the estimator, to `1e-4`, for both weightings with and without the common pricing error. In 10,000 simulations with T = 600, N = 8 and one factor, the J test rejected a correct SDF 5.1% to 5.4% of the time at the 5% level, and the t-test of the true b 4.9% to 5.0% (`sdf_gmm_size`).
 - **Model comparison.** The non-nested `rsquared_test` statistic equals an independent delta-method calculation to `1e-7` (OLS and GLS, with 0 and 3 Newey-West lags): both cross-sectional R-squared written as functions of the sample moments of returns and factors, numerical gradients, and the moments' covariance. It shares no code or algebra with aptests' influence functions. The nested test is the Wald test of the extra premia with the misspecification-robust covariance checked above.
 - **Residual factor check.** `residual_factor_check` equals the top-eigenvalue share of the residual covariance computed directly with NumPy. In 10,000 simulations in the design of Kleibergen and Zhan (2015), Panels 1 and 2 (25 assets, T = 141, three priced factors with flat market betas), the median residual share of the three largest components was 0.769, 0.573 and 0.353 with one, two and three true factors (theirs: about 0.81, 0.58 and 0.38, from a calibration to real data), and 0.942, equal to the returns' share, with one to three useless factors (theirs: 0.95). The median OLS R-squared with three useless factors (0.426) exceeded that with one true factor (0.045), as in their Figure 2. On French's 25 portfolios the shares are 0.79 (market) and 0.43 (three factors), near their 0.82 and 0.38.
 
 ## Many test assets
 
 - **Giglio-Xiu.** `giglio_xiu` equals Thimme's implementation of the three-pass estimator (method 3.06) to about `1e-14` on two panels of 30 assets, at 0 and 3 lags: the premia, their standard errors, the cross-sectional R-squared and the chosen number of latent factors. His code needs one run-time fix under NumPy 2 (a length-1 array stored in a scalar slot). In simulations with omitted factors its intervals cover the true premium.
-- **Supervised PCA.** `supervised_pca` equals a direct implementation of the paper's Algorithm 3 (full singular value decompositions) and of the covariance of its Theorem 2 to `1e-9`, and with every asset selected it extracts the ordinary principal components. The premia, their variances and the SDF weights also equal, to `1e-8`, those of the authors' own MATLAB code (`SPCA_cv.m`), on five simulated panels with one to three factors, N above and below T, and with and without Newey-West lags. That code was transcribed to Python line by line, not run in MATLAB, and aptests does not include it. The simulations use scenario (f) of Giglio, Xiu and Zhang (2025): N = 1,000, T = 240, a market, size and value factor and a weak factor V, true premia 53.7, 21.7, 25.4 and 40.0 basis points, errors with autocorrelation 0.8. The paper does not state the size of the measurement error; here its standard deviation is half the factor's. With four components from 100 assets each, in 10,000 samples the bias was 0.2, -0.3, -5.2 and -4.7 basis points and the RMSE 26.0, 19.9, 20.9 and 14.7 (theirs, with cross-validation: bias 0.7, 0.2, -3.3 and -3.4, RMSE 29.7, 20.1, 19.7 and 14.6). `giglio_xiu` with four components had a bias of -35.3 and -34.2 on value and V (their PCA: -36.3 and -35.5). At the 5% level the t-tests rejected the true premia 5.0%, 5.4%, 7.0% and 9.3% of the time (Monte Carlo standard error 0.2 to 0.3 points); without autocorrelation, 4.8%, 4.7%, 5.0% and 5.5%. With both settings chosen by cross-validation, in 1,000 samples, 4.55 components were chosen on average, the bias was -1.3, -0.6, -4.6 and -2.9 basis points, the RMSE 26.3, 19.7, 21.4 and 15.1, and the rejection rates 5.6%, 5.4%, 6.9% and 8.6% (standard error 0.7 to 0.9 points).
+- **Supervised PCA.** `supervised_pca` equals a direct implementation of the paper's Algorithm 3 (full singular value decompositions) and of the covariance of its Theorem 2 to `1e-9`, and with every asset selected it extracts the ordinary principal components. The premia, their variances and the SDF weights also equal, to `1e-8`, those of the authors' own MATLAB code (`SPCA_cv.m`), on five simulated panels with one to three factors, N above and below T, and with and without Newey-West lags. That code was transcribed to Python line by line, not run in MATLAB, and aptests does not include it. The simulations use scenario (f) of Giglio, Xiu and Zhang (2025): N = 1,000, T = 240, a market, size and value factor and a weak factor V, true premia 53.7, 21.7, 25.4 and 40.0 basis points, errors with autocorrelation 0.8. The paper does not state the size of the measurement error; here its standard deviation is half the factor's. With four components from 100 assets each, in 10,000 samples the bias was -0.2, -0.1, -4.8 and -4.6 basis points and the RMSE 26.2, 19.8, 20.9 and 14.7 (theirs, with cross-validation: bias 0.7, 0.2, -3.3 and -3.4, RMSE 29.7, 20.1, 19.7 and 14.6). `giglio_xiu` with four components had a bias of -35.0 and -34.3 on value and V (their PCA: -36.3 and -35.5). At the 5% level the t-tests rejected the true premia 4.9%, 5.5%, 7.0% and 9.1% of the time (Monte Carlo standard error 0.2 to 0.3 points); without autocorrelation, 4.9%, 5.1%, 5.1% and 5.5%. With both settings chosen by cross-validation, also in 10,000 samples, 4.56 components were chosen on average, the bias was -0.2, 0.0, -3.3 and -3.0 basis points, the RMSE 26.3, 20.0, 21.0 and 14.9, and the rejection rates 5.0%, 5.6%, 7.1% and 8.8%.
 - **Fan-Liao-Yao.** `fan_liao_yao` equals the paper's section 4 formulas written out (OLS alphas, the screen, \(J_0\), the residual correlations thresholded soft and hard, \(J_{wald}\)) to `1e-10`, at `threshold_c` 0.5, 1 and 3. Its section 6.1 design: the paper's Table 1 calibration of the three Fama-French factors, a block-diagonal residual covariance as the paper describes it (blocks of 4, equicorrelation drawn from U[0, 0.5]), the null, a sparse alternative (alpha 0.3 for the first N/T assets) and a weak one (\(\sqrt{\log N / T}\) for the first \(N^{0.4}\)). Rejection rates at 5% over 10,000 samples (Monte Carlo standard error at most 0.5 points), with `pesaran_yamagata` on the same samples (`fan_liao_yao_rates`):
 
     | T | N | Size: J | Size: \(J_{wald}\) | Size: `pesaran_yamagata` | Sparse: J | Sparse: \(J_{wald}\) | Sparse: `pesaran_yamagata` | Sparse: nothing screened | Weak: J | Weak: \(J_{wald}\) | Weak: `pesaran_yamagata` |
@@ -183,36 +183,37 @@ A longer sample does not help: GLS-LM rejects 24% of the time at T = 4000 (2,500
 
     | Strength of the missing factor | Two-pass absolute bias | Four-split absolute bias | Two-pass standard deviation | Four-split standard deviation | Two-pass coverage | Four-split coverage |
     |---|---|---|---|---|---|---|
-    | 0 | 0.137 | 0.140 | 0.192 | 0.201 | 96.8% | 96.2% |
-    | 185 | 0.152 | 0.142 | 0.219 | 0.218 | 96.6% | 95.8% |
-    | 417 | 0.205 | 0.151 | 0.293 | 0.239 | 95.9% | 95.1% |
-    | 742 | 0.286 | 0.159 | 0.398 | 0.258 | 95.3% | 94.3% |
-    | 1,159 | 0.374 | 0.165 | 0.513 | 0.274 | 94.8% | 93.7% |
+    | 0 | 0.160 | 0.162 | 0.211 | 0.221 | 95.8% | 95.4% |
+    | 46 | 0.162 | 0.162 | 0.213 | 0.222 | 96.2% | 95.6% |
+    | 185 | 0.178 | 0.161 | 0.234 | 0.226 | 97.0% | 95.4% |
+    | 417 | 0.225 | 0.162 | 0.294 | 0.234 | 97.1% | 95.1% |
+    | 742 | 0.292 | 0.165 | 0.385 | 0.243 | 97.2% | 94.4% |
+    | 1,159 | 0.373 | 0.170 | 0.489 | 0.250 | 97.0% | 93.9% |
 
-    As in their Figure 1, the two-pass estimate's absolute bias and spread grow with the missing factor while the four-split's stay nearly flat, and the four-split intervals keep their coverage. Unlike their figure, the two-pass intervals here also kept theirs, with every type of standard error (96% to 98% over all strengths), so the paper's loss of two-pass coverage, to about 60% at the strength of SMB, was not reproduced from the design as described. In a design with a weak factor (betas of standard deviation 0.05) and a strong missing factor whose loadings are related to its betas, tests/test_two_pass.py finds two-pass coverage below 60% and four-split coverage above 88%.
+    As in their Figure 1, the two-pass estimate's absolute bias and spread grow with the missing factor while the four-split's stay nearly flat, and the four-split intervals keep their coverage. Unlike their figure, the two-pass intervals here also kept theirs (95.8% to 97.2% over all strengths), so the paper's loss of two-pass coverage, to about 60% at the strength of SMB, was not reproduced from the design as described. It appears in the setting of their Corollary 3: a weak factor (betas of standard deviation 0.05, premium 0.5) and a strong missing factor whose loadings are related to its betas, T = 480, N = 200. There, in 10,000 samples, the Fama-MacBeth intervals with Shanken errors covered the true premium 42.4% of the time and the four-split intervals 93.1% (`four_split_coverage`).
 
-    `giglio_xiu` on the same samples, with its default number of latent factors, had an absolute bias of 0.18 and coverage of 92.4% to 92.6% at every strength: the missing factor is one of the latent factors it estimates, so its estimate does not move with it, but it is biased by -0.16 throughout. With 5, 6 or 8 latent factors fixed (100 samples), the bias was the same, so it does not come from the number of factors chosen. Its absolute bias is below the two-pass one from strength 417 on and above the four-split one at every strength.
+    `giglio_xiu` on the same samples, with its default number of latent factors, had an absolute bias of 0.19 and coverage of 89.2% to 89.7% at every strength: the missing factor is one of the latent factors it estimates, so its estimate does not move with it, but it is biased by -0.16 throughout. With 5, 6 or 8 latent factors fixed, on the same 10,000 samples, the bias was the same (-0.159 to -0.162), so it does not come from the number of factors chosen. Its absolute bias is below the two-pass one from strength 417 on and above the four-split one at every strength.
 
-    The paper's test that traded factors' premia equal their means (end of their section 6) divides by the first term of \(\hat\Sigma_{4S}\) alone. On 500 of the samples at each strength (the first five loading draws of each factor draw), with every factor's premium equal to its mean, it rejected 48% to 59% of the time at the 5% level, rising with the missing factor; `traded_premia_test` with 199 bootstrap draws, factor by factor, rejected 3.2% to 4.3% of the time, averaged over the four factors. The paper's test was therefore left out. The cause is the variance: the first term treats the assets' pricing errors as independent, and the common part the proxy does not absorb made the spread of the premia minus the means two to four times its estimate.
+    The paper's test that traded factors' premia equal their means (end of their section 6) divides by the first term of \(\hat\Sigma_{4S}\) alone. On the 10,000 samples at each strength, with every factor's premium equal to its mean, it rejected 50% to 62% of the time at the 5% level, rising with the missing factor; `traded_premia_test` with 199 bootstrap draws, factor by factor, rejected 2.5% to 4.5% of the time, averaged over the four factors. The paper's test was therefore left out. The cause is the variance: the first term treats the assets' pricing errors as independent, and the common part the proxy does not absorb made the spread of the premia minus the means two to four times its estimate.
 
-    A second design (`four_split_traded_rates`, 2,000 samples): three traded factors, T = 504, N = 100, betas drawn once, errors with standard deviation 2%, and in the third row a missing factor in the errors, unpriced, whose loadings are related to the first beta. Size is averaged over the three factors; power is for the first factor's premium 0.2% a month above its mean. Rejection rates at 5%:
+    A second design (`four_split_traded_rates`, 10,000 samples): three traded factors, T = 504, N = 100, betas drawn once, errors with standard deviation 2%, and in the third row a missing factor in the errors, unpriced, whose loadings are related to the first beta. Size is averaged over the three factors; power is for the first factor's premium 0.2% a month above its mean. Rejection rates at 5%:
 
     | Design | `traded_premia_test` size | `traded_premia_test` power | Paper's test size |
     |---|---|---|---|
-    | Nothing missing, `n_missing=0` | 5.1% | 100% | 8.6% |
-    | Nothing missing, `n_missing=1` | 3.6% | 100% | 4.5% |
-    | Missing factor, `n_missing=1` | 2.4% | 93.7% | 21.3% |
-- **Omitted-factor check.** `omitted_factor_check` equals the two portfolios computed by hand from the first half of the sample. Rates over 1,000 samples in the same design with traded factors (N = 300, T = 480, so 240 periods for each half; Monte Carlo standard error at most 1.6 points), one-sided at 5%:
+    | Nothing missing, `n_missing=0` | 5.2% | 100% | 7.8% |
+    | Nothing missing, `n_missing=1` | 3.7% | 100% | 4.4% |
+    | Missing factor, `n_missing=1` | 2.1% | 93.6% | 23.9% |
+- **Omitted-factor check.** `omitted_factor_check` equals the two portfolios computed by hand from the first half of the sample. Rates over 10,000 samples in the same design with traded factors (N = 300, T = 480, so 240 periods for each half; Monte Carlo standard error at most 0.5 points), one-sided at 5%:
 
     | Model | Errors | `lags` | Latent factors' ratio significantly higher | Model's ratio significantly higher |
     |---|---|---|---|---|
-    | All four factors (right) | independent | 0 | 0.8% | 25.3% |
-    | V missing | independent | 0 | 45.2% | 0.3% |
-    | Market only | independent | 0 | 23.8% | 4.1% |
-    | All four, no asset loads on V | independent | 0 | 0.1% | 62.8% |
-    | All four factors (right) | autocorrelation 0.8 | 0 | 15.4% | 42.3% |
-    | All four factors (right) | autocorrelation 0.8 | 12 | 5.0% | 21.8% |
-    | V missing | autocorrelation 0.8 | 12 | 23.8% | 4.0% |
+    | All four factors (right) | independent | 0 | 0.9% | 26.8% |
+    | V missing | independent | 0 | 42.1% | 0.5% |
+    | Market only | independent | 0 | 24.7% | 4.6% |
+    | All four, no asset loads on V | independent | 0 | 0.2% | 59.3% |
+    | All four factors (right) | autocorrelation 0.8 | 0 | 14.3% | 43.2% |
+    | All four factors (right) | autocorrelation 0.8 | 12 | 4.8% | 23.1% |
+    | V missing | autocorrelation 0.8 | 12 | 22.9% | 4.5% |
 
     A higher ratio for the latent factors is therefore evidence of a missing factor, with `lags` when the errors are autocorrelated. A higher ratio for the model is weak evidence about the test assets. `scripts/validation.py` (`spca_premia`, `omitted_factor_rates`) produces the figures of both entries.
 

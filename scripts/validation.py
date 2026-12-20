@@ -2,12 +2,17 @@
 
 Slow (hours in all); the test suite runs smaller versions. Run: python scripts/validation.py, or name the
 checks to run, such as python scripts/validation.py spanning_size hj_size (the weekly workflow runs each
-check in its own job).
+check in its own job). Set APTESTS_WORKERS to spread the samples of a check over that many processes; each
+sample has its own random generator, so the figures do not depend on the number of processes.
 """
 
 from __future__ import annotations
 
+import os
 import sys
+from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
+from typing import Any
 
 import numpy as np
 from scipy import signal, stats
@@ -15,6 +20,24 @@ from scipy import signal, stats
 import aptests as apt
 
 FAILED: list[str] = []
+WORKERS = int(os.environ.get("APTESTS_WORKERS", "1"))
+
+
+def samples(fn: Callable[..., Any], reps: int, seed: int, *args: Any) -> list[Any]:
+    """``fn(rng, *args)`` for ``reps`` samples, sample i with the generator ``default_rng([seed, i])``,
+    in WORKERS processes."""
+    jobs = [(fn, seed, i, args) for i in range(reps)]
+    if WORKERS <= 1:
+        return [_sample(job) for job in jobs]
+    for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+        os.environ.setdefault(name, "1")  # one thread per process
+    with ProcessPoolExecutor(WORKERS) as pool:
+        return list(pool.map(_sample, jobs, chunksize=max(1, reps // (8 * WORKERS))))
+
+
+def _sample(job: tuple[Callable[..., Any], int, int, tuple[Any, ...]]) -> Any:
+    fn, seed, i, args = job
+    return fn(np.random.default_rng([seed, i]), *args)
 
 
 def check(ok: bool, what: str) -> None:
@@ -175,31 +198,31 @@ def premia_size(reps: int = 10_000) -> None:
 
     methods = ("ar", "grs_far", "gls_lm", "jgls", "fm_lm", "jfm", "clr")
     b = rng.uniform(0.8, 1.3, 25)
-    print(f"Traded factor (mean 0.005, sd 0.045), T=600, N=25, tested at its true mean, {reps // 2} samples")
+    print(f"Traded factor (mean 0.005, sd 0.045), T=600, N=25, tested at its true mean, {reps} samples")
     for fixed in (False, True):
         rej = dict.fromkeys(methods, 0)
-        for _ in range(reps // 2):
+        for _ in range(reps):
             g = 0.005 + 0.045 * rng.standard_normal((600, 1))
             if fixed:
                 g += 0.005 - g.mean()
             r = 0.001 + g @ b[None, :] + 0.02 * rng.standard_normal((600, 25))
             for m in methods:
                 rej[m] += apt.premia_test(r, g, [0.005], method=m).pvalue < 0.05
-        size = {m: v / (reps // 2) for m, v in rej.items()}
+        size = {m: v / reps for m, v in rej.items()}
         print(f"  {'sample mean fixed at 0.005' if fixed else 'factor drawn afresh       '}: {size}")
         check(size["ar"] < 0.08, "AR size, traded factor")
         if fixed:
             check(all(v < 0.10 for v in size.values()), "i.i.d. methods with the factor mean fixed")
-    print(f"  GLS-LM at T=4000, {reps // 4} samples:")
+    print(f"  GLS-LM at T=4000, {reps} samples:")
     for fixed in (False, True):
         rej = 0
-        for _ in range(reps // 4):
+        for _ in range(reps):
             g = 0.005 + 0.045 * rng.standard_normal((4000, 1))
             if fixed:
                 g += 0.005 - g.mean()
             r = 0.001 + g @ b[None, :] + 0.02 * rng.standard_normal((4000, 25))
             rej += apt.premia_test(r, g, [0.005], method="gls_lm").pvalue < 0.05
-        print(f"    {'sample mean fixed' if fixed else 'drawn afresh     '}: {rej / (reps // 4):.3f}")
+        print(f"    {'sample mean fixed' if fixed else 'drawn afresh     '}: {rej / reps:.4f}")
 
 
 def factor_means_size(reps: int = 10000) -> None:
@@ -354,26 +377,25 @@ def gxz_panel(
 GXZ_PREMIA = np.array([0.00537, 0.00217, 0.00254, 0.0040])
 
 
-def spca_premia(reps: int = 10_000, tuned_reps: int = 1000, n: int = 1000, t: int = 240) -> None:
+def _spca_sample(rng: np.random.Generator, t: int, n: int, rho: float, tuned: bool) -> tuple[Any, ...]:
+    r, f = gxz_panel(rng, t, n, rho)
+    g = f + 0.5 * np.array([0.04, 0.03, 0.03, 0.02]) * rng.standard_normal((t, 4))
+    fixed = {} if tuned else {"n_components": 4, "n_selected": n // 10}
+    s, p = apt.supervised_pca(r, g, **fixed), apt.giglio_xiu(r, g, n_components=4)
+    return s.n_components, s.risk_premia, s.std_errors(), p.risk_premia[1:], p.std_errors()[1:]
+
+
+def spca_premia(reps: int = 10_000, tuned_reps: int = 10_000, n: int = 1000, t: int = 240) -> None:
     """supervised_pca and giglio_xiu in scenario (f) with noisy factors (noise sd half the factor's): bias and
     RMSE in basis points and rejection of the true premia at 5%, with four components, then tuned."""
     for rho, tuned, count in ((0.8, False, reps), (0.0, False, reps), (0.8, True, tuned_reps)):
-        rng = np.random.default_rng(21)
-        err: dict[str, list[np.ndarray]] = {"SPCA": [], "PCA": []}
-        z: dict[str, list[np.ndarray]] = {"SPCA": [], "PCA": []}
-        comps = []
-        for _ in range(count):
-            r, f = gxz_panel(rng, t, n, rho)
-            g = f + 0.5 * np.array([0.04, 0.03, 0.03, 0.02]) * rng.standard_normal((t, 4))
-            fixed = {} if tuned else {"n_components": 4, "n_selected": n // 10}
-            s, p = apt.supervised_pca(r, g, **fixed), apt.giglio_xiu(r, g, n_components=4)
-            comps.append(s.n_components)
-            for key, est, se in (
-                ("SPCA", s.risk_premia, s.std_errors()),
-                ("PCA", p.risk_premia[1:], p.std_errors()[1:]),
-            ):
-                err[key].append(est - GXZ_PREMIA)
-                z[key].append(err[key][-1] / se)
+        out = samples(_spca_sample, count, 21, t, n, rho, tuned)
+        comps = [o[0] for o in out]
+        err = {"SPCA": [o[1] - GXZ_PREMIA for o in out], "PCA": [o[3] - GXZ_PREMIA for o in out]}
+        z = {
+            "SPCA": [e / o[2] for e, o in zip(err["SPCA"], out, strict=True)],
+            "PCA": [e / o[4] for e, o in zip(err["PCA"], out, strict=True)],
+        }
         print(f"Scenario (f), T={t}, N={n}, rho={rho}, {count} reps, components {np.mean(comps):.2f}:")
         bias = {}
         for key, e in err.items():
@@ -387,7 +409,15 @@ def spca_premia(reps: int = 10_000, tuned_reps: int = 1000, n: int = 1000, t: in
             check(abs(bias["PCA"][3]) > 20, f"PCA misses the weak factor (tuned={tuned})")
 
 
-def omitted_factor_rates(reps: int = 1000, n: int = 300, t: int = 480) -> None:
+def _omitted_sample(
+    rng: np.random.Generator, t: int, n: int, rho: float, cols: list[int], exposed: bool, lags: int
+) -> tuple[float, float, float]:
+    r, f = gxz_panel(rng, t, n, rho, exposed)
+    res = apt.omitted_factor_check(r, f[:, cols], lags=lags)
+    return res.model_sharpe, res.latent_sharpe, res.test.statistic
+
+
+def omitted_factor_rates(reps: int = 10_000, n: int = 300, t: int = 480) -> None:
     """omitted_factor_check in scenario (f) with traded factors: how often each Sharpe ratio is significantly
     higher (one-sided, 5%) when the model is right, misses V, has only the market, or no asset loads on V."""
     for rho, lags in ((0.0, 0), (0.8, 0), (0.8, 12)):
@@ -398,11 +428,7 @@ def omitted_factor_rates(reps: int = 1000, n: int = 300, t: int = 480) -> None:
             ("market only", [0], True),
             ("V not in assets", [0, 1, 2, 3], False),
         ):
-            rng, out = np.random.default_rng(22), []
-            for _ in range(reps):
-                r, f = gxz_panel(rng, t, n, rho, exposed)
-                res = apt.omitted_factor_check(r, f[:, cols], lags=lags)
-                out.append((res.model_sharpe, res.latent_sharpe, res.test.statistic))
+            out = samples(_omitted_sample, reps, 22, t, n, rho, cols, exposed, lags)
             model, latent, stat = np.array(out).T
             up, down = np.mean(stat > 1.645), np.mean(stat < -1.645)
             print(
@@ -576,6 +602,58 @@ def fan_liao_yao_rates(reps: int = 10_000) -> None:
                 check(pe / reps > wald / reps + 0.2, f"Fan-Liao-Yao power gain, sparse (T={t}, N={n})")
 
 
+def _four_split_time_draw(
+    rng: np.random.Generator, c: dict[str, Any], scale: int, section_draws: int
+) -> dict:
+    """One draw of the factors and ``section_draws`` draws of the loadings (Anatolyev-Mikusheva design):
+    the errors of each estimate, whether its interval covers, and the traded-factor tests."""
+    t, n, lam = c["t"], c["n"], c["lam"]
+    g3 = rng.standard_normal((t, 3)) / np.sqrt(t)
+    g = rng.standard_normal(t) / np.sqrt(t)
+    f = c["cf"][0] + g3 @ c["eta_f"].T + rng.multivariate_normal(np.zeros(3), c["s_res"], t)
+    u = np.sqrt((1 - c["phi"]) * c["s2_mom"]) * rng.standard_normal(t)
+    m = c["cm"][0] + g3 @ c["eta_m"] + u + np.sqrt(c["phi"] * c["s2_mom"]) * rng.standard_normal(t)
+    factors = np.column_stack([f, m])
+    keys = ("two-pass", "four-split", "three-pass", "three-pass 5", "three-pass 6", "three-pass 8")
+    out: dict[str, Any] = {k: [] for k in keys} | {"cover": dict.fromkeys(keys, 0), "traded": [], "wald": []}
+    for _ in range(section_draws):
+        gam = rng.multivariate_normal(c["mu_g"], c["v_g"], n)
+        ph = scale * (c["mu_p"] + np.sqrt(c["v_p"]) * rng.standard_normal(n))
+        delta = (c["alpha_c"] * ph / np.sqrt(t) + np.sqrt(c["s2_xi"]) * rng.standard_normal(n)) / np.sqrt(
+            (1 - c["phi"]) * c["s2_mom"]
+        )
+        beta = np.linalg.solve(
+            c["var_fm"],
+            np.vstack(
+                [c["eta_f"] @ gam.T / t, c["eta_m"] @ gam.T / t + (1 - c["phi"]) * c["s2_mom"] * delta]
+            ),
+        ).T
+        r = (
+            g3 @ gam.T
+            + np.outer(g, ph)
+            + np.outer(u, delta)
+            + np.sqrt(c["s2_eps"]) * rng.standard_normal((t, n))
+        )
+        r += beta @ lam
+        tp = apt.fama_macbeth(r, factors, intercept=False)
+        fs = apt.four_split(r, factors, bootstrap=199, rng=rng)
+        out["traded"].append(np.mean([x.pvalue < 0.05 for x in fs.traded_premia_test()]))
+        d = fs.risk_premia - fs.factor_means
+        cross = fs.cov["robust"] - np.cov(factors.T, ddof=0) / t
+        out["wald"].append(stats.chi2.sf(d @ np.linalg.solve(cross, d), 4) < 0.05)
+        estimates = [
+            ("two-pass", tp.risk_premia[3], tp.std_errors("shanken")[3]),
+            ("four-split", fs.risk_premia[3], fs.std_errors()[3]),
+        ]
+        for key, k in (("three-pass", None), ("three-pass 5", 5), ("three-pass 6", 6), ("three-pass 8", 8)):
+            gx = apt.giglio_xiu(r, factors) if k is None else apt.giglio_xiu(r, factors, n_components=k)
+            estimates.append((key, gx.risk_premia[-1], gx.std_errors()[-1]))
+        for key, est, se in estimates:
+            out[key].append(est - lam[3])
+            out["cover"][key] += abs(est - lam[3]) < 1.96 * se
+    return out
+
+
 def four_split_rates(time_draws: int = 100, section_draws: int = 100) -> None:
     """Anatolyev and Mikusheva (2022) section 7.1: the design calibrated to Kenneth French's 100 size and
     book-to-market portfolios (value-weighted, missing values set to zero; 504 months, January 1975 to
@@ -583,7 +661,7 @@ def four_split_rates(time_draws: int = 100, section_draws: int = 100) -> None:
     downloaded at run time. Bias, absolute bias, standard deviation and 95% coverage of the momentum
     premium for the two-pass estimator without intercept, four_split with one missing factor and
     giglio_xiu, as the missing factor's strength grows (their Figure 1): time_draws x section_draws
-    samples each. In the first five section draws of each time draw, four_split also takes 199
+    samples each, and giglio_xiu with 5, 6 and 8 latent factors fixed. four_split also takes 199
     bootstrap draws: how often traded_premia_test and the paper's Wald test (first term of the
     covariance) reject the true premia (each factor's mean) at 5%, averaged over the four factors."""
     from real_data import _first_monthly_table
@@ -630,52 +708,33 @@ def four_split_rates(time_draws: int = 100, section_draws: int = 100) -> None:
         f"four PCs {', '.join(f'{x:.0f}' for x in strengths)} (theirs 2816, 239, 113, 50):",
         flush=True,
     )
+    c = {
+        "t": t,
+        "n": n,
+        "lam": lam,
+        "cf": cf,
+        "eta_f": eta_f,
+        "s_res": s_res,
+        "cm": cm,
+        "eta_m": eta_m,
+        "s2_mom": s2_mom,
+        "phi": phi,
+        "mu_g": mu_g,
+        "v_g": v_g,
+        "mu_p": mu_p,
+        "v_p": v_p,
+        "alpha_c": alpha_c,
+        "s2_xi": s2_xi,
+        "var_fm": var_fm,
+        "s2_eps": s2_eps,
+    }
     for scale in (0, 1, 2, 3, 4, 5):
-        rng = np.random.default_rng(42)
-        err: dict[str, list[list[float]]] = {"two-pass": [], "four-split": [], "three-pass": []}
-        cover = dict.fromkeys(err, 0)
-        traded, wald, booted = 0.0, 0, 0
-        for _ in range(time_draws):
-            g3 = rng.standard_normal((t, 3)) / np.sqrt(t)
-            g = rng.standard_normal(t) / np.sqrt(t)
-            f = cf[0] + g3 @ eta_f.T + rng.multivariate_normal(np.zeros(3), s_res, t)
-            u = np.sqrt((1 - phi) * s2_mom) * rng.standard_normal(t)
-            m = cm[0] + g3 @ eta_m + u + np.sqrt(phi * s2_mom) * rng.standard_normal(t)
-            factors = np.column_stack([f, m])
-            for key in err:
-                err[key].append([])
-            for s in range(section_draws):
-                gam = rng.multivariate_normal(mu_g, v_g, n)
-                ph = scale * (mu_p + np.sqrt(v_p) * rng.standard_normal(n))
-                delta = (alpha_c * ph / np.sqrt(t) + np.sqrt(s2_xi) * rng.standard_normal(n)) / np.sqrt(
-                    (1 - phi) * s2_mom
-                )
-                beta = np.linalg.solve(
-                    var_fm, np.vstack([eta_f @ gam.T / t, eta_m @ gam.T / t + (1 - phi) * s2_mom * delta])
-                ).T
-                r = (
-                    g3 @ gam.T
-                    + np.outer(g, ph)
-                    + np.outer(u, delta)
-                    + np.sqrt(s2_eps) * rng.standard_normal((t, n))
-                )
-                r += beta @ lam
-                tp = apt.fama_macbeth(r, factors, intercept=False)
-                fs = apt.four_split(r, factors, bootstrap=199 if s < 5 else 0, rng=s)
-                if s < 5:
-                    booted += 1
-                    traded += np.mean([x.pvalue < 0.05 for x in fs.traded_premia_test()])
-                    d = fs.risk_premia - fs.factor_means
-                    cross = fs.cov["robust"] - np.cov(factors.T, ddof=0) / t
-                    wald += stats.chi2.sf(d @ np.linalg.solve(cross, d), 4) < 0.05
-                gx = apt.giglio_xiu(r, factors)
-                for key, est, se in (
-                    ("two-pass", tp.risk_premia[3], tp.std_errors("shanken")[3]),
-                    ("four-split", fs.risk_premia[3], fs.std_errors()[3]),
-                    ("three-pass", gx.risk_premia[-1], gx.std_errors()[-1]),
-                ):
-                    err[key][-1].append(est - lam[3])
-                    cover[key] += abs(est - lam[3]) < 1.96 * se
+        draws = samples(_four_split_time_draw, time_draws, 42, c, scale, section_draws)
+        keys = ("two-pass", "four-split", "three-pass", "three-pass 5", "three-pass 6", "three-pass 8")
+        err = {k: [d[k] for d in draws] for k in keys}
+        cover = {k: sum(d["cover"][k] for d in draws) for k in keys}
+        traded = float(np.mean([x for d in draws for x in d["traded"]]))
+        wald = float(np.mean([x for d in draws for x in d["wald"]]))
         reps = time_draws * section_draws
         line = []
         for key, e in err.items():
@@ -684,12 +743,34 @@ def four_split_rates(time_draws: int = 100, section_draws: int = 100) -> None:
                 f"{key} bias {a.mean():+.4f} absolute bias {np.abs(a.mean(axis=1)).mean():.4f} "
                 f"sd {a.std():.4f} coverage {cover[key] / reps:.3f}"
             )
-        line.append(f"traded_premia_test size {traded / booted:.3f}, paper's Wald test {wald / booted:.3f}")
+        line.append(f"traded_premia_test size {traded:.4f}, paper's Wald test {wald:.4f}")
         print(f"  strength {scale**2 * strengths[3]:5.0f}: " + "; ".join(line), flush=True)
         check(0.88 < cover["four-split"] / reps < 0.99, f"four_split coverage (scale {scale})")
 
 
-def four_split_traded_rates(reps: int = 2000, draws: int = 199) -> None:
+def _traded_sample(
+    rng: np.random.Generator,
+    betas: np.ndarray,
+    loadings: np.ndarray,
+    missing: bool,
+    n_missing: int,
+    shift: float,
+    draws: int,
+) -> tuple[np.ndarray, bool]:
+    t, n = 504, betas.shape[0]
+    means, sds = np.array([0.006, 0.002, 0.003]), np.array([0.045, 0.03, 0.03])
+    f = means + sds * rng.standard_normal((t, 3))
+    r = f @ betas.T + 0.02 * rng.standard_normal((t, n)) + betas[:, 0] * shift
+    if missing:
+        r += np.outer(0.03 * rng.standard_normal(t), loadings)
+    res = apt.four_split(r, f, n_missing=n_missing, bootstrap=draws, rng=rng)
+    reject = np.array([x.pvalue < 0.05 for x in res.traded_premia_test()])
+    d = res.risk_premia - res.factor_means
+    cross = res.cov["robust"] - np.cov(f.T, ddof=0) / t  # the first term of the covariance (lags 0)
+    return reject, bool(stats.chi2.sf(d @ np.linalg.solve(cross, d), 3) < 0.05)
+
+
+def four_split_traded_rates(reps: int = 10_000, draws: int = 199) -> None:
     """Size and power of four_split's traded_premia_test, with ``draws`` bootstrap resamples, beside the
     paper's Wald test with the first term of the covariance (Anatolyev and Mikusheva 2022, end of
     section 6), which aptests does not offer. Three traded factors (means 0.6%, 0.2% and 0.3% a month,
@@ -700,36 +781,258 @@ def four_split_traded_rates(reps: int = 2000, draws: int = 199) -> None:
     factors' means (size: rejections averaged over the three factors). Alternative: factor 1's premium
     is its mean plus 0.2% a month (power: rejections of factor 1). Rates at 5%."""
     t, n = 504, 100
-    means, sds = np.array([0.006, 0.002, 0.003]), np.array([0.045, 0.03, 0.03])
     rng = np.random.default_rng(7)
     betas = np.array([1.0, 0.3, 0.2]) + 0.5 * rng.standard_normal((n, 3))
     loadings = 0.5 + betas[:, 0] / 2 + 0.5 * rng.standard_normal(n)
     print(f"four_split traded-factor tests, T={t}, N={n}, {reps} samples, {draws} draws:", flush=True)
     for missing, n_missing in ((False, 0), (False, 1), (True, 1)):
-        size, power, wald = 0.0, 0, 0
-        for shift in (0.0, 0.002):
-            for i in range(reps):
-                f = means + sds * rng.standard_normal((t, 3))
-                r = f @ betas.T + 0.02 * rng.standard_normal((t, n)) + betas[:, 0] * shift
-                if missing:
-                    r += np.outer(0.03 * rng.standard_normal(t), loadings)
-                res = apt.four_split(r, f, n_missing=n_missing, bootstrap=draws, rng=i)
-                reject = np.array([x.pvalue < 0.05 for x in res.traded_premia_test()])
-                if shift:
-                    power += reject[0]
-                    continue
-                size += reject.mean() / reps
-                d = res.risk_premia - res.factor_means
-                cross = (
-                    res.cov["robust"] - np.cov(f.T, ddof=0) / t
-                )  # the first term of the covariance (lags 0)
-                wald += stats.chi2.sf(d @ np.linalg.solve(cross, d), 3) < 0.05
+        args = (betas, loadings, missing, n_missing)
+        null = samples(_traded_sample, reps, 7, *args, 0.0, draws)
+        alt = samples(_traded_sample, reps, 8, *args, 0.002, draws)
+        size = float(np.mean([rej.mean() for rej, _ in null]))
+        wald = sum(w for _, w in null)
+        power = sum(rej[0] for rej, _ in alt)
         label = f"{'missing factor' if missing else 'nothing missing'}, n_missing={n_missing}"
         print(
             f"  {label:34s} size {size:.4f} power {power / reps:.4f}; paper's Wald test {wald / reps:.4f}",
             flush=True,
         )
         check(0.01 < size < 0.08, f"four_split traded_premia_test size ({label})")
+
+
+def _one_factor(rng: np.random.Generator, t: int, n: int) -> tuple[np.ndarray, np.ndarray]:
+    """Excess returns on one traded factor (mean 0.6%, sd 4.5%), betas from U(0.5, 1.5), independent normal
+    errors with sd 2%: the model is right and every alpha is zero."""
+    f = 0.006 + 0.045 * rng.standard_normal((t, 1))
+    return f @ rng.uniform(0.5, 1.5, (1, n)) + 0.02 * rng.standard_normal((t, n)), f
+
+
+LAG_GRID = (0, 4, 12, 24, 60, 120, 239)
+
+
+def _lag_sample(rng: np.random.Generator) -> list[float]:
+    r, f = _one_factor(rng, 240, 5)
+    return [float(np.mean(apt.alphas(r, f, lags=lags).pvalues("robust") < 0.05)) for lags in LAG_GRID]
+
+
+def lag_size(reps: int = 10_000) -> None:
+    """Rejection rates at 5% of the t-tests of true zero alphas (five assets, ``_one_factor``, T = 240) as
+    the Newey-West lags grow towards T. The p-values assume few lags relative to T; with many they reject
+    too often although the errors are independent (Kiefer and Vogelsang 2005)."""
+    rates = np.mean(samples(_lag_sample, reps, 31), axis=0)
+    print(f"Alpha t-tests by lags, T=240, N=5, independent errors, {reps} samples, at 5%:")
+    print("  " + "  ".join(f"lags={k} {x:.4f}" for k, x in zip(LAG_GRID, rates, strict=True)), flush=True)
+    check(bool(rates[0] < 0.065 and rates[-1] > 0.2), "alpha t-tests over-reject with many lags")
+
+
+GRS_ASSETS = (1, 2, 5, 10, 25)
+
+
+def _grs_sample(rng: np.random.Generator) -> list[bool]:
+    r, f = _one_factor(rng, 240, 25)
+    return [apt.grs(r[:, :n], f, robust=True, lags=lags).pvalue < 0.05 for n in GRS_ASSETS for lags in (0, 4)]
+
+
+def grs_robust_size(reps: int = 10_000) -> None:
+    """Size at 5% of grs(robust=True), ``_one_factor`` with T = 240, by the number of test assets (the first
+    N of 25) and lags 0 and 4. The robust Wald test rejects too often as N grows (Ferson and Foerster 1994);
+    the classical GRS test keeps its size (``spanning_size``)."""
+    rates = np.mean(samples(_grs_sample, reps, 32), axis=0).reshape(len(GRS_ASSETS), 2)
+    print(f"Robust GRS, one traded factor, T=240, independent errors, {reps} samples, at 5%:")
+    for n, (plain, nw) in zip(GRS_ASSETS, rates, strict=True):
+        print(f"  N={n:2d}  lags=0 {plain:.4f}  lags=4 {nw:.4f}", flush=True)
+    check(bool(rates[0, 0] < 0.06 and rates[-1, 0] > 0.1), "robust GRS over-rejects with many test assets")
+
+
+LAM3, SD3 = np.full(3, 0.006), np.array([0.045, 0.0315, 0.0315])
+
+
+def _three_factor(rng: np.random.Generator, t: int, betas: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Excess returns on three traded factors (means 0.6%, sd 4.5%, 3.15% and 3.15%) with the given betas
+    (3 x N) and independent normal errors with sd 2%: every premium is its factor's mean, ``LAM3``."""
+    f = LAM3 + SD3 * rng.standard_normal((t, 3))
+    return f @ betas + 0.02 * rng.standard_normal((t, betas.shape[1])), f
+
+
+KINDS = ("shanken", "robust", "misspecification_robust")
+
+
+def _gls_sample(rng: np.random.Generator, t: int, betas: np.ndarray) -> list[float]:
+    r, f = _three_factor(rng, t, betas)
+    res = apt.fama_macbeth(r, f, weighting="gls")
+    return [float(np.mean(np.abs(res.risk_premia[1:] - LAM3) < 1.96 * res.std_errors(k)[1:])) for k in KINDS]
+
+
+def gls_coverage(reps: int = 10_000) -> None:
+    """Coverage of the 95% intervals of GLS fama_macbeth for the three premia (``_three_factor``, N = 25,
+    betas from U(0.5, 1.5) drawn once), by T: the weights invert a 25 x 25 covariance estimated from T
+    periods, so short samples cover too little."""
+    betas = np.random.default_rng(2).uniform(0.5, 1.5, (3, 25))
+    print(f"GLS Fama-MacBeth, three traded factors, N=25, {reps} samples, coverage of 95% intervals:")
+    for t in (30, 40, 60, 120, 240):
+        cover = np.mean(samples(_gls_sample, reps, 33, t, betas), axis=0)
+        print(
+            "  " + f"T={t:3d}  " + "  ".join(f"{k} {x:.4f}" for k, x in zip(KINDS, cover, strict=True)),
+            flush=True,
+        )
+        if t == 240:
+            check(bool((cover > 0.93).all()), "GLS Fama-MacBeth coverage at T = 240")
+
+
+def _fly_short_sample(rng: np.random.Generator, t: int, betas: np.ndarray) -> tuple[bool, bool]:
+    r, f = _three_factor(rng, t, betas)
+    return apt.fan_liao_yao(r, f).test.pvalue < 0.05, apt.pesaran_yamagata(r, f).pvalue < 0.05
+
+
+def fan_liao_yao_short_samples(reps: int = 10_000) -> None:
+    """Size at 5% of fan_liao_yao and pesaran_yamagata with few periods (``_three_factor``, betas from
+    U(0.5, 1.5) drawn once): the screening test's thresholds are asymptotic in T and it over-rejects in
+    short samples."""
+    print(f"Fan-Liao-Yao and Pesaran-Yamagata in short samples, independent errors, {reps} samples, at 5%:")
+    for t, n in ((60, 100), (120, 100), (120, 300), (200, 300), (300, 300)):
+        betas = np.random.default_rng(3).uniform(0.5, 1.5, (3, n))
+        fly, py = np.mean(samples(_fly_short_sample, reps, 34, t, betas), axis=0)
+        print(f"  T={t:3d} N={n}  fan_liao_yao {fly:.4f}  pesaran_yamagata {py:.4f}", flush=True)
+        check(bool(py < 0.075), f"Pesaran-Yamagata size (T={t}, N={n})")
+
+
+BOOT_SUBSETS = (9, 19, 49, 99, 999)
+
+
+def _boot_sample(rng: np.random.Generator, betas: np.ndarray) -> list[float]:
+    r, f = _three_factor(rng, 240, betas)
+    draws = apt.fama_macbeth(r, f, bootstrap=999, rng=rng).bootstrap_draws
+    assert draws is not None
+    out = []
+    for m in BOOT_SUBSETS:  # the first m draws are a bootstrap with m draws
+        lo, hi = np.quantile(draws[:m, 1:], [0.025, 0.975], axis=0)
+        out.append(float(np.mean((lo <= LAM3) & (LAM3 <= hi))))
+    return out
+
+
+def _boot_one_sample(rng: np.random.Generator, t: int) -> bool:
+    beta = rng.uniform(0.5, 1.5, (1, 10))
+    f = 0.04 * rng.standard_normal((t, 1))
+    r = 0.002 + 0.005 * beta + f @ beta + 0.03 * rng.standard_normal((t, 10))
+    lo, hi = apt.fama_macbeth(r, f, bootstrap=999, rng=rng).conf_int("bootstrap")[1]
+    return bool(lo <= 0.005 <= hi)
+
+
+def bootstrap_coverage(reps: int = 10_000) -> None:
+    """Coverage of the 95% percentile intervals of fama_macbeth's bootstrap. (1) By the number of draws
+    (``_three_factor``, T = 240, N = 25, betas drawn once): the first m of 999 draws are a bootstrap with m
+    draws. (2) With 999 draws, one non-traded factor (sd 4%, premium 0.5%), ten assets with betas from
+    U(0.5, 1.5) and a zero-beta rate of 0.2%, errors with sd 3%, at T = 120 and 600."""
+    betas = np.random.default_rng(0).uniform(0.5, 1.5, (3, 25))
+    cover = np.mean(samples(_boot_sample, reps, 35, betas), axis=0)
+    print(f"Fama-MacBeth bootstrap, three traded factors, T=240, N=25, {reps} samples, 95% coverage:")
+    print(
+        "  " + "  ".join(f"{m} draws {x:.4f}" for m, x in zip(BOOT_SUBSETS, cover, strict=True)), flush=True
+    )
+    check(bool(cover[-1] > 0.93), "bootstrap coverage with 999 draws")
+    for t in (120, 600):
+        x = float(np.mean(samples(_boot_one_sample, reps, 36, t)))
+        print(f"  one factor, N=10, T={t}, 999 draws: coverage {x:.4f}", flush=True)
+        check(0.93 < x < 0.975, f"bootstrap coverage, one factor, T={t}")
+
+
+def _krs_sample(rng: np.random.Generator, t: int) -> tuple[bool, bool]:
+    beta = rng.uniform(0.5, 1.5, (1, 10))
+    f = 0.04 * rng.standard_normal((t, 1))
+    common = f @ beta + 0.03 * rng.standard_normal((t, 10))
+    one = apt.rsquared_value_test(0.003 + 0.005 * beta + common, f).pvalue < 0.05
+    zero = apt.rsquared_value_test(0.003 + common, f, null="zero").pvalue < 0.05
+    return one, zero
+
+
+def rsquared_value_size(reps: int = 10_000) -> None:
+    """Size at 5% of rsquared_value_test (Kan, Robotti and Shanken 2013): one factor (sd 4%), ten assets with
+    betas from U(0.5, 1.5), errors with sd 3%. Null one: the mean returns are 0.3% plus 0.5% times the
+    betas; null zero: they are all 0.3%."""
+    print(f"rsquared_value_test, one factor, N=10, {reps} samples, at 5%:")
+    for t in (240, 600):
+        one, zero = np.mean(samples(_krs_sample, reps, 37, t), axis=0)
+        print(f"  T={t}  null='one' {one:.4f}  null='zero' {zero:.4f}", flush=True)
+        check(bool(0.03 < one < 0.07 and 0.03 < zero < 0.07), f"rsquared_value_test size (T={t})")
+
+
+def _gx_sample(rng: np.random.Generator) -> tuple[bool, float, float]:
+    lam = np.array([0.006, 0.003, 0.004])
+    beta = rng.uniform(0.2, 1.5, (3, 100))
+    v = 0.04 * rng.standard_normal((600, 3))
+    r = 0.001 + lam @ beta + v @ beta + 0.03 * rng.standard_normal((600, 100))
+    eta = np.array([1.0, -0.5, 0.0])
+    g = v @ eta + 0.01 * rng.standard_normal(600)
+    truth = float(eta @ lam)
+    res = apt.giglio_xiu(r, g)
+    lo, hi = res.conf_int()[1]
+    return bool(lo <= truth <= hi), res.risk_premia[1] - truth, apt.fama_macbeth(r, g).risk_premia[1] - truth
+
+
+def giglio_xiu_coverage(reps: int = 10_000) -> None:
+    """giglio_xiu when the model leaves out factors: 100 assets on three latent factors (premia 0.6%, 0.3% and
+    0.4%, sd 4%, betas from U(0.2, 1.5)), errors with sd 3%, T = 600, and one observed factor, the first
+    latent factor minus half the second plus noise with sd 1%. Its premium is 0.45%. Coverage of
+    the 95% interval and bias, beside the bias of fama_macbeth on the observed factor alone."""
+    out = samples(_gx_sample, reps, 38)
+    cover, gx, fm = (np.array(x, float) for x in zip(*out, strict=True))
+    print(f"giglio_xiu, omitted factors and a noisy proxy, T=600, N=100, {reps} samples:")
+    print(
+        f"  coverage {cover.mean():.4f}  bias {1e4 * gx.mean():.2f} bp (sd {1e4 * gx.std():.2f}); "
+        f"fama_macbeth bias {1e4 * fm.mean():.2f} bp (sd {1e4 * fm.std():.2f})",
+        flush=True,
+    )
+    check(bool(0.92 < cover.mean() < 0.975), "giglio_xiu coverage with omitted factors")
+
+
+def _corollary3_sample(rng: np.random.Generator) -> tuple[bool, bool]:
+    t, n, lam = 480, 200, 0.5
+    beta = 0.05 * rng.standard_normal(n)
+    mu = 1 + 2 * (0.3 * rng.standard_normal(n) + 2 * beta)
+    f = 4 * rng.standard_normal((t, 1))
+    r = 0.6 * mu + (lam + f) @ beta[None] + np.outer(4 * rng.standard_normal(t), mu)
+    r += 5 * rng.standard_normal((t, n))
+    fm, fs = apt.fama_macbeth(r, f), apt.four_split(r, f)
+    return (
+        bool(abs(fm.risk_premia[-1] - lam) < 1.96 * fm.std_errors("shanken")[-1]),
+        bool(abs(fs.risk_premia[0] - lam) < 1.96 * fs.std_errors()[0]),
+    )
+
+
+def four_split_coverage(reps: int = 10_000) -> None:
+    """Coverage of 95% intervals for the premium of a weak observed factor (betas with sd 0.05, premium 0.5,
+    sd 4) when a strong missing factor (sd 4) has loadings related to its betas, Anatolyev and Mikusheva's
+    Corollary 3: T = 480, N = 200, errors with sd 5. fama_macbeth (Shanken errors) against four_split."""
+    fm, fs = np.mean(samples(_corollary3_sample, reps, 39), axis=0)
+    print(f"Weak factor with a related missing factor, T=480, N=200, {reps} samples, 95% coverage:")
+    print(f"  fama_macbeth {fm:.4f}  four_split {fs:.4f}", flush=True)
+    check(bool(fs > 0.9 and fm < 0.7), "four_split keeps its coverage where fama_macbeth loses it")
+
+
+def _sdf_sample(rng: np.random.Generator) -> list[bool]:
+    mu, sd, b = 0.006, 0.045, 3.0
+    beta = rng.uniform(0.5, 1.5, 8)
+    f = mu + sd * rng.standard_normal((600, 1))
+    r = beta * sd**2 * b + (f - mu) @ beta[None, :] + 0.03 * rng.standard_normal((600, 8))
+    out = []
+    for weighting in ("ols", "gls"):
+        for intercept in (True, False):
+            res = apt.sdf_gmm(r, f, weighting=weighting, intercept=intercept)
+            out += [res.test.pvalue < 0.05, abs(res.params[-1] - b) > 1.96 * res.std_errors("robust")[-1]]
+    return out
+
+
+def sdf_gmm_size(reps: int = 10_000) -> None:
+    """Size at 5% of sdf_gmm's J test and of the robust t-test of the true b = 3, for each weighting with and
+    without the common pricing error: one factor (mean 0.6%, sd 4.5%), eight assets with betas from
+    U(0.5, 1.5) priced exactly by m = 1 - b (f - E f), errors with sd 3%, T = 600."""
+    rates = np.mean(samples(_sdf_sample, reps, 40), axis=0).reshape(4, 2)
+    print(f"sdf_gmm, one factor, T=600, N=8, {reps} samples, at 5%:")
+    for (weighting, intercept), (j, tb) in zip(
+        [(w, c) for w in ("ols", "gls") for c in (True, False)], rates, strict=True
+    ):
+        print(f"  weighting={weighting} intercept={intercept!s:5s}  J {j:.4f}  t of b {tb:.4f}", flush=True)
+    check(bool((rates < 0.08).all() and (rates > 0.03).all()), "sdf_gmm J and t-test size")
 
 
 CHECKS = (
@@ -750,6 +1053,15 @@ CHECKS = (
     fan_liao_yao_rates,
     four_split_rates,
     four_split_traded_rates,
+    lag_size,
+    grs_robust_size,
+    gls_coverage,
+    fan_liao_yao_short_samples,
+    bootstrap_coverage,
+    rsquared_value_size,
+    giglio_xiu_coverage,
+    four_split_coverage,
+    sdf_gmm_size,
 )
 
 if __name__ == "__main__":
