@@ -19,6 +19,7 @@ from ._common import (
     check_flag,
     check_lags,
     check_level,
+    check_size,
     column_names,
     paired,
     pandas_module,
@@ -118,6 +119,7 @@ def sharpe_ratio(
     check_lags(lags)
     check_flag(dropna, "dropna")
     x = as_panel(returns, "returns") if dropna else as_matrix(returns, "returns")
+    check_size(x, "returns", returns)
     names = column_names(returns, x.shape[1], "series")
     sr, se = np.empty(x.shape[1]), np.empty(x.shape[1])
     nobs, used = np.empty(x.shape[1], dtype=int), []

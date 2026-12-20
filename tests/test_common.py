@@ -286,3 +286,13 @@ def test_asset_frame_has_one_labelled_row_per_test_asset() -> None:
     ]:
         assert list(res.asset_frame().index) == res.asset_names
         np.testing.assert_array_equal(res.asset_frame()[column], getattr(res, column))
+
+
+def test_the_size_limit_ignores_periods_that_dropna_drops() -> None:
+    rng = np.random.default_rng(6)
+    f = rng.standard_normal((100, 1))
+    r = f @ rng.standard_normal((1, 5)) + rng.standard_normal((100, 5))
+    r[10, 0], r[10, 1] = 1e9, np.nan  # a typo in a period dropped for its missing value
+    assert apt.grs(r, f, dropna=True).nobs == 99
+    with pytest.raises(ValueError, match="as large as 1e"):
+        apt.grs(np.where(np.isnan(r), 0.0, r), f)

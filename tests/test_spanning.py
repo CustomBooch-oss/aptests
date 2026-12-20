@@ -362,3 +362,12 @@ def test_fan_liao_yao_runs_with_more_assets_than_periods_and_refuses_a_singular_
         apt.fan_liao_yao(twin, f, thresholding="hard")
     with pytest.raises(ValueError, match="at least 2 test assets"):
         apt.fan_liao_yao(r[:, :1], f)
+
+
+def test_fan_liao_yao_refuses_repeated_test_asset_names() -> None:
+    pd = pytest.importorskip("pandas")
+    rng = np.random.default_rng(3)
+    f = rng.standard_normal((200, 1))
+    r = pd.DataFrame(f @ rng.standard_normal((1, 6)) + rng.standard_normal((200, 6)), columns=list("abcdea"))
+    with pytest.raises(ValueError, match="test_assets has more than one 'a'"):
+        apt.fan_liao_yao(r, f)

@@ -139,6 +139,11 @@ def as_panel(x: ArrayLike, name: str) -> Array:
         raise ValueError(f"{name} must be 1-D or 2-D, got {a.ndim} dimensions")
     if a.shape[0] == 0 or a.shape[1] == 0:
         raise ValueError(f"{name} is empty")
+    return a
+
+
+def check_size(a: Array, name: str, source: object = None) -> None:
+    """Refuse a column whose largest finite value is above 1e8 or below 1e-10 in size (zeros aside)."""
     # Outside these sizes least squares drops the intercept or a column without a word (stress tests
     # lost it at 1e12 and 1e-14) and squares overflow.
     size = np.where(np.isfinite(a), np.abs(a), 0.0).max(axis=0)
@@ -147,11 +152,10 @@ def as_panel(x: ArrayLike, name: str) -> Array:
         j = off[0]
         how = "as large as" if size[j] > 1 else "no larger than"
         raise ValueError(
-            f"{name} column {_columns(x, a.shape[1], [j])[0]} has values {how} {size[j]:.3g} in size; "
-            "aptests needs returns in decimals or percent, so each column's largest value must be between "
-            "1e-10 and 1e8 in size: rescale it"
+            f"{name} column {_columns(source, a.shape[1], [j])[0]} has values {how} {size[j]:.3g} in size; "
+            "aptests needs values such as returns in decimals or percent, so each column's largest value "
+            "must be between 1e-10 and 1e8 in size: rescale it"
         )
-    return a
 
 
 def _listed(items: list[str]) -> str:
@@ -169,6 +173,7 @@ def _columns(source: object, n: int, which: Iterable[int]) -> list[str]:
 
 
 def _check_finite(a: Array, name: str, source: object = None) -> Array:
+    check_size(a, name, source)
     bad = (~np.isfinite(a)).sum(axis=0)
     if bad.any():
         cols = np.flatnonzero(bad)

@@ -655,3 +655,12 @@ def test_four_split_bootstrap_intervals_are_percentiles_of_the_draws() -> None:
     assert res.conf_int("bootstrap", confidence_level=0.9) == pytest.approx(expected)
     with pytest.raises(ValueError, match="more periods"):
         apt.four_split(r[:30], f[:30], bootstrap=99, rng=0)
+
+
+def test_four_split_names_the_factor_and_block_where_a_factor_is_constant() -> None:
+    rng = np.random.default_rng(2)
+    f = rng.standard_normal((120, 2))
+    f[30:60, 1] = 0.0  # a dummy that is constant in the second quarter
+    r = f @ rng.standard_normal((2, 20)) + rng.standard_normal((120, 20))
+    with pytest.raises(ValueError, match=r"constant within block 2 of 4 \(periods 31 to 60\): factor_1"):
+        apt.four_split(r, f)

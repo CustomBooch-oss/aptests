@@ -238,12 +238,27 @@ def test_options_of_the_wrong_type_raise_type_error(call: Callable[[], Any]) -> 
 @pytest.mark.parametrize(
     ("call", "match"),
     [
+        (lambda: apt.fan_liao_yao(R, F, threshold_c=True), "threshold_c must be a number"),
+        (lambda: apt.fan_liao_yao(R, F, threshold_c="1"), "threshold_c must be a number"),
+        (lambda: apt.pesaran_yamagata(R, F, threshold_p="0.05"), "threshold_p must be a number"),
+        (lambda: apt.alphas(R, F).conf_int(confidence_level="95%"), "confidence_level must be a number"),
+    ],
+)
+def test_numeric_options_given_another_type_raise_type_error_naming_them(
+    call: Callable[[], Any], match: str
+) -> None:
+    with pytest.raises(TypeError, match=match):
+        call()
+
+
+@pytest.mark.parametrize(
+    ("call", "match"),
+    [
         (lambda: apt.fama_macbeth(R, F).std_errors("hac"), "unknown standard-error type"),
         (lambda: apt.pesaran_yamagata(R, F, threshold_p=2.0), "threshold_p"),
         (lambda: apt.fan_liao_yao(R, F, thresholding="scad"), "thresholding"),
         (lambda: apt.fan_liao_yao(R, F, threshold_c=-1), "threshold_c"),
         (lambda: apt.fan_liao_yao(R, F, threshold_c=np.inf), "threshold_c"),
-        (lambda: apt.fan_liao_yao(R, F, threshold_c=True), "threshold_c"),
         (lambda: apt.premia_test(R, F, [np.nan, 0.0]), "risk_premia"),
         (lambda: apt.premia_confidence_set(R, F[:, :1], [np.nan, 0.0]), "grid"),
         (lambda: apt.premia_confidence_set(R, F[:, :1], []), "grid"),

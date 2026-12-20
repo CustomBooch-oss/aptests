@@ -30,7 +30,9 @@ from ._common import (
     TestResult,
     check_assets,
     check_lags,
+    check_level,
     check_regressors,
+    check_unique,
     column_names,
     logdet,
     paired,
@@ -465,8 +467,8 @@ def pesaran_yamagata(
     every pair). \(J\) is standard normal under the null as \(N\) and \(T\) grow; the test is
     one-sided.
     """
-    if threshold_p is not None and not 0 < threshold_p < 1:
-        raise ValueError("threshold_p must be between 0 and 1, or None")
+    if threshold_p is not None:
+        check_level(threshold_p, "threshold_p")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     v = t - k - 1
@@ -505,7 +507,9 @@ class PowerEnhancementResult(Result):
     test assets whose alphas passed the screen (empty: \(J = J_{wald}\), the test is the quadratic
     test). ``alphas`` are the OLS alphas of the test assets labelled by ``names``, ``tstats`` the
     alphas divided by \(\hat v_j^{1/2}\), and an alpha passes the screen when its t-statistic exceeds
-    ``screening_threshold``, \(\log(\log T) \sqrt{\log N}\), in size.
+    ``screening_threshold``, \(\log(\log T) \sqrt{\log N}\), in size. ``tstats`` is an array, not
+    the ``tstats()`` method of the estimate results, since these t-statistics use the paper's
+    \(\hat v_j\).
     """
 
     test: TestResult
@@ -600,7 +604,9 @@ def fan_liao_yao(
     if thresholding not in ("soft", "hard"):
         raise ValueError(f'thresholding must be "soft" or "hard"; got {thresholding!r}')
     c = threshold_c
-    if isinstance(c, bool) or not (isinstance(c, int | float | np.number) and np.isfinite(c) and c >= 0):
+    if isinstance(c, bool) or not isinstance(c, int | float | np.number):
+        raise TypeError(f"threshold_c must be a number, got {type(c).__name__}")
+    if not (np.isfinite(c) and c >= 0):
         raise ValueError(f"threshold_c must be a number of at least 0; got {c!r}")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
@@ -634,6 +640,7 @@ def fan_liao_yao(
     keep = np.abs(tstats) > delta
     j0 = float(np.sqrt(n) * np.sum(tstats[keep] ** 2))
     names = column_names(test_assets, n, "asset")
+    check_unique(names, "test_assets")
     return PowerEnhancementResult(
         TestResult("Fan-Liao-Yao", j0 + jwald, float(stats.norm.sf(j0 + jwald)), "normal", (), "alpha = 0"),
         TestResult("Fan-Liao-Yao Wald", jwald, float(stats.norm.sf(jwald)), "normal", (), "alpha = 0"),

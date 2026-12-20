@@ -976,7 +976,7 @@ def four_split(
         a = np.atleast_2d(np.asarray(proxy_weights, dtype=float))
         if a.shape != (kv, k) or not np.isfinite(a).all() or (kv > 0 and np.linalg.matrix_rank(a) < kv):
             raise ValueError(f"proxy_weights must be a finite {kv} x {k} matrix of rank {kv}")
-    premia, blocks, cross = _four_split(f, r, a)
+    premia, blocks, cross = _four_split(f, r, a, column_names(factors, k, "factor"))
     cov = {"robust": cross + _long_run(f - f.mean(axis=0), lags) / t}
     draws = means = None
     if bootstrap:
@@ -998,15 +998,23 @@ def four_split(
     )
 
 
-def _four_split(f: Array, r: Array, a: Array) -> tuple[Array, Array, Array]:
+def _four_split(f: Array, r: Array, a: Array, names: list[str] | None = None) -> tuple[Array, Array, Array]:
     """The four-split premia, the four block estimates and the first term of the covariance."""
     t, k = f.shape
     n, kv = r.shape[1], a.shape[0]
     betas = []
-    for rows in np.array_split(np.arange(t), 4):
+    for block, rows in enumerate(np.array_split(np.arange(t), 4), 1):
         fc, rc = f[rows] - f[rows].mean(axis=0), r[rows] - r[rows].mean(axis=0)
         if not _full_rank(fc):
-            raise ValueError("factors are collinear within one of the four blocks of periods")
+            size = np.linalg.norm(fc, axis=0)
+            flat = [j for j in range(k) if size[j] == 0]
+            which = flat or list(range(k))
+            labels = ", ".join((names or [f"factor_{j}" for j in range(k)])[j] for j in which)
+            what = "constant" if flat else "collinear"
+            raise ValueError(
+                f"factors are {what} within block {block} of 4 (periods {rows[0] + 1} to {rows[-1] + 1}): "
+                f"{labels}; four_split estimates the betas in each quarter of the sample"
+            )
         betas.append(np.linalg.solve(fc.T @ fc, fc.T @ rc).T)  # (N, K)
     rbar = r.mean(axis=0)
     width = k + kv
