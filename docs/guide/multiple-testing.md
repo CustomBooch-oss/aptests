@@ -20,7 +20,15 @@ for method in ["bonferroni", "holm", "bh", "by"]:
 | `"bh"` | false discovery rate: the expected share of false rejections among the rejections | many tests that are independent or positively correlated |
 | `"by"` | false discovery rate under any dependence | many tests with unknown correlation, as with candidate factors |
 
-The p-values can come from any test in the package: one per factor from `beta_test` or `fama_macbeth`, one per strategy from `sharpe_test`, or one per model from `grs`.
+The p-values can come from any test in the package: one per factor from `beta_test` or `fama_macbeth`, one per strategy from `sharpe_test`, or one per model from `grs`. `tests_frame` takes the test results themselves, puts them in one table and, with `method`, adds the adjusted p-values (it needs pandas):
+
+```python
+rng = np.random.default_rng(0)
+factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+assets = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+table = apt.tests_frame(apt.grs(assets, factors), apt.beta_test(assets, factors), method="by")
+print(table[["name", "statistic", "pvalue", "adjusted_pvalues"]])
+```
 
 ```python
 from scipy import stats

@@ -15,6 +15,7 @@ The null is that every test asset's alpha (intercept on the factors) is zero.
 | Do the residuals still move together, as if a factor were missing? | [`pesaran_cd`](guide/alpha-tests.md#are-the-residuals-correlated-across-assets-pesaran_cd) |
 | You want the strength of evidence for the model, not a p-value | [`bayes_alpha_test`](guide/bayesian.md) |
 | Non-traded factors (macro, consumption), or the pricing errors of a cross-sectional regression | [`csrt`](guide/fama-macbeth.md#are-the-pricing-errors-zero-csrt) |
+| The GRS statistic reached through the spanning framework | [`kan_zhou_f1`](guide/alpha-tests.md) |
 
 ## "Do these new assets (or factors) add anything to my benchmark set?"
 
@@ -36,7 +37,7 @@ First check that the premia are identified: a factor with no betas, or betas tha
 |---|---|
 | Does each factor have betas, or is it useless? | [`beta_test`](guide/identification.md#does-every-factor-have-betas-beta_test) |
 | Are the premia identified as a whole? | [`rank_test`](guide/identification.md#are-the-premia-identified-rank_test) |
-| Is the premium equal to a given value, even if the betas are weak? | [`premia_test`, and `premia_interval` for the whole confidence set](guide/identification.md#testing-premia-when-identification-is-weak-premia_test) |
+| Is the premium equal to a given value, even if the betas are weak? | [`premia_test(test_assets, factors, risk_premia)`, `premia_interval` for the whole confidence set of one premium, and `premia_confidence_set` over a grid of your own](guide/identification.md#testing-premia-when-identification-is-weak-premia_test) |
 | Are the betas all equal, so the factor cannot explain the cross-section? | [`beta_test(null="equal")`](guide/identification.md#equal-betas-nullequal) |
 | Are all the premia zero? | [`TwoPassResult.wald_test`](guide/fama-macbeth.md#are-all-the-premia-zero-wald_test), or `premia_test` at zero if identification is in doubt |
 | Does a traded factor's premium equal its mean return? | [`traded_premia_test`](guide/fama-macbeth.md#does-a-traded-factor-price-itself-traded_premia_test) |
@@ -46,6 +47,9 @@ First check that the premia are identified: a factor with no betas, or betas tha
 | Does a model of traded factors miss a priced factor? | [`omitted_factor_check`](guide/fama-macbeth.md#does-the-model-miss-a-factor-omitted_factor_check) |
 | Test assets that start late, end early or have gaps? | [`fama_macbeth(unbalanced=True)`](guide/fama-macbeth.md#assets-with-missing-returns-unbalancedtrue) |
 | Do the premia or the R-squared rest on a few test assets? | [`leave_out`](guide/fama-macbeth.md#do-a-few-assets-drive-the-result-leave_out) |
+| Is the cross-sectional R-squared 1 (exact pricing) or 0 (no explanatory power)? | [`rsquared_value_test`](guide/fama-macbeth.md#how-precise-is-the-r-squared) |
+| Is a high R-squared real, or left over from factors only weakly related to the true ones? | [`residual_factor_check`](guide/fama-macbeth.md#is-a-high-r-squared-real-residual_factor_check) |
+| Does a traded factor's four-split premium equal its mean? | [`four_split(bootstrap=999)` and `traded_premia_test()`](guide/fama-macbeth.md#weak-and-missing-factors-together-four_split) |
 | Small-sample intervals for the premia? | `fama_macbeth(bootstrap=999)` and `conf_int("bootstrap")` |
 
 Which `premia_test` method? With i.i.d. returns and a small sample, use the exact versions: `"grs_far"` for the joint test, which keeps its size however weak the betas are. With many test assets, `"gls_lm"` (or `"clr"` for one factor) has more power, because its degrees of freedom are the number of factors, not of assets. With heteroskedastic or autocorrelated returns, use the default `"ar"` with `lags`.
@@ -65,7 +69,7 @@ To compare two models by how well they price the same test assets, nested or not
 
 ## "How far is my SDF from pricing the assets?"
 
-Use [`hj_distance`](guide/hj-distance.md). The Hansen-Jagannathan distance compares models with different factors on the same assets, and comes with a specification test. To estimate the SDF in the textbook form m = 1 - b'(f - Ef) on excess returns, with its J test, use [`sdf_gmm`](guide/sdf-gmm.md).
+Use [`hj_distance`](guide/hj-distance.md), on gross returns (1 + r). The Hansen-Jagannathan distance compares models with different factors on the same assets, and comes with a specification test. [`hj_factor_selection`](guide/hj-distance.md#choosing-the-factors-hj_factor_selection) chooses among candidate factors by it. To estimate the SDF in the textbook form m = 1 - b'(f - Ef) on excess returns, with its J test, use [`sdf_gmm`](guide/sdf-gmm.md).
 
 ## "Is this strategy's Sharpe ratio really higher?"
 

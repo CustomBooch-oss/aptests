@@ -29,7 +29,7 @@ Both must cover the same `T` periods, in the same order.
 - Use **returns** (not excess returns) for the spanning tests `huberman_kandel`, `step_down`, `kan_zhou_f2` and `kempf_memmel`. Their minimum-variance part is about portfolios whose weights sum to one, which needs raw returns.
 - Use **gross returns** (1 + return) for `hj_distance`, whose default prices are 1.
 - Give returns in **decimals or percent**. A column whose largest value is above 1e8 or below 1e-10 in size is refused, since least squares then loses digits or whole columns, and the spanning tests refuse benchmarks and test assets whose sizes differ by a factor of a million or more.
-- Decimals (0.01 for 1%) are the safe default; `check_data` points out returns that look like percent or gross returns. The alpha and spanning test statistics do not depend on the units, but risk premia, standard errors and the HJ distance do.
+- Decimals (0.01 for 1%) are the safe default; `check_data` points out returns that look like percent or gross returns. The alpha and spanning test statistics do not depend on the units, but risk premia, standard errors and the HJ distance do, so give the test assets and the factors in the same units. The HJ functions take gross returns (1 + r).
 
 ## Preparing the data
 
@@ -94,7 +94,7 @@ Every test returns a `TestResult` with the same fields:
 - `result.asset_frame()`: one row per test asset, for `fama_macbeth` with the mean return, the fitted mean, the pricing error and the betas.
 - `apt.tests_frame(grs_result, beta_results, ...)`: many tests in one table. `method="holm"` (or another method of `adjust_pvalues`) adds p-values adjusted for testing all of them.
 
-`std_errors()`, `tstats()`, `pvalues()` and `conf_int()` return plain arrays in the order of `result.names`.
+`std_errors()`, `tstats()`, `pvalues()` and `conf_int()` return plain arrays in the order of `result.names`. pandas shortens wide frames in the console (`[4 rows x 9 columns]` with `...`): `pd.set_option("display.width", 200)` or `print(frame.T)` shows every column. Functions with one test per factor, such as `beta_test` and `traded_premia_test`, return a tuple of results: `print(*results, sep="\n")` prints one per line.
 
 ## Every check at once
 

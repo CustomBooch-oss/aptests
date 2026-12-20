@@ -6,6 +6,8 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.TestResult
 
+`aptests.SE_TYPES` lists the standard-error types of `fama_macbeth`: `("fama_macbeth", "shanken", "robust", "misspecification_robust")`; with `bootstrap`, `"bootstrap"` is added.
+
 ## Preparing the data
 
 ::: aptests.read_returns
