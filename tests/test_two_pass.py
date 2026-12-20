@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import json
 import warnings
 from pathlib import Path
@@ -180,9 +181,9 @@ def test_automatic_lags_work_through_the_public_functions() -> None:
     assert np.all(np.isfinite(apt.fama_macbeth(r, f, lags="auto").std_errors()))
     assert np.isfinite(apt.rank_test(r, f, lags="auto").statistic)
     with pytest.raises(ValueError, match="integer number of lags"):
-        apt.rank_test(r, f, lags="auto", bootstrap=9)
+        apt.rank_test(r, f, lags="auto", bootstrap=99)
     with pytest.raises(ValueError, match="not 'andrews'"):
-        apt.fama_macbeth(r, f, lags="andrews", bootstrap=9)
+        apt.fama_macbeth(r, f, lags="andrews", bootstrap=99)
     with pytest.raises(TypeError, match="'auto'"):
         apt.fama_macbeth(r, f, lags="three")  # type: ignore[arg-type]
 
@@ -243,7 +244,7 @@ def test_bootstrap_premia_are_reproducible_and_close_to_the_robust_errors() -> N
     with pytest.raises(ValueError, match="unknown standard-error type"):
         plain.conf_int("bootstrap")
     with pytest.raises(ValueError, match="'auto'"):
-        apt.fama_macbeth(r, f, lags="auto", bootstrap=9)
+        apt.fama_macbeth(r, f, lags="auto", bootstrap=99)
 
 
 def test_bootstrap_percentile_intervals_cover_the_true_premium() -> None:
@@ -334,16 +335,22 @@ def test_residual_factor_check_refuses_a_bad_number_of_components() -> None:
         apt.residual_factor_check(r, f, n_components=2.0)  # type: ignore[arg-type]
 
 
-def test_fama_macbeth_refuses_a_single_bootstrap_draw() -> None:
-    rng = np.random.default_rng(0)
-    with pytest.raises(ValueError, match="at least 2 draws"):
-        apt.fama_macbeth(rng.standard_normal((60, 5)), rng.standard_normal((60, 1)), bootstrap=1, rng=0)
+def test_fama_macbeth_and_four_split_refuse_fewer_than_99_bootstrap_draws() -> None:
+    f, r = _panel(200, k=1)
+    for draws in (1, 98):
+        with pytest.raises(ValueError, match="at least 99 draws"):
+            apt.fama_macbeth(r, f, bootstrap=draws, rng=0)
+        with pytest.raises(ValueError, match="at least 99 draws"):
+            apt.four_split(r, f, bootstrap=draws, rng=0)
+    apt.fama_macbeth(r, f, bootstrap=99, rng=0)
 
 
 def test_bootstrap_wald_test_needs_more_draws_than_premia() -> None:
     f, r = _panel(200, k=3)
+    res = apt.fama_macbeth(r, f, bootstrap=99, rng=0)
+    res = dataclasses.replace(res, bootstrap_draws=res.bootstrap_draws[:3])
     with pytest.raises(ValueError, match="needs more than 3 draws"):
-        apt.fama_macbeth(r, f, bootstrap=3, rng=0).wald_test("bootstrap")
+        res.wald_test("bootstrap")
 
 
 def test_rsquared_is_not_defined_when_the_mean_returns_do_not_differ() -> None:
@@ -419,7 +426,7 @@ def test_unbalanced_fama_macbeth_drops_periods_without_factors_and_refuses_what_
     expected = apt.fama_macbeth(np.delete(r, 5, 0), np.delete(f, 5, 0), unbalanced=True)
     np.testing.assert_array_equal(res.risk_premia, expected.risk_premia)
     assert (res.nobs, res.n_dropped) == (expected.nobs, expected.n_dropped + 1)
-    for options in ({"weighting": "gls"}, {"bootstrap": 9}):
+    for options in ({"weighting": "gls"}, {"bootstrap": 99}):
         with pytest.raises(ValueError, match="unbalanced=True works with"):
             apt.fama_macbeth(r, f, unbalanced=True, **options)
     short = pd.DataFrame(r).rename(columns=lambda j: f"P{j}")
@@ -575,7 +582,7 @@ def test_four_split_traded_premia_test_divides_premia_minus_means_by_their_boots
     t, n = 400, 80
     f = 0.5 + 4 * rng.standard_normal((t, 2))
     r = f @ rng.uniform(0.5, 1.5, (2, n)) + 3 * rng.standard_normal((t, n))
-    res = apt.four_split(r, f, n_missing=0, bootstrap=49, rng=3)
+    res = apt.four_split(r, f, n_missing=0, bootstrap=99, rng=3)
     first = np.random.default_rng(3).integers(0, t, t)  # the first i.i.d. resample of the periods
     assert res.bootstrap_draws is not None and res.bootstrap_factor_means is not None
     # the resample repeats periods, which four_split itself refuses, so the estimator is called directly
@@ -597,8 +604,6 @@ def test_four_split_traded_premia_test_needs_bootstrap_draws() -> None:
     r = f @ rng.standard_normal((1, 20)) + rng.standard_normal((100, 20))
     with pytest.raises(ValueError, match="bootstrap=999"):
         apt.four_split(r, f).traded_premia_test()
-    with pytest.raises(ValueError, match="at least 2 draws"):
-        apt.four_split(r, f, bootstrap=1)
 
 
 @pytest.mark.parametrize(

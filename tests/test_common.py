@@ -258,7 +258,7 @@ def test_to_frame_with_a_kind_holds_the_inference_for_that_standard_error() -> N
         (apt.alphas(p, f), "alphas", "robust"),
         (apt.hj_distance(1 + p, f), "params", "robust"),
         (apt.sharpe_ratio(p), "sharpe_ratio", "robust"),
-        (apt.fama_macbeth(p, f, bootstrap=50, rng=0), "risk_premia", "bootstrap"),
+        (apt.fama_macbeth(p, f, bootstrap=99, rng=0), "risk_premia", "bootstrap"),
     ]:
         frame = res.to_frame(kind, confidence_level=0.9)
         assert list(frame.columns) == [label, *columns] and list(frame.index) == res.names

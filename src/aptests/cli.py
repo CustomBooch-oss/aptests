@@ -105,6 +105,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                     fail(f"--output {args.output} is one of the data files; give another name")
         if args.bootstrap < 0:
             fail("--bootstrap must be a non-negative number of draws")
+        if 0 < args.bootstrap < 99:
+            fail(f"--bootstrap needs at least 99 draws, or 0 for none; got {args.bootstrap}")
         if args.bootstrap and isinstance(lags, str):
             fail(f"--bootstrap needs an integer --lags (its block length), not {lags!r}")
         suffix = Path(args.output or "r.txt").suffix.lower()

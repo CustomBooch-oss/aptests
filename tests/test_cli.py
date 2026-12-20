@@ -76,8 +76,9 @@ def test_report_command_writes_the_format_the_file_name_asks_for(tmp_path: Path)
     [
         (["--lags", "two"], "--lags must be an integer"),
         (["--bootstrap", "-5"], "--bootstrap must be a non-negative"),
-        (["--bootstrap", "9", "--lags", "auto"], "--bootstrap needs an integer --lags"),
-        (["--bootstrap", "9", "--lags", "andrews"], "--bootstrap needs an integer --lags"),
+        (["--bootstrap", "19"], "--bootstrap needs at least 99 draws"),
+        (["--bootstrap", "99", "--lags", "auto"], "--bootstrap needs an integer --lags"),
+        (["--bootstrap", "99", "--lags", "andrews"], "--bootstrap needs an integer --lags"),
         (["--risk-free", "Rf"], "--risk-free column 'Rf'"),
         (["--total-returns"], "--total-returns needs --risk-free"),
         (["--factor-columns", "Mkt-RF,HML"], "--factor-columns not in"),
@@ -309,7 +310,7 @@ def test_report_command_adds_reproducible_bootstrap_results(tmp_path: Path) -> N
                 "--risk-free",
                 "RF",
                 "--bootstrap",
-                "19",
+                "99",
                 "--seed",
                 "3",
                 "-o",
@@ -318,7 +319,7 @@ def test_report_command_adds_reproducible_bootstrap_results(tmp_path: Path) -> N
         )
         texts.append((tmp_path / name).read_text(encoding="utf-8"))
     assert texts[0] == texts[1]
-    assert "Bootstrap" in texts[0] and "bootstrap, 19 draws" in texts[0]
+    assert "Bootstrap" in texts[0] and "bootstrap, 99 draws" in texts[0]
 
 
 def test_report_command_reads_semicolons_with_decimal_points_and_quoted_names(tmp_path: Path) -> None:
@@ -385,7 +386,7 @@ def test_report_command_never_takes_the_first_row_of_returns_for_the_header(
 def test_report_command_refuses_a_negative_seed(tmp_path: Path, capsys) -> None:
     a, b, _ = _clean(tmp_path)
     with pytest.raises(SystemExit):
-        _report(a, b, "--bootstrap", "9", "--seed", "-1")
+        _report(a, b, "--bootstrap", "99", "--seed", "-1")
     assert "--seed must be a non-negative integer" in capsys.readouterr().err
 
 

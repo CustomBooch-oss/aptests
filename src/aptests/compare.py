@@ -19,6 +19,7 @@ from ._common import (
     as_matrix,
     as_panel,
     check_lags,
+    check_lags_below,
     check_regressors,
     check_same_index,
     check_unique,
@@ -398,6 +399,7 @@ def compare_models(
         rf = None if rf is None else rf[keep]
     elif rf is not None:
         as_matrix(rf, "risk_free")
+    check_lags_below(lags, as_panel(assets, "test_assets").shape[0])
     sharpe = []
     for f, label in zip(panels, labels, strict=True):
         x, _ = paired(f, assets, label, "test_assets")

@@ -15,6 +15,12 @@ def check_draws(bootstrap: int) -> None:
         raise TypeError(f"bootstrap must be an integer number of draws, got {type(bootstrap).__name__}")
     if bootstrap < 0:
         raise ValueError("bootstrap must be a non-negative number of draws")
+    if 0 < bootstrap < 99:
+        raise ValueError(
+            f"bootstrap needs at least 99 draws, or 0 for none; got {bootstrap}. With fewer, a test at "
+            "the 1% level can never reject (Davidson and MacKinnon 2000) and bootstrap "
+            "intervals are too short; 999 is a common choice"
+        )
     if bootstrap > 1_000_000:
         raise ValueError("bootstrap is the number of draws, at most 1,000,000; 999 is a common choice")
 

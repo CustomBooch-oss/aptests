@@ -33,9 +33,9 @@ def test_the_bootstraps_that_invert_a_resampled_covariance_refuse_resamples_with
     f = 0.005 + 0.04 * rng.standard_normal((40, 2))
     r = f @ rng.uniform(0.3, 1.5, (2, 30)) + 0.02 * rng.standard_normal((40, 30))
     for run in (
-        lambda: apt.fama_macbeth(r, f, weighting="gls", bootstrap=50, rng=1),
-        lambda: apt.hj_distance(1 + r, f, bootstrap=50, rng=1),
+        lambda: apt.fama_macbeth(r, f, weighting="gls", bootstrap=99, rng=1),
+        lambda: apt.hj_distance(1 + r, f, bootstrap=99, rng=1),
     ):
         with pytest.raises(ValueError, match="too few periods for the bootstrap"):
             run()
-    assert np.all(apt.fama_macbeth(r, f, bootstrap=50, rng=1).std_errors("bootstrap") > 0)
+    assert np.all(apt.fama_macbeth(r, f, bootstrap=99, rng=1).std_errors("bootstrap") > 0)

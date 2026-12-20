@@ -18,6 +18,7 @@ from ._common import (
     Result,
     TestResult,
     _columns,
+    _repeated_periods,
     check_lags,
     check_regressors,
     check_returns,
@@ -316,9 +317,16 @@ def fama_macbeth(
     GLS, the estimated weight matrix), which is the asymptotic variance of Kan, Robotti and Shanken
     (2013) and remains valid when the model does not price the assets exactly.
 
+    With GLS weights, \(W\) inverts a covariance of \(N\) returns estimated from \(T\) periods, and
+    the standard errors are asymptotic: in simulations with 25 test assets and three factors, where the
+    model holds, 95% intervals covered the true premia 85% to 87% of the time at \(T = 30\), 91% to 93%
+    at 40, 94% at 60 and 95% at 120. With \(T\) not several times \(N\), use OLS weights.
+
     ``bootstrap`` re-estimates \(\hat\gamma\) on that many resamples of the periods (returns and
     factors together, in circular blocks of ``lags + 1``), as in Burnside (2011), and adds the
-    ``"bootstrap"`` covariance and percentile intervals to the result.
+    ``"bootstrap"`` covariance and percentile intervals to the result. It needs at least 99 draws:
+    with 9, 19 and 49, 95% intervals covered the true premia 79%, 88% and 93% of the time in
+    simulations (94% with 99); 999 is a common choice.
 
     ``unbalanced=True`` is for test assets that start late, end early or have gaps. Missing returns stay
     missing: each beta comes from the asset's own periods, each period's cross-sectional regression
@@ -331,8 +339,6 @@ def fama_macbeth(
     Fama-MacBeth covariance equal the ordinary ones.
     """
     _bootstrap.check_draws(bootstrap)
-    if bootstrap == 1:
-        raise ValueError("bootstrap standard errors need at least 2 draws")
     if unbalanced:
         if weighting != "ols" or bootstrap:
             raise ValueError("unbalanced=True works with weighting='ols' and without bootstrap")
@@ -362,6 +368,7 @@ def _unbalanced(
     check_values(f, "factors", factors)
     check_size(r, "test_assets", test_assets)
     check_values(r, "test_assets", test_assets)
+    _repeated_periods(f, r, "factors", "test_assets")
     check_regressors(f, "factors", factors)
     present = np.isfinite(r)
     (t, n), k = r.shape, f.shape[1]
@@ -963,8 +970,6 @@ def four_split(
     estimator itself needs.
     """
     _bootstrap.check_draws(bootstrap)
-    if bootstrap == 1:
-        raise ValueError("bootstrap standard errors need at least 2 draws")
     check_lags(lags)
     if isinstance(n_missing, bool) or not isinstance(n_missing, int | np.integer):
         raise TypeError(f"n_missing must be an integer, got {type(n_missing).__name__}")

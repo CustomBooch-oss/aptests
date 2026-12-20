@@ -53,7 +53,7 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
         r, f, np.full(np.shape(f)[1], 0.005), method="gls_lm", factor_means="estimated"
     ),
     "fama_macbeth": lambda r, f: apt.fama_macbeth(r, f),
-    "four_split": lambda r, f: apt.four_split(r, f, bootstrap=9, rng=0).traded_premia_test(),
+    "four_split": lambda r, f: apt.four_split(r, f, bootstrap=99, rng=0).traded_premia_test(),
     "leave_out": lambda r, f: apt.leave_out(r, f).full,  # its other results depend on the order
     "csrt": lambda r, f: apt.csrt(r, f),
     "csrt robust": lambda r, f: apt.csrt(r, f, robust=True),
@@ -229,7 +229,7 @@ def test_results_do_not_depend_on_the_order_of_assets_or_periods(name: str, seed
     "call",
     [
         lambda: apt.fama_macbeth(R, F, lags=1.5),
-        lambda: apt.rank_test(R, F, bootstrap=9.5),
+        lambda: apt.rank_test(R, F, bootstrap=99.5),
         lambda: apt.sharpe_ratio(R, lags=True),
     ],
 )
@@ -309,9 +309,9 @@ def test_as_many_lags_as_periods_are_refused(call: Callable[[int], Any], lags: i
 
 
 def test_a_bootstrap_needs_two_blocks_and_a_possible_number_of_draws() -> None:
-    apt.fama_macbeth(R, F, lags=T // 2 - 1, bootstrap=9)
+    apt.fama_macbeth(R, F, lags=T // 2 - 1, bootstrap=99)
     with pytest.raises(ValueError, match="needs at least two"):
-        apt.fama_macbeth(R, F, lags=T // 2, bootstrap=9)
+        apt.fama_macbeth(R, F, lags=T // 2, bootstrap=99)
     with pytest.raises(ValueError, match="at most 1,000,000"):
         apt.fama_macbeth(R, F, bootstrap=10**12)
 
@@ -356,6 +356,34 @@ def test_infinite_prior_settings_are_refused() -> None:
     for setting in ({"sharpe_multiple": np.inf}, {"k": np.inf}, {"k0": np.inf}):
         with pytest.raises(ValueError, match="must be finite"):
             apt.bayes_alpha_test(R, F, **setting)
+    with pytest.raises(ValueError, match="too large"):
+        apt.bayes_alpha_test(R, F, sharpe_multiple=1e300)
+
+
+def test_premia_and_grid_values_beyond_1e8_are_refused_rather_than_overflowing() -> None:
+    with pytest.raises(ValueError, match="risk_premia must be at most 1e8"):
+        apt.premia_test(R, F, [1e300, 0])
+    with pytest.raises(ValueError, match="grid values must be at most 1e8"):
+        apt.premia_confidence_set(R, F[:, :1], [0.0, 1e300])
+
+
+def test_data_repeated_in_a_single_series_or_an_unbalanced_panel_is_refused() -> None:
+    twice = np.r_[R[:, 0], R[:, 0]]
+    with pytest.raises(ValueError, match="periods 1 to 12 and 121 to 132 have the same values"):
+        apt.sharpe_ratio(twice)
+    with pytest.raises(ValueError, match="same values in every column of returns1 and returns2"):
+        apt.sharpe_test(twice, np.r_[R[:, 1], R[:, 1]])
+    with pytest.raises(ValueError, match="periods 1 and 121 have the same values"):
+        apt.fama_macbeth(np.vstack([R, R]), np.vstack([F, F]), unbalanced=True)
+    coarse = np.round(np.abs(RNG.normal(0, 0.01, 240)), 2)  # a risk-free rate in percent repeats by chance
+    apt.sharpe_ratio(coarse)
+
+
+def test_compare_models_checks_the_values_of_every_model_and_the_risk_free_rate() -> None:
+    with pytest.raises(ValueError, match="factors of 'a' column 0 looks like gross returns"):
+        apt.compare_models(R, {"a": 1 + F})
+    rf = np.r_[np.full(60, 0.9), np.full(60, 1.1)] + 0.05 * RNG.standard_normal(T)  # percent, 1980-81
+    apt.compare_models(100 * R, {"a": 100 * F}, risk_free=rf)
 
 
 def test_a_polars_lazyframe_is_refused_with_the_way_out() -> None:

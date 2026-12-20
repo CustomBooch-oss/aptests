@@ -138,9 +138,9 @@ def _results() -> list[apt.TestResult]:
         *apt.beta_test(r, f, robust=True),
         *apt.beta_test(r, f, null="equal"),
         *apt.beta_test(r, f, null="equal", robust=True),
-        *apt.beta_test(r, f, robust=True, bootstrap=9, rng=0),
+        *apt.beta_test(r, f, robust=True, bootstrap=99, rng=0),
         apt.rank_test(r, f),
-        apt.rank_test(r, f, bootstrap=9, rng=0),
+        apt.rank_test(r, f, bootstrap=99, rng=0),
         apt.premia_test(r, f, [0.005, 0.005]),
         *(
             apt.premia_test(r, f, [0.005, 0.005], method=m)
@@ -148,13 +148,13 @@ def _results() -> list[apt.TestResult]:
         ),
         apt.premia_test(r, f[:, :1], [0.005], method="clr"),
         apt.hj_distance(1 + r, f).test,
-        apt.hj_distance(1 + r, f, bootstrap=9, rng=0).test,
+        apt.hj_distance(1 + r, f, bootstrap=99, rng=0).test,
         apt.sdf_gmm(r, f).test,
         apt.sharpe_test(r[:, 0], r[:, 1]),
         apt.rsquared_value_test(r, f),
         apt.rsquared_value_test(r, f, null="zero"),
         apt.fama_macbeth(r, f).wald_test(),
-        *apt.four_split(r, f, bootstrap=9, rng=0).traded_premia_test(),
+        *apt.four_split(r, f, bootstrap=99, rng=0).traded_premia_test(),
         *apt.traded_premia_test(r, f),
     ]
     return out

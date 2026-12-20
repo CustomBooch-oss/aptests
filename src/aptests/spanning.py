@@ -133,7 +133,11 @@ def grs(
     With ``robust=True`` it is instead the Wald test \(T\hat\alpha'\hat V_\alpha^{-1}\hat\alpha \sim
     \chi^2(N)\), where \(\hat V_\alpha\) is the heteroskedasticity- and (with ``lags``)
     autocorrelation-robust GMM covariance of the OLS intercepts, from the moments
-    \(\varepsilon_t \otimes [1, f_t']'\).
+    \(\varepsilon_t \otimes [1, f_t']'\). Its chi-square limit needs many more periods than test
+    assets, as Ferson and Foerster (1994) found for GMM tests: with \(T = 240\), one factor and
+    independent normal errors, a 5% test rejected a true null 5.0%, 6.9%, 7.7% and 15.6% of the time with
+    1, 5, 10 and 25 test assets, and 6.0%, 9.9%, 14.5% and 51.1% with 4 lags. With many test assets use
+    each asset's robust t-test in ``alphas``, which kept its size.
     """
     check_lags(lags)
     if lags and not robust:
@@ -608,9 +612,11 @@ def fan_liao_yao(
     limit of \(J_{wald}\), one-sided; under sparse alternatives, a few large alphas, \(J_0\) adds the
     power the quadratic test lacks. The test assumes residuals that are not autocorrelated and a
     sparse residual covariance. It needs \(T\) of several hundred: the residual variances are divided
-    by \(T\), as in the paper, which with \(T = 120\) and 300 test assets lifted the size of a 5%
-    test to about a quarter; ``pesaran_yamagata`` corrects for this. At \(T = 500\) the default is
-    conservative (size about 2.5%). The formulas are the paper's; the authors' replication code differs
+    by \(T\), as in the paper. In simulations with independent errors and three factors, a 5% test
+    rejected a true null 47% of the time with \(T = 60\) and 100 test assets, 20% with \(T = 120\),
+    26% with \(T = 120\) and 300 test assets, 14% with \(T = 200\) and 11% with \(T = 300\);
+    ``pesaran_yamagata`` corrects for this. At \(T = 500\) the default is conservative (size about
+    2.5%). The formulas are the paper's; the authors' replication code differs
     (finite-sample corrections and another threshold), as the validation page sets out.
     """
     if thresholding not in ("soft", "hard"):

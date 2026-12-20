@@ -191,7 +191,6 @@ def _columns(source: object, n: int, which: Iterable[int]) -> list[str]:
 MISSING_CODES = (-99.99, -999.0)
 DATE_RANGES = ((1800, 2200), (180001, 220012), (18000101, 22001231))
 ASSET_NAMES = ("test_assets", "returns", "returns1", "returns2", "benchmarks")
-FACTOR_NAMES = ("factors", "factors1", "factors2")
 _GROSS_OK: ContextVar[bool] = ContextVar("aptests_gross_ok", default=False)
 
 
@@ -279,13 +278,16 @@ _REFUSED = {
 def check_values(a: Array, name: str, source: object = None) -> None:
     """Refuse columns that cannot be returns: for test assets (and other return panels) every kind in
     ``column_kinds`` but percent, gross returns aside inside the HJ functions; for factors, which may be
-    non-traded levels, only missing-value codes, dates, row numbers and gross returns."""
+    non-traded levels, only missing-value codes, dates, row numbers and gross returns; for the
+    risk-free rate the first three; for prices nothing."""
     if name in ASSET_NAMES:
         refused = ["coded", "dates", "rows", "prices", "levels"] + ["gross"] * (not _GROSS_OK.get())
-    elif name in FACTOR_NAMES:
-        refused = ["coded", "dates", "rows", "gross"]
-    else:
+    elif name == "prices":
         return
+    elif "risk_free" in name:  # a percent rate near 1 (1979-84) would pass for gross
+        refused = ["coded", "dates", "rows"]
+    else:  # factors under any label
+        refused = ["coded", "dates", "rows", "gross"]
     kinds = column_kinds(a)
     for kind in refused:
         if kinds[kind]:
@@ -312,6 +314,7 @@ def _repeated_periods(a: Array, b: Array, n1: str, n2: str) -> None:
     stacked twice, or copied rows."""
     rows = np.hstack([a, b])
     if rows.shape[1] < 4:
+        _repeated_runs(rows, n1, n2)
         return
     keep = np.flatnonzero(np.nan_to_num(rows, nan=0.0).any(axis=1))
     _, group, counts = np.unique(
@@ -322,8 +325,32 @@ def _repeated_periods(a: Array, b: Array, n1: str, n2: str) -> None:
         first = int(np.flatnonzero(counts[group] > 1)[0])  # the earliest period that repeats
         same = keep[np.flatnonzero(group == group[first])]
         raise ValueError(
-            f"periods {same[0] + 1} and {same[1] + 1} have the same values in every column of {n1} and {n2}; "
+            f"periods {same[0] + 1} and {same[1] + 1} have the same values in every column of {n1}"
+            f"{' and ' * bool(n2)}{n2}; "
             "is the data repeated (stacked twice or rows copied)?"
+        )
+
+
+def _repeated_runs(rows: Array, n1: str, n2: str) -> None:
+    """``_repeated_periods`` for fewer than 4 columns, where one period can repeat by chance: runs of
+    consecutive periods holding at least 12 values, counted only when those values all differ."""
+    w = -(-12 // rows.shape[1])
+    if len(rows) < 2 * w:
+        return
+    runs = np.lib.stride_tricks.sliding_window_view(np.nan_to_num(rows, nan=np.pi), w, axis=0)
+    runs = runs.reshape(len(runs), -1)
+    srt = np.sort(runs, axis=1)
+    keep = np.flatnonzero((np.diff(srt, axis=1) != 0).all(axis=1))
+    if len(keep) < 2:
+        return
+    _, group, counts = np.unique(runs[keep], axis=0, return_inverse=True, return_counts=True)
+    group = group.ravel()
+    if (counts > 1).any():
+        first = int(np.flatnonzero(counts[group] > 1)[0])
+        i, j = keep[np.flatnonzero(group == group[first])][:2]
+        raise ValueError(
+            f"periods {i + 1} to {i + w} and {j + 1} to {j + w} have the same values in every column of {n1}"
+            f"{' and ' * bool(n2)}{n2}; is the data repeated (stacked twice or rows copied)?"
         )
 
 
@@ -345,6 +372,7 @@ def as_matrix(x: ArrayLike, name: str) -> Array:
     """Return ``x`` as a finite 2-D float array with observations in rows (1-D becomes one column)."""
     a = _check_finite(as_panel(x, name), name, x)
     check_values(a, name, x)
+    _repeated_periods(a, a[:, :0], name, "")
     return a
 
 
@@ -473,6 +501,13 @@ def check_lags(lags: Lags) -> None:
         raise TypeError(f"lags must be an integer, 'auto' or 'andrews', got {lags!r}")
     if lags < 0:
         raise ValueError("lags must be non-negative")
+
+
+def check_lags_below(lags: Lags, t: int) -> None:
+    """Refuse an integer ``lags`` of ``t`` periods or more, before a function that reports errors as
+    text runs the tests one by one."""
+    if not isinstance(lags, str) and lags >= t:
+        raise ValueError(f"lags must be less than the number of periods; got lags={lags}, T={t}")
 
 
 def check_level(level: float, name: str = "confidence_level") -> None:

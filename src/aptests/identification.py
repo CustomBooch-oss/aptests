@@ -547,6 +547,8 @@ def premia_test(
         raise ValueError(f"risk_premia needs one premium per factor ({f.shape[1]}); got shape {g.shape}")
     if not np.all(np.isfinite(g)):
         raise ValueError("risk_premia contains NaN or infinite values")
+    if np.abs(g).max() > 1e8:
+        raise ValueError("risk_premia must be at most 1e8 in size, in the units of the factors")
     if method not in _NAMES:
         raise ValueError(f"method must be one of {', '.join(map(repr, _NAMES))}; got {method!r}")
     stat, p, dist, df = _premia(f, r, g, method, lags, factor_means)
@@ -587,6 +589,8 @@ def premia_confidence_set(
     values = as_numbers(grid, "grid").ravel()
     if values.size == 0 or not np.all(np.isfinite(values)):
         raise ValueError("grid must be a non-empty array of finite values")
+    if np.abs(values).max() > 1e8:
+        raise ValueError("grid values must be at most 1e8 in size, in the units of the factor")
     f, r, _ = _premia_inputs(factors, test_assets, intercept, dropna, method)
     if f.shape[1] != 1:
         raise ValueError("premia_confidence_set handles one-factor models; use premia_test for more")

@@ -21,8 +21,10 @@ from ._common import (
     TestResult,
     as_panel,
     check_lags,
+    check_lags_below,
     check_regressors,
     check_same_index,
+    check_values,
     paired,
     with_sample,
 )
@@ -284,10 +286,12 @@ class Evaluation(Result):
         print(self._render("text", color))
 
     def save(self, path: str | os.PathLike[str]) -> None:
-        """Write the report to ``path``: HTML for ``.html``/``.htm``, Markdown for ``.md``, text otherwise."""
+        """Write the report to ``path``: HTML (``.html``, ``.htm``), Markdown (``.md``) or text (``.txt``)."""
         if Path(path).is_dir():
             raise IsADirectoryError(f"{path} is a directory; give a file name such as report.html")
         suffix = Path(path).suffix.lower()
+        if suffix not in {".html", ".htm", ".md", ".txt"}:
+            raise ValueError(f"{path}: use a name ending in .html, .md or .txt")
         text = (
             self.to_html()
             if suffix in {".html", ".htm"}
@@ -312,6 +316,7 @@ def _rate(risk_free: ArrayLike, test_assets: ArrayLike, factors: ArrayLike) -> A
     rf, t = as_panel(risk_free, "risk_free"), as_panel(test_assets, "test_assets").shape[0]
     if rf.size != t or 1 not in rf.shape:
         raise ValueError(f"risk_free must be one rate per period ({t}); got shape {rf.shape}")
+    check_values(rf.reshape(-1, 1), "risk_free", None)
     return rf.reshape(-1, 1)
 
 
@@ -358,6 +363,8 @@ def evaluate(
     """
     check_lags(lags)
     _bootstrap.check_draws(bootstrap)
+    if bootstrap:
+        np.random.default_rng(rng)  # a bad seed raises here, not as a reason in the report
     rf = None
     if risk_free is not None:
         rf = _rate(risk_free, test_assets, factors)
@@ -367,6 +374,7 @@ def evaluate(
             test_assets, factors, rf = _rows(test_assets, known), _rows(factors, known), rf[known]
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors", factors)
+    check_lags_below(lags, f.shape[0])
     if rf is None:
         hj: HJResult | str = "pass risk_free, as it needs gross returns"
     else:

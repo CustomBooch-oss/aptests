@@ -59,7 +59,7 @@ def test_evaluate_notes_when_the_premia_may_not_be_identified_and_when_the_rank_
     assert "may not be identified" not in " ".join(apt.evaluate(r, f).summary().split())
     f, r = _model(300, 25)
     assert "over-rejects with many test assets" in " ".join(apt.evaluate(r, f).summary().split())
-    booted = apt.evaluate(r, f, bootstrap=19, rng=0).summary()
+    booted = apt.evaluate(r, f, bootstrap=99, rng=0).summary()
     assert "over-rejects" not in booted
 
 
@@ -78,7 +78,7 @@ def test_evaluate_keeps_names_passes_the_bootstrap_on_and_checks_missing_values(
     pd = pytest.importorskip("pandas")
     f, r = _model(300, 6)
     factors = pd.DataFrame(f, columns=["mkt", "smb"])
-    ev = apt.evaluate(r, factors, bootstrap=49, rng=1)
+    ev = apt.evaluate(r, factors, bootstrap=99, rng=1)
     assert "Beta test, mkt" in ev.summary()
     assert not isinstance(ev.rank_test, str) and "bootstrap" in ev.rank_test.distribution
     r[0, 0] = np.nan
@@ -110,6 +110,22 @@ def test_evaluate_saves_html_markdown_or_text_by_file_suffix(tmp_path) -> None:
         assert (tmp_path / name).read_text(encoding="utf-8") == text
     with pytest.raises(IsADirectoryError, match="is a directory"):
         ev.save(tmp_path)
+    with pytest.raises(ValueError, match="use a name ending in"):
+        ev.save(tmp_path / "a.pdf")
+
+
+def test_evaluate_and_compare_models_refuse_lags_and_seeds_up_front_rather_than_as_reasons() -> None:
+    f, r = _model(120, 6)
+    for lags in (120, 10**9):
+        with pytest.raises(ValueError, match="lags must be less than the number of periods"):
+            apt.evaluate(r, f, lags=lags)
+        with pytest.raises(ValueError, match="lags must be less than the number of periods"):
+            apt.compare_models(r, {"a": f}, lags=lags)
+    with pytest.raises(ValueError):
+        apt.evaluate(r, f, bootstrap=99, rng=-1)
+    dates = (np.arange(120) // 12 + 2000) * 100 + np.arange(120) % 12 + 1
+    with pytest.raises(ValueError, match=r"risk_free column .* looks like dates"):
+        apt.evaluate(r, f, risk_free=dates)
 
 
 def test_evaluate_uses_the_same_periods_for_every_test_when_the_risk_free_rate_is_missing() -> None:

@@ -32,6 +32,16 @@ Both must cover the same `T` periods, in the same order.
 - Data that cannot be returns is refused with a message saying what it looks like: Kenneth French's missing-value codes (-99.99, -999), date or row-number columns, prices, index levels or cumulative returns among the test assets, gross returns outside the HJ functions, and periods repeated exactly.
 - Decimals (0.01 for 1%) are the safe default; `check_data` points out returns that look like percent or gross returns. The alpha and spanning test statistics do not depend on the units, but risk premia, standard errors and the HJ distance do, so give the test assets and the factors in the same units. The HJ functions take gross returns (1 + r).
 
+Some mistakes look like valid data, so no check can catch them, and the tests then give confident, wrong answers. Check these yourself:
+
+- **Arguments in the wrong order.** Test assets come first, factors second. Swapped, they are still returns.
+- **A panel with periods in columns.** When it has as many columns as rows, the shapes still fit. Periods go in rows.
+- **Total returns with excess-return factors.** The two differ only by the risk-free rate. In a simulation where the model held, `grs` rejected it at p = 3e-15.
+- **Missing values filled with zeros.** A zero is a valid return. Leave them as NaN and pass `dropna=True`, or use `fama_macbeth(..., unbalanced=True)`.
+- **Excess returns given to the spanning tests.** They need total returns (see above). In a simulation, `huberman_kandel` rejected a model that spans the assets at p = 2e-196.
+- **Asymptotic tests in short samples.** The robust joint tests (`grs(robust=True)`, `csrt(robust=True)`, `premia_test` `"ar"`), `fan_liao_yao` and GLS `fama_macbeth` need many more periods than test assets. Their docstrings give the sizes measured in simulations.
+- **Many Newey-West lags.** P-values are too small when `lags` is not small relative to T, even without autocorrelation; see [choosing the lags](guide/fama-macbeth.md#choosing-the-lags).
+
 ## Preparing the data
 
 Three functions take files or panels from different sources to data that the tests accept. They need pandas (`check_data` only when the panels have dates).

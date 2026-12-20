@@ -70,6 +70,14 @@ Newey-West standard errors are too small when the autocorrelation is strong. In 
 
 `"andrews"` fits an autoregression to all the moments of a test, so it needs more periods than moments and raises an error otherwise. No choice of lags repairs a joint test of many assets in a short sample: the robust `grs` still rejected 12% of the time in this design, and 49% with 120 months. Neither `"auto"` nor `"andrews"` works with `bootstrap`, which needs a number: its blocks are `lags + 1` periods long.
 
+Too many lags make p-values too small even without autocorrelation, because the p-values assume that the number of lags is small relative to T (Kiefer and Vogelsang 2005 give critical values for when it is not). With independent residuals and 240 months, a 5% t-test of a true zero alpha rejected this often (1,000 samples):
+
+| `lags` | 0 | 4 | 12 | 24 | 60 | 120 | 239 |
+|---|---|---|---|---|---|---|---|
+| rejected | 5.7% | 6.4% | 7.7% | 9.6% | 14.1% | 22.3% | 35.0% |
+
+The automatic choices grow slowly with T and pick few lags when the autocorrelation is weak. Choose a number by hand only for a known reason, such as overlapping returns over \(h\) periods, which need \(h - 1\).
+
 ## Assets with missing returns: `unbalanced=True`
 
 By default every asset must have a return in every period, and `dropna=True` drops the periods in which any is missing. With stocks, or portfolios that start at different dates, that can leave very little. `unbalanced=True` uses every return there is:

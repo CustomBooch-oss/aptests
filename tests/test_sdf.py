@@ -98,7 +98,7 @@ def test_bootstrap_hj_test_has_roughly_correct_size_and_rejects_a_wrong_sdf() ->
     wrong = apt.hj_distance(r + np.linspace(-0.006, 0.006, 8), f, bootstrap=99, rng=0).test
     assert wrong.pvalue == 1 / 100
     assert wrong.distribution == "block bootstrap, 99 draws"
-    lagged = apt.hj_distance(r, f, lags=2, bootstrap=49, rng=0).test
+    lagged = apt.hj_distance(r, f, lags=2, bootstrap=99, rng=0).test
     assert lagged.statistic == apt.hj_distance(r, f, lags=2).test.statistic
 
 
