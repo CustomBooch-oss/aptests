@@ -314,7 +314,7 @@ def _weights(
     """Each asset's share of the market value in each period (0 where it has no return)."""
     _, v = same_periods(test_assets, market_values, "test_assets", "market_values")
     if rows is not None:
-        v = v[rows]
+        v = v[np.asarray(rows, dtype=int)]
     if v.shape != r.shape:
         raise ValueError(f"market_values must have the shape of test_assets {r.shape}; got {v.shape}")
     v = np.where(present > 0, v, 0.0)
