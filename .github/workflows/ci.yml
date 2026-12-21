@@ -10,12 +10,14 @@ permissions:
 
 jobs:
   test:
+    name: test (${{ matrix.os }}, ${{ matrix.python }}${{ matrix.oldest && ', oldest' || '' }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest]
         python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        oldest: [false]  # so the include below adds a 3.11 job instead of changing the newest-versions one
         include:
           - os: windows-latest
             python: "3.13"

@@ -264,19 +264,34 @@ def test_feng_giglio_xiu_refuses_degenerate_data() -> None:
         apt.feng_giglio_xiu(r[:, :10], g, h, penalty=(1e-12, 1e-12, 1e-12))
 
 
-def test_the_lasso_path_matches_scikit_learns_with_exact_ties_and_a_duplicate_column() -> None:
+def test_the_lasso_path_is_exact_with_exactly_tied_columns() -> None:
+    from scipy.linalg import hadamard
+
+    from aptests.selection import _lars_path, _lasso_at
+
+    x = hadamard(16)[:, 1:5].astype(float)  # orthogonal and centred, with x'x = n: ties bit for bit
+    y = x @ np.array([1.0, 1.0, 1.0, 0.25])
+    alphas, coefs = _lars_path(x, y)
+    grid = alphas[0] * np.logspace(0, -3, 40)
+    z = x.T @ y / len(y)  # with x'x = n the solution soft-thresholds z (scikit-learn's path is wrong here)
+    exact = np.sign(z) * np.maximum(np.abs(z)[None, :] - grid[:, None], 0)
+    np.testing.assert_allclose(_lasso_at(alphas, coefs, grid), exact, atol=1e-12)
+
+
+def test_the_lasso_path_matches_scikit_learns_with_a_duplicate_column() -> None:
     sklearn = pytest.importorskip("sklearn.linear_model")
     from aptests.selection import _lars_path, _lasso_at
 
     rng = np.random.default_rng(0)
-    q = np.linalg.qr(rng.standard_normal((40, 4)))[0]
-    tied = 7 * (q - q.mean(axis=0))  # orthogonal columns with equal correlations with y
     dup = rng.standard_normal((40, 6))
     dup[:, 1] = dup[:, 0]
+    cases = [(dup, dup[:, 0] + rng.standard_normal(40), [1])]
+    rng = np.random.default_rng(1381)  # the copy of a column that leaves the path must not enter in its place
+    x = rng.standard_normal((15, 5))
+    beta, scale = rng.standard_normal(5), rng.choice([0.3, 1.0])
+    cases.append((np.hstack([x, x[:, :1]]), scale * (x @ beta) + rng.standard_normal(15), [5]))
     # scikit-learn's own path can diverge on an exact duplicate, so its reference drops the copy: the
     # LASSO optimum is the same, as splitting a coefficient between equal columns leaves fit and L1 alike
-    cases = [(tied, tied @ np.array([1.0, 1.0, 1.0, 0.3]), [])]
-    cases.append((dup, dup[:, 0] + rng.standard_normal(40), [1]))
     for x, y, copies in cases:
         x, y = x - x.mean(axis=0), y - y.mean()
         xr = np.delete(x, copies, axis=1)

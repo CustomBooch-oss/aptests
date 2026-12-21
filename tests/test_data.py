@@ -324,6 +324,30 @@ def test_read_returns_reads_dates_saved_as_floats_and_refuses_dates_that_could_b
     assert list(apt.read_returns(late).index.month) == [1, 2, 3]
 
 
+def test_read_returns_and_align_read_iso_daily_and_month_start_dates(tmp_path: Path) -> None:
+    daily = pd.bdate_range("2000-01-03", periods=60)
+    starts = pd.date_range("2000-01-01", periods=24, freq="MS")
+    for index in (daily, starts):
+        path = tmp_path / "iso.csv"
+        pd.DataFrame({"a": np.linspace(-1, 1, len(index))}, index=index).to_csv(path)
+        assert apt.read_returns(path).shape == (len(index), 1)
+    starts = pd.DataFrame({"x": [0.1, 0.2, 0.3]}, index=["2000-01-01", "2000-02-01", "2000-03-01"])
+    month_ends = pd.to_datetime(["2000-01-31", "2000-02-29", "2000-03-31"])
+    ends = pd.DataFrame({"y": [0.1, 0.2, 0.3]}, index=month_ends)
+    assert len(apt.align(starts, ends)[0]) == 3
+
+
+def test_read_returns_reads_daily_dates_month_first_or_day_first_as_a_later_day_settles(
+    tmp_path: Path,
+) -> None:
+    us = tmp_path / "us.csv"  # 01/13 can only be month-first
+    us.write_text("date,a\n01/05/2000,1\n01/13/2000,2\n02/01/2000,3\n", encoding="utf-8")
+    assert [(d.month, d.day) for d in apt.read_returns(us).index] == [(1, 5), (1, 13), (2, 1)]
+    uk = tmp_path / "uk.csv"  # 13/02 can only be day-first
+    uk.write_text("date,a\n01/02/2000,1\n13/02/2000,2\n01/03/2000,3\n", encoding="utf-8")
+    assert [(d.month, d.day) for d in apt.read_returns(uk).index] == [(2, 1), (2, 13), (3, 1)]
+
+
 def test_align_matches_years_dated_at_their_start_with_years_dated_at_their_end() -> None:
     years = pd.date_range("2000-01-01", periods=5, freq="YS")
     a = pd.DataFrame({"x": [0.1, 0.2, -0.1, 0.05, 0.0]}, index=years)
