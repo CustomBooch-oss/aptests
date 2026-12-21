@@ -13,6 +13,7 @@ The papers whose methods aptests implements or follows. Each function's docstrin
 - Giglio and Xiu (2021), Asset pricing with omitted factors, *Journal of Political Economy*.
 - Giglio, Xiu and Zhang (2025), Test assets and weak factors, *Journal of Finance*.
 - Lewellen, Nagel and Shanken (2010), A skeptical appraisal of asset pricing tests, *Journal of Financial Economics*.
+- Kozak, Nagel and Santosh (2020), Shrinking the cross-section, *Journal of Financial Economics*.
 - Kan, Robotti and Shanken (2013), Pricing model performance and the two-pass cross-sectional regression methodology, *Journal of Finance*.
 - Burnside (2016), Identification and inference in linear stochastic discount factor models with excess returns, *Journal of Financial Econometrics*.
 - Ruben (1962), Probability content of regions under spherical normal distributions, IV: the distribution of homogeneous and non-homogeneous quadratic functions of normal variables, *Annals of Mathematical Statistics*.

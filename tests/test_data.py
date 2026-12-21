@@ -307,3 +307,100 @@ def test_check_data_tells_missing_codes_dates_and_prices_from_returns_in_percent
     assert "d" in about("index levels")
     assert "e" in about("dates, not returns")
     assert "b" in about("percent, not decimals")
+
+
+def _stock_panel(t: int = 6, n: int = 9, k: int = 2) -> tuple[np.ndarray, np.ndarray]:
+    """Stock returns and characteristics with missing values and tied characteristics."""
+    rng = np.random.default_rng(31)
+    r = 0.01 + 0.1 * rng.standard_normal((t, n))
+    c = rng.integers(0, 4, (t, n, k)).astype(float)  # few values, so many ties
+    r[2, 3] = c[1, 5, 0] = c[4, 0, 1] = np.nan
+    return r, c
+
+
+def test_characteristic_portfolios_follow_the_rank_weights_of_kozak_nagel_and_santosh() -> None:
+    r, c = _stock_panel()
+    from scipy.stats import rankdata
+
+    expected = np.zeros((r.shape[0] - 1, c.shape[2]))
+    for t in range(1, r.shape[0]):
+        for k in range(c.shape[2]):
+            ok = np.isfinite(r[t]) & np.isfinite(c[t - 1, :, k])  # eqs. 31-32, stock by stock
+            rc = rankdata(c[t - 1, ok, k]) / (ok.sum() + 1)
+            z = (rc - rc.mean()) / np.abs(rc - rc.mean()).sum()
+            expected[t - 1, k] = z @ r[t, ok]
+    got = apt.characteristic_portfolios(r, c)
+    np.testing.assert_allclose(got, expected, rtol=1e-12)
+    w = data._rank_weights(c[:-1, :, 0], np.isfinite(r[1:]))
+    np.testing.assert_allclose(np.where(w > 0, w, 0).sum(axis=1), 0.5)  # long half a unit, short half
+    np.testing.assert_allclose(apt.characteristic_portfolios(r + 0.003, c), got, atol=1e-15)
+
+
+def test_long_frames_give_the_portfolios_of_the_arrays_by_date() -> None:
+    r, c = _stock_panel()
+    dates = pd.date_range("2001-01-31", periods=r.shape[0], freq=pd.offsets.MonthEnd())
+    keys = {
+        "date": np.repeat(dates, r.shape[1]),
+        "permno": np.tile(np.arange(100, 100 + r.shape[1]), r.shape[0]),
+    }
+    rets = pd.DataFrame({**keys, "ret": r.ravel()}).dropna().sample(frac=1, random_state=0)  # any order
+    chars = pd.DataFrame({**keys, "size": c[..., 0].ravel(), "value": c[..., 1].ravel()})
+    got = apt.characteristic_portfolios(rets, chars, asset="permno")
+    assert list(got.columns) == ["size", "value"] and list(got.index) == list(dates[1:])
+    np.testing.assert_allclose(got.to_numpy(), apt.characteristic_portfolios(r, c), rtol=1e-12)
+    from_polars = apt.characteristic_portfolios(pl.from_pandas(rets), pl.from_pandas(chars), asset="permno")
+    np.testing.assert_allclose(from_polars.to_numpy(), got.to_numpy(), rtol=1e-12)
+
+
+def test_a_characteristic_nobody_has_gives_a_zero_return_not_a_missing_one() -> None:
+    r, c = _stock_panel()
+    c[2, :, 1] = np.nan
+    c[3, :, 1] = 1.0
+    got = apt.characteristic_portfolios(r, c)
+    assert np.isfinite(got).all() and got[2, 1] == 0 and got[3, 1] == 0
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        ((np.zeros((5, 3)), np.zeros((5, 4, 2))), "periods x stocks x characteristics"),
+        ((np.zeros((1, 3)), np.zeros((1, 3, 2))), "at least two periods"),
+        ((np.full((3, 2), np.nan), np.zeros((3, 2, 1))), "no stock has a return in period 1"),
+        ((np.zeros((3, 2)), np.full((3, 2, 1), np.inf)), "finite"),
+        (
+            (
+                pd.DataFrame({"date": [1], "asset": [1], "a": [0.0], "b": [0.0]}),
+                pd.DataFrame({"date": [1], "asset": [1], "x": [1.0]}),
+            ),
+            "one column besides",
+        ),
+        (
+            (
+                pd.DataFrame({"date": [1], "asset": [1], "ret": [0.0]}),
+                pd.DataFrame({"date": [1], "asset": [1]}),
+            ),
+            "no column besides",
+        ),
+        (
+            (
+                pd.DataFrame({"day": [1], "asset": [1], "ret": [0.0]}),
+                pd.DataFrame({"date": [1], "asset": [1], "x": [1.0]}),
+            ),
+            "returns has no column date",
+        ),
+        (
+            (
+                pd.DataFrame({"date": [1, 1], "asset": [7, 7], "ret": [0.0, 0.1]}),
+                pd.DataFrame({"date": [1], "asset": [1], "x": [1.0]}),
+            ),
+            "asset 7 appears twice",
+        ),
+        (
+            (np.zeros((3, 2)), pd.DataFrame({"date": [1], "asset": [1], "x": [1.0]})),
+            "both as long frames or both as arrays",
+        ),
+    ],
+)
+def test_characteristic_portfolios_refuse_inputs_they_cannot_use(args: tuple, message: str) -> None:
+    with pytest.raises((ValueError, TypeError), match=message):
+        apt.characteristic_portfolios(*args)

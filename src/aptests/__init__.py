@@ -27,7 +27,7 @@ from .compare import (
     rsquared_test,
     sharpe_model_test,
 )
-from .data import DataCheckResult, align, check_data, read_returns
+from .data import DataCheckResult, align, characteristic_portfolios, check_data, read_returns
 from .evaluate import Evaluation, evaluate
 from .identification import (
     PremiaIntervalResult,
@@ -113,6 +113,7 @@ __all__ = [
     "bayes_alpha_test",
     "beta_test",
     "bryzgalova_huang_julliard",
+    "characteristic_portfolios",
     "check_data",
     "compare_models",
     "csrt",

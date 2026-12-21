@@ -59,7 +59,7 @@ A grade describes the evidence, not the method: a C function is not known to be 
 | `harvey_liu` (new in 1.5) | C | each asset's own regression; the null exactly; no code from the authors |
 | `feng_giglio_xiu` (new in 1.5) | C | LASSO path equals scikit-learn's; Theorem 2's standard error by hand; the paper's simulation design |
 
-`evaluate`, `compare_models` and `tests_frame` run and tabulate the functions above. `read_returns`, `align` and `check_data` handle data and are covered by unit tests. `fixed_b=True` p-values come from a simulated limit, checked against more draws and in simulations (C).
+`evaluate`, `compare_models` and `tests_frame` run and tabulate the functions above. `read_returns`, `align`, `characteristic_portfolios` and `check_data` handle data and are covered by unit tests (`characteristic_portfolios` against the weights of Kozak, Nagel and Santosh 2020, eqs. 31-32, computed stock by stock). `fixed_b=True` p-values come from a simulated limit, checked against more draws and in simulations (C).
 
 ## Classical tests
 

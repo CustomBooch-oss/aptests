@@ -14,6 +14,8 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.align
 
+::: aptests.characteristic_portfolios
+
 ::: aptests.check_data
 
 ::: aptests.DataCheckResult

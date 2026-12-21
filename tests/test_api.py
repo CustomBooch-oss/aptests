@@ -31,6 +31,7 @@ DATA = {
     "path",
     "models",
     "controls",
+    "characteristics",
 }
 OPTIONS = {
     "intercept",
@@ -71,6 +72,8 @@ OPTIONS = {
     "spike",
     "prior_inclusion",
     "draws",
+    "date",
+    "asset",
 }
 TAIL = ["lags", "fixed_b", "dropna", "bootstrap", "rng"]
 ABBREVIATIONS = {"df", "cov", "nobs", "pvalue"}

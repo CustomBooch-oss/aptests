@@ -26,7 +26,7 @@ ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --st
   2. `factors` (`benchmarks` in the spanning tests, where any assets can play the role);
   3. any other data the method cannot run without (`risk_premia`, `grid`).
 
-  `align` takes any number of panels, and `read_returns` a `path`. A function of one panel takes `returns`, one of two series takes `returns1, returns2`, a comparison of two models takes `test_assets, factors1, factors2`, and `adjust_pvalues` takes `pvalues`.
+  `align` takes any number of panels, and `read_returns` a `path`. A function of one panel takes `returns`, one of two series takes `returns1, returns2`, a comparison of two models takes `test_assets, factors1, factors2`, `adjust_pvalues` takes `pvalues`, and `characteristic_portfolios` takes `returns, characteristics`.
 - **Everything else is keyword-only**, after `*`, so options can be added or reordered without breaking calls.
 - **Option names are shared**: the same name always means the same thing.
 
@@ -43,6 +43,7 @@ ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --st
   | `dropna` | drop periods with missing values instead of raising | `False` |
   | `bootstrap` | number of bootstrap draws (integer, 0 = no bootstrap) | `0` (`999` in `harvey_liu`, a bootstrap test) |
   | `draws` | length of a Markov chain (Gibbs sampler) | function-specific (`10_000` in `bryzgalova_huang_julliard`) |
+  | `date`, `asset` | the columns of a long frame (one row per stock and date) that hold the date and the stock | `"date"`, `"asset"` |
   | `rng` | an integer seed or a NumPy `Generator` for the bootstrap (SPEC 7, as in scipy) | `None` |
 
 - **Option order**: options specific to the method first, then `lags`, `fixed_b`, `dropna`, `bootstrap`, `rng`.
