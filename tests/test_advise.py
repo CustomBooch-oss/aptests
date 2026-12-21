@@ -42,9 +42,8 @@ def test_autocorrelated_residuals_get_newey_west_and_fixed_b_with_the_llsw_bandw
     assert advice.chosen_lags == "auto" and "residual autocorrelation: significant" in advice.summary()
     assert options["alphas"] == {"lags": "llsw"}
     assert options["grs"] == {"robust": True, "lags": "llsw", "fixed_b": True}
-    assert options["beta_test"] == {"robust": True, "lags": "auto"} and options["fama_macbeth"] == {
-        "lags": "auto"
-    }
+    assert options["beta_test"] == {"robust": True, "lags": "auto", "bootstrap": 199, "rng": 0}
+    assert options["fama_macbeth"] == {"lags": "auto"}
 
 
 def test_a_useless_factor_brings_the_rank_test_and_a_missing_one_the_omitted_factor_checks() -> None:
@@ -102,6 +101,17 @@ def test_weak_factors_are_named_as_the_caller_named_them() -> None:
     r, f = _panel(useless=True)
     frame = pd.DataFrame(f, columns=["mkt", "smb", "noise"])
     assert apt.advise(r, frame).findings[-1].endswith(": noise")
+
+
+def test_a_useless_factor_is_found_when_factors_and_residuals_are_autocorrelated() -> None:
+    rng = np.random.default_rng(0)  # 25 assets: the chi-square Wald test found betas here 82% of the time
+    e, g = rng.standard_normal((400, 25)), rng.standard_normal((400, 2))
+    for i in range(1, 400):
+        e[i] += 0.5 * e[i - 1]
+        g[i] += 0.5 * g[i - 1]
+    r = 0.04 * g[:, :1] @ rng.uniform(0.5, 1.5, (1, 25)) + 0.02 * e
+    advice = apt.advise(r, 0.04 * g)
+    assert "(beta_test p > 0.05): factor_1" in advice.summary() and "rank_test" in _functions(advice)
 
 
 def test_one_test_asset_gets_advice_without_the_cross_sectional_dependence_check() -> None:

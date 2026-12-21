@@ -90,7 +90,9 @@ def advise(
       ``lags="auto"`` and the alpha t-tests ``lags="llsw"`` (read them with ``pvalues(fixed_b=True)``),
       as Lazarus, Lewis, Stock and Watson (2018) recommend (5.9% size with AR(1) residuals of 0.5 on the
       validation page), and the i.i.d. tests are flagged.
-    - **Useless factors**: ``beta_test`` for each factor. A factor without significant betas has no
+    - **Useless factors**: ``beta_test`` for each factor (with autocorrelation robust, with 199 wild
+      bootstrap draws, as its chi-square p-values over-reject with many assets; still about 25% at the
+      5% level with N = 25 and T = 120). A factor without significant betas has no
       identified premium (Kan and Zhang 1999): ``rank_test`` is added and, with one factor,
       ``premia_interval``, which stays valid when betas are weak.
     - **Correlated residuals**: ``pesaran_cd``. If significant, a factor is likely missing:
@@ -180,7 +182,10 @@ def advise(
         findings.append(f"beta_test needs T > N + K + 1 ({t} <= {n + k + 1}): the betas are not checked")
         weak: list[str] = []
     else:
-        betas = beta_test(r, f, robust=auto, lags=lags)
+        # with autocorrelation the chi-square Wald over-rejects badly with many assets (77% at N = 25,
+        # T = 400, AR(0.5)); the wild bootstrap of the same statistic stays near 8%
+        wild: dict[str, Any] = {"bootstrap": 199, "rng": 0} if auto else {}
+        betas = beta_test(r, f, robust=auto, lags=lags, **wild)
         weak = [
             name for name, b in zip(column_names(factors, k, "factor"), betas, strict=True) if b.pvalue > 0.05
         ]
@@ -190,7 +195,7 @@ def advise(
         recs.append(
             Recommendation(
                 "beta_test",
-                {"robust": True, **nw} if auto else dict(nw),
+                {"robust": True, **nw, **wild} if auto else dict(nw),
                 "does each factor have betas? A useless factor's premium is not identified "
                 "(Kan and Zhang 1999)",
             )
