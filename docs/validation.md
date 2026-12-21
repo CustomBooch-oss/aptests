@@ -258,6 +258,21 @@ The test assumes that the errors are only weakly correlated. A correlation commo
 
     The misspecified model has an HJ distance of 0.63. With the misspecification-robust t-statistics the paper's f4 survives 0.8% to 0.9% of the time. `scripts/validation.py` (`gkr_selection`) produces the figures.
 
+- **Harvey-Liu selection.** The intercepts and standard errors in `harvey_liu` equal each asset's own least-squares regression to `1e-14` and `1e-10`, with and without missing returns, and a candidate replaced by the paper's pseudo-factor has a statistic of 0 to `1e-12`. With missing returns (`unbalanced=True`) the pseudo-factor is built for each asset over its own periods. Bootstrap draws are reproducible with `rng`, and the multiple-test p-value is never below the single one. No code from the authors is available.
+
+    ### Simulation: `harvey_liu`
+
+    25 assets priced by a market factor (the baseline), T = 240, three candidates, 199 draws, 10,000 samples, at 5% (`harvey_liu_rates`):
+
+    | Candidates | Any selected | Single test of the first | First selected |
+    |---|---|---|---|
+    | useless, mean 0 | 2.7% | 3.0% | 0.9% |
+    | useless, mean 0.5% a month | 20.5% | 14.0% | 6.9% |
+    | first priced (0.4% a month), others useless | 58.4% | 58.4% | 58.4% |
+    | useless, mean 0, 20% of returns missing | 2.8% | 2.7% | 0.8% |
+
+    The test is conservative when the useless candidates have mean 0, as in the paper's own size checks, and rejects too often when their means are far from 0: the null replaces each candidate by its demeaned part, which leaves out how the noise in each asset's loading on the candidate, times the candidate's mean, spreads the intercepts. Factors such as long-short portfolios with a positive mean that price nothing are therefore selected more often than the nominal level.
+
 ## Numerical stability and provenance
 
 - **Stress tests.** Every public function was run with warnings and floating-point errors raised on returns and factors scaled by 1e-8 to 1e8 (statistics, p-values and t-statistics unchanged to 1e-7 where the test is scale-free), on factors shifted by up to 1e6 (tests that depend only on the betas unchanged to 1e-6), on factor pairs (f1, f1 + e z), which span the same space as (f1, z) (tests invariant to recombining the factors matched the (f1, z) values to 1e-3 until they refused the data as nearly collinear), on test assets spanned by the factors up to noise of 1e-14, at the shortest sample each function accepts, and on float32, integer and polars inputs. Each call either returned finite results or raised a `ValueError`. tests/test_common.py, tests/test_identification.py and tests/test_sdf.py keep the cases that found the three fixes in the 1.1 changelog.

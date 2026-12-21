@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 import aptests as apt
-from aptests.selection import _intercepts
+from aptests.selection import _intercepts, _null_shift
 
 T, N = 240, 20
 
@@ -46,6 +46,16 @@ def test_a_candidate_with_no_alpha_on_the_selected_factors_has_a_statistic_of_ze
     pseudo = f[:, 1] - np.linalg.lstsq(x, f[:, 1], rcond=None)[0][0]  # the null of Harvey and Liu
     res = apt.harvey_liu(r, np.column_stack([f[:, 0], pseudo]), baseline=[0], bootstrap=99, rng=0)
     assert res.steps[0]["factor_1"] == pytest.approx(0.0, abs=1e-12)
+
+
+@pytest.mark.parametrize("missing", [0.0, 0.25])
+def test_the_null_leaves_every_assets_intercept_unchanged_over_its_own_periods(missing: float) -> None:
+    r, f = _panel(4, missing=missing)
+    present = np.isfinite(r).astype(float)
+    y, ok = np.where(present > 0, r, 0.0), np.ones(N, bool)
+    shift = _null_shift(present, f[:, :1], f[:, 1:])
+    a, _, plus, _ = _intercepts(y, present, f[:, :1], f[:, 1:], ok, shift)
+    np.testing.assert_allclose(plus, np.repeat(a[:, None], 2, axis=1), atol=1e-13)
 
 
 def test_a_priced_factor_is_selected_first_and_useless_factors_are_not() -> None:

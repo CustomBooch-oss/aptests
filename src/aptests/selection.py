@@ -199,6 +199,11 @@ def harvey_liu(
     individual stocks: each asset's regressions use the periods where it has a return, and an asset
     enters a sample's statistic (the data's or a draw's) when it has at least four more different
     periods than the augmented model has coefficients.
+
+    The test is conservative when useless candidates have mean 0 but rejects too often when their
+    means are far from 0, since the null removes the mean: with three useless candidates of mean
+    0.5% a month (sd 3%), 25 assets and T = 240, one was selected 20.5% of the time at the 5% level
+    (2.7% with mean 0; validation page).
     """
     check_level(confidence_level)
     _bootstrap.check_draws(bootstrap)

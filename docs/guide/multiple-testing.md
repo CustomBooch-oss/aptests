@@ -64,6 +64,7 @@ print(res.to_frame().round(3))
 - `method="median"` uses medians of the scaled intercepts, which the paper prefers with individual stocks; `market_values` (periods by assets) weights the assets by size.
 - `unbalanced=True` takes individual stocks that enter and leave the sample. The null is then imposed asset by asset, so that the pseudo-factor leaves each asset's intercept unchanged over its own periods.
 - `lags` resamples blocks of `lags + 1` periods, the paper's robustness check for autocorrelated returns.
+- The test keeps its size for useless candidates with mean 0 (2.7% at 5% in the validation design) but not for useless candidates whose means are far from 0: with means of 0.5% a month one was selected 20.5% of the time. The null replaces each candidate by its demeaned part, which leaves out the spread that a candidate's mean, times the noise in each asset's loading on it, adds to the intercepts. Treat a selected factor with a large mean and little else to recommend it with that in mind.
 
 ## A new factor against the zoo: `feng_giglio_xiu`
 
