@@ -190,7 +190,7 @@ def beta_test(
     _check(t, k, n, "beta_test", null == "equal")
     check_regressors(f, "factors", factors)
     if null == "equal":  # the test runs on the differences, so they must not be spanned
-        given = [c.removeprefix("_") for c in column_names(test_assets, n + 1, "")]
+        given = [c[1:] if c == f"_{i}" else c for i, c in enumerate(column_names(test_assets, n + 1, ""))]
         pairs = SimpleNamespace(columns=[f"{given[0]} - {c}" for c in given[1:]])
         check_assets(f, r, "differences of test_assets", "factors", pairs)
     else:

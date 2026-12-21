@@ -205,14 +205,18 @@ def advise(
                     "the premium's confidence set stays valid when the betas are weak",
                 )
             )
-    recs.append(
-        Recommendation(
-            "fama_macbeth",
-            dict(nw),
-            "risk premia; report the misspecification-robust standard errors (Kan, Robotti and Shanken 2013)",
+    if n <= k:
+        findings.append(f"fama_macbeth and traded_premia_test need more test assets than factors (N = {n})")
+    else:
+        recs.append(
+            Recommendation(
+                "fama_macbeth",
+                dict(nw),
+                "risk premia; report the misspecification-robust standard errors "
+                "(Kan, Robotti and Shanken 2013)",
+            )
         )
-    )
-    if traded:
+    if traded and n > k:
         recs.append(
             Recommendation(
                 "traded_premia_test",

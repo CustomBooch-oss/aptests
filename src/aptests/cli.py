@@ -161,7 +161,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     assets = assets * scale
     values = np.abs(assets.to_numpy())
     typical = float(np.nanmedian(values)) if np.isfinite(values).any() else 0.0
-    if typical > 0.2:
+    if typical > 0.2 and args.command == "report":  # the report gives alphas in percent of decimals
+        fail(
+            f"the median absolute test-asset return is {typical:.3g} per period, so the files look like "
+            "percent: pass --percent"
+        )
+    elif typical > 0.2:
         print(
             f"aptests: warning: the median absolute test-asset return is {typical:.3g} per period; "
             "if the files are in percent, pass --percent",

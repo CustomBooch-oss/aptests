@@ -348,6 +348,10 @@ def _lars_path(x: Array, y: Array) -> tuple[Array, Array]:
     inv = np.zeros((0, 0))  # inverse Gram of the active columns
     excluded: set[int] = set()  # combinations of the active columns, which cannot enter
     dropped = -1
+    norms = np.sqrt((x * x).sum(axis=0))
+
+    def copy_of_dropped(j: int) -> bool:  # it would enter in the place of the column that just left
+        return dropped >= 0 and abs(x[:, j] @ x[:, dropped]) >= (1 - 1e-12) * norms[j] * norms[dropped]
 
     def add(j: int) -> bool:  # the inverse Gram with column j, by the partitioned inverse
         nonlocal inv
@@ -371,7 +375,8 @@ def _lars_path(x: Array, y: Array) -> tuple[Array, Array]:
         for j in np.flatnonzero(
             np.abs(corr) >= c * (1 - 1e-10)
         ):  # columns tied with the active ones enter together
-            if j not in active and j not in excluded and dropped < 0 and len(active) < min(n - 1, p):
+            free = j not in active and j not in excluded and j != dropped and not copy_of_dropped(int(j))
+            if free and len(active) < min(n - 1, p):
                 add(int(j))
         signs = np.sign(corr[active])
         g1 = signs * (inv @ signs)

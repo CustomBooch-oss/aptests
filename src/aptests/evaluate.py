@@ -383,8 +383,9 @@ def evaluate(
 ) -> Evaluation:
     """Run the standard checks of a factor model on a set of test assets, and report them together.
 
-    ``test_assets`` and ``factors`` are excess returns (non-traded factors work, but then the alpha
-    tests do not test the model). The report holds:
+    ``test_assets`` and ``factors`` are excess returns in decimals (non-traded factors work, but then
+    the alpha tests do not test the model); test assets and a risk-free rate in percent are refused,
+    as the report gives alphas in percent and adds 1 for gross returns. The report holds:
 
     - ``alphas``: each test asset's alpha, with the Fama and French (2015) summary statistics;
     - alpha tests: ``grs``, ``pesaran_yamagata``, ``csrt`` and ``bayes_alpha_test`` with its default prior;
@@ -447,6 +448,13 @@ def evaluate(
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors", factors)
     check_lags_below(lags, f.shape[0])
+    for x, name in ((r, "test_assets"), (rf, "risk_free")):
+        columns = [] if x is None else [c[np.isfinite(c)] for c in x.T]
+        if any(c.size and np.median(np.abs(c)) > 0.2 for c in columns):  # column_kinds' percent rule
+            raise ValueError(
+                f"{name} look like returns in percent (a typical value above 0.2); evaluate needs decimals, "
+                "as it reports alphas in percent and adds 1 for gross returns: divide by 100"
+            )
     if rf is None:
         hj: HJResult | str = "pass risk_free, as it needs gross returns"
     else:

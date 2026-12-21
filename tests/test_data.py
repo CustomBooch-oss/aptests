@@ -447,6 +447,10 @@ def test_read_returns_reads_daily_dates_month_first_or_day_first_as_a_later_day_
     uk = tmp_path / "uk.csv"  # 13/02 can only be day-first
     uk.write_text("date,a\n01/02/2000,1\n13/02/2000,2\n01/03/2000,3\n", encoding="utf-8")
     assert [(d.month, d.day) for d in apt.read_returns(uk).index] == [(2, 1), (2, 13), (3, 1)]
+    mixed = tmp_path / "mixed.csv"  # one row in another format does not switch the check off
+    mixed.write_text("date,a\nJan 2000,1\n05/02/2000,2\n06/02/2000,3\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="read differently day-first and month-first"):
+        apt.read_returns(mixed)
 
 
 def test_align_matches_years_dated_at_their_start_with_years_dated_at_their_end() -> None:

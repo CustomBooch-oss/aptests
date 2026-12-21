@@ -182,6 +182,9 @@ def test_values_too_large_or_too_small_for_floating_point_are_refused(name: str)
     if name in SPANNING:  # benchmarks and test assets are returns, so in the same units
         with pytest.raises(ValueError, match="different units"):
             CALLS[name](R * 1e-7, F)
+    elif name == "evaluate":  # its report takes returns in decimals, which 1e6 * r is not
+        with pytest.raises(ValueError, match="look like returns in percent"):
+            CALLS[name](R * 1e6, F * 1e-7)
     elif name.startswith("hj_"):  # these take gross returns, 1 + r, which 1e6 * r is not
         with pytest.raises(ValueError, match="does not look like gross returns"):
             CALLS[name](R * 1e6, F * 1e-7)

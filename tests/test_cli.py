@@ -57,6 +57,7 @@ def test_report_command_writes_the_format_the_file_name_asks_for(tmp_path: Path)
         main(
             [
                 "report",
+                "--percent",
                 str(a),
                 str(b),
                 "--factor-columns",
@@ -109,9 +110,9 @@ def test_report_command_reports_unreadable_files_disjoint_dates_and_bad_data(tmp
     assets.iloc[3, 0] = np.nan
     assets.to_csv(a)
     with pytest.raises(SystemExit):
-        main(["report", str(a), str(b), "--risk-free", "RF"])
+        main(["report", str(a), str(b), "--risk-free", "RF", "--percent"])
     assert "dropna" in capsys.readouterr().err
-    assert main(["report", str(a), str(b), "--risk-free", "RF", "--dropna", "--no-color"]) == 0
+    assert main(["report", str(a), str(b), "--risk-free", "RF", "--percent", "--dropna", "--no-color"]) == 0
 
 
 def test_report_command_explains_that_it_needs_pandas(tmp_path: Path, capsys, monkeypatch) -> None:
@@ -246,8 +247,11 @@ def test_report_command_refuses_a_file_without_a_table(tmp_path: Path, capsys) -
 
 def test_report_command_warns_when_the_units_look_wrong(tmp_path: Path, capsys) -> None:
     a, b, _ = _clean(tmp_path)
-    _run(["report", str(a), str(b), "--risk-free", "RF", "--total-returns", "--no-color"])
-    assert "pass --percent" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        _run(["report", str(a), str(b), "--risk-free", "RF", "--total-returns", "--no-color"])
+    assert "look like percent: pass --percent" in capsys.readouterr().err
+    _run(["check", str(a), str(b), "--risk-free", "RF", "--total-returns"])
+    assert "if the files are in percent, pass --percent" in capsys.readouterr().err
     decimals = tmp_path / "decimals.csv"
     (pd.read_csv(a, index_col=0) / 100).to_csv(decimals)
     _run(["report", str(decimals), str(b), "--percent", "--no-color", "--factor-columns", "Mkt-RF,SMB"])
@@ -305,6 +309,7 @@ def test_report_command_adds_reproducible_bootstrap_results(tmp_path: Path) -> N
         main(
             [
                 "report",
+                "--percent",
                 str(a),
                 str(b),
                 "--risk-free",

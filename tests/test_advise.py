@@ -108,6 +108,9 @@ def test_one_test_asset_gets_advice_without_the_cross_sectional_dependence_check
     r, f = _panel()
     advice = apt.advise(r[:, :1], f)
     assert "not checked, it needs 2 test assets" in advice.summary() and "alphas" in _functions(advice)
+    assert "fama_macbeth" not in _functions(advice)
+    assert "need more test assets than factors" in advice.summary()
+    assert all(not isinstance(result, str) for result in advice.run().values())
 
 
 def test_a_constant_test_asset_and_a_flag_given_as_text_are_refused() -> None:
