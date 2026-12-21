@@ -138,6 +138,10 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.SDFResult
 
+::: aptests.kozak_nagel_santosh
+
+::: aptests.KozakNagelSantoshResult
+
 ::: aptests.weighted_chi2_sf
 
 ## Sharpe ratios

@@ -171,6 +171,7 @@ def _all_results() -> list:
         apt.evaluate(r, f),
         apt.hj_factor_selection(1 + r, f),
         apt.hj_distance(1 + r, f),
+        apt.kozak_nagel_santosh(r),
         apt.residual_factor_check(r, f),
         apt.fan_liao_yao(r, f),
         apt.four_split(r, f),

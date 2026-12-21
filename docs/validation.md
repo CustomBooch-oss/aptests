@@ -58,6 +58,7 @@ A grade describes the evidence, not the method: a C function is not known to be 
 | `omitted_factor_check` | C | the portfolios by hand |
 | `harvey_liu` (new in 1.5) | C | each asset's own regression; the null exactly; no code from the authors |
 | `feng_giglio_xiu` (new in 1.5) | C | LASSO path equals scikit-learn's; Theorem 2's standard error by hand; the paper's simulation design |
+| `kozak_nagel_santosh` (new in 2.0) | C | the gradients of the paper's objectives; the sparse estimator equals scikit-learn's elastic net; cross-validation by hand; simulations of the paper's prior |
 
 `evaluate`, `compare_models` and `tests_frame` run and tabulate the functions above. `read_returns`, `align`, `characteristic_portfolios` and `check_data` handle data and are covered by unit tests (`characteristic_portfolios` against the weights of Kozak, Nagel and Santosh 2020, eqs. 31-32, computed stock by stock). `fixed_b=True` p-values come from a simulated limit, checked against more draws and in simulations (C).
 
@@ -80,6 +81,15 @@ A grade describes the evidence, not the method: a C function is not known to be 
     | 600 | 1 | 0.619 | 0.500 | 85.8% | 49.9% | 0.0% |
 
     A useless factor keeps its prior probability of 1/2, and its price of risk is shrunk to zero: its interval never excluded zero. Read the probabilities against the prior, not against 1/2.
+- **Shrinkage SDF.** `kozak_nagel_santosh` was checked against the paper's formulas: its L2 coefficients zero the gradients of both penalised objectives (eqs. 26 and 27) to `1e-10`, its sparse coefficients equal scikit-learn's `ElasticNet` at the same L1 and L2 penalties to `1e-8`, and its cross-validated R-squared equals a by-hand loop over the blocks (eq. 30). No code from the authors was run (theirs is MATLAB). In simulations (`kns_shrinkage_rates`, 10,000 samples), 25 portfolios with decaying principal-component variances have SDF coefficients drawn from the paper's prior with root expected maximum squared Sharpe ratio \(\kappa\) per period. The out-of-sample R-squared of the means, scored on the population moments, was:
+
+    | T | true \(\kappa\) | \(\kappa\) by 3-fold cross-validation | true \(\kappa\) given | no shrinkage | median chosen / true \(\kappa\) |
+    |---|---|---|---|---|---|
+    | 240 | 0.3 | 0.520 | 0.580 | 0.057 | 0.56 |
+    | 600 | 0.3 | 0.725 | 0.793 | 0.694 | 0.61 |
+    | 600 | 0.1 | 0.082 | 0.126 | -1.607 | 0.50 |
+
+    Shrinkage helps most when the sample is short or the Sharpe ratios small; at T = 600 and \(\kappa = 0.3\) the gain over no shrinkage is 0.031 (standard error 0.004). Cross-validation on three consecutive blocks chooses about half the true \(\kappa\), so it shrinks somewhat more than the prior would, at a cost of 0.04 to 0.07 in R-squared.
 - **Sharpe ratios.** With `lags=0`, `sharpe_test` equals R's PeerPerformance 2.4.1 `sharpeTesting(x, y, control = list(hac = FALSE, ttype = 1))` up to its `T - 1` divisor (to `1e-12`). The standard error of `sharpe_ratio` matches the textbook `sqrt((1 + SR^2/2) / T)` for normal returns, the 95% interval covers the true ratio 92% to 98% of the time for t(5) returns, and `sharpe_test` keeps its size for correlated fat-tailed series with equal ratios.
 - **Multiple testing.** `adjust_pvalues` matches statsmodels' `multipletests` (Bonferroni, Holm, `fdr_bh`, `fdr_by`) to `1e-12`.
 
@@ -150,14 +160,14 @@ With strong autocorrelation only `"andrews"` comes near 5% for a single alpha. T
 
 Five assets, one traded factor, T = 240, 10,000 samples, rejection rates at 5% of the alpha t-tests (average over the assets) and of `grs(robust=True)`, with the usual p-values and with `fixed_b=True` (`fixed_b_rates`):
 
-| `lags` | 0 | 4 | 12 | 24 | 60 | 120 | `"auto"` | GRS 4 | GRS 24 |
-|---|---|---|---|---|---|---|---|---|---|
-| independent, usual | 5.1% | 5.6% | 6.5% | 8.1% | 13.1% | 21.0% | 5.7% | 8.2% | 26.1% |
-| independent, fixed-b | 5.0% | 5.0% | 4.9% | 4.9% | 4.8% | 4.8% | 5.0% | 5.0% | 5.1% |
-| AR(1) 0.5, usual | 26.0% | 10.1% | 8.4% | 9.4% | 14.0% | 21.9% | 9.1% | 22.3% | 32.1% |
-| AR(1) 0.5, fixed-b | 25.8% | 9.3% | 6.4% | 5.7% | 5.4% | 5.3% | 7.9% | 16.1% | 8.3% |
-| power (alphas 0.3%), usual | 58.7% | 38.0% | 33.6% | 34.5% | 40.6% | 49.8% | 35.6% | 83.2% | 85.0% |
-| power (alphas 0.3%), fixed-b | 58.3% | 36.2% | 29.0% | 26.3% | 22.8% | 20.8% | 32.9% | 77.6% | 52.2% |
+| `lags` | 0 | 4 | 12 | 24 | 60 | 120 | `"auto"` | `"llsw"` (19) | GRS 4 | GRS 24 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| independent, usual | 5.1% | 5.6% | 6.5% | 8.1% | 13.1% | 21.0% | 5.7% | 7.4% | 8.2% | 26.1% |
+| independent, fixed-b | 5.0% | 5.0% | 4.9% | 4.9% | 4.8% | 4.8% | 5.0% | 4.9% | 5.0% | 5.1% |
+| AR(1) 0.5, usual | 26.0% | 10.1% | 8.4% | 9.4% | 14.0% | 21.9% | 9.1% | 8.8% | 22.3% | 32.1% |
+| AR(1) 0.5, fixed-b | 25.8% | 9.3% | 6.4% | 5.7% | 5.4% | 5.3% | 7.9% | 5.9% | 16.1% | 8.3% |
+| power (alphas 0.3%), usual | 58.7% | 38.0% | 33.6% | 34.5% | 40.6% | 49.8% | 35.6% | 33.8% | 83.2% | 85.0% |
+| power (alphas 0.3%), fixed-b | 58.3% | 36.2% | 29.0% | 26.3% | 22.8% | 20.8% | 32.9% | 27.1% | 77.6% | 52.2% |
 
 In the AR(1) design the factor has autocorrelation 0.3. Fixed-b corrects for many lags, not for too few. The fixed-b distribution is drawn once per number of restrictions and bandwidth, 10,000 draws of a Brownian bridge on a grid of \(\min(T, 1000)\) points, keeping the 200 largest eigenvalues of the Bartlett matrix and the rest through their sum. Against draws from all 1,000, the 5% critical values from the 200 give p-values of 0.0498 to 0.0503 for one and five restrictions and 0.0512 to 0.0515 for 25, at bandwidths from 2% to 100% of T (`fixed_b_truncation`).
 

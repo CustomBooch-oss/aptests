@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Any, Literal
+from typing import Any, ClassVar, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -16,14 +16,18 @@ from ._common import (
     Lags,
     Result,
     TestResult,
+    _check_finite,
     _columns,
     as_matrix,
     as_numbers,
+    as_panel,
+    check_flag,
     check_lags,
     check_level,
     check_order,
     check_regressors,
     check_returns,
+    check_values,
     column_names,
     paired,
     pandas_module,
@@ -35,9 +39,11 @@ from .two_pass import _long_run
 __all__ = [
     "FactorSelectionResult",
     "HJResult",
+    "KozakNagelSantoshResult",
     "SDFResult",
     "hj_distance",
     "hj_factor_selection",
+    "kozak_nagel_santosh",
     "sdf_gmm",
     "weighted_chi2_sf",
 ]
@@ -513,4 +519,203 @@ def sdf_gmm(
         (["alpha"] if intercept else []) + names,
         cov,
         column_names(test_assets, n, "asset"),
+    )
+
+
+_KAPPAS = np.logspace(-3, 1, 100)  # root expected maximum squared Sharpe ratios per period tried
+
+
+@dataclass(frozen=True, eq=False)
+class KozakNagelSantoshResult(Estimates):
+    r"""The shrinkage SDF of ``kozak_nagel_santosh``.
+
+    ``coefficients`` are the SDF coefficients \(b\) of the portfolios (of their principal components,
+    named ``PC1``, ``PC2``, ... in order of variance, with ``pcs=True``), so that the SDF is
+    \(M_t = 1 - b'(F_t - \bar F)\); ``sdf`` holds it, one value per period. ``kappa`` is the root
+    expected maximum squared Sharpe ratio per period of the prior, the L2 penalty
+    \(\gamma = \operatorname{tr}\Sigma / (\kappa^2 T)\) its translation. ``kappa_grid`` holds the values
+    tried and ``cross_validated_rsquared`` their cross-validated out-of-sample R-squared (both ``None``
+    when ``kappa`` was given as one number); ``rsquared`` is the in-sample cross-sectional R-squared of
+    the means. ``n_factors`` is the number of nonzero coefficients asked for (``None``: L2 penalty
+    alone). ``cov`` holds the posterior covariance of the coefficients, \((\Sigma + \gamma I)^{-1}/T\),
+    under ``"posterior"``, with the L2 penalty alone; the sparse estimator
+    has none.
+    """
+
+    names: list[str]
+    coefficients: Array
+    cov: dict[str, Array]
+    sdf: Array
+    kappa: float
+    gamma: float
+    n_factors: int | None
+    kappa_grid: Array | None
+    cross_validated_rsquared: Array | None
+    rsquared: float
+    nobs: int | None = None
+    n_dropped: int = 0
+    _label: ClassVar[str] = "coefficients"
+
+    def _estimates(self) -> Array:
+        return self.coefficients
+
+    def _kind(self, kind: str | None) -> str:
+        if not self.cov:
+            raise ValueError(
+                "the sparse estimator (n_factors) has no standard errors; they need n_factors=None"
+            )
+        return super()._kind(kind)
+
+    def summary(self) -> str:
+        """A text summary: the penalty, the R-squared and the nonzero coefficients."""
+        sparse = f", {self.n_factors} nonzero coefficients" if self.n_factors is not None else ""
+        lines = [
+            f"Kozak-Nagel-Santosh shrinkage SDF, T = {self._periods()}{sparse}",
+            f"kappa = {self.kappa:.4g} (gamma = {self.gamma:.4g}), in-sample R2 = {self.rsquared:.3f}"
+            + (
+                f", cross-validated R2 = {np.max(self.cross_validated_rsquared):.3f}"
+                if self.cross_validated_rsquared is not None
+                else ""
+            ),
+        ]
+        width = max(8, *map(len, self.names))
+        se = self.std_errors() if self.cov else None
+        lines.append(f"{'name':<{width}}  coefficient" + "  std. error" * (se is not None))
+        for i, (name, b) in enumerate(zip(self.names, self.coefficients, strict=True)):
+            if b != 0:
+                lines.append(f"{name:<{width}}  {b:11.4f}" + (f"  {se[i]:10.4f}" if se is not None else ""))
+        return "\n".join(lines)
+
+
+def _moments(x: Array) -> tuple[Array, Array]:
+    return x.mean(axis=0), np.cov(x, rowvar=False).reshape(x.shape[1], x.shape[1])
+
+
+def _kns_fit(mu: Array, sigma: Array, gamma: float, n_factors: int | None) -> Array:
+    """Eq. 22 of Kozak, Nagel and Santosh (2020) or, with ``n_factors``, eq. 28 at the L1 penalty
+    where that many coefficients are nonzero: a LASSO on Sigma^(1/2) and Sigma^(-1/2) mu, stacked on
+    sqrt(gamma) I and zeros for the L2 penalty (Zou and Hastie 2005), solved by LARS."""
+    h = len(mu)
+    if n_factors is None:
+        out: Array = np.linalg.solve(sigma + gamma * np.eye(h), mu)
+        return out
+    from .selection import _lars_path
+
+    d, q = np.linalg.eigh(sigma)
+    root = (q * np.sqrt(d)) @ q.T
+    x = np.vstack([root, np.sqrt(gamma) * np.eye(h)])
+    y = np.concatenate([q @ ((q.T @ mu) / np.sqrt(d)), np.zeros(h)])
+    _, coefs = _lars_path(x, y)
+    counts = (coefs != 0).sum(axis=1)
+    at = np.flatnonzero(counts == n_factors)
+    b: Array = coefs[at[0]] if at.size else coefs[np.flatnonzero(counts <= n_factors)[-1]]
+    return b
+
+
+def _r2(mu: Array, sigma: Array, b: Array) -> float:
+    """Eq. 30: the cross-sectional R-squared of the means ``mu`` priced by ``sigma @ b``."""
+    e = mu - sigma @ b
+    return float(1 - e @ e / (mu @ mu))
+
+
+def kozak_nagel_santosh(
+    returns: ArrayLike,
+    *,
+    kappa: float | ArrayLike | None = None,
+    n_factors: int | None = None,
+    pcs: bool = False,
+    folds: int = 3,
+    dropna: bool = False,
+) -> KozakNagelSantoshResult:
+    r"""Kozak, Nagel and Santosh (2020) shrinkage SDF on many portfolios, the penalty chosen out of sample.
+
+    ``returns`` are the excess returns of many portfolios, such as ``characteristic_portfolios``; they
+    are the assets the SDF prices and its candidate factors at once. The SDF is
+    \(M_t = 1 - b'(F_t - \bar F)\) with
+
+    \[ \hat b = (\Sigma + \gamma I)^{-1} \bar\mu, \qquad
+       \gamma = \frac{\operatorname{tr}\Sigma}{\kappa^2 T}, \]
+
+    the posterior mean under their prior \(b \sim N(0, \kappa^2 I/\operatorname{tr}\Sigma)\), in which
+    \(\kappa\) is the root expected maximum squared Sharpe ratio per period: it shrinks most the
+    coefficients of the principal components of low variance. With ``n_factors``, an L1 penalty is added
+    (their eq. 28, \(\min_b (\bar\mu - \Sigma b)'\Sigma^{-1}(\bar\mu - \Sigma b) + \gamma b'b +
+    \gamma_1 \sum_j |b_j|\)) at the strength that leaves ``n_factors`` coefficients nonzero; with
+    ``pcs=True`` the portfolios are first rotated into their principal components (of the whole
+    sample), on which sparsity works best in the paper.
+
+    ``kappa=None`` chooses \(\kappa\) among 100 values from 0.001 to 10 by ``folds``-fold
+    cross-validation: the periods are cut into ``folds`` consecutive blocks, \(b\) is estimated without
+    each block in turn, and each \(\kappa\) is scored by the R-squared of the held-out means
+    \(1 - (\bar\mu_2 - \Sigma_2\hat b)'(\bar\mu_2 - \Sigma_2\hat b) / \bar\mu_2'\bar\mu_2\) (their
+    eq. 30), averaged over the blocks. An array of values is a grid to choose from, one number is used
+    as given. The paper uses three folds. The chosen penalty's cross-validated R-squared is biased
+    upwards: judge the SDF on later data.
+
+    The paper first removes from each portfolio its exposure to the market (regress each on the market
+    return and keep the residual plus the mean); do so before the call to follow it. Needs more periods
+    in each estimation sample than portfolios.
+    """
+    check_flag(pcs, "pcs")
+    check_flag(dropna, "dropna")
+    if isinstance(folds, bool) or not isinstance(folds, int | np.integer) or folds < 2:
+        raise ValueError(f"folds must be an integer of at least 2, got {folds!r}")
+    raw = as_panel(returns, "returns")
+    x = raw[np.isfinite(raw).all(axis=1)] if dropna else raw
+    if x.shape[0] == 0:
+        raise ValueError("no period has complete data in returns")
+    x = _check_finite(x, "returns", returns)
+    check_values(x, "returns", returns)
+    check_returns(x, "returns", returns)
+    t, h = x.shape
+    names = column_names(returns, h, "portfolio")
+    if n_factors is not None and (
+        isinstance(n_factors, bool) or not isinstance(n_factors, int | np.integer) or not 1 <= n_factors <= h
+    ):
+        raise ValueError(f"n_factors must be an integer from 1 to the {h} portfolios, got {n_factors!r}")
+    grid = _KAPPAS if kappa is None else as_numbers(kappa, "kappa").ravel()
+    if grid.size == 0 or not (np.isfinite(grid).all() and (grid > 0).all()):
+        raise ValueError("kappa must be positive numbers")
+    blocks = np.array_split(np.arange(t), folds)
+    if t - max(map(len, blocks)) <= h + 1:
+        raise ValueError(
+            f"kozak_nagel_santosh needs more periods in each estimation sample than portfolios: with {folds} "
+            f"folds of {t} periods the shortest has {t - max(map(len, blocks))}, for {h} portfolios"
+        )
+    if pcs:
+        _, q = np.linalg.eigh(np.cov(x, rowvar=False))
+        x = x @ q[:, ::-1]
+        names = [f"PC{j + 1}" for j in range(h)]
+
+    def gamma(sigma: Array, n: int, k: float) -> float:
+        return float(np.trace(sigma) / (k * k * n))
+
+    cv = None
+    if grid.size > 1:
+        cv = np.zeros(grid.size)
+        for block in blocks:
+            out = np.ones(t, dtype=bool)
+            out[block] = False
+            (m1, s1), (m2, s2) = _moments(x[out]), _moments(x[block])
+            cv += [_r2(m2, s2, _kns_fit(m1, s1, gamma(s1, int(out.sum()), k), n_factors)) for k in grid]
+        cv /= folds
+    k = float(grid[int(np.argmax(cv))] if cv is not None else grid[0])
+    mu, sigma = _moments(x)
+    g = gamma(sigma, t, k)
+    b = _kns_fit(mu, sigma, g, n_factors)
+    cov = {} if n_factors is not None else {"posterior": np.linalg.inv(sigma + g * np.eye(h)) / t}
+    sdf = 1 - (x - mu) @ b
+    return KozakNagelSantoshResult(
+        names,
+        b,
+        cov,
+        sdf,
+        k,
+        g,
+        n_factors,
+        grid if cv is not None else None,
+        cv,
+        _r2(mu, sigma, b),
+        t,
+        raw.shape[0] - t,
     )

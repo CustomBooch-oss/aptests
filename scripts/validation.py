@@ -1118,6 +1118,49 @@ def bhj_selection_rates(reps: int = 10_000, draws: int = 2000) -> None:
             check(bool(m[0] > m[1] + 0.2), f"BHJ separates true from useless factors (T={t})")
 
 
+def _kns_sample(rng: np.random.Generator, t: int, kappa: float) -> list[float]:
+    h = 25
+    d = 0.0016 / np.arange(1, h + 1) ** 1.5  # variances of the principal components, decaying
+    q = np.linalg.qr(rng.standard_normal((h, h)))[0]
+    sigma = (q * d) @ q.T
+    b = rng.standard_normal(h) * kappa / np.sqrt(d.sum())  # the prior: E[b' Sigma b] = kappa^2
+    mu = sigma @ b
+    x = mu + rng.standard_normal((t, h)) @ (q * np.sqrt(d)).T
+
+    def r2(coef: np.ndarray) -> float:  # out of sample: on the population moments
+        e = mu - sigma @ coef
+        return float(1 - e @ e / (mu @ mu))
+
+    res = apt.kozak_nagel_santosh(x)
+    ols = np.linalg.solve(np.cov(x, rowvar=False), x.mean(axis=0))
+    fixed = apt.kozak_nagel_santosh(x, kappa=kappa).coefficients
+    return [r2(res.coefficients), r2(ols), r2(fixed), float(np.log(res.kappa / kappa))]
+
+
+def kns_shrinkage_rates(reps: int = 10_000) -> None:
+    """kozak_nagel_santosh on 25 portfolios whose SDF coefficients are drawn from the paper's prior
+    (root expected maximum squared Sharpe ratio kappa per period): the out-of-sample R-squared of the
+    means, on the population moments, with kappa chosen by 3-fold cross-validation, with the true kappa,
+    and without shrinkage (b = Sigma^-1 mu); and the median ratio of the chosen kappa to the true one."""
+    for t, kappa in ((240, 0.3), (600, 0.3), (600, 0.1)):
+        x = np.array(samples(_kns_sample, reps, 71, t, kappa))
+        m, med = x[:, :3].mean(axis=0), float(np.exp(np.median(x[:, 3])))
+        print(
+            f"KNS T={t} kappa={kappa}, {reps} samples: out-of-sample R2 cross-validated {m[0]:.3f}, "
+            f"true kappa {m[2]:.3f}, no shrinkage {m[1]:.3f}; median chosen/true kappa {med:.2f}",
+            flush=True,
+        )
+        gain = x[:, 0] - x[:, 1]  # paired, so the band is three standard errors of the mean difference
+        print(f"  gain over no shrinkage {gain.mean():.4f} (standard error {gain.std() / np.sqrt(reps):.4f})")
+        check(
+            bool(gain.mean() > 3 * gain.std() / np.sqrt(reps)),
+            f"KNS shrinkage beats none (T={t}, kappa={kappa})",
+        )
+        check(
+            bool(m[0] > m[2] - 0.15), f"KNS cross-validation close to the true kappa (T={t}, kappa={kappa})"
+        )
+
+
 def _fixed_b_excess(w: float, q: np.ndarray, p: int) -> float:
     return float(np.mean(stats.chi2.sf(w * q, p))) - 0.05
 
@@ -1285,6 +1328,7 @@ CHECKS = (
     fixed_b_rates,
     fixed_b_truncation,
     bhj_selection_rates,
+    kns_shrinkage_rates,
     harvey_liu_rates,
     feng_giglio_xiu_rates,
 )

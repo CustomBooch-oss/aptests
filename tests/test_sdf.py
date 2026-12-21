@@ -317,3 +317,118 @@ def test_a_constant_added_to_a_factor_changes_only_the_constant_of_the_sdf(shift
     np.testing.assert_allclose(b.params[1:], a.params[1:], rtol=1e-6)
     np.testing.assert_allclose(b.std_errors()[1:], a.std_errors()[1:], rtol=1e-6)
     assert b.params[0] == pytest.approx(a.params[0] - shift * a.params[-1], rel=1e-6)
+
+
+def _anomalies(t: int = 600, h: int = 12, seed: int = 1) -> np.ndarray:
+    """Correlated long-short portfolio returns with small means, like characteristic portfolios."""
+    rng = np.random.default_rng(seed)
+    return (
+        0.002 * rng.standard_normal(h) + 0.02 * rng.standard_normal((t, h)) @ rng.uniform(0.1, 1, (h, h)) / 3
+    )
+
+
+def test_kns_coefficients_minimise_the_penalised_hj_distance_and_pricing_errors() -> None:
+    x = _anomalies()
+    res = apt.kozak_nagel_santosh(x, kappa=0.3)
+    mu, s = x.mean(axis=0), np.cov(x, rowvar=False)
+    g = np.trace(s) / (0.3**2 * len(x))
+    assert res.gamma == pytest.approx(g, rel=1e-12)
+    b = res.coefficients
+    for gradient in (  # of eqs. 26 and 27, which have the same minimum
+        -2 * s @ (mu - s @ b) + 2 * g * s @ b,
+        -2 * (mu - s @ b) + 2 * g * b,
+    ):
+        assert np.abs(gradient).max() < 1e-10 * np.abs(mu).max()
+    np.testing.assert_allclose(
+        res.cov["posterior"], np.linalg.inv(s + g * np.eye(len(mu))) / len(x), rtol=1e-10
+    )
+    np.testing.assert_allclose(res.sdf, 1 - (x - mu) @ res.coefficients, rtol=1e-12)
+    assert res.rsquared == pytest.approx(1 - np.sum((mu - s @ b) ** 2) / (mu @ mu), rel=1e-12)
+    assert res.kappa_grid is None and res.cross_validated_rsquared is None
+    assert res.std_errors() == pytest.approx(np.sqrt(np.diag(res.cov["posterior"])))
+
+
+def test_kns_l2_sdf_does_not_depend_on_the_rotation_into_principal_components() -> None:
+    x = _anomalies()
+    raw, pcs = apt.kozak_nagel_santosh(x), apt.kozak_nagel_santosh(x, pcs=True)
+    assert raw.kappa == pcs.kappa and pcs.names[:2] == ["PC1", "PC2"]
+    np.testing.assert_allclose(pcs.sdf, raw.sdf, rtol=1e-9)
+
+
+@pytest.mark.parametrize("pcs", [False, True])
+def test_kns_sparse_sdf_is_the_elastic_net_of_scikit_learn_with_that_many_factors(pcs: bool) -> None:
+    from sklearn.linear_model import ElasticNet
+
+    x = _anomalies()
+    res = apt.kozak_nagel_santosh(x, n_factors=4, pcs=pcs)
+    b, active = res.coefficients, res.coefficients != 0
+    assert active.sum() == 4
+    if pcs:
+        x = x @ np.linalg.eigh(np.cov(x, rowvar=False))[1][:, ::-1]
+    mu, s = x.mean(axis=0), np.cov(x, rowvar=False)
+    d, q = np.linalg.eigh(s)
+    root, y = (q * np.sqrt(d)) @ q.T, q @ (q.T @ mu / np.sqrt(d))
+    grad = -2 * root @ (y - root @ b) + 2 * res.gamma * b  # the L1 penalty from the active coefficients
+    g1 = float(np.mean(-grad[active] / np.sign(b[active])))
+    assert np.all(np.abs(grad[~active]) <= g1 * (1 + 1e-9))
+    h = len(mu)  # scikit-learn: (1/2h)|y - Xb|^2 + alpha rho |b|_1 + alpha (1 - rho)/2 |b|^2
+    en = ElasticNet(
+        alpha=(g1 / 2 + res.gamma) / h, l1_ratio=g1 / 2 / (g1 / 2 + res.gamma), fit_intercept=False
+    )
+    en.set_params(tol=1e-14, max_iter=100_000)
+    np.testing.assert_allclose(en.fit(root, y).coef_, b, atol=1e-8 * np.abs(b).max())
+    with pytest.raises(ValueError, match="no standard errors"):
+        res.std_errors()
+    assert "4 nonzero coefficients" in res.summary()
+
+
+def test_kns_chooses_kappa_by_the_out_of_sample_r2_of_consecutive_blocks() -> None:
+    x = _anomalies()
+    grid = np.array([0.05, 0.1, 0.2, 0.4, 0.8])
+    res = apt.kozak_nagel_santosh(x, kappa=grid, folds=4)
+    expected = np.zeros(len(grid))
+    for block in np.array_split(np.arange(len(x)), 4):
+        train, test = np.delete(x, block, axis=0), x[block]
+        m1, s1, m2, s2 = train.mean(0), np.cov(train, rowvar=False), test.mean(0), np.cov(test, rowvar=False)
+        for i, k in enumerate(grid):
+            b = np.linalg.solve(s1 + np.trace(s1) / (k * k * len(train)) * np.eye(len(m1)), m1)
+            expected[i] += (1 - np.sum((m2 - s2 @ b) ** 2) / (m2 @ m2)) / 4
+    np.testing.assert_allclose(res.cross_validated_rsquared, expected, rtol=1e-10)
+    assert res.kappa == grid[np.argmax(expected)]
+    np.testing.assert_array_equal(res.kappa_grid, grid)
+    default = apt.kozak_nagel_santosh(x)
+    assert (
+        len(default.cross_validated_rsquared) == 100
+        and default.rsquared > default.cross_validated_rsquared.max()
+    )
+
+
+def test_kns_drops_incomplete_periods_with_dropna_and_names_the_portfolios() -> None:
+    x = pd.DataFrame(_anomalies(), columns=[f"anomaly {i}" for i in range(12)])
+    holed = x.copy()
+    holed.iloc[[5, 40], 3] = np.nan
+    res = apt.kozak_nagel_santosh(holed, kappa=0.3, dropna=True)
+    assert (res.nobs, res.n_dropped) == (598, 2) and res.names[0] == "anomaly 0"
+    np.testing.assert_allclose(
+        res.coefficients, apt.kozak_nagel_santosh(x.drop(index=[5, 40]), kappa=0.3).coefficients
+    )
+    with pytest.raises(ValueError, match="dropna=True"):
+        apt.kozak_nagel_santosh(holed)
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"folds": 1}, "folds must be an integer of at least 2"),
+        ({"folds": True}, "folds must be an integer"),
+        ({"n_factors": 0}, "n_factors must be an integer from 1"),
+        ({"n_factors": 13}, "n_factors must be an integer from 1"),
+        ({"kappa": -1.0}, "kappa must be positive"),
+        ({"kappa": [0.1, np.nan]}, "kappa must be positive"),
+        ({"folds": 2}, "more periods in each estimation sample than portfolios"),
+        ({"pcs": "no"}, "pcs must be True or False"),
+    ],
+)
+def test_kns_refuses_options_it_cannot_use(options: dict, message: str) -> None:
+    with pytest.raises((ValueError, TypeError), match=message):
+        apt.kozak_nagel_santosh(_anomalies(t=24), **options)

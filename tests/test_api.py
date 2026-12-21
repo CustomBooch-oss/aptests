@@ -72,6 +72,9 @@ OPTIONS = {
     "spike",
     "prior_inclusion",
     "draws",
+    "kappa",
+    "n_factors",
+    "pcs",
     "date",
     "asset",
 }
@@ -214,7 +217,7 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
     lags = {"lags": 2} if "lags" in params else {}
     res = FUNCTIONS[name](*args, dropna=True, **robust, **lags)
     for x in res if isinstance(res, tuple) else [res]:
-        dropped = 10 if name == "sharpe_ratio" else 13
+        dropped = 10 if name in ("sharpe_ratio", "kozak_nagel_santosh") else 13  # one panel
         assert np.all(x.nobs == 250 - dropped) and np.all(x.n_dropped == dropped)
         if hasattr(x, "lags"):
             assert np.all(x.lags == lags.get("lags"))

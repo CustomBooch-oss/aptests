@@ -83,6 +83,8 @@ To pick factors from many candidates with the adjustment built in, use [`harvey_
 
 For a posterior probability that each candidate belongs in the SDF instead, robust to weak factors, use [`bryzgalova_huang_julliard`](guide/bayesian.md#which-factors-belong-in-the-sdf-bryzgalova_huang_julliard).
 
+With dozens of characteristic portfolios, rather than a few factors, estimate one SDF on all of them with [`kozak_nagel_santosh`](guide/characteristics.md), which shrinks instead of selecting; `characteristic_portfolios` builds the portfolios from stock returns and characteristics.
+
 ## "Which lags?"
 
 With autocorrelated returns use `lags="andrews"`, or `lags="auto"` where it needs more periods than you have; with `bootstrap`, `"auto"` chooses the block length. The [Fama-MacBeth guide](guide/fama-macbeth.md#choosing-the-lags) compares them.

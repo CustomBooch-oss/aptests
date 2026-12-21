@@ -41,9 +41,11 @@ from .multiple import adjust_pvalues, tests_frame
 from .sdf import (
     FactorSelectionResult,
     HJResult,
+    KozakNagelSantoshResult,
     SDFResult,
     hj_distance,
     hj_factor_selection,
+    kozak_nagel_santosh,
     sdf_gmm,
     weighted_chi2_sf,
 )
@@ -95,6 +97,7 @@ __all__ = [
     "FourSplitResult",
     "HJResult",
     "HarveyLiuResult",
+    "KozakNagelSantoshResult",
     "LeaveOutResult",
     "ModelComparisonResult",
     "OmittedFactorResult",
@@ -132,6 +135,7 @@ __all__ = [
     "kan_zhou_f1",
     "kan_zhou_f2",
     "kempf_memmel",
+    "kozak_nagel_santosh",
     "leave_out",
     "omitted_factor_check",
     "pesaran_cd",
