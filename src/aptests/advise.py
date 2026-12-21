@@ -9,7 +9,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy import stats
 
-from ._common import Lags, Result, as_panel, check_regressors, paired
+from ._common import Lags, Result, as_panel, check_assets, check_flag, check_regressors, column_names, paired
 
 __all__ = ["AdviceResult", "Recommendation", "advise"]
 
@@ -87,9 +87,9 @@ def advise(
       is added for many assets (N >= T) with T >= 300, where its size was checked.
     - **Autocorrelation**: the first-order autocorrelation of each asset's residuals and of each factor,
       significant at 5% after a Bonferroni correction over all of them. If any is, the tests take
-      ``lags="auto"`` and the alpha t-tests ``lags="llsw"`` with ``fixed_b=True``, as Lazarus, Lewis,
-      Stock and Watson (2018) recommend (5.9% size with AR(1) residuals of 0.5 on the validation page),
-      and the i.i.d. tests are flagged.
+      ``lags="auto"`` and the alpha t-tests ``lags="llsw"`` (read them with ``pvalues(fixed_b=True)``),
+      as Lazarus, Lewis, Stock and Watson (2018) recommend (5.9% size with AR(1) residuals of 0.5 on the
+      validation page), and the i.i.d. tests are flagged.
     - **Useless factors**: ``beta_test`` for each factor. A factor without significant betas has no
       identified premium (Kan and Zhang 1999): ``rank_test`` is added and, with one factor,
       ``premia_interval``, which stays valid when betas are weak.
@@ -104,8 +104,10 @@ def advise(
     """
     from .spanning import pesaran_cd
 
+    check_flag(traded, "traded")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors", factors)
+    check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
     t, n, k = r.shape[0], r.shape[1], f.shape[1]
     dropped = as_panel(test_assets, "test_assets").shape[0] - t
     x = np.column_stack([np.ones(t), f])
@@ -163,7 +165,9 @@ def advise(
         )
     cd = pesaran_cd(r, f)
     findings.append(f"cross-sectional dependence of the residuals: Pesaran CD p = {cd.pvalue:.3g}")
-    if cd.pvalue < 0.05:
+    if cd.pvalue < 0.05 and n < 20:
+        findings.append("a factor may be missing, but omitted_factor_check and giglio_xiu need N >= 20")
+    elif cd.pvalue < 0.05:
         reason = "the residuals move together (Pesaran CD p < 0.05): a factor may be missing"
         recs.append(Recommendation("omitted_factor_check", dict(nw), reason))
         recs.append(Recommendation("giglio_xiu", dict(nw), reason + "; premia robust to it"))
@@ -174,7 +178,9 @@ def advise(
         weak: list[str] = []
     else:
         betas = beta_test(r, f, robust=auto, lags=lags)
-        weak = [b.name.split(", ", 1)[1] for b in betas if b.pvalue > 0.05]
+        weak = [
+            name for name, b in zip(column_names(factors, k, "factor"), betas, strict=True) if b.pvalue > 0.05
+        ]
         findings.append(
             "factors without significant betas (beta_test p > 0.05): " + (", ".join(weak) if weak else "none")
         )

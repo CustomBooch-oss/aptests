@@ -109,7 +109,10 @@ def as_numbers(x: ArrayLike, name: str) -> Array:
     a = np.asarray(x)
     if a.dtype.kind in "cmM":
         raise TypeError(f"{name} must be real numbers, got {a.dtype}")
-    return a.astype(np.float64)
+    try:
+        return a.astype(np.float64)
+    except (TypeError, ValueError) as err:
+        raise TypeError(f"{name} must be numbers") from err
 
 
 def check_order(x: object, name: str, labels: list[str], columns: str) -> None:
@@ -305,7 +308,13 @@ def check_values(a: Array, name: str, source: object = None) -> None:
     for kind in refused:
         if kinds[kind]:
             label = _columns(source, a.shape[1], kinds[kind][:1])[0]
-            raise ValueError(f"{name} column {label} {_REFUSED[kind]}")
+            message = f"{name} column {label} {_REFUSED[kind]}"
+            if kind == "gross" and name not in ASSET_NAMES:
+                message += (
+                    ". A non-traded factor that is near 1 (a level in percent, say) can be passed minus its "
+                    "mean, which changes no beta, premium or SDF"
+                )
+            raise ValueError(message)
 
 
 def takes_gross(func: Callable[P, T]) -> Callable[P, T]:
@@ -613,7 +622,13 @@ def with_sample(function: Callable[P, T]) -> Callable[P, T]:
             outer.lags += record.lags
         lags: Any = kwargs.get("lags", 0) if has_lags else None
         if lags in ("auto", "llsw"):
-            lags = max(record.lags, default=0)
+            if kwargs.get("fixed_b") and len(set(record.lags)) > 1:
+                chosen = ", ".join(map(str, sorted(set(record.lags))))
+                raise ValueError(
+                    f"fixed_b=True needs one bandwidth, but lags={lags!r} chose different lags for the "
+                    f"covariances in this test ({chosen}); give lags as an integer"
+                )
+            lags = max(record.lags, default=0)  # the largest, when several covariances chose their own
         if isinstance(lags, np.integer):
             lags = int(lags)
         filled: T = _fill(out, max(record.periods), record.kept[0], lags)

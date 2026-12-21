@@ -17,6 +17,27 @@ Changed:
 
 - `premia_test`, `premia_confidence_set` and `premia_interval`: `factor_means` defaults to `None`, which is `"estimated"` for `"grs_far"`, `"gls_lm"`, `"jgls"` and `"fm_lm"`, and `"fixed"` for `"jfm"` and `"clr"`, which have no correction. With a traded factor the old default over-rejected a true premium (GLS-LM and CLR 25% at the 5% level, validation page); the new one rejects 4.3% to 5.6%. Results of those four methods change unless `factor_means="fixed"` is passed, which gives the 1.x results; `"ar"`, `"jfm"` and `"clr"` are unchanged.
 
+Fixed:
+
+- `lags="auto"` chooses one number of lags per call and uses it for every covariance: in `fama_macbeth` (and so `traded_premia_test`, `rsquared_test` and `leave_out`) from the moments of the misspecification-robust covariance, in `sdf_gmm` likewise, in `hj_distance` from the moments of its test. Each covariance chose its own before, while `lags` reported the largest and fixed-b p-values used it, so they did not match their statistic (by up to 0.05 at T = 120). Standard errors with `"auto"` change accordingly. `hj_distance_test` takes its lags only where a covariance is used. A test that would still choose two lags refuses `fixed_b=True`
+- `evaluate` with `lags="auto"`, `"llsw"` or `choose=True` gives in its header the number of lags each test used, not just `auto`
+- `rsquared_test` and `hj_distance_test` with `dropna=True` drop the periods missing in either model (an extra factor that starts later), as `compare_models` does; they refused before
+- `align` and the command line match annual data by year, so `2000` matches `2000-12-31`
+- `csrt`: the finite-sample test runs with T = N, as its F distribution allows; the robust one needs T > N and says so (both were refused as collinear)
+- The J test of `sdf_gmm` and the HJ test of `hj_distance` over-reject when N is not small relative to T (27% and 25% at the 5% level with 25 assets and T = 120, 8% at T = 600): their docstrings, guides and the validation page say so, a new weekly check (`gmm_many_assets_size`) measures it, and `evaluate` notes it under both tables when T < 25 N
+- A non-traded factor near 1 is still refused as gross returns, but the message says it can be passed minus its mean, which changes no beta, premium or SDF
+- The LASSO path inside `feng_giglio_xiu` and `kozak_nagel_santosh(n_factors=...)` is exact with exactly tied or duplicated columns, as scikit-learn's; it used to leave out tied columns or stop at a duplicate
+- `read_returns` and the command line refuse dates that read differently day-first and month-first (`01.02.2000`), which were read month-first, and read dates saved from a float column (`200001.0`), which became times on 1 January of year 1
+- `lags="auto"` no longer fails on 7 or fewer periods, and on `fama_macbeth` when the mean returns do not differ
+- `giglio_xiu` refuses `n_components` above N - 2, where the zero-beta rate and premia fit the mean returns exactly (standard errors near 0 and an R-squared above 1)
+- `fama_macbeth(unbalanced=True)` refuses infinite returns, which it took as missing
+- `kozak_nagel_santosh` refuses folds of one period (it returned the smallest kappa with warnings)
+- `model_confidence_set` refuses negative lags and samples too short for its bootstrap; `out_of_sample` names the model and window whose factors are collinear within the window (a numpy error before), and its default window fits the widest model; true-or-false options of `out_of_sample`, `model_confidence_set` and `advise` are checked
+- `advise` names factors as given, checks for constant test assets first, and recommends `omitted_factor_check` and `giglio_xiu` only with at least 20 test assets, which both need
+- `bryzgalova_huang_julliard` and `feng_giglio_xiu` take numpy numbers as options; `adjust_pvalues` raises a TypeError for text
+- `beta_test(null="equal")` names the collinear test assets as given; `rank_test` and `premia_test` with `intercept=True` state their minimum periods in the user's N
+- The HTML report no longer marks stars inside names (`Mkt*RF`) as significance stars; `aptests check` gives no numpy warning when every test-asset value is missing
+
 ## 1.5.0 (2026-12-21)
 
 Added:

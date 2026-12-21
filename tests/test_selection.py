@@ -263,3 +263,35 @@ def test_feng_giglio_xiu_refuses_degenerate_data() -> None:
         apt.feng_giglio_xiu(r[:15], g[:15], h[:15], repeats=1)
     with pytest.raises(ValueError, match="post-selection regression"):
         apt.feng_giglio_xiu(r[:, :10], g, h, penalty=(1e-12, 1e-12, 1e-12))
+
+
+def test_the_lasso_path_matches_scikit_learns_with_exact_ties_and_a_duplicate_column() -> None:
+    sklearn = pytest.importorskip("sklearn.linear_model")
+    from aptests.selection import _lars_path, _lasso_at
+
+    rng = np.random.default_rng(0)
+    q = np.linalg.qr(rng.standard_normal((40, 4)))[0]
+    tied = 7 * (q - q.mean(axis=0))  # orthogonal columns with equal correlations with y
+    dup = rng.standard_normal((40, 6))
+    dup[:, 1] = dup[:, 0]
+    for x, y in [(tied, tied @ np.array([1.0, 1.0, 1.0, 0.3])), (dup, dup[:, 0] + rng.standard_normal(40))]:
+        x, y = x - x.mean(axis=0), y - y.mean()
+        mine, theirs = _lars_path(x, y), sklearn.lars_path(x, y, method="lasso")
+        grid = mine[0][0] * np.logspace(0, -3, 40)
+        ours, ref = _lasso_at(*mine, grid), _lasso_at(theirs[0], theirs[2].T, grid)
+
+        def objective(b: np.ndarray, a: float, x: np.ndarray = x, y: np.ndarray = y) -> float:
+            return float(((y - x @ b) ** 2).sum() / (2 * len(y)) + a * np.abs(b).sum())
+
+        np.testing.assert_allclose(
+            [objective(b, a) for b, a in zip(ours, grid, strict=True)],
+            [objective(b, a) for b, a in zip(ref, grid, strict=True)],
+            rtol=1e-10,
+        )
+
+
+def test_numpy_numbers_are_accepted_as_penalties() -> None:
+    r, g, h = _zoo(0)
+    assert apt.feng_giglio_xiu(r, g, h, penalty=(np.float32(1.0),) * 3) == apt.feng_giglio_xiu(
+        r, g, h, penalty=(1.0, 1.0, 1.0)
+    )

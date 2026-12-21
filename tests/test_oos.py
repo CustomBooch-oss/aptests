@@ -128,3 +128,27 @@ def test_the_result_runs_the_model_confidence_set_with_the_models_names() -> Non
     plain = apt.model_confidence_set(res.losses, rng=3, lags=1)
     assert mcs.names == ["CAPM", "two"] and set(mcs.included) | set(mcs.eliminated) == {"CAPM", "two"}
     np.testing.assert_array_equal(mcs.pvalues, plain.pvalues)
+
+
+def test_the_default_window_leaves_room_for_the_widest_model() -> None:
+    r, f = _market_and_value(t=12)
+    wide = np.hstack([f, f[:, :1] ** 2, f[:, 1:] ** 2, f[:, :1] * f[:, 1:]])
+    assert apt.out_of_sample(r, {"five": wide}).window == 7
+
+
+def test_a_factor_constant_within_a_window_is_refused_with_the_window_named() -> None:
+    r, f = _market_and_value(t=120)
+    f[:40, 1] = 0.0
+    with pytest.raises(ValueError, match="window ending at period 30"):
+        apt.out_of_sample(r, {"two": f}, window=30)
+
+
+def test_the_confidence_set_refuses_negative_lags_too_few_periods_and_text_flags() -> None:
+    x = _losses()
+    with pytest.raises(ValueError, match="non-negative"):
+        apt.model_confidence_set(x, lags=-1)
+    with pytest.raises(ValueError, match="too few periods"):
+        apt.model_confidence_set(x[:2], lags=0)
+    with pytest.raises(TypeError, match="dropna must be True or False"):
+        apt.model_confidence_set(x, dropna="no")  # type: ignore[arg-type]
+    assert apt.model_confidence_set(x[:6], rng=0).lags >= 0  # automatic lags on a short sample

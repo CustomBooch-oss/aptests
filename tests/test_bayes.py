@@ -179,3 +179,11 @@ def test_a_prior_of_nan_is_refused(option: str) -> None:
     f, r = 0.005 + 0.04 * rng.standard_normal((200, 1)), 0.04 * rng.standard_normal((200, 3))
     with pytest.raises(ValueError, match=option):
         apt.bayes_alpha_test(r, f, **{option: np.nan})
+
+
+def test_numpy_numbers_are_accepted_and_true_or_false_refused_as_psi() -> None:
+    f, r = _zoo(120)
+    one = apt.bryzgalova_huang_julliard(r, f, psi=np.int64(2), draws=100, rng=0)
+    assert one == apt.bryzgalova_huang_julliard(r, f, psi=2, draws=100, rng=0)
+    with pytest.raises(TypeError, match="psi must be a number"):
+        apt.bryzgalova_huang_julliard(r, f, psi=True, draws=100)

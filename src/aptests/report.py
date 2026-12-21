@@ -239,7 +239,8 @@ def to_html(title: str, tables: list[Table], *, meta: Sequence[str] = ()) -> str
 
     def e(text: str) -> str:
         text = html.escape(text.rstrip()).replace("R^2", "R<sup>2</sup>")
-        return re.sub(r"\*{1,2}", lambda m: f"<sup>{m.group()}</sup>", text)  # significance stars
+        # significance stars after a number, or at the start of a note; not inside names such as Mkt*RF
+        return re.sub(r"(?:(?<=[\d)])|^|(?<=\s))\*{1,2}(?=\s|$)", lambda m: f"<sup>{m.group()}</sup>", text)
 
     out = [
         "<!DOCTYPE html>",

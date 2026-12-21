@@ -432,3 +432,9 @@ def test_kns_drops_incomplete_periods_with_dropna_and_names_the_portfolios() -> 
 def test_kns_refuses_options_it_cannot_use(options: dict, message: str) -> None:
     with pytest.raises((ValueError, TypeError), match=message):
         apt.kozak_nagel_santosh(_anomalies(t=24), **options)
+
+
+def test_kns_refuses_folds_of_one_period() -> None:
+    x = _anomalies(t=40, h=3)
+    with pytest.raises(ValueError, match="at least 2 periods in each block"):
+        apt.kozak_nagel_santosh(x, folds=40)

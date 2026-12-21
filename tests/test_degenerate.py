@@ -75,6 +75,15 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "hj_distance_test": lambda r, f: apt.hj_distance_test(1 + r, *_first_and_rest(f)),
     "compare_models": lambda r, f: apt.compare_models(r, {"all": f}, risk_free=np.full(len(r), 0.002)),
     "evaluate": lambda r, f: apt.evaluate(r, f, risk_free=np.full(len(r), 0.002)),
+    "evaluate choose": lambda r, f: apt.evaluate(r, f, choose=True),
+    "advise": lambda r, f: [float(len(apt.advise(r, f).recommendations))],
+    "out_of_sample": lambda r, f: apt.out_of_sample(
+        r, {"first": _first_and_rest(f)[0], "all": f}
+    ).predictive_rsquared.tolist(),
+    "model_confidence_set": lambda r, f: apt.out_of_sample(
+        r, {"first": _first_and_rest(f)[0], "all": f}
+    ).model_confidence_set(rng=0),
+    "kozak_nagel_santosh": lambda r, f: apt.kozak_nagel_santosh(np.hstack([np.asarray(r), np.asarray(f)])),
 }
 # Which calls must refuse data where a test asset is constant, duplicated or equal to a factor.
 # The others are well defined there: a risk-free asset in HJ, factors used as test assets in
@@ -94,6 +103,16 @@ NEEDS_INVERTIBLE_RESIDUALS = {
     "rank_test",
 }
 
+ORDERED_PERIODS = {
+    "four_split",
+    "harvey_liu",
+    "out_of_sample",
+    "model_confidence_set",
+    "kozak_nagel_santosh",
+    "advise",
+    "evaluate choose",
+}
+ONE_PANEL = {"kozak_nagel_santosh"}  # given the returns and factors side by side: no second panel to mismatch
 SPANNING = {"kan_zhou_f1", "kan_zhou_f2", "huberman_kandel", "kempf_memmel", "step_down"}
 
 
@@ -144,10 +163,11 @@ def test_missing_values_mismatched_periods_and_bad_shapes_are_refused(name: str)
     r[3, 1] = np.nan
     with pytest.raises(ValueError, match="dropna"):
         CALLS[name](r, F)
-    with pytest.raises(ValueError, match="same number of periods"):
-        CALLS[name](R, F[:-1])
-    with pytest.raises(ValueError, match="1-D or 2-D"):
-        CALLS[name](R, F[:, :, None])
+    if name not in ONE_PANEL:
+        with pytest.raises(ValueError, match="same number of periods"):
+            CALLS[name](R, F[:-1])
+        with pytest.raises(ValueError, match="1-D or 2-D"):
+            CALLS[name](R, F[:, :, None])
     with pytest.raises(TypeError, match="complex"):
         CALLS[name](R.astype(complex), F)
 
@@ -165,12 +185,17 @@ def test_values_too_large_or_too_small_for_floating_point_are_refused(name: str)
     elif name.startswith("hj_"):  # these take gross returns, 1 + r, which 1e6 * r is not
         with pytest.raises(ValueError, match="does not look like gross returns"):
             CALLS[name](R * 1e6, F * 1e-7)
+    elif name == "model_confidence_set":  # its losses are squared errors, about 1e12 here
+        with pytest.raises(ValueError, match="losses column 0 has values as large as"):
+            CALLS[name](R * 1e6, F * 1e-7)
     else:
         _no_warnings(lambda: CALLS[name](R * 1e6, F * 1e-7))  # within the limits apart: runs
 
 
 @pytest.mark.parametrize("name", sorted(CALLS))
 def test_pandas_inputs_with_different_indexes_are_refused(name: str) -> None:
+    if name in ONE_PANEL:
+        pytest.skip("one panel")
     f = pd.DataFrame(F, index=pd.period_range("2000-01", periods=T, freq="M"))
     r = pd.DataFrame(R, index=pd.period_range("2000-02", periods=T, freq="M"))
     with pytest.raises(ValueError, match="different indexes"):
@@ -221,8 +246,10 @@ def test_results_do_not_depend_on_the_order_of_assets_or_periods(name: str, seed
     periods = rng.permutation(T)
     assets = rng.permutation(N)
     # four_split splits the periods into four consecutive blocks on purpose, and the seeded bootstrap of
-    # harvey_liu draws different periods once they are reordered
-    if name not in ("four_split", "harvey_liu"):
+    # harvey_liu draws different periods once they are reordered; so do the rolling windows of
+    # out_of_sample, the block bootstrap of the model confidence set, the consecutive folds of
+    # kozak_nagel_santosh and the autocorrelation checks of advise
+    if name not in ORDERED_PERIODS:
         np.testing.assert_allclose(
             _scalars(CALLS[name](r[periods], f[periods])), base, rtol=1e-8, atol=1e-12, err_msg=name
         )

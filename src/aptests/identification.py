@@ -71,9 +71,12 @@ def _betas(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array, Array, 
     return b, e, v_f, a, lags
 
 
-def _check(t: int, k: int, n: int, test: str) -> None:
+def _check(t: int, k: int, n: int, test: str, differenced: bool = False) -> None:
+    """Refuse T <= n + k + 1, stated in the caller's N: ``n`` is one less when the test works on the
+    differences of the test assets."""
     if t <= n + k + 1:
-        raise ValueError(f"{test} needs T > N + K + 1; got T={t}, K={k}, N={n}")
+        rule = "T > N + K" if differenced else "T > N + K + 1"
+        raise ValueError(f"{test} needs {rule}; got T={t}, K={k}, N={n + int(differenced)}")
 
 
 def _wald(f: Array, r: Array, lags: Lags, only: int | None = None) -> tuple[Array, Array, Array]:
@@ -179,13 +182,13 @@ def beta_test(
         if r.shape[1] < 2:
             raise ValueError("beta_test with null='equal' needs at least 2 test assets")
         scale = np.abs(r).max()
-        r = r[:, :1] - r[:, 1:]
+        raw, r = r, r[:, :1] - r[:, 1:]
         for i in np.flatnonzero(r.std(axis=0) <= 1e-12 * scale):
             raise ValueError(f"test_assets columns 0 and {i + 1} are the same, up to a constant")
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
-    _check(t, k, n, "beta_test")
+    _check(t, k, n, "beta_test", null == "equal")
     check_regressors(f, "factors", factors)
-    check_assets(f, r, "test_assets", "factors", test_assets)
+    check_assets(f, raw if null == "equal" else r, "test_assets", "factors", test_assets)  # names as given
     names = column_names(factors, k, "factor")
     label, hypothesis = (
         ("beta test", "beta = 0") if null == "zero" else ("equal-beta test", "beta_1 = ... = beta_N")
@@ -312,7 +315,7 @@ def rank_test(
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     if n < k:
         raise ValueError(f"rank_test needs at least K test assets ({k}){' plus one' if intercept else ''}")
-    _check(t, k, n, "rank_test")
+    _check(t, k, n, "rank_test", intercept)
     lags = _bootstrap.auto_lags(lags, bootstrap, _kp(f, r, 0)[2] if bootstrap else f)
     stat, b_null, e = _kp(f, r, lags)
     df = n - k + 1
@@ -480,7 +483,7 @@ def _premia_inputs(
             raise ValueError("premia tests with intercept=True need at least two test assets")
         r = r[:, :-1] - r[:, -1:]
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
-    _check(t, k, n, "premia_test")
+    _check(t, k, n, "premia_test", intercept)
     if method != "ar":  # they invert the residual covariance, which is singular for spanned assets
         try:
             check_assets(f, r, "test_assets", "factors", test_assets)

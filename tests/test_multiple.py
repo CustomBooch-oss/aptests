@@ -66,3 +66,8 @@ def test_tests_frame_stacks_results_and_tuples_and_adjusts_their_pvalues() -> No
             apt.tests_frame(*bad)
     with pytest.raises(TypeError, match=r"separate arguments: tests_frame\(\*results\)"):
         apt.tests_frame([grs, betas[0]])
+
+
+def test_text_that_is_not_a_number_is_a_type_error() -> None:
+    with pytest.raises(TypeError, match="pvalues must be numbers"):
+        apt.adjust_pvalues(["0.1", "x"])

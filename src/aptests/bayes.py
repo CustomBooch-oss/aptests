@@ -250,11 +250,17 @@ def bryzgalova_huang_julliard(
     slowly: compare two seeds.
     """
     check_flag(intercept, "intercept")
-    if not (isinstance(psi, int | float) and np.isfinite(psi) and psi > 0):
+    if isinstance(psi, bool) or not isinstance(psi, int | float | np.number):
+        raise TypeError(f"psi must be a number, got {type(psi).__name__}")
+    if not (np.isfinite(psi) and psi > 0):
         raise ValueError(f"psi must be a positive number; got {psi!r}")
-    if not (isinstance(spike, int | float) and 0 < spike < 1):
+    if isinstance(spike, bool) or not isinstance(spike, int | float | np.number):
+        raise TypeError(f"spike must be a number, got {type(spike).__name__}")
+    if not 0 < spike < 1:
         raise ValueError(f"spike must be between 0 and 1; got {spike!r}")
-    if len(prior_inclusion) != 2 or not all(isinstance(v, int | float) and v > 0 for v in prior_inclusion):
+    if len(prior_inclusion) != 2 or not all(
+        isinstance(v, int | float | np.number) and not isinstance(v, bool) and v > 0 for v in prior_inclusion
+    ):
         raise ValueError(f"prior_inclusion must be two positive numbers (a, b); got {prior_inclusion!r}")
     if weighting not in ("ols", "gls"):
         raise ValueError(f"weighting must be 'ols' or 'gls'; got {weighting!r}")

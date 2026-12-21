@@ -16,6 +16,8 @@ from ._common import (
     Result,
     _check_finite,
     as_panel,
+    check_flag,
+    check_lags,
     check_level,
     check_regressors,
     check_unique,
@@ -126,11 +128,14 @@ def out_of_sample(
     defaults to half the periods. With ``dropna`` a period missing in any panel is dropped for every
     model.
     """
+    check_flag(expanding, "expanding")
+    check_flag(dropna, "dropna")
     if not isinstance(models, Mapping):
         raise TypeError("models must map a name to the factors of each model, as in {'CAPM': market}")
     if not models:
         raise ValueError("models is empty")
-    names = [str(n) for n in models]
+    names_in = list(models)
+    names = [str(n) for n in names_in]
     check_unique(names, "models")
     labels = [f"factors of {n!r}" for n in names]
     panels = [
@@ -153,7 +158,7 @@ def out_of_sample(
     t, n = r.shape
     widest = max(f.shape[1] for f in panels)
     if window is None:
-        window = t // 2
+        window = max(t // 2, widest + 2)
     if isinstance(window, bool) or not isinstance(window, int | np.integer):
         raise TypeError(f"window must be an integer number of periods, got {window!r}")
     if not widest + 2 <= window <= t - 2:
@@ -169,6 +174,9 @@ def out_of_sample(
         for s in range(rows):
             first = 0 if expanding else s
             x, y = f[first : window + s], r[first : window + s]
+            check_regressors(
+                x, f"{labels[m]} in the window ending at period {window + s}", models[names_in[m]]
+            )
             lam = x.mean(axis=0)
             xc = x - lam
             beta = np.linalg.lstsq(xc, y - y.mean(axis=0), rcond=None)[
@@ -258,6 +266,8 @@ def model_confidence_set(
     given the same bootstrap draws.
     """
     check_level(confidence_level)
+    check_lags(lags)
+    check_flag(dropna, "dropna")
     if method not in ("range", "max"):
         raise ValueError(f"method must be 'range' or 'max', got {method!r}")
     _bootstrap.check_draws(bootstrap)
@@ -279,7 +289,7 @@ def model_confidence_set(
         raise ValueError(f"the bootstrap needs a block length: lags an integer or 'auto', not {lags!r}")
     gen = np.random.default_rng(rng)
     counts = np.array(
-        [np.bincount(ix, minlength=t) for ix in _bootstrap.block_indices(t, bootstrap, lags, gen, 1)]
+        [np.bincount(ix, minlength=t) for ix in _bootstrap.block_indices(t, bootstrap, lags, gen, 2)]
     )
     means = x.mean(axis=0)
     draws = counts @ (x - means) / t  # bootstrap means of each model's loss, centred at the sample mean

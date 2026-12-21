@@ -138,3 +138,34 @@ def test_an_unbalanced_panel_takes_fixed_b_on_its_fama_macbeth_errors() -> None:
     res = apt.fama_macbeth(r, f, unbalanced=True, lags=6)
     expected = [_fixed_b.sf(x * x, 1, 6, res.nobs) for x in res.tstats()]
     np.testing.assert_allclose(res.pvalues(fixed_b=True), expected)
+
+
+def test_automatic_lags_are_one_number_per_test_so_fixed_b_uses_the_lag_behind_the_statistic() -> None:
+    rng = np.random.default_rng(1)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 2))
+    e = 0.02 * rng.standard_normal((240, 12))
+    for i in range(1, 240):
+        e[i] += 0.5 * e[i - 1]
+    r = f @ rng.uniform(0.5, 1.5, (2, 12)) + e
+    for fn, data in [(apt.fama_macbeth, r), (apt.sdf_gmm, r), (apt.hj_distance, 1 + r)]:
+        auto = fn(data, f, lags="auto")
+        assert isinstance(auto.lags, int) and auto == fn(data, f, lags=auto.lags), fn.__name__
+    for fn, data in [(apt.rsquared_test, r), (apt.hj_distance_test, 1 + r)]:
+        auto = fn(data, f[:, :1], f, lags="auto", fixed_b=True)
+        assert auto == fn(data, f[:, :1], f, lags=auto.lags, fixed_b=True), fn.__name__
+    traded = apt.traded_premia_test(r, f, lags="auto", fixed_b=True)
+    assert traded == apt.traded_premia_test(r, f, lags=traded[0].lags, fixed_b=True)
+
+
+def test_fixed_b_is_refused_if_a_test_ever_chose_two_automatic_lags() -> None:
+    from aptests._common import TestResult, paired, record_lag, with_sample
+
+    @with_sample
+    def two_lags(x: np.ndarray, *, lags: str = "auto", fixed_b: bool = False) -> TestResult:
+        paired(x, x, "x", "x", False)
+        record_lag(2), record_lag(5)
+        return TestResult("t", 1.0, 0.3, "chi2", (1,), "null")
+
+    assert two_lags(np.array([0.01, -0.02, 0.03, 0.0, 0.01, -0.01]), lags="auto").lags == 5  # the largest
+    with pytest.raises(ValueError, match=r"needs one bandwidth.*\(2, 5\)"):
+        two_lags(np.array([0.01, -0.02, 0.03, 0.0, 0.01, -0.01]), lags="auto", fixed_b=True)

@@ -111,3 +111,9 @@ def test_one_star_is_bold_like_two() -> None:
     table = report.results_table("Betas", [("smb", BETA_B), ("GRS", GRS)])
     text = report.to_text("Title", [table], color=True)
     assert text.count("\x1b[1m") == 2
+
+
+def test_stars_in_names_are_not_taken_for_significance_stars_in_html() -> None:
+    table = report.Table("Alphas", ("", "Estimate"), [("Big**", "0.0050**"), ("Mkt*RF", "0.0010")])
+    page = report.to_html("T", [table])
+    assert "<td>Big**</td>" in page and "Mkt*RF" in page and "0.0050<sup>**</sup>" in page

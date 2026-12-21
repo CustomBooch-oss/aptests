@@ -39,7 +39,7 @@ def block_lags(x: Array) -> int:
     """
     t = x.shape[0]
     kn = max(5, int(np.ceil(np.log10(t))))
-    m_max = int(np.ceil(np.sqrt(t))) + kn
+    m_max = min(int(np.ceil(np.sqrt(t))) + kn, t - 1)
     b_max = np.ceil(min(3 * np.sqrt(t), t / 3))
     bound = 1.959964 * np.sqrt(np.log10(t) / t)
     out = 1

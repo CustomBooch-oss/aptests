@@ -59,8 +59,9 @@ def test_evaluate_notes_when_the_premia_may_not_be_identified_and_when_the_rank_
     assert "may not be identified" not in " ".join(apt.evaluate(r, f).summary().split())
     f, r = _model(300, 25)
     assert "over-rejects with many test assets" in " ".join(apt.evaluate(r, f).summary().split())
-    booted = apt.evaluate(r, f, bootstrap=99, rng=0).summary()
-    assert "over-rejects" not in booted
+    booted = " ".join(apt.evaluate(r, f, bootstrap=99, rng=0).summary().split())
+    assert "over-rejects with many test assets" not in booted
+    assert "The J test over-rejects" in booted and "The HJ test over-rejects" not in booted  # HJ bootstrapped
 
 
 def test_evaluate_reports_why_a_test_could_not_run() -> None:
@@ -151,3 +152,21 @@ def test_evaluate_refuses_a_risk_free_rate_on_other_dates_than_the_factors() -> 
     rate = pd.Series(np.full(240, 0.003), index=dates + 1)
     with pytest.raises(ValueError, match="factors and risk_free have different indexes"):
         apt.evaluate(r, pd.DataFrame(f, index=dates), risk_free=rate)
+
+
+def test_with_automatic_lags_the_summary_gives_the_number_each_test_used() -> None:
+    f, r = _model(240, 8)
+    ev = apt.evaluate(r, f, lags="auto")
+    header = " ".join(ev.summary().split())  # the line wraps
+    assert f"Newey-West lags: auto (alphas {ev.alphas.lags}, " in header
+    assert f"fama_macbeth {ev.fama_macbeth.lags}" in header
+    assert "Newey-West lags: 3;" in " ".join(apt.evaluate(r, f, lags=3).summary().split())
+
+
+def test_the_j_and_hj_tables_warn_of_over_rejection_with_many_assets_for_the_periods() -> None:
+    f, r = _model(240, 25)
+    many = " ".join(apt.evaluate(r, f, risk_free=np.full(240, 0.002)).summary().split())
+    assert many.count("over-rejects unless T is many times N") == 2
+    f, r = _model(240, 8)
+    few = " ".join(apt.evaluate(r, f, risk_free=np.full(240, 0.002)).summary().split())
+    assert "over-rejects unless T is many times N" not in few

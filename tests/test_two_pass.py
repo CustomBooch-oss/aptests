@@ -669,3 +669,23 @@ def test_four_split_names_the_factor_and_block_where_a_factor_is_constant() -> N
     r = f @ rng.standard_normal((2, 20)) + rng.standard_normal((120, 20))
     with pytest.raises(ValueError, match=r"constant within block 2 of 4 \(periods 31 to 60\): factor_1"):
         apt.four_split(r, f)
+
+
+def test_automatic_lags_give_the_nan_r_squared_when_the_mean_returns_do_not_differ() -> None:
+    f, r = _panel(240)
+    flat = r - r.mean(axis=0) + 0.01
+    assert np.isnan(apt.fama_macbeth(flat, f, lags="auto").rsquared)
+
+
+def test_unbalanced_fama_macbeth_refuses_infinite_returns() -> None:
+    f, r = _with_gaps()
+    r[3, 2] = np.inf
+    with pytest.raises(ValueError, match="infinite"):
+        apt.fama_macbeth(r, f, unbalanced=True)
+
+
+def test_the_finite_sample_csrt_runs_with_as_many_periods_as_assets_and_the_robust_one_needs_more() -> None:
+    f, r = _panel(6, n=6, k=1)
+    assert np.isfinite(apt.csrt(r, f).pvalue)
+    with pytest.raises(ValueError, match="the robust csrt needs T > N; got T=6, N=6"):
+        apt.csrt(r, f, robust=True)

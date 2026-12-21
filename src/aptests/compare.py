@@ -65,14 +65,29 @@ def _hj_influence(r: Array, f: Array, q: Array, lam: Array) -> tuple[float, Arra
     return delta2, 2.0 * (e_t - e) @ xi - ((r @ xi) ** 2 - delta2)
 
 
+def _common_periods(test_assets: Any, factors1: Any, factors2: Any, dropna: bool) -> tuple[Any, Any, Any]:
+    """With ``dropna``, the three panels without the periods missing in any of them, so that both models
+    are fitted on the same periods; the panels unchanged otherwise."""
+    check_same_index(factors1, factors2, "factors1", "factors2")
+    if not dropna:
+        return test_assets, factors1, factors2
+    both = np.hstack(
+        [
+            same_periods(f, test_assets, n, "test_assets")[0]
+            for f, n in ((factors1, "factors1"), (factors2, "factors2"))
+        ]
+    )
+    paired(both, test_assets, "factors1 and factors2", "test_assets", dropna)  # counts the periods dropped
+    keep = np.isfinite(np.hstack([both, as_panel(test_assets, "test_assets")])).all(axis=1)
+    return _rows(test_assets, keep), _rows(factors1, keep), _rows(factors2, keep)
+
+
 def _pair_models(
     test_assets: ArrayLike, factors1: ArrayLike, factors2: ArrayLike, lags: Lags, dropna: bool
 ) -> tuple[Array, Array, Array]:
-    check_same_index(factors1, factors2, "factors1", "factors2")
+    """The two models' factors and the test assets, after ``_common_periods``."""
     f1, r = paired(factors1, test_assets, "factors1", "test_assets", dropna)
-    f2, r2 = paired(factors2, test_assets, "factors2", "test_assets", dropna)
-    if r.shape != r2.shape or not np.array_equal(r, r2):
-        raise ValueError("with dropna=True, factors1 and factors2 must be missing in the same periods")
+    f2, _ = paired(factors2, test_assets, "factors2", "test_assets", dropna)
     check_lags(lags)
     return f1, f2, r
 
@@ -151,6 +166,7 @@ def rsquared_test(
 
     A positive statistic in the non-nested case means the first model has the higher \(R^2\).
     """
+    test_assets, factors1, factors2 = _common_periods(test_assets, factors1, factors2, dropna)
     f1, f2, r = _pair_models(test_assets, factors1, factors2, lags, dropna)
     larger, extra = _nesting(f1, f2, "R-squared")
     if larger:
@@ -274,10 +290,12 @@ def hj_distance_test(
     ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
     Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
     """
+    test_assets, factors1, factors2 = _common_periods(test_assets, factors1, factors2, dropna)
     f1, f2, r = _pair_models(test_assets, factors1, factors2, lags, dropna)
     larger, extra = _nesting(f1, f2, "HJ distance")
-    fits = [
-        hj_distance(test_assets, f, prices=prices, lags=lags, dropna=dropna) for f in (factors1, factors2)
+    fits = [  # lags only where a covariance is used: the weights and estimates do not depend on them
+        hj_distance(test_assets, f, prices=prices, lags=lags if larger == i else 0, dropna=dropna)
+        for i, f in enumerate((factors1, factors2), 1)
     ]
     if larger:
         res = fits[larger - 1]

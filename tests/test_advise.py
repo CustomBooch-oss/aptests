@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pandas as pd
 import pytest
 
 import aptests as apt
@@ -51,8 +52,10 @@ def test_a_useless_factor_brings_the_rank_test_and_a_missing_one_the_omitted_fac
     assert "rank_test" in _functions(weak) and "factor_2" in weak.findings[-1]
     one = apt.advise(_panel()[0], _panel(useless=True)[1][:, 2:])  # one useless factor alone
     assert "premia_interval" in _functions(one)
-    missing = apt.advise(*_panel(missing=True))
+    missing = apt.advise(*_panel(n=20, missing=True))
     assert {"omitted_factor_check", "giglio_xiu"} <= set(_functions(missing))
+    few = apt.advise(*_panel(missing=True))  # both need 20 test assets
+    assert "giglio_xiu" not in _functions(few) and any("need N >= 20" in x for x in few.findings)
 
 
 def test_more_assets_than_periods_get_pesaran_yamagata_and_fan_liao_yao_with_enough_periods() -> None:
@@ -82,7 +85,7 @@ def test_dropna_drops_incomplete_periods_and_passes_dropna_to_every_test() -> No
 
 
 def test_evaluate_with_choose_runs_the_advised_tests_and_says_why() -> None:
-    r, f = _panel(rho=0.5, missing=True)
+    r, f = _panel(n=20, rho=0.5, missing=True)
     ev = apt.evaluate(r, f, choose=True)
     advice = apt.advise(r, f)
     assert ev.advice == advice and ev.lags == "auto"
@@ -93,3 +96,18 @@ def test_evaluate_with_choose_runs_the_advised_tests_and_says_why() -> None:
     assert "Recommended tests:" in text and "giglio_xiu:" in text
     with pytest.raises(ValueError, match="choose=True picks"):
         apt.evaluate(r, f, choose=True, lags=2)
+
+
+def test_weak_factors_are_named_as_the_caller_named_them() -> None:
+    r, f = _panel(useless=True)
+    frame = pd.DataFrame(f, columns=["mkt", "smb", "noise"])
+    assert apt.advise(r, frame).findings[-1].endswith(": noise")
+
+
+def test_a_constant_test_asset_and_a_flag_given_as_text_are_refused() -> None:
+    r, f = _panel()
+    r[:, 0] = 0.0
+    with pytest.raises(ValueError, match="column 0 is constant"):
+        apt.advise(r, f)
+    with pytest.raises(TypeError, match="traded must be True or False"):
+        apt.advise(*_panel(), traded="no")  # type: ignore[arg-type]

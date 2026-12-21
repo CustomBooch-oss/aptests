@@ -139,6 +139,32 @@ def jackknife_convergence() -> None:
         check(bool(np.all(np.abs(mis - 1) < 20 / t)), f"jackknife T={t}")
 
 
+def _many_assets_sample(rng: np.random.Generator, t: int) -> list[bool]:
+    f = 0.006 + 0.045 * rng.standard_normal((t, 1))
+    r = f @ rng.uniform(0.5, 1.5, (1, 25)) + 0.03 * rng.standard_normal((t, 25))  # priced exactly
+    return [
+        apt.sdf_gmm(r, f).test.pvalue < 0.05,
+        apt.hj_distance(1.003 + r, f).test.pvalue < 0.05,  # gross returns with a risk-free rate of 0.3%
+        apt.grs(r, f).pvalue < 0.05,
+    ]
+
+
+def gmm_many_assets_size(reps: int = 10_000) -> None:
+    """Size at 5% of sdf_gmm's J test and hj_distance's test with 25 test assets priced exactly by one
+    traded factor (mean 0.6%, sd 4.5%, betas U(0.5, 1.5), errors with sd 3%), T = 120, 240 and 600; the
+    exact GRS test on the same samples for comparison. Both asymptotic tests over-reject when N is not
+    small relative to T; the check is that they come closer to 5% as T grows."""
+    print(f"25 test assets priced exactly, {reps} samples, rejections at 5%:")
+    rates = []
+    for t in (120, 240, 600):
+        x = np.mean(samples(_many_assets_sample, reps, 92, t), axis=0)
+        rates.append(x)
+        print(f"  T={t}: sdf_gmm J {x[0]:.4f}  hj_distance {x[1]:.4f}  grs {x[2]:.4f}", flush=True)
+    j, hj, grs_rate = np.array(rates).T
+    check(bool((np.diff(j) < 0).all() and (np.diff(hj) < 0).all()), "J and HJ size improves with T")
+    check(bool((np.abs(grs_rate - 0.05) < 0.01).all()), "exact GRS keeps its size with 25 assets")
+
+
 def hj_size(reps: int = 10_000) -> None:
     rng = np.random.default_rng(12)
     mu, sd, lam0, lam1 = 0.01, 0.05, 1.0, -3.0
@@ -1207,8 +1233,12 @@ def mcs_rates(reps: int = 10_000) -> None:
             f"max) {x[0]:.4f} / {x[2]:.4f}; drops the worst {x[1]:.4f} / {x[3]:.4f}",
             flush=True,
         )
-        if rho == 0:  # with autocorrelated losses it leaves out 15% to 25% (arch's MCS too): reported only
+        if (
+            rho == 0
+        ):  # with autocorrelated losses it leaves out 10% to 15% (arch's MCS 15% to 25%): reported only
             check(bool(x[0] < 0.115 and x[2] < 0.115), "MCS keeps the best models (independent losses)")
+        if gap == 0.1:
+            check(bool(x[1] > 0.95 and x[3] > 0.95), "MCS drops a clearly worse model")
     x = np.array(samples(_oos_sample, reps, 82, 480)).mean(axis=0)
     print(
         f"out_of_sample T=480 window 240, {reps} samples: predictive R2 CAPM {x[0]:.4f}, true {x[1]:.4f}, "
@@ -1233,7 +1263,8 @@ def _advise_sample(rng: np.random.Generator, kind: str) -> list[float]:
         f = np.hstack([f, 0.04 * rng.standard_normal((t, 1))])
     advice = apt.advise(r, f)
     called = {rec.function for rec in advice.recommendations}
-    return [float(advice.chosen_lags == "auto"), float("giglio_xiu" in called), float("rank_test" in called)]
+    missing = "giglio_xiu" in called or any("a factor may be missing" in x for x in advice.findings)  # N < 20
+    return [float(advice.chosen_lags == "auto"), float(missing), float("rank_test" in called)]
 
 
 def advise_rates(reps: int = 10_000) -> None:
@@ -1250,6 +1281,9 @@ def advise_rates(reps: int = 10_000) -> None:
         )
         if kind == "clean":
             check(bool((x < 0.06).all()), "advise: diagnostics fire at most 5% on clean data")
+        else:  # each diagnostic finds what it looks for
+            k = {"autocorrelated": 0, "missing factor": 1, "useless factor": 2}[kind]
+            check(bool(x[k] > 0.8), f"advise: the {kind} is found")
 
 
 def _fixed_b_excess(w: float, q: np.ndarray, p: int) -> float:
@@ -1416,6 +1450,7 @@ CHECKS = (
     giglio_xiu_coverage,
     four_split_coverage,
     sdf_gmm_size,
+    gmm_many_assets_size,
     fixed_b_rates,
     fixed_b_truncation,
     bhj_selection_rates,

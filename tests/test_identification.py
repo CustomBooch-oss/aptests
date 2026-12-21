@@ -591,3 +591,16 @@ def test_premia_interval_says_when_the_set_is_empty_or_unbounded() -> None:
         apt.premia_interval(strong, np.hstack([f, rng.standard_normal((240, 1))]))
     with pytest.raises(ValueError, match="method must be"):
         apt.premia_interval(strong, f, method="jgls")  # type: ignore[arg-type]
+
+
+def test_equal_beta_and_premia_errors_name_the_test_assets_as_given() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.04 * rng.standard_normal((120, 1))
+    r = pd.DataFrame(
+        f @ rng.uniform(0.5, 1.5, (1, 6)) + 0.02 * rng.standard_normal((120, 6)), columns=list("abcdef")
+    )
+    r["e"] = r["d"] + 0.001 * r["c"]
+    with pytest.raises(ValueError, match="columns involved: 'c', 'd' and 'e'"):
+        apt.beta_test(r, f, null="equal")
+    with pytest.raises(ValueError, match=r"premia_test needs T > N \+ K; got T=4, K=1, N=3"):
+        apt.premia_test(r.iloc[:4, :3], f[:4], [0.005], intercept=True)

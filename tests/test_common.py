@@ -366,7 +366,7 @@ def _model(t: int = 240, n: int = 12) -> tuple[np.ndarray, np.ndarray]:
             lambda r, f: (np.where(np.arange(len(r))[:, None] == 5, -99.99, 100 * r), 100 * f),
             "-99.99 or -999",
         ),
-        (lambda r, f: (r, 1 + f), "factors column 0 looks like gross returns"),
+        (lambda r, f: (r, 1 + f), "factors column 0 looks like gross returns.*minus its mean"),
         (lambda r, f: (np.vstack([r, r]), np.vstack([f, f])), "periods 1 and 241 have the same values"),
     ],
 )
