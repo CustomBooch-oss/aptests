@@ -14,7 +14,12 @@ date, ``read_returns`` reads CSV files and ``check_data`` looks for problems in 
 from importlib import metadata as _metadata
 
 from ._common import TestResult
-from .bayes import BayesAlphaResult, bayes_alpha_test
+from .bayes import (
+    BayesAlphaResult,
+    BryzgalovaHuangJulliardResult,
+    bayes_alpha_test,
+    bryzgalova_huang_julliard,
+)
 from .compare import (
     ModelComparisonResult,
     compare_models,
@@ -82,6 +87,7 @@ __all__ = [
     "SE_TYPES",
     "AlphaResult",
     "BayesAlphaResult",
+    "BryzgalovaHuangJulliardResult",
     "DataCheckResult",
     "Evaluation",
     "FactorSelectionResult",
@@ -106,6 +112,7 @@ __all__ = [
     "alphas",
     "bayes_alpha_test",
     "beta_test",
+    "bryzgalova_huang_julliard",
     "check_data",
     "compare_models",
     "csrt",

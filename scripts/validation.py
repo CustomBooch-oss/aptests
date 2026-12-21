@@ -1083,6 +1083,41 @@ def fixed_b_rates(reps: int = 10_000) -> None:
             check(bool((kept < 0.07).all()), f"fixed-b t-tests keep their size ({what})")
 
 
+def _bhj_sample(rng: np.random.Generator, t: int, psi: float, draws: int) -> list[float]:
+    sd = np.array([0.04, 0.03])
+    strong = 0.3 * sd + sd * rng.standard_normal((t, 2))
+    r = strong @ rng.uniform(0.2, 1.6, (2, 25)) + 0.02 * rng.standard_normal((t, 25))
+    f = np.hstack([strong, 0.03 * rng.standard_normal((t, 3))])
+    res = apt.bryzgalova_huang_julliard(r, f, psi=psi, draws=draws, rng=rng)
+    lo, hi = res.conf_int().T
+    useless = slice(2, None)
+    return [
+        float(res.probabilities[:2].mean()),
+        float(res.probabilities[useless].mean()),
+        float(np.mean(res.probabilities[:2] > 0.5)),
+        float(np.mean(res.probabilities[useless] > 0.5)),
+        float(np.mean((lo[useless] > 0) | (hi[useless] < 0))),
+    ]
+
+
+def bhj_selection_rates(reps: int = 10_000, draws: int = 2000) -> None:
+    """bryzgalova_huang_julliard on two factors (Sharpe ratio 0.3 per period) that price 25 assets and
+    three useless ones: mean posterior probabilities, how often each kind is above 1/2, and how often a
+    useless factor's 95% interval excludes zero. 2,000 draws in each sample's chain."""
+    for t, psi in ((240, 20), (600, 20), (1200, 20), (600, 1)):
+        x = np.array(samples(_bhj_sample, reps, 61, t, psi, draws))
+        m = x.mean(axis=0)
+        print(
+            f"BHJ T={t} psi={psi}, {reps} samples of {draws} draws: probability true {m[0]:.3f}, useless "
+            f"{m[1]:.3f}; above 1/2: true {m[2]:.3f}, useless {m[3]:.3f}; "
+            f"useless interval excludes 0 {m[4]:.4f}",
+            flush=True,
+        )
+        check(bool(m[4] < 0.05), f"BHJ useless factors' intervals (T={t}, psi={psi})")
+        if psi == 20 and t >= 600:
+            check(bool(m[0] > m[1] + 0.2), f"BHJ separates true from useless factors (T={t})")
+
+
 def _fixed_b_excess(w: float, q: np.ndarray, p: int) -> float:
     return float(np.mean(stats.chi2.sf(w * q, p))) - 0.05
 
@@ -1249,6 +1284,7 @@ CHECKS = (
     sdf_gmm_size,
     fixed_b_rates,
     fixed_b_truncation,
+    bhj_selection_rates,
     harvey_liu_rates,
     feng_giglio_xiu_rates,
 )

@@ -42,6 +42,7 @@ ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --st
   | `fixed_b` | p-values from the fixed-b distribution for the lags used (Kiefer and Vogelsang 2005) | `False` |
   | `dropna` | drop periods with missing values instead of raising | `False` |
   | `bootstrap` | number of bootstrap draws (integer, 0 = no bootstrap) | `0` (`999` in `harvey_liu`, a bootstrap test) |
+  | `draws` | length of a Markov chain (Gibbs sampler) | function-specific (`10_000` in `bryzgalova_huang_julliard`) |
   | `rng` | an integer seed or a NumPy `Generator` for the bootstrap (SPEC 7, as in scipy) | `None` |
 
 - **Option order**: options specific to the method first, then `lags`, `fixed_b`, `dropna`, `bootstrap`, `rng`.

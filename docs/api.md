@@ -157,3 +157,7 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 ::: aptests.bayes_alpha_test
 
 ::: aptests.BayesAlphaResult
+
+::: aptests.bryzgalova_huang_julliard
+
+::: aptests.BryzgalovaHuangJulliardResult

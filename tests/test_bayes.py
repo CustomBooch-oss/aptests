@@ -7,6 +7,75 @@ import aptests as apt
 from aptests.bayes import _log_ml
 
 
+def _zoo(t: int, seed: int = 11) -> tuple[np.ndarray, np.ndarray]:
+    """Two factors with Sharpe ratio 0.3 that price 25 assets, then two useless ones."""
+    rng = np.random.default_rng(seed)
+    sd = np.array([0.04, 0.03])
+    strong = 0.3 * sd + sd * rng.standard_normal((t, 2))
+    r = strong @ rng.uniform(0.2, 1.6, (2, 25)) + 0.02 * rng.standard_normal((t, 25))
+    return r, np.hstack([strong, 0.03 * rng.standard_normal((t, 2))])
+
+
+def test_factors_that_price_the_assets_are_selected_and_useless_ones_keep_their_prior() -> None:
+    r, f = _zoo(1200)
+    res = apt.bryzgalova_huang_julliard(r, f, psi=20, draws=5000, rng=0)
+    assert np.all(res.probabilities[:2] > 0.95)
+    assert np.all(np.abs(res.probabilities[2:] - 0.5) < 0.15)  # the data say nothing about them
+    assert np.all(res.risk_prices[:2] > 0.1) and np.all(np.abs(res.risk_prices[2:]) < 0.01)
+    lo, hi = res.conf_int().T
+    assert np.all(lo[:2] > 0) and np.all((lo[2:] < 0) & (hi[2:] > 0))
+    assert res.sdf.mean() == pytest.approx(1.0) and res.sdf.shape == (1200,)
+
+
+def test_a_smaller_psi_expects_less_of_the_factors_and_shrinks_their_prices() -> None:
+    r, f = _zoo(600)
+    small, large = (apt.bryzgalova_huang_julliard(r, f, psi=p, draws=2000, rng=0) for p in (1, 50))
+    assert small.prior_sharpe < large.prior_sharpe
+    assert np.all(np.abs(small.risk_prices[:2]) < np.abs(large.risk_prices[:2]))
+
+
+def test_a_sparse_prior_lowers_every_inclusion_probability() -> None:
+    r, f = _zoo(600)
+    even = apt.bryzgalova_huang_julliard(r, f, draws=3000, rng=0)
+    sparse = apt.bryzgalova_huang_julliard(r, f, prior_inclusion=(1, 9), draws=3000, rng=0)
+    assert np.all(sparse.probabilities < even.probabilities)
+
+
+def test_the_chain_is_reproducible_and_reports_its_draws() -> None:
+    r, f = _zoo(300)
+    a = apt.bryzgalova_huang_julliard(r, f, weighting="gls", intercept=False, draws=500, rng=4)
+    assert a == apt.bryzgalova_huang_julliard(r, f, weighting="gls", intercept=False, draws=500, rng=4)
+    assert a.inclusion_draws.shape == a.risk_price_draws.shape == (500, 4) and a.nobs == 300
+    np.testing.assert_array_equal(a.probabilities, a.inclusion_draws.mean(axis=0))
+    assert "Bryzgalova-Huang-Julliard" in a.summary() and "factor_3" in a.summary()
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        ({"psi": 0}, "psi must be a positive number"),
+        ({"spike": 1.0}, "spike must be between 0 and 1"),
+        ({"prior_inclusion": (1, 0)}, "prior_inclusion must be two positive numbers"),
+        ({"weighting": "wls"}, "weighting must be"),
+        ({"draws": 50}, "draws must be between 100"),
+    ],
+)
+def test_bad_options_of_the_factor_selection_are_refused(options: dict, message: str) -> None:
+    r, f = _zoo(120)
+    with pytest.raises(ValueError, match=message):
+        apt.bryzgalova_huang_julliard(r, f, **options)
+
+
+def test_the_factor_selection_needs_more_periods_than_series_and_identified_factors() -> None:
+    r, f = _zoo(120)
+    with pytest.raises(ValueError, match="needs more periods"):
+        apt.bryzgalova_huang_julliard(r[:30], f[:30])
+    with pytest.raises(TypeError, match="draws must be an integer"):
+        apt.bryzgalova_huang_julliard(r, f, draws=1000.0)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="two test assets"):
+        apt.bryzgalova_huang_julliard(r[:, :1], f)
+
+
 def test_reproduces_the_capm_versus_ff3_example_of_barillas_and_shanken() -> None:
     # Their Section 2: W = 9.14, T = 1044, one factor (Mkt), two excluded factors, a = 0.00097, k = 0.0037.
     log_bf = _log_ml(9.14, 1044, 1, 2, 0.00097, 0.0) - _log_ml(9.14, 1044, 1, 2, 0.00097, 0.0037)

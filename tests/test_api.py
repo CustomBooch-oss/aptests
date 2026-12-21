@@ -67,6 +67,10 @@ OPTIONS = {
     "penalty",
     "folds",
     "repeats",
+    "psi",
+    "spike",
+    "prior_inclusion",
+    "draws",
 }
 TAIL = ["lags", "fixed_b", "dropna", "bootstrap", "rng"]
 ABBREVIATIONS = {"df", "cov", "nobs", "pvalue"}

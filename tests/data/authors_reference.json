@@ -22,6 +22,15 @@
    "source": "b.star in the R package np 0.80.3 (Hayfield and Racine), a port of Patton's opt_block_length_REV_dec07.m (Politis and White 2004; Patton, Politis and White 2009)",
    "how": "run in R 4.6.1 with b.star(x, round = TRUE), column BstarCB; the series are generated in tests/test_authors_reference.py",
    "date": "2026-12-21"
+  },
+  "bryzgalova_huang_julliard": {
+   "source": "continuous_ss_sdf.R in BayesianFactorZoo 0.0.0.3 (Bryzgalova, Huang and Julliard; CRAN archive, GPL-3)",
+   "sha256": {
+    "BayesianFactorZoo_0.0.0.3.tar.gz": "45dd7c5074448cf0bf667734e969b64ee038fa04f19d7d920ff237d49d77d508",
+    "continuous_ss_sdf.R": "c118721df8d8361c894be58ee21deff22733f2c40ed0b0d083490c1f87003dda"
+   },
+   "how": "run in R 4.6.1 (MCMCpack riwish), sourcing the file with its input check replaced by a no-op; sim_length 20000, r 0.001, aw = bw = 1, intercept TRUE; posterior means of gamma and of the factors' lambda. The package was archived because a dependency (nse) was; continuous_ss_sdf does not use it",
+   "date": "2026-12-21"
   }
  },
  "supervised_pca": [
@@ -257,6 +266,92 @@
    2.043772,
    33.592638,
    3.550223
+  ]
+ },
+ "bryzgalova_huang_julliard": {
+  "seed": 7,
+  "draws": 20000,
+  "cases": [
+   {
+    "weighting": "ols",
+    "psi": 1.0,
+    "probabilities": [
+     0.546,
+     0.55485,
+     0.59015,
+     0.5084,
+     0.51345,
+     0.4798
+    ],
+    "risk_prices": [
+     -0.00429062,
+     0.00296113,
+     0.00697118,
+     -3.6e-06,
+     -1.007e-05,
+     1.73e-06
+    ]
+   },
+   {
+    "weighting": "ols",
+    "psi": 5.0,
+    "probabilities": [
+     0.52125,
+     0.54935,
+     0.55335,
+     0.5081,
+     0.50715,
+     0.49765
+    ],
+    "risk_prices": [
+     -0.0076019,
+     0.0079626,
+     0.0131074,
+     -1.006e-05,
+     -2.68e-05,
+     2.103e-05
+    ]
+   },
+   {
+    "weighting": "gls",
+    "psi": 1.0,
+    "probabilities": [
+     0.4553,
+     0.5024,
+     0.487,
+     0.51575,
+     0.50425,
+     0.47705
+    ],
+    "risk_prices": [
+     0.00307811,
+     0.00805364,
+     0.01196182,
+     -1.51e-05,
+     -3.263e-05,
+     -1.154e-05
+    ]
+   },
+   {
+    "weighting": "gls",
+    "psi": 5.0,
+    "probabilities": [
+     0.38875,
+     0.41185,
+     0.43215,
+     0.51775,
+     0.50365,
+     0.46785
+    ],
+    "risk_prices": [
+     0.00675095,
+     0.01456005,
+     0.02168306,
+     -1.624e-05,
+     -0.00011662,
+     4.22e-05
+    ]
+   }
   ]
  }
 }

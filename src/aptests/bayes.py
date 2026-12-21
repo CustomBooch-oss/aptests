@@ -1,16 +1,34 @@
-"""Bayesian test of zero alphas (Barillas and Shanken 2018, Proposition 1)."""
+"""Bayesian test of zero alphas (Barillas and Shanken 2018, Proposition 1) and Bayesian factor selection
+(Bryzgalova, Huang and Julliard 2023)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
+from scipy import stats
 from scipy.special import expit
 
-from ._common import Result, check_assets, check_regressors, paired, with_sample
+from ._common import (
+    Array,
+    Result,
+    check_assets,
+    check_flag,
+    check_level,
+    check_regressors,
+    column_names,
+    paired,
+    with_sample,
+)
 
-__all__ = ["BayesAlphaResult", "bayes_alpha_test"]
+__all__ = [
+    "BayesAlphaResult",
+    "BryzgalovaHuangJulliardResult",
+    "bayes_alpha_test",
+    "bryzgalova_huang_julliard",
+]
 
 
 @dataclass(frozen=True)
@@ -140,4 +158,200 @@ def bayes_alpha_test(
     posterior = float(expit(log_bf + np.log(prior_null / (1.0 - prior_null))))
     return BayesAlphaResult(
         bf, posterior, float(k), float(k0), float(max_sharpe), float(np.sqrt(sh2)), wald, t
+    )
+
+
+@dataclass(frozen=True, eq=False)
+class BryzgalovaHuangJulliardResult(Result):
+    r"""Posterior of ``bryzgalova_huang_julliard``: how probable each factor is, and its price of risk.
+
+    ``probabilities`` are the posterior probabilities that each factor is in the SDF (the posterior means
+    of \(\gamma_j\); the prior is ``prior_inclusion[0] / sum(prior_inclusion)``). ``risk_prices`` are the
+    posterior means of the factors' prices of risk averaged over models, per standard deviation of the
+    factor, and ``risk_price_draws`` and ``inclusion_draws`` the draws they average. ``sdf`` is the
+    model-averaged SDF, one value per period, with mean 1. ``prior_sharpe`` is the Sharpe ratio per period
+    that the prior expects the factors to reach, given ``psi`` and the test assets' sample Sharpe ratio.
+    """
+
+    names: list[str]
+    probabilities: Array
+    risk_prices: Array
+    risk_price_draws: Array
+    inclusion_draws: Array
+    sdf: Array
+    psi: float
+    prior_sharpe: float
+    weighting: str
+    nobs: int | None = None
+    n_dropped: int = 0
+
+    def conf_int(self, confidence_level: float = 0.95) -> Array:
+        """Equal-tailed posterior intervals of the prices of risk, one row ``[lower, upper]`` per factor."""
+        check_level(confidence_level)
+        tail = (1 - confidence_level) / 2
+        out: Array = np.quantile(self.risk_price_draws, [tail, 1 - tail], axis=0).T
+        return out
+
+    def summary(self) -> str:
+        """A text summary: each factor's posterior probability, price of risk and 95% interval."""
+        width = max(8, *map(len, self.names))
+        lines = [
+            f"Bryzgalova-Huang-Julliard Bayesian factor selection ({self.weighting.upper()}, "
+            f"{len(self.inclusion_draws)} draws), T = {self._periods()}",
+            f"psi = {self.psi:.4g}, prior Sharpe ratio of the factors = {self.prior_sharpe:.3f}",
+            f"{'factor':<{width}}  probability  risk price  95% interval",
+        ]
+        ci = self.conf_int()
+        for name, p, lam, (lo, hi) in zip(self.names, self.probabilities, self.risk_prices, ci, strict=True):
+            lines.append(f"{name:<{width}}  {p:11.3f}  {lam:10.4f}  [{lo:.4f}, {hi:.4f}]")
+        return "\n".join(lines)
+
+
+@with_sample
+def bryzgalova_huang_julliard(
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    psi: float = 1.0,
+    spike: float = 0.001,
+    prior_inclusion: tuple[float, float] = (1.0, 1.0),
+    weighting: Literal["ols", "gls"] = "ols",
+    intercept: bool = True,
+    draws: int = 10_000,
+    dropna: bool = False,
+    rng: int | np.random.Generator | None = None,
+) -> BryzgalovaHuangJulliardResult:
+    r"""Bryzgalova, Huang and Julliard (2023) Bayesian selection of SDF factors, robust to weak factors.
+
+    The Gibbs sampler of their Propositions 3 (``weighting="ols"``) and 4 (``"gls"``). Each draw takes the
+    mean and covariance of the factors and test assets from their posterior under a diffuse prior,
+    \(\Sigma_Y \sim W^{-1}(T - 1, \sum_t (Y_t - \bar Y)(Y_t - \bar Y)')\) and
+    \(\mu_Y \sim N(\bar Y, \Sigma_Y / T)\), and from them the test assets' Sharpe ratios \(\mu_R\) and their
+    correlations \(C\) with the factors (with a column of ones when ``intercept=True``). The SDF prices
+    are \(\mu_R = C\lambda + \alpha\), with \(\alpha\) of variance \(\sigma^2\) per asset (OLS) or
+    \(\sigma^2\) times the correlation matrix of the test assets (GLS), and the prior
+
+    \[ \lambda_j \mid \gamma_j, \sigma^2 \sim N(0, r(\gamma_j)\psi_j\sigma^2), \quad
+    P(\gamma_j = 1 \mid \omega_j) = \omega_j, \quad \omega_j \sim \mathrm{Beta}(a_\omega, b_\omega),
+    \quad \pi(\sigma^2) \propto \sigma^{-2}, \]
+
+    with \(r(1) = 1\), \(r(0) = \) ``spike``, \((a_\omega, b_\omega) = \) ``prior_inclusion`` and
+    \(\psi_j = \psi\,\tilde\rho_j'\tilde\rho_j\), where \(\tilde\rho_j\) are the sample correlations of
+    factor \(j\) with the test assets, demeaned across assets when ``intercept=True``. A weak factor, barely
+    correlated with the assets, has a small \(\psi_j\) and so a price of risk shrunk to zero: unlike the
+    two-pass estimates, the posterior does not credit it with a large premium. The intercept's prior
+    is flat (precision \(10^{-5}\)).
+
+    ``psi`` sets how much of the test assets' squared Sharpe ratio the prior expects the factors to
+    explain; the result reports it as ``prior_sharpe``. The authors use ``psi`` from 1 to 10 and
+    ``spike`` 0.001; ``prior_inclusion=(1, 1)`` gives each factor a prior probability of 1/2, and
+    ``(1, 9)`` favours sparse models. ``draws`` is the length of the chain; the first draw starts from
+    the sample estimates. ``rng`` seeds it. With many factors the posterior probabilities settle more
+    slowly: compare two seeds.
+    """
+    check_flag(intercept, "intercept")
+    if not (isinstance(psi, int | float) and np.isfinite(psi) and psi > 0):
+        raise ValueError(f"psi must be a positive number; got {psi!r}")
+    if not (isinstance(spike, int | float) and 0 < spike < 1):
+        raise ValueError(f"spike must be between 0 and 1; got {spike!r}")
+    if len(prior_inclusion) != 2 or not all(isinstance(v, int | float) and v > 0 for v in prior_inclusion):
+        raise ValueError(f"prior_inclusion must be two positive numbers (a, b); got {prior_inclusion!r}")
+    if weighting not in ("ols", "gls"):
+        raise ValueError(f"weighting must be 'ols' or 'gls'; got {weighting!r}")
+    if isinstance(draws, bool) or not isinstance(draws, int | np.integer):
+        raise TypeError(f"draws must be an integer, got {type(draws).__name__}")
+    if not 100 <= draws <= 10_000_000:
+        raise ValueError(f"draws must be between 100 and 10,000,000; got {draws}")
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    check_regressors(f, "factors", factors)
+    check_assets(f, r, "test_assets", "factors", test_assets)
+    t, k = f.shape
+    n = r.shape[1]
+    p = k + n
+    if t <= p + 1:
+        raise ValueError(
+            f"bryzgalova_huang_julliard needs more periods than factors and test assets together plus one "
+            f"({p + 1}); got T={t}"
+        )
+    if intercept and n < 2:
+        raise ValueError("bryzgalova_huang_julliard with intercept=True needs at least two test assets")
+    gen = np.random.default_rng(rng)
+    y = np.hstack([f, r])
+    mean = y.mean(axis=0)
+    scatter = (y - mean).T @ (y - mean)
+    rho = np.asarray(np.corrcoef(y, rowvar=False))[k:, :k]
+    if intercept:
+        rho = rho - rho.mean(axis=0)
+    psi_j = psi * (rho**2).sum(axis=0)
+    if np.any(psi_j <= 1e-12):
+        bad = column_names(factors, k, "factor")[int(np.argmin(psi_j))]
+        raise ValueError(
+            f"factor {bad} has the same correlation with every test asset, so its price of risk is not "
+            "identified"
+        )
+    sample = scatter / (t - 1)
+    max_sr2 = float(mean[k:] @ np.linalg.solve(sample[k:, k:], mean[k:]))
+    eta = prior_inclusion[0] / sum(prior_inclusion) * psi_j.sum() / psi / n
+    prior_sharpe = float(np.sqrt(max_sr2 * psi * eta / (1 + psi * eta)))
+    a_w, b_w = prior_inclusion
+    ones = np.ones((n, 1))
+    first = [1e-5] if intercept else []
+
+    def weights(corr_r: Array) -> Array | None:
+        return np.linalg.inv(corr_r) if weighting == "gls" else None
+
+    # starting values: the sample Sharpe ratios and correlations
+    sd = np.sqrt(np.diag(sample))
+    c = np.asarray(np.corrcoef(y, rowvar=False))
+    beta = np.hstack([ones, c[k:, :k]]) if intercept else c[k:, :k]
+    a = mean[k:] / sd[k:]
+    lam = np.linalg.lstsq(beta, a, rcond=None)[0]
+    sigma2 = float(np.mean((a - beta @ lam) ** 2)) or 1e-8
+    omega = np.full(k, 0.5)
+    gamma = gen.random(k) < 0.5
+    sd_f = f.std(axis=0, ddof=1)
+    fc = f - f.mean(axis=0)
+    gamma_path = np.zeros((draws, k), dtype=bool)
+    lambda_path = np.zeros((draws, k))
+    sdf = np.zeros(t)
+    shape = (n + k + intercept) / 2
+    for i in range(draws):
+        cov = stats.invwishart.rvs(df=t - 1, scale=scatter, random_state=gen)
+        mu = mean + np.linalg.cholesky(cov / t) @ gen.standard_normal(p)
+        sd = np.sqrt(np.diag(cov))
+        corr = cov / np.outer(sd, sd)
+        beta = np.hstack([ones, corr[k:, :k]]) if intercept else corr[k:, :k]
+        a = mu[k:] / sd[k:]
+        w = weights(corr[k:, k:])
+        bw = beta.T if w is None else beta.T @ w
+        d = np.array(first + list(1 / (np.where(gamma, 1.0, spike) * psi_j)))
+        precision = bw @ beta + np.diag(d)
+        chol = np.linalg.cholesky(precision)
+        lam_hat = np.linalg.solve(precision, bw @ a)
+        lam = lam_hat + np.sqrt(sigma2) * np.linalg.solve(chol.T, gen.standard_normal(len(d)))
+        lam_f = lam[1:] if intercept else lam
+        log_odds = (
+            np.log(omega / (1 - omega))
+            + 0.5 * np.log(spike)
+            + 0.5 * lam_f**2 * (1 / spike - 1) / (sigma2 * psi_j)
+        )
+        gamma = gen.random(k) < expit(log_odds)
+        omega = gen.beta(a_w + gamma, b_w + 1 - gamma)
+        d = np.array(first + list(1 / (np.where(gamma, 1.0, spike) * psi_j)))
+        e = a - beta @ lam
+        ssr = float(e @ e if w is None else e @ w @ e)
+        sigma2 = (ssr + float(lam @ (d * lam))) / 2 / gen.gamma(shape)
+        gamma_path[i], lambda_path[i] = gamma, lam_f
+        sdf -= fc @ (lam_f / sd_f)
+    names = column_names(factors, k, "factor")
+    return BryzgalovaHuangJulliardResult(
+        names=names,
+        probabilities=gamma_path.mean(axis=0),
+        risk_prices=lambda_path.mean(axis=0),
+        risk_price_draws=lambda_path,
+        inclusion_draws=gamma_path,
+        sdf=1 + sdf / draws,
+        psi=float(psi),
+        prior_sharpe=prior_sharpe,
+        weighting=weighting,
     )

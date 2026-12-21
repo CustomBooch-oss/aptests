@@ -30,7 +30,7 @@ from ._common import (
     refuse_lazy,
     same_periods,
 )
-from .bayes import bayes_alpha_test
+from .bayes import bayes_alpha_test, bryzgalova_huang_julliard
 from .identification import beta_test, premia_test, rank_test
 from .sdf import hj_distance, hj_factor_selection, sdf_gmm
 from .spanning import (
@@ -287,6 +287,7 @@ _FUNCTIONS: dict[str, Callable[[Any, Any], object]] = {
     "fan_liao_yao": lambda r, f: fan_liao_yao(r, f, dropna=True),
     "pesaran_cd": lambda r, f: pesaran_cd(r, f, dropna=True),
     "bayes_alpha_test": lambda r, f: bayes_alpha_test(r, f, dropna=True),
+    "bryzgalova_huang_julliard": lambda r, f: bryzgalova_huang_julliard(r, f, draws=200, dropna=True, rng=0),
     "step_down": lambda r, f: step_down(r, f, dropna=True),
     "huberman_kandel": lambda r, f: huberman_kandel(r, f, dropna=True),
     "kempf_memmel": lambda r, f: kempf_memmel(r, f, dropna=True),

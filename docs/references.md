@@ -21,6 +21,7 @@ The papers whose methods aptests implements or follows. Each function's docstrin
 - Hansen and Jagannathan (1997), Assessing specification errors in stochastic discount factor models, *Journal of Finance*.
 - Jagannathan and Wang (1996), The conditional CAPM and the cross-section of expected returns, *Journal of Finance*.
 - Barillas and Shanken (2018), Comparing asset pricing models, *Journal of Finance*.
+- Bryzgalova, Huang and Julliard (2023), Bayesian solutions for the factor zoo: we just ran two quadrillion models, *Journal of Finance*.
 - Chib, Zeng and Zhao (2020), On comparing asset pricing models, *Journal of Finance*.
 - Kan and Zhang (1999), Two-pass tests of asset pricing models with useless factors, *Journal of Finance*.
 - Kleibergen and Paap (2006), Generalized reduced rank tests using the singular value decomposition, *Journal of Econometrics*.

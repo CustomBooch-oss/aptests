@@ -42,6 +42,30 @@ def _block_series() -> list[np.ndarray]:
     return out
 
 
+def _bhj_panel() -> tuple[np.ndarray, np.ndarray]:
+    """Three factors that price 25 assets exactly and three useless ones, T = 600."""
+    rng = np.random.default_rng(REF["bryzgalova_huang_julliard"]["seed"])
+    t, n = 600, 25
+    strong = np.array([0.008, 0.005, 0.004]) + np.array([0.045, 0.03, 0.03]) * rng.standard_normal((t, 3))
+    b = rng.uniform(0.2, 1.6, (3, n))
+    r = strong @ b + 0.02 * rng.standard_normal((t, n))
+    return r, np.hstack([strong, 0.03 * rng.standard_normal((t, 3))])
+
+
+@pytest.mark.parametrize(
+    "case", REF["bryzgalova_huang_julliard"]["cases"], ids=lambda c: f"{c['weighting']}-psi{c['psi']:g}"
+)
+def test_bayesian_factor_selection_matches_the_code_of_bryzgalova_huang_and_julliard(case: dict) -> None:
+    # Both are Markov chains of 20,000 draws: across seeds this one's probabilities move by up to 0.06
+    # and its prices of risk by up to 0.003.
+    r, f = _bhj_panel()
+    res = apt.bryzgalova_huang_julliard(
+        r, f, psi=case["psi"], weighting=case["weighting"], draws=20_000, rng=3
+    )
+    np.testing.assert_allclose(res.probabilities, case["probabilities"], atol=0.06)
+    np.testing.assert_allclose(res.risk_prices, case["risk_prices"], atol=0.003)
+
+
 def test_block_lengths_match_b_star_of_the_r_package_np() -> None:
     got = [block_lags(x[:, None]) + 1 for x in _block_series()]
     assert got == REF["block_lags"]["BstarCB_rounded"]

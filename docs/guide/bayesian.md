@@ -47,6 +47,25 @@ The test assets cancel out of this comparison (Barillas and Shanken 2018), so th
 !!! warning "Not included: probabilities across many non-nested models"
     Barillas and Shanken (2018, Section 3) also compute posterior probabilities over all subsets of a set of factors. Chib, Zeng and Zhao (2020, *Journal of Finance*) show that those comparisons are not well defined under these priors, so aptests leaves them out.
 
+## Which factors belong in the SDF: `bryzgalova_huang_julliard`
+
+Bryzgalova, Huang and Julliard (2023) give each candidate factor a posterior probability of belonging in the SDF, and average the SDF over all \(2^K\) models by those probabilities. Their prior shrinks a factor's price of risk in proportion to how little it correlates with the test assets, so a weak or useless factor cannot earn a large price of risk by its near-zero betas, as it can in two-pass regressions.
+
+```python
+zoo = np.hstack([factors, 0.04 * rng.standard_normal((T, 2))])  # three factors and two useless ones
+res = apt.bryzgalova_huang_julliard(portfolios, zoo, psi=20, rng=1)
+print(res.summary())
+res.probabilities  # posterior probability that each factor is in the SDF
+res.risk_prices  # model-averaged prices of risk, per standard deviation of each factor
+res.sdf  # the model-averaged SDF, one value per period
+```
+
+- **`psi`** sets how much of the test assets' squared Sharpe ratio the prior expects the factors to explain; `res.prior_sharpe` reports the Sharpe ratio it implies. A small `psi` shrinks every price of risk and keeps every probability near its prior. The authors use 1 to 10 on monthly data with many test assets; choose it from the Sharpe ratio you think the factors can reach, and report a couple of values.
+- **`prior_inclusion=(a, b)`** is the Beta prior on each factor's inclusion: `(1, 1)` gives each factor prior probability 1/2, `(1, 9)` favours sparse models.
+- **A useless factor keeps its prior probability** (about 1/2), because the data say nothing about it; its price of risk is shrunk to zero and its interval covers zero. A factor that prices the assets moves towards 1. Read the probabilities against the prior, not against 1/2 as a threshold.
+- **`weighting="gls"`** weights pricing errors by the inverse correlation matrix of the test assets (their Proposition 4).
+- The result comes from a Markov chain of `draws` steps: run it with two seeds and check that the probabilities agree.
+
 ## Validation
 
 aptests reproduces Barillas and Shanken's CAPM-versus-FF3 example (Bayes factor 0.13, posterior 11.6%). For one asset, its closed form matches direct numerical integration of the stated priors to \(10^{-6}\).

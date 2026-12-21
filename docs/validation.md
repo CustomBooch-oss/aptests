@@ -39,6 +39,7 @@ A grade describes the evidence, not the method: a C function is not known to be 
 | `giglio_xiu` | A | Thimme's code |
 | `sharpe_model_test` | A / C | nested: statsmodels; non-nested: jackknife |
 | `bayes_alpha_test` | B | Barillas and Shanken's published example; numerical integration |
+| `bryzgalova_huang_julliard` | A | the authors' R code (BayesianFactorZoo), run; new in 2.0 |
 | `supervised_pca` | B | authors' MATLAB, transcribed; the paper's simulation |
 | `fan_liao_yao` | B | the paper's formulas and simulation design; authors' code read |
 | `four_split` | B | the paper's formulas and calibrated design |
@@ -67,6 +68,18 @@ A grade describes the evidence, not the method: a C function is not known to be 
 - **Exact null distributions.** With i.i.d. normal residuals and `T = 20`, the p-values of `kan_zhou_f1`, `kan_zhou_f2`, `huberman_kandel` and `kempf_memmel` are uniform under the null (Kolmogorov-Smirnov, 20,000 samples), as exact F tests must be. At 5% they reject 4.8%, 5.4%, 5.0% and 5.3% of the time (standard error 0.2 points).
 - **Identities.** `kan_zhou_f1` equals `grs`. `huberman_kandel` equals the product of the two step-down likelihood ratios. `kempf_memmel` equals the F test on the global minimum-variance weights from Kempf and Memmel's single regression.
 - **Bayesian alpha test.** `bayes_alpha_test` reproduces Barillas and Shanken's CAPM-versus-FF3 example (Bayes factor 0.13, posterior 11.6%). For one asset its closed form matches numerical integration of the stated priors to `1e-6`.
+- **Bayesian factor selection.** `bryzgalova_huang_julliard` was compared with the authors' own R code, `continuous_ss_sdf` of BayesianFactorZoo 0.0.0.3 (run in R; the package is archived on CRAN), on a panel of three factors that price 25 assets and three useless ones, T = 600, with OLS and GLS weighting and `psi` 1 and 5, 20,000 draws each. The posterior probabilities differed by at most 0.036 and the prices of risk by at most 0.0012, within the spread of this chain across seeds (0.06 and 0.003). The authors' code caps the inclusion odds at 1000 and draws \(\sigma^2\) with the previous draw's \(\gamma\); aptests follows the paper (their Proposition 3) on both, which moves the results by less than the Monte Carlo error. `tests/test_authors_reference.py` holds the R output.
+
+    In simulations (`bhj_selection_rates`, 10,000 samples of a 2,000-draw chain each), two factors with Sharpe ratio 0.3 per period price 25 assets and three more are useless:
+
+    | T | `psi` | mean probability, true factors | mean probability, useless | true above 1/2 | useless above 1/2 | useless 95% interval excludes 0 |
+    |---|---|---|---|---|---|---|
+    | 240 | 20 | 0.637 | 0.503 | 76.6% | 51.7% | 0.0% |
+    | 600 | 20 | 0.879 | 0.500 | 98.9% | 50.1% | 0.0% |
+    | 1200 | 20 | 0.970 | 0.500 | 100% | 49.7% | 0.0% |
+    | 600 | 1 | 0.619 | 0.500 | 85.8% | 49.9% | 0.0% |
+
+    A useless factor keeps its prior probability of 1/2, and its price of risk is shrunk to zero: its interval never excluded zero. Read the probabilities against the prior, not against 1/2.
 - **Sharpe ratios.** With `lags=0`, `sharpe_test` equals R's PeerPerformance 2.4.1 `sharpeTesting(x, y, control = list(hac = FALSE, ttype = 1))` up to its `T - 1` divisor (to `1e-12`). The standard error of `sharpe_ratio` matches the textbook `sqrt((1 + SR^2/2) / T)` for normal returns, the 95% interval covers the true ratio 92% to 98% of the time for t(5) returns, and `sharpe_test` keeps its size for correlated fat-tailed series with equal ratios.
 - **Multiple testing.** `adjust_pvalues` matches statsmodels' `multipletests` (Bonferroni, Holm, `fdr_bh`, `fdr_by`) to `1e-12`.
 

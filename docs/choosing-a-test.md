@@ -81,6 +81,8 @@ Adjust the p-values with [`adjust_pvalues`](guide/multiple-testing.md): Holm to 
 
 To pick factors from many candidates with the adjustment built in, use [`harvey_liu`](guide/multiple-testing.md#choosing-factors-from-many-candidates-harvey_liu). To ask whether one new factor adds to a zoo of hundreds of existing ones, use [`feng_giglio_xiu`](guide/multiple-testing.md#a-new-factor-against-the-zoo-feng_giglio_xiu).
 
+For a posterior probability that each candidate belongs in the SDF instead, robust to weak factors, use [`bryzgalova_huang_julliard`](guide/bayesian.md#which-factors-belong-in-the-sdf-bryzgalova_huang_julliard).
+
 ## "Which lags?"
 
 With autocorrelated returns use `lags="andrews"`, or `lags="auto"` where it needs more periods than you have; with `bootstrap`, `"auto"` chooses the block length. The [Fama-MacBeth guide](guide/fama-macbeth.md#choosing-the-lags) compares them.

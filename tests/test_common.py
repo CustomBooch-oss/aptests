@@ -165,6 +165,7 @@ def _all_results() -> list:
     out = [
         apt.alphas(r, f),
         apt.bayes_alpha_test(r, f),
+        apt.bryzgalova_huang_julliard(r, f, draws=200, rng=0),
         apt.check_data(r, f),
         apt.compare_models(r, {"one": f[:, :1], "two": f}),
         apt.evaluate(r, f),
