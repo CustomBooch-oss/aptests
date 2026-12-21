@@ -228,6 +228,7 @@ def hj_distance(
 
     m = y @ lam
     e_t = r * m[:, None] - q
+    lags = _bootstrap.auto_lags(lags, bootstrap, np.hstack([r, f]))
     s = _long_run(e_t - e_t.mean(axis=0), lags)
     g_isqrt = evecs @ np.diag(evals**-0.5) @ evecs.T
     proj = np.eye(n) - g_isqrt @ d @ dgd_inv @ d.T @ g_isqrt

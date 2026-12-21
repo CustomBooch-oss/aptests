@@ -244,6 +244,24 @@ def test_the_lag_chosen_automatically_is_recorded() -> None:
     )
 
 
+def test_llsw_lags_are_one_point_three_root_t_less_one_and_match_that_integer() -> None:
+    rng = np.random.default_rng(6)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 1))
+    r = f @ rng.uniform(0.5, 1.5, (1, 4)) + 0.02 * rng.standard_normal((240, 4))
+    assert round(1.3 * np.sqrt(240)) - 1 == 19
+    for run in (
+        lambda lags: apt.grs(r, f, robust=True, lags=lags, fixed_b=True),
+        lambda lags: apt.sharpe_test(r[:, 0], r[:, 1], lags=lags),
+        lambda lags: apt.beta_test(r, f, robust=True, lags=lags)[0],
+        lambda lags: apt.fama_macbeth(r, f, lags=lags),
+    ):
+        res = run("llsw")
+        assert res.lags == 19 and res == run(19)
+    assert apt.sharpe_ratio(r, lags="llsw").lags.tolist() == [19] * 4
+    with pytest.raises(ValueError, match="integer number of lags"):
+        apt.fama_macbeth(r, f, lags="llsw", bootstrap=99)
+
+
 def test_a_test_result_says_how_many_periods_were_dropped() -> None:
     f, p = _frames()
     p.iloc[:40, 0] = np.nan

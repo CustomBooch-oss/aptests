@@ -28,7 +28,7 @@ class TestResult:
     ``"fixed-b"`` reference of ``fixed_b=True``: ``p`` restrictions and the bandwidth ``b = (lags + 1) / T``).
 
     ``nobs`` is the number of periods the test used and ``n_dropped`` the number that ``dropna=True``
-    left out. ``lags`` are the Newey-West lags used: with ``lags="auto"`` the number chosen,
+    left out. ``lags`` are the Newey-West lags used: with ``lags="auto"`` or ``"llsw"`` the number chosen,
     ``"andrews"`` for that option, whose kernel has no number of lags, and ``None`` for a test without
     lags.
     """
@@ -504,14 +504,14 @@ def check_returns(r: Array, name: str, source: object = None, joint: bool = True
         raise ValueError(_collinear_message(name, bad, n, source, rest))
 
 
-Lags = int | Literal["auto", "andrews"]
+Lags = int | Literal["auto", "andrews", "llsw"]
 
 
 def check_lags(lags: Lags) -> None:
-    if isinstance(lags, str) and lags in ("auto", "andrews"):
+    if isinstance(lags, str) and lags in ("auto", "andrews", "llsw"):
         return
     if isinstance(lags, bool) or not isinstance(lags, int | np.integer):
-        raise TypeError(f"lags must be an integer, 'auto' or 'andrews', got {lags!r}")
+        raise TypeError(f"lags must be an integer, 'auto', 'andrews' or 'llsw', got {lags!r}")
     if lags < 0:
         raise ValueError("lags must be non-negative")
 
@@ -570,14 +570,14 @@ class _Record:
 
     periods: list[int] = field(default_factory=list)  # rows of the panels before and
     kept: list[int] = field(default_factory=list)  # after dropping missing values
-    lags: list[int] = field(default_factory=list)  # chosen by lags="auto"
+    lags: list[int] = field(default_factory=list)  # chosen by lags="auto" or "llsw"
 
 
 _RECORD: ContextVar[_Record | None] = ContextVar("aptests_record", default=None)
 
 
 def record_lag(lag: int) -> int:
-    """Note a lag that ``lags="auto"`` chose, for the result's ``lags``."""
+    """Note a lag that ``lags="auto"`` or ``"llsw"`` chose, for the result's ``lags``."""
     record = _RECORD.get()
     if record is not None:
         record.lags.append(lag)
@@ -612,7 +612,7 @@ def with_sample(function: Callable[P, T]) -> Callable[P, T]:
             outer.kept += record.kept
             outer.lags += record.lags
         lags: Any = kwargs.get("lags", 0) if has_lags else None
-        if lags == "auto":
+        if lags in ("auto", "llsw"):
             lags = max(record.lags, default=0)
         if isinstance(lags, np.integer):
             lags = int(lags)

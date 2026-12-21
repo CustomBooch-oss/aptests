@@ -30,7 +30,7 @@ from ._common import (
     residual_cov,
     with_sample,
 )
-from .two_pass import _long_run, nw_bandwidth
+from .two_pass import _long_run, llsw_lags, nw_bandwidth
 
 __all__ = [
     "PremiaIntervalResult",
@@ -66,6 +66,8 @@ def _betas(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array, Array, 
     a = fc @ v_f_inv  # T x K
     if lags == "auto":  # the rows kron(a_t, e_t) sum to (sum a_t)(sum e_t)
         lags = nw_bandwidth((a.sum(axis=1) * e.sum(axis=1))[:, None])
+    elif lags == "llsw":
+        lags = llsw_lags(t)
     return b, e, v_f, a, lags
 
 
@@ -190,6 +192,7 @@ def beta_test(
     )
     out = []
     if robust:
+        lags = _bootstrap.auto_lags(lags, bootstrap, _wald(f, r, 0)[2] if bootstrap else f)
         wald, b, e = _wald(f, r, lags)
         df: tuple[float, ...]
         if bootstrap:
@@ -310,6 +313,7 @@ def rank_test(
     if n < k:
         raise ValueError(f"rank_test needs at least K test assets ({k}){' plus one' if intercept else ''}")
     _check(t, k, n, "rank_test")
+    lags = _bootstrap.auto_lags(lags, bootstrap, _kp(f, r, 0)[2] if bootstrap else f)
     stat, b_null, e = _kp(f, r, lags)
     df = n - k + 1
     null = "rank([1, B]) = K" if intercept else "rank(B) = K - 1"

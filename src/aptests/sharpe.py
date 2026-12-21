@@ -26,7 +26,7 @@ from ._common import (
     pandas_module,
     with_sample,
 )
-from .two_pass import _long_run, nw_bandwidth
+from .two_pass import _long_run, llsw_lags, nw_bandwidth
 
 __all__ = ["SharpeResult", "sharpe_ratio", "sharpe_test"]
 
@@ -138,7 +138,7 @@ def sharpe_ratio(
             raise ValueError(f"returns column {names[i]} needs at least three observations")
         s, h, grad = _moments(xi)
         nobs[i] = len(xi)
-        used.append(nw_bandwidth(h) if lags == "auto" else lags)
+        used.append(nw_bandwidth(h) if lags == "auto" else llsw_lags(len(h)) if lags == "llsw" else lags)
         sr[i], se[i] = s[0], np.sqrt(grad @ _long_run(h, used[i]) @ grad / xi.shape[0])
     cov = {"robust": np.diag(se**2)}
     chosen = "andrews" if lags == "andrews" else np.array(used, dtype=int)

@@ -23,6 +23,24 @@ def test_block_indices_are_circular_runs_of_consecutive_periods() -> None:
     assert iid.shape == (5, 10)
 
 
+def test_block_lags_are_zero_for_noise_longer_for_persistent_series_and_the_longest_over_columns() -> None:
+    rng = np.random.default_rng(3)
+    noise = rng.standard_normal((500, 1))
+    persistent = np.cumsum(rng.standard_normal((500, 1)), axis=0) * 0.1 + rng.standard_normal((500, 1))
+    assert _bootstrap.block_lags(noise) == 0
+    assert _bootstrap.block_lags(persistent) > 5
+    both = np.hstack([noise, persistent])
+    assert _bootstrap.block_lags(both) == _bootstrap.block_lags(persistent)
+    assert _bootstrap.block_lags(np.hstack([np.ones((500, 1)), noise])) == 0  # a constant column is skipped
+
+
+def test_auto_lags_change_only_automatic_lags_with_a_bootstrap() -> None:
+    x = np.random.default_rng(4).standard_normal((100, 2))
+    assert _bootstrap.auto_lags("auto", 0, x) == "auto"
+    assert _bootstrap.auto_lags(3, 99, x) == 3
+    assert _bootstrap.auto_lags("auto", 99, x) == _bootstrap.block_lags(x)
+
+
 def test_pvalue_counts_the_observed_statistic() -> None:
     assert _bootstrap.pvalue(5.0, np.array([1.0, 2.0, 6.0])) == 0.5
     assert _bootstrap.pvalue(10.0, np.array([1.0, 2.0, 3.0])) == 0.25

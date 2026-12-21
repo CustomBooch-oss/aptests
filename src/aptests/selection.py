@@ -214,9 +214,10 @@ def harvey_liu(
     if method == "median" and market_values is not None:
         raise ValueError("market_values apply to method='mean' (Harvey and Liu's value-weighted statistic)")
     check_lags(lags)
-    if isinstance(lags, str):
+    if lags in ("andrews", "llsw"):
         raise ValueError(
-            f"harvey_liu resamples blocks of lags + 1 periods, so lags must be an integer; got {lags!r}"
+            "harvey_liu resamples blocks of lags + 1 periods, so lags must be an integer or 'auto'; "
+            f"got {lags!r}"
         )
     if unbalanced:
         f, r, rows = _unbalanced_panels(test_assets, factors, dropna)
@@ -244,6 +245,7 @@ def harvey_liu(
     most = len(names) + 1  # coefficients of the largest augmented model
     if t < most + 4:
         raise ValueError(f"harvey_liu needs at least {most + 4} periods for {len(names)} factors; got T={t}")
+    lags = _bootstrap.auto_lags(lags, bootstrap, f)  # the factors: returns may be missing
     draws = _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng), most + 4)
 
     def stats(ix: np.ndarray | None, model: list[int], cand: Array, shift: Array | None = None) -> Array:

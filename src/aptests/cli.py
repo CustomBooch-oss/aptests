@@ -54,7 +54,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     _add_file_options(rep)
     rep.add_argument(
-        "--lags", default="0", help="Newey-West lags: an integer, 'auto' or 'andrews' (default 0)"
+        "--lags", default="0", help="Newey-West lags: an integer, 'auto', 'andrews' or 'llsw' (default 0)"
     )
     rep.add_argument("--dropna", action="store_true", help="drop dates with missing values")
     rep.add_argument(
@@ -96,9 +96,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     lags: Lags = 0
     if args.command == "report":
         try:
-            lags = args.lags if args.lags in ("auto", "andrews") else int(args.lags)
+            lags = args.lags if args.lags in ("auto", "andrews", "llsw") else int(args.lags)
         except ValueError:
-            fail(f"--lags must be an integer, 'auto' or 'andrews'; got {args.lags!r}")
+            fail(f"--lags must be an integer, 'auto', 'andrews' or 'llsw'; got {args.lags!r}")
         for name in (args.test_assets, args.factors):
             if args.output and os.path.exists(args.output) and os.path.exists(name):
                 if os.path.samefile(args.output, name):
@@ -107,8 +107,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             fail("--bootstrap must be a non-negative number of draws")
         if 0 < args.bootstrap < 99:
             fail(f"--bootstrap needs at least 99 draws, or 0 for none; got {args.bootstrap}")
-        if args.bootstrap and isinstance(lags, str):
-            fail(f"--bootstrap needs an integer --lags (its block length), not {lags!r}")
+        if args.bootstrap and lags in ("andrews", "llsw"):
+            fail(f"--bootstrap needs an integer --lags or 'auto' (its block length), not {lags!r}")
         suffix = Path(args.output or "r.txt").suffix.lower()
         if not os.path.isdir(args.output or "") and suffix not in {".html", ".htm", ".md", ".txt"}:
             fail(f"--output {args.output}: use a name ending in .html, .md or .txt")

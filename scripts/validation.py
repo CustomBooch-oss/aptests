@@ -471,23 +471,32 @@ def lag_choice_size(reps: int = 10_000) -> None:
             check(0.04 < single["andrews"] < 0.08, f"andrews alpha t-tests (rho={rho}, N={n})")
 
 
-def beta_bootstrap_rates(reps: int = 10_000, draws: int = 199, t: int = 240, n: int = 10) -> None:
+def beta_bootstrap_rates(
+    reps: int = 10_000,
+    draws: int = 199,
+    t: int = 240,
+    n: int = 10,
+    lag_choices: tuple = (0, 3, 6, 11, "auto"),
+) -> None:
     """Rejection rates at 5% of the robust beta test, chi-square and wild block bootstrap, for a factor and
-    errors that are AR(1) with rho 0.5: a useless factor (size) and one with small betas (power)."""
+    errors that are AR(1) with rho 0.5: a useless factor (size) and one with small betas (power). With
+    "auto" the chi-square test takes the Newey-West lags and the bootstrap the Politis-White ones."""
     for label, beta_sd in (("size", 0.0), ("power", 0.06)):
-        for lags in (0, 3, 6, 11):
+        for lags in lag_choices:
             rng = np.random.default_rng(42)
             beta = beta_sd * rng.standard_normal((1, n))
-            chi = boot = 0
+            chi = boot = chosen = 0
             for _ in range(reps):
                 f = 0.045 * ar_panel(rng, t, 1, 0.5)
                 r = f @ beta + 0.02 * ar_panel(rng, t, n, 0.5)
                 chi += apt.beta_test(r, f, robust=True, lags=lags)[0].pvalue < 0.05
                 res = apt.beta_test(r, f, robust=True, lags=lags, bootstrap=draws, rng=rng)
                 boot += res[0].pvalue < 0.05
+                chosen += res[0].lags
             print(
                 f"Robust beta test, AR(1) 0.5, T={t}, N={n}, lags={lags}, {label}, {reps} reps: "
-                f"chi-square {chi / reps:.4f}  bootstrap {boot / reps:.4f}",
+                f"chi-square {chi / reps:.4f}  bootstrap {boot / reps:.4f}  "
+                f"mean bootstrap lags {chosen / reps:.2f}",
                 flush=True,
             )
             if lags and label == "size":
@@ -1035,7 +1044,7 @@ def sdf_gmm_size(reps: int = 10_000) -> None:
     check(bool((rates < 0.08).all() and (rates > 0.03).all()), "sdf_gmm J and t-test size")
 
 
-FIXED_B_LAGS = (0, 4, 12, 24, 60, 120, "auto")
+FIXED_B_LAGS = (0, 4, 12, 24, 60, 120, "auto", "llsw")
 
 
 def _fixed_b_sample(rng: np.random.Generator, rho: float, alpha: float) -> list[float]:
@@ -1070,7 +1079,7 @@ def fixed_b_rates(reps: int = 10_000) -> None:
         for label, (usual, fixed) in zip(labels, rates, strict=True):
             print(f"  {label:12s} {usual:.4f} / {fixed:.4f}", flush=True)
         if alpha == 0.0:  # lags 0 and 4 under AR(1) 0.5 are too few for any p-value to hold its size
-            kept = rates[:6, 1] if rho == 0.0 else rates[2:6, 1]
+            kept = np.append(rates[:6, 1] if rho == 0.0 else rates[2:6, 1], rates[7, 1])  # and "llsw"
             check(bool((kept < 0.07).all()), f"fixed-b t-tests keep their size ({what})")
 
 

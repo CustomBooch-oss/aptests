@@ -11,6 +11,7 @@ import pytest
 from statsmodels.sandbox.regression.gmm import GMM
 
 import aptests as apt
+from aptests._bootstrap import block_lags
 
 REF = json.loads((Path(__file__).parent / "data" / "authors_reference.json").read_text(encoding="utf-8"))
 
@@ -22,6 +23,28 @@ def panel(seed: int, t: int, n: int, k: int) -> tuple[np.ndarray, np.ndarray]:
     r = 0.004 + 0.02 * v @ (0.5 + rng.standard_normal((4, n))) + 0.03 * rng.standard_normal((t, n))
     f = 0.005 + 0.03 * v @ rng.standard_normal((4, k)) + 0.02 * rng.standard_normal((t, k))
     return r, f
+
+
+def _block_series() -> list[np.ndarray]:
+    """AR(1) with five coefficients, an MA(2) and absolute t(4) draws, for T = 60 to 1000."""
+    rng = np.random.default_rng(REF["block_lags"]["seed"])
+    out = []
+    for t in (60, 120, 240, 600, 1000):
+        for phi in (0.0, 0.3, 0.6, 0.9, -0.4):
+            e = rng.standard_normal(t + 100)
+            x = np.zeros(t + 100)
+            for i in range(1, t + 100):
+                x[i] = phi * x[i - 1] + e[i]
+            out.append(x[100:])
+        e = rng.standard_normal(t + 2)
+        out.append(e[2:] + 0.8 * e[1:-1] + 0.5 * e[:-2])
+        out.append(np.abs(rng.standard_t(4, t)))
+    return out
+
+
+def test_block_lengths_match_b_star_of_the_r_package_np() -> None:
+    got = [block_lags(x[:, None]) + 1 for x in _block_series()]
+    assert got == REF["block_lags"]["BstarCB_rounded"]
 
 
 @pytest.mark.parametrize("case", REF["supervised_pca"], ids=lambda c: f"K{c['k']}-p{c['p']}-lags{c['lags']}")

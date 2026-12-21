@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 
-from ._common import Array, Lags
+from ._common import Array, Lags, record_lag
 
 
 def check_draws(bootstrap: int) -> None:
@@ -23,6 +23,49 @@ def check_draws(bootstrap: int) -> None:
         )
     if bootstrap > 1_000_000:
         raise ValueError("bootstrap is the number of draws, at most 1,000,000; 999 is a common choice")
+
+
+def block_lags(x: Array) -> int:
+    r"""Lags (block length less one) for a circular block bootstrap of the columns of ``x``, by Politis and
+    White (2004) with the correction of Patton, Politis and White (2009): the largest over the columns.
+
+    As in Patton's code and R's ``np::b.star``: \(\hat m\) is the first lag that starts
+    \(K_T = \max(5, \lceil\log_{10} T\rceil)\) autocorrelations in a row below
+    \(1.96\sqrt{\log_{10} T / T}\), looking up to \(\lceil\sqrt T\rceil + K_T\) lags (else the last
+    significant lag, else 1); with \(M = 2\hat m\) at most that many lags, the flat-top weights
+    \(\lambda\) and the autocovariances \(R_k\), \(G = \sum_{|k| \le M} \lambda(k/M)|k|R_k\),
+    \(D = \tfrac43 \big(\sum_{|k| \le M} \lambda(k/M) R_k\big)^2\), and the block length is
+    \((2G^2/D)^{1/3} T^{1/3}\), at most \(\lceil\min(3\sqrt T, T/3)\rceil\), rounded, and at least 1.
+    """
+    t = x.shape[0]
+    kn = max(5, int(np.ceil(np.log10(t))))
+    m_max = int(np.ceil(np.sqrt(t))) + kn
+    b_max = np.ceil(min(3 * np.sqrt(t), t / 3))
+    bound = 1.959964 * np.sqrt(np.log10(t) / t)
+    out = 1
+    for col in np.atleast_2d(x.T):
+        c = col - col.mean()
+        acov = np.array([c[: t - k] @ c[k:] / t for k in range(m_max + 1)])
+        if acov[0] <= 0:
+            continue
+        rho = np.abs(acov[1:] / acov[0])  # lag k at index k - 1
+        big = rho > bound
+        runs = np.convolve(rho < bound, np.ones(kn, dtype=int), "valid") == kn  # lags j .. j + kn - 1 small
+        m = int(np.argmax(runs)) + 1 if runs.any() else (int(np.flatnonzero(big)[-1]) + 1 if big.any() else 1)
+        big_m = min(2 * m, m_max)
+        k = np.arange(1, big_m + 1)
+        lam = np.clip(2 * (1 - k / big_m), 0, 1)
+        g = 2 * float(lam * k @ acov[1 : big_m + 1])
+        d = 4 / 3 * (acov[0] + 2 * float(lam @ acov[1 : big_m + 1])) ** 2
+        if d > 0:
+            out = max(out, int(np.round(min((2 * g * g / d) ** (1 / 3) * t ** (1 / 3), b_max))))
+    return out - 1
+
+
+def auto_lags(lags: Lags, bootstrap: int, x: Array) -> Lags:
+    """With ``bootstrap`` and ``lags="auto"``, the Politis-White lags of the series ``x`` that the bootstrap
+    resamples (``block_lags``), noted for the result's ``lags``; otherwise ``lags`` unchanged."""
+    return record_lag(block_lags(x)) if bootstrap and lags == "auto" else lags
 
 
 def _block(t: int, lags: Lags) -> int:

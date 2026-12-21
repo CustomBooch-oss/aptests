@@ -77,7 +77,7 @@ def test_report_command_writes_the_format_the_file_name_asks_for(tmp_path: Path)
         (["--lags", "two"], "--lags must be an integer"),
         (["--bootstrap", "-5"], "--bootstrap must be a non-negative"),
         (["--bootstrap", "19"], "--bootstrap needs at least 99 draws"),
-        (["--bootstrap", "99", "--lags", "auto"], "--bootstrap needs an integer --lags"),
+        (["--bootstrap", "99", "--lags", "llsw"], "--bootstrap needs an integer --lags"),
         (["--bootstrap", "99", "--lags", "andrews"], "--bootstrap needs an integer --lags"),
         (["--risk-free", "Rf"], "--risk-free column 'Rf'"),
         (["--total-returns"], "--total-returns needs --risk-free"),

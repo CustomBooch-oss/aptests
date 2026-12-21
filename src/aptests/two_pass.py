@@ -196,6 +196,13 @@ def nw_bandwidth(h: Array) -> int:
     return record_lag(int(min(1.1447 * abs(s1 / s0) ** (2 / 3) * t ** (1 / 3), t - 1)))
 
 
+def llsw_lags(t: int) -> int:
+    r"""Lags for ``lags="llsw"``: the Newey-West truncation \(S = 1.3\sqrt T\) that Lazarus, Lewis, Stock
+    and Watson (2018) recommend with fixed-b critical values; the weights are \(1 - j/S\), so lags
+    \(S - 1\), rounded."""
+    return record_lag(int(min(max(round(1.3 * np.sqrt(t)) - 1, 0), t - 1)))
+
+
 def _andrews(h: Array) -> Array:
     r"""Andrews and Monahan (1992) long-run covariance of the mean-zero rows of ``h``: a VAR(1) fitted
     by OLS removes most of the autocorrelation (prewhitening), the quadratic-spectral kernel with the
@@ -240,12 +247,14 @@ def _andrews(h: Array) -> Array:
 
 def _long_run(h: Array, lags: Lags) -> Array:
     """Newey-West long-run covariance of the mean-zero rows of ``h`` (``lags = 0``: plain;
-    ``"auto"``: the Newey-West 1994 lag of ``h``; ``"andrews"``: ``_andrews``)."""
+    ``"auto"``: the Newey-West 1994 lag of ``h``; ``"llsw"``: ``llsw_lags``; ``"andrews"``: ``_andrews``)."""
     t = h.shape[0]
     if lags == "andrews":
         return _andrews(h)
     if lags == "auto":
         lags = nw_bandwidth(h)
+    if lags == "llsw":
+        lags = llsw_lags(t)
     if lags >= t:
         raise ValueError(f"lags must be less than the number of periods; got lags={lags}, T={t}")
     s: Array = h.T @ h / t
@@ -355,6 +364,10 @@ def fama_macbeth(
         if weighting != "ols" or bootstrap:
             raise ValueError("unbalanced=True works with weighting='ols' and without bootstrap")
         return _unbalanced(test_assets, factors, intercept, lags, dropna)
+    if bootstrap and lags == "auto":
+        lags = _bootstrap.auto_lags(
+            lags, bootstrap, np.hstack(paired(factors, test_assets, "factors", "test_assets", dropna))
+        )
     res, f, r, _, _ = _two_pass(test_assets, factors, weighting, intercept, lags, dropna)
     if not bootstrap:
         return res
@@ -1006,6 +1019,7 @@ def four_split(
         a = np.atleast_2d(np.asarray(proxy_weights, dtype=float))
         if a.shape != (kv, k) or not np.isfinite(a).all() or (kv > 0 and np.linalg.matrix_rank(a) < kv):
             raise ValueError(f"proxy_weights must be a finite {kv} x {k} matrix of rank {kv}")
+    lags = _bootstrap.auto_lags(lags, bootstrap, np.hstack([f, r]))
     premia, blocks, cross = _four_split(f, r, a, column_names(factors, k, "factor"))
     cov = {"robust": cross + _long_run(f - f.mean(axis=0), lags) / t}
     draws = means = None

@@ -17,7 +17,12 @@
   "how": "computed by a line-by-line transcription to Python, not by running the files in MATLAB; the transcription is not distributed, because SPCA_cv.m has no licence",
   "python": "3.12.16",
   "numpy": "2.5.5",
-  "date": "2026-12-10"
+  "date": "2026-12-10",
+  "block_lags": {
+   "source": "b.star in the R package np 0.80.3 (Hayfield and Racine), a port of Patton's opt_block_length_REV_dec07.m (Politis and White 2004; Patton, Politis and White 2009)",
+   "how": "run in R 4.6.1 with b.star(x, round = TRUE), column BstarCB; the series are generated in tests/test_authors_reference.py",
+   "date": "2026-12-21"
+  }
  },
  "supervised_pca": [
   {
@@ -176,5 +181,82 @@
    "far": 36.55771133224917,
    "gls_lm": 25.95612350569557
   }
- ]
+ ],
+ "block_lags": {
+  "seed": 2004,
+  "BstarCB_rounded": [
+   1,
+   2,
+   3,
+   11,
+   4,
+   4,
+   1,
+   2,
+   5,
+   11,
+   16,
+   33,
+   5,
+   1,
+   2,
+   6,
+   7,
+   24,
+   1,
+   6,
+   3,
+   3,
+   7,
+   15,
+   29,
+   11,
+   9,
+   2,
+   1,
+   8,
+   13,
+   40,
+   2,
+   34,
+   4
+  ],
+  "BstarCB": [
+   0.150261,
+   1.507929,
+   3.309274,
+   10.949168,
+   4.405719,
+   3.934729,
+   1.182314,
+   2.117134,
+   4.807117,
+   10.97309,
+   15.721874,
+   33.0,
+   4.537834,
+   1.33139,
+   1.670496,
+   6.469199,
+   6.739835,
+   23.810564,
+   1.490412,
+   6.261041,
+   2.885678,
+   2.514095,
+   6.819389,
+   14.793764,
+   29.468008,
+   11.446965,
+   8.523925,
+   1.696659,
+   1.442161,
+   7.55575,
+   12.997463,
+   39.84956,
+   2.043772,
+   33.592638,
+   3.550223
+  ]
+ }
 }

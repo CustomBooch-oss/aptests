@@ -11,6 +11,7 @@ import pytest
 from scipy import signal, stats
 
 import aptests as apt
+from aptests._bootstrap import block_lags
 from aptests.two_pass import _four_split, _long_run
 
 
@@ -180,8 +181,8 @@ def test_automatic_lags_work_through_the_public_functions() -> None:
     r = f @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((300, 6))
     assert np.all(np.isfinite(apt.fama_macbeth(r, f, lags="auto").std_errors()))
     assert np.isfinite(apt.rank_test(r, f, lags="auto").statistic)
-    with pytest.raises(ValueError, match="integer number of lags"):
-        apt.rank_test(r, f, lags="auto", bootstrap=99)
+    boot = apt.rank_test(r, f, lags="auto", bootstrap=99, rng=0)
+    assert 0 < boot.pvalue <= 1 and isinstance(boot.lags, int)
     with pytest.raises(ValueError, match="not 'andrews'"):
         apt.fama_macbeth(r, f, lags="andrews", bootstrap=99)
     with pytest.raises(TypeError, match="'auto'"):
@@ -243,8 +244,8 @@ def test_bootstrap_premia_are_reproducible_and_close_to_the_robust_errors() -> N
     np.testing.assert_array_equal(plain.risk_premia, res.risk_premia)
     with pytest.raises(ValueError, match="unknown standard-error type"):
         plain.conf_int("bootstrap")
-    with pytest.raises(ValueError, match="'auto'"):
-        apt.fama_macbeth(r, f, lags="auto", bootstrap=99)
+    auto = apt.fama_macbeth(r, f, lags="auto", bootstrap=99, rng=1)
+    assert auto.lags == block_lags(np.hstack([f, r]))  # Politis-White on the resampled series
 
 
 def test_bootstrap_percentile_intervals_cover_the_true_premium() -> None:
