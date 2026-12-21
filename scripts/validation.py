@@ -1101,6 +1101,8 @@ def fixed_b_truncation() -> None:
             )
             check(bool(abs(z.mean() - 0.05) < 3 * se), f"fixed-b truncation, p={p}, b={b}")
     _fixed_b.KEPT = kept
+
+
 HL_SETTINGS = (
     ("useless candidates, mean 0", 0.0, 0.0, False),
     ("useless candidates, mean 0.5%", 0.005, 0.0, False),
