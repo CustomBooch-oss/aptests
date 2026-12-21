@@ -266,10 +266,6 @@ def test_feng_giglio_xiu_refuses_degenerate_data() -> None:
 
 def test_the_lasso_path_matches_scikit_learns_with_exact_ties_and_a_duplicate_column() -> None:
     sklearn = pytest.importorskip("sklearn.linear_model")
-    import warnings
-
-    from sklearn.exceptions import ConvergenceWarning
-
     from aptests.selection import _lars_path, _lasso_at
 
     rng = np.random.default_rng(0)
@@ -277,21 +273,23 @@ def test_the_lasso_path_matches_scikit_learns_with_exact_ties_and_a_duplicate_co
     tied = 7 * (q - q.mean(axis=0))  # orthogonal columns with equal correlations with y
     dup = rng.standard_normal((40, 6))
     dup[:, 1] = dup[:, 0]
-    for x, y in [(tied, tied @ np.array([1.0, 1.0, 1.0, 0.3])), (dup, dup[:, 0] + rng.standard_normal(40))]:
+    # scikit-learn's own path can diverge on an exact duplicate, so its reference drops the copy: the
+    # LASSO optimum is the same, as splitting a coefficient between equal columns leaves fit and L1 alike
+    cases = [(tied, tied @ np.array([1.0, 1.0, 1.0, 0.3]), [])]
+    cases.append((dup, dup[:, 0] + rng.standard_normal(40), [1]))
+    for x, y, copies in cases:
         x, y = x - x.mean(axis=0), y - y.mean()
-        with warnings.catch_warnings():  # scikit-learn warns about the duplicate column; aptests must not
-            warnings.simplefilter("ignore", ConvergenceWarning)
-            theirs = sklearn.lars_path(x, y, method="lasso")
-        mine = _lars_path(x, y)
+        xr = np.delete(x, copies, axis=1)
+        mine, theirs = _lars_path(x, y), sklearn.lars_path(xr, y, method="lasso")
         grid = mine[0][0] * np.logspace(0, -3, 40)
         ours, ref = _lasso_at(*mine, grid), _lasso_at(theirs[0], theirs[2].T, grid)
 
-        def objective(b: np.ndarray, a: float, x: np.ndarray = x, y: np.ndarray = y) -> float:
+        def objective(b: np.ndarray, a: float, x: np.ndarray, y: np.ndarray = y) -> float:
             return float(((y - x @ b) ** 2).sum() / (2 * len(y)) + a * np.abs(b).sum())
 
         np.testing.assert_allclose(
-            [objective(b, a) for b, a in zip(ours, grid, strict=True)],
-            [objective(b, a) for b, a in zip(ref, grid, strict=True)],
+            [objective(b, a, x) for b, a in zip(ours, grid, strict=True)],
+            [objective(b, a, xr) for b, a in zip(ref, grid, strict=True)],
             rtol=1e-10,
         )
 
