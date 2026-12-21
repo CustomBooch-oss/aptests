@@ -78,6 +78,14 @@ Too many lags make p-values too small even without autocorrelation, because the 
 
 The automatic choices grow slowly with T and pick few lags when the autocorrelation is weak. Choose a number by hand only for a known reason, such as overlapping returns over \(h\) periods, which need \(h - 1\).
 
+`fixed_b=True` takes the p-values (and intervals) from the fixed-b distribution of Kiefer and Vogelsang (2005) for the lags used instead of the normal or chi-square one, so many lags no longer make them too small. In the design above (`fixed_b_rates`, 10,000 samples), the 5% t-tests rejected 4.8% to 5.0% of the time at every number of lags from 0 to 120, and the robust GRS of five assets 5.0% to 5.1% with 4 and 24 lags (8.2% and 26.1% without). With AR(1) residuals of 0.5 they rejected 5.3% to 6.4% with 12 to 120 lags (8.4% to 21.9% without). Fixed-b does not repair too few lags: with 0 or 4 lags, or `"auto"` (7.9%), the residuals' autocorrelation is still left out. It costs power: with every alpha 0.3% a month, the t-tests rejected 29% with 12 lags and 21% with 120, against 34% and 50% for the over-sized usual tests.
+
+```python
+res = apt.alphas(portfolios, factors, lags=24)
+res.pvalues("robust", fixed_b=True)
+apt.grs(portfolios[:, :5], factors, robust=True, lags=24, fixed_b=True)
+```
+
 ## Assets with missing returns: `unbalanced=True`
 
 By default every asset must have a return in every period, and `dropna=True` drops the periods in which any is missing. With stocks, or portfolios that start at different dates, that can leave very little. `unbalanced=True` uses every return there is:

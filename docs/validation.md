@@ -83,6 +83,21 @@ One traded factor (autocorrelation 0.3) prices the assets exactly, and the resid
 
 With strong autocorrelation only `"andrews"` comes near 5% for a single alpha. The joint robust test over-rejects with every choice, as in the other chapters: it needs many more periods than assets.
 
+### Simulation: fixed-b p-values
+
+Five assets, one traded factor, T = 240, 10,000 samples, rejection rates at 5% of the alpha t-tests (average over the assets) and of `grs(robust=True)`, with the usual p-values and with `fixed_b=True` (`fixed_b_rates`):
+
+| `lags` | 0 | 4 | 12 | 24 | 60 | 120 | `"auto"` | GRS 4 | GRS 24 |
+|---|---|---|---|---|---|---|---|---|---|
+| independent, usual | 5.1% | 5.6% | 6.5% | 8.1% | 13.1% | 21.0% | 5.7% | 8.2% | 26.1% |
+| independent, fixed-b | 5.0% | 5.0% | 4.9% | 4.9% | 4.8% | 4.8% | 5.0% | 5.0% | 5.1% |
+| AR(1) 0.5, usual | 26.0% | 10.1% | 8.4% | 9.4% | 14.0% | 21.9% | 9.1% | 22.3% | 32.1% |
+| AR(1) 0.5, fixed-b | 25.8% | 9.3% | 6.4% | 5.7% | 5.4% | 5.3% | 7.9% | 16.1% | 8.3% |
+| power (alphas 0.3%), usual | 58.7% | 38.0% | 33.6% | 34.5% | 40.6% | 49.8% | 35.6% | 83.2% | 85.0% |
+| power (alphas 0.3%), fixed-b | 58.3% | 36.2% | 29.0% | 26.3% | 22.8% | 20.8% | 32.9% | 77.6% | 52.2% |
+
+In the AR(1) design the factor has autocorrelation 0.3. Fixed-b corrects for many lags, not for too few. The fixed-b distribution is drawn once per number of restrictions and bandwidth, 10,000 draws of a Brownian bridge on a grid of \(\min(T, 1000)\) points, keeping the 200 largest eigenvalues of the Bartlett matrix and the rest through their sum. Against draws from all 1,000, the 5% critical values from the 200 give p-values of 0.0498 to 0.0503 for one and five restrictions and 0.0512 to 0.0515 for 25, at bandwidths from 2% to 100% of T (`fixed_b_truncation`).
+
 ### Simulation: unbalanced Fama-MacBeth
 
 Returns on one traded factor with betas between 0.2 and 1.8. Half of the assets start in the middle of the sample and 5% of the returns are missing at random. 10,000 samples (`unbalanced_premia`): how often the true premium is rejected at 5%, and the root mean squared error of the premium in percent a month, beside the regression on the assets with full histories alone (without their random gaps).
