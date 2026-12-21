@@ -226,7 +226,7 @@ def test_kleibergen_statistics_split_the_factor_ar_statistic() -> None:
     t, k, n = 200, 1, 8
 
     def raw(method: str) -> float:
-        res = apt.premia_test(r, f, [0.5], method=method, intercept=False)
+        res = apt.premia_test(r, f, [0.5], method=method, factor_means="fixed", intercept=False)
         scale = {
             "grs_far": (t - k - n) / ((t - k - 1) * n),
             "jgls": (t - n) / ((t - k - 1) * (n - k)),
@@ -259,7 +259,12 @@ def test_exact_kleibergen_tests_keep_their_size_however_weak_the_factor(scale: f
     # T close to N, where the chi-square versions over-reject and the exact F versions should not
     draws = [_iid_priced(s, 40, 20, scale, 0.5) for s in range(1500)]
     for method in ["grs_far", "jgls", "fm_lm"]:
-        p = np.array([apt.premia_test(r, f, [0.5], method=method, intercept=False).pvalue for f, r in draws])
+        p = np.array(
+            [
+                apt.premia_test(r, f, [0.5], method=method, factor_means="fixed", intercept=False).pvalue
+                for f, r in draws
+            ]
+        )
         assert 0.035 < np.mean(p < 0.05) < 0.065, method
 
 
@@ -268,7 +273,9 @@ def test_clr_and_gls_lm_reject_a_wrong_premium_that_ar_misses_with_many_assets()
     for s in range(200):
         f, r = _iid_priced(s, 240, 25, 1.0, 0.5)
         for m in p:
-            p[m].append(apt.premia_test(r, f, [0.6], method=m, intercept=False).pvalue < 0.05)
+            p[m].append(
+                apt.premia_test(r, f, [0.6], method=m, factor_means="fixed", intercept=False).pvalue < 0.05
+            )
     assert np.mean(p["gls_lm"]) > np.mean(p["grs_far"]) + 0.3  # about 0.83 against 0.27
     assert np.mean(p["clr"]) > np.mean(p["grs_far"]) + 0.3
 
@@ -454,6 +461,17 @@ def test_factor_means_leave_ar_unchanged_and_refuse_methods_without_a_correction
     assert apt.premia_confidence_set(r, f, grid, method="gls_lm", factor_means="estimated").size > 0
 
 
+def test_factor_means_default_to_estimated_except_for_the_methods_without_a_correction() -> None:
+    f, r = _traded(41)
+    for method in ("grs_far", "gls_lm", "jgls", "fm_lm"):
+        default = apt.premia_test(r, f, [0.005], method=method)
+        assert default == apt.premia_test(r, f, [0.005], method=method, factor_means="estimated")
+        assert default != apt.premia_test(r, f, [0.005], method=method, factor_means="fixed")
+    for method in ("jfm", "clr"):
+        default = apt.premia_test(r, f, [0.005], method=method)
+        assert default == apt.premia_test(r, f, [0.005], method=method, factor_means="fixed")
+
+
 def test_premia_test_writes_several_premia_as_one_vector_in_the_null() -> None:
     rng = np.random.default_rng(0)
     f = 0.04 * rng.standard_normal((240, 2))
@@ -519,7 +537,10 @@ def test_premia_interval_solves_the_quadratic_of_grs_far_for_every_shape_of_set(
         f = unit * (rng.choice([0, 0.1, 1]) + rng.standard_normal((t, 1)))
         r = f @ (rng.choice([0, 0.05, 1]) * rng.standard_normal((1, n))) + unit * rng.standard_normal((t, n))
         r += unit * rng.choice([0, 0.2]) * rng.standard_normal(n)
-        exact, got = _grs_far_set(f, r), apt.premia_interval(r, f, method="grs_far").intervals
+        exact, got = (
+            _grs_far_set(f, r),
+            apt.premia_interval(r, f, method="grs_far", factor_means="fixed").intervals,
+        )
         assert got.shape == exact.shape, seed
         np.testing.assert_allclose(got, exact, rtol=1e-7, atol=1e-9 * unit)
         shapes.add((len(exact), int(np.isinf(exact).sum())))

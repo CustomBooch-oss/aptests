@@ -179,7 +179,7 @@ def premia_size(reps: int = 10_000) -> None:
     for _ in range(reps):
         r = 1.0 + 2.0 * b + f @ b[None, :] + rng.standard_normal((t, n)) @ chol.T
         for m in exact:
-            exact[m] += apt.premia_test(r, f, [2.0], method=m).pvalue < 0.05
+            exact[m] += apt.premia_test(r, f, [2.0], method=m, factor_means="fixed").pvalue < 0.05
         s = _kleibergen(f, r[:, :-1] - r[:, -1:], np.array([2.0]))
         asym["far"] += st.chi2.sf(s["far"], n - 1) < 0.05
         asym["jgls"] += st.chi2.sf(s["far"] - s["gls_lm"], n - 2) < 0.05
@@ -207,7 +207,7 @@ def premia_size(reps: int = 10_000) -> None:
                 g += 0.005 - g.mean()
             r = 0.001 + g @ b[None, :] + 0.02 * rng.standard_normal((600, 25))
             for m in methods:
-                rej[m] += apt.premia_test(r, g, [0.005], method=m).pvalue < 0.05
+                rej[m] += apt.premia_test(r, g, [0.005], method=m, factor_means="fixed").pvalue < 0.05
         size = {m: v / reps for m, v in rej.items()}
         print(f"  {'sample mean fixed at 0.005' if fixed else 'factor drawn afresh       '}: {size}")
         check(size["ar"] < 0.08, "AR size, traded factor")
@@ -221,7 +221,7 @@ def premia_size(reps: int = 10_000) -> None:
             if fixed:
                 g += 0.005 - g.mean()
             r = 0.001 + g @ b[None, :] + 0.02 * rng.standard_normal((4000, 25))
-            rej += apt.premia_test(r, g, [0.005], method="gls_lm").pvalue < 0.05
+            rej += apt.premia_test(r, g, [0.005], method="gls_lm", factor_means="fixed").pvalue < 0.05
         print(f"    {'sample mean fixed' if fixed else 'drawn afresh     '}: {rej / reps:.4f}")
 
 

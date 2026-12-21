@@ -37,8 +37,8 @@ def test_supervised_pca_matches_the_code_of_giglio_xiu_and_zhang(case: dict) -> 
 def test_premia_tests_with_fixed_factors_match_the_code_of_kleibergen_and_zhan(case: dict) -> None:
     t, n, k = case["t"], case["n"], case["k"]
     r, f = panel(case["seed"], t, n, k)
-    far = apt.premia_test(r, f, case["premia"], method="grs_far").statistic
-    lm = apt.premia_test(r, f, case["premia"], method="gls_lm").statistic
+    far = apt.premia_test(r, f, case["premia"], method="grs_far", factor_means="fixed").statistic
+    lm = apt.premia_test(r, f, case["premia"], method="gls_lm", factor_means="fixed").statistic
     # They divide the residual covariance by T, aptests by T - K - 1; GRS-FAR also has its F scaling.
     assert far * t * (n - 1) / (t - k - n + 1) == pytest.approx(case["far"], rel=1e-9)
     assert lm * t / (t - k - 1) == pytest.approx(case["gls_lm"], rel=1e-9)

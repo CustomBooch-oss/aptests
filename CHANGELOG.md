@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0 (unreleased)
+
+Changed:
+
+- `premia_test`, `premia_confidence_set` and `premia_interval`: `factor_means` defaults to `None`, which is `"estimated"` for `"grs_far"`, `"gls_lm"`, `"jgls"` and `"fm_lm"`, and `"fixed"` for `"jfm"` and `"clr"`, which have no correction. With a traded factor the old default over-rejected a true premium (GLS-LM and CLR 25% at the 5% level, validation page); the new one rejects 4.3% to 5.6%. Results of those four methods change unless `factor_means="fixed"` is passed, which gives the 1.x results; `"ar"`, `"jfm"` and `"clr"` are unchanged.
+
 ## 1.5.0 (2026-12-21)
 
 Added:

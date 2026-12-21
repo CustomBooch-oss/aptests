@@ -455,9 +455,13 @@ def _premia(
     raise ValueError(f"method must be one of {', '.join(map(repr, _NAMES))}; got {method!r}")
 
 
-def _check_factor_means(factor_means: str) -> None:
+def _check_factor_means(factor_means: str | None, method: str) -> str:
+    """The factor means to use: ``None`` is "estimated" where the method has it, else "fixed"."""
+    if factor_means is None:
+        return "fixed" if method in {"jfm", "clr"} else "estimated"
     if factor_means not in ("fixed", "estimated"):
-        raise ValueError(f"factor_means must be 'fixed' or 'estimated'; got {factor_means!r}")
+        raise ValueError(f"factor_means must be 'fixed', 'estimated' or None; got {factor_means!r}")
+    return factor_means
 
 
 def _premia_inputs(
@@ -491,7 +495,7 @@ def premia_test(
     risk_premia: ArrayLike,
     *,
     method: PremiaMethod = "ar",
-    factor_means: Literal["fixed", "estimated"] = "fixed",
+    factor_means: Literal["fixed", "estimated"] | None = None,
     intercept: bool = True,
     lags: Lags = 0,
     fixed_b: bool = False,
@@ -532,8 +536,9 @@ def premia_test(
       when the factor is strong and as robust as AR when it is weak; its p-value is conditional on
       the strength of the betas.
 
-    ``factor_means`` says what the methods other than ``"ar"`` condition on. With ``"fixed"`` (the
-    default) they treat the factors as fixed (Kleibergen, Kong and Zhan 2023, Assumption 2) and test
+    ``factor_means`` says what the methods other than ``"ar"`` condition on. The default ``None`` is
+    ``"estimated"`` for every method that has it and ``"fixed"`` for ``"jfm"`` and ``"clr"``. With
+    ``"fixed"`` they treat the factors as fixed (Kleibergen, Kong and Zhan 2023, Assumption 2) and test
     the premia given the factors drawn: they leave out the sampling error of the factor means, so
     with traded factors, whose betas are large relative to the residual noise, GLS-LM, CLR, JFM,
     FM-LM and GRS-FAR over-reject a true premium (GLS-LM and CLR 25%, the others 7% to 19% at the
@@ -553,7 +558,7 @@ def premia_test(
         raise ValueError(
             f"fixed_b=True applies to method='ar', whose statistic is a Wald statistic; got {method!r}"
         )
-    _check_factor_means(factor_means)
+    means = _check_factor_means(factor_means, method)
     f, r, _ = _premia_inputs(factors, test_assets, intercept, dropna, method)
     g = np.atleast_1d(as_numbers(risk_premia, "risk_premia"))
     check_order(risk_premia, "risk_premia", column_names(factors, f.shape[1], "factor"), "factors")
@@ -565,7 +570,7 @@ def premia_test(
         raise ValueError("risk_premia must be at most 1e8 in size, in the units of the factors")
     if method not in _NAMES:
         raise ValueError(f"method must be one of {', '.join(map(repr, _NAMES))}; got {method!r}")
-    stat, p, dist, df = _premia(f, r, g, method, lags, factor_means)
+    stat, p, dist, df = _premia(f, r, g, method, lags, means)
     value = ", ".join(f"{v:g}" for v in g)
     value = f"({value})" if len(g) > 1 else value
     null = f"E[R] = B gamma_1 at gamma_1 = {value}" if method in {"jgls", "jfm"} else f"gamma_1 = {value}"
@@ -579,7 +584,7 @@ def premia_confidence_set(
     *,
     confidence_level: float = 0.95,
     method: Literal["ar", "grs_far", "gls_lm", "fm_lm", "clr"] = "ar",
-    factor_means: Literal["fixed", "estimated"] = "fixed",
+    factor_means: Literal["fixed", "estimated"] | None = None,
     intercept: bool = True,
     lags: Lags = 0,
     dropna: bool = False,
@@ -593,11 +598,11 @@ def premia_confidence_set(
     which needs no grid. ``method`` is as in
     ``premia_test``; a set from ``"gls_lm"`` or ``"fm_lm"`` also contains the points where the model
     fits worst, since their statistics are zero wherever the AR statistic is flat. ``factor_means`` is as
-    in ``premia_test``: use ``"estimated"`` for a traded factor.
+    in ``premia_test``; its default suits a traded factor.
     """
     check_level(confidence_level)
     check_lags(lags)
-    _check_factor_means(factor_means)
+    means = _check_factor_means(factor_means, method)
     check_flag(intercept, "intercept")
     check_flag(dropna, "dropna")
     values = as_numbers(grid, "grid").ravel()
@@ -611,7 +616,7 @@ def premia_confidence_set(
     if method not in {"ar", "grs_far", "gls_lm", "fm_lm", "clr"}:
         raise ValueError(f"method must be 'ar', 'grs_far', 'gls_lm', 'fm_lm' or 'clr'; got {method!r}")
     keep = np.array(
-        [_premia(f, r, np.array([v]), method, lags, factor_means)[1] >= 1 - confidence_level for v in values],
+        [_premia(f, r, np.array([v]), method, lags, means)[1] >= 1 - confidence_level for v in values],
         dtype=bool,
     )
     out: Array = values[keep]
@@ -687,7 +692,7 @@ def premia_interval(
     *,
     confidence_level: float = 0.95,
     method: Literal["ar", "grs_far", "gls_lm", "fm_lm", "clr"] = "ar",
-    factor_means: Literal["fixed", "estimated"] = "fixed",
+    factor_means: Literal["fixed", "estimated"] | None = None,
     intercept: bool = True,
     lags: Lags = 0,
     dropna: bool = False,
@@ -706,12 +711,11 @@ def premia_interval(
     - more than one interval with ``"gls_lm"`` and ``"fm_lm"``, whose statistics are also zero
       where the model fits worst.
 
-    Use ``factor_means="estimated"`` for a traded factor with a method other than ``"ar"`` (see
-    ``premia_test``).
+    ``factor_means`` is as in ``premia_test``; its default suits a traded factor.
     """
     check_level(confidence_level)
     check_lags(lags)
-    _check_factor_means(factor_means)
+    means = _check_factor_means(factor_means, method)
     f, r, _ = _premia_inputs(factors, test_assets, intercept, dropna, method)
     if f.shape[1] != 1:
         raise ValueError("premia_interval handles one-factor models; use premia_test for more")
@@ -719,7 +723,7 @@ def premia_interval(
         raise ValueError(f"method must be 'ar', 'grs_far', 'gls_lm', 'fm_lm' or 'clr'; got {method!r}")
 
     def accept(gamma: float) -> float:
-        return _premia(f, r, np.array([gamma]), method, lags, factor_means)[1] - (1 - confidence_level)
+        return _premia(f, r, np.array([gamma]), method, lags, means)[1] - (1 - confidence_level)
 
     # The statistics are smooth in the angle arctan(gamma / sd), so an even grid of angles covers the
     # line. Sets much narrower than the factor's standard deviation lie around the least-squares

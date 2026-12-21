@@ -64,14 +64,14 @@ def test_kleibergen_premia_tests_match_thimme(seed: str) -> None:
     r, f = panel(int(seed))
     ref = REF[seed]
     for method, key in [("grs_far", "grs_far"), ("gls_lm", "gls_lm"), ("fm_lm", "fm_lm_f"), ("jfm", "jfm")]:
-        res = apt.premia_test(r, f, PREMIA, method=method, intercept=False)
+        res = apt.premia_test(r, f, PREMIA, method=method, factor_means="fixed", intercept=False)
         assert res.statistic == pytest.approx(ref[key][0], rel=1e-10), method
         assert res.pvalue == pytest.approx(ref[key + "_p"][0], rel=1e-8, abs=1e-12), method
     # JGLS: same statistic; Thimme's p-value uses one denominator degree of freedom fewer than Theorem 4
     # of Kleibergen, Kong and Zhan (2023) (T - m), which also scales the statistic.
-    assert apt.premia_test(r, f, PREMIA, method="jgls", intercept=False).statistic == pytest.approx(
-        ref["jgls_f"][0], rel=1e-10
-    )
+    assert apt.premia_test(
+        r, f, PREMIA, method="jgls", factor_means="fixed", intercept=False
+    ).statistic == pytest.approx(ref["jgls_f"][0], rel=1e-10)
 
 
 @pytest.mark.parametrize("seed", sorted(REF))
