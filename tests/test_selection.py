@@ -266,6 +266,10 @@ def test_feng_giglio_xiu_refuses_degenerate_data() -> None:
 
 def test_the_lasso_path_matches_scikit_learns_with_exact_ties_and_a_duplicate_column() -> None:
     sklearn = pytest.importorskip("sklearn.linear_model")
+    import warnings
+
+    from sklearn.exceptions import ConvergenceWarning
+
     from aptests.selection import _lars_path, _lasso_at
 
     rng = np.random.default_rng(0)
@@ -275,7 +279,10 @@ def test_the_lasso_path_matches_scikit_learns_with_exact_ties_and_a_duplicate_co
     dup[:, 1] = dup[:, 0]
     for x, y in [(tied, tied @ np.array([1.0, 1.0, 1.0, 0.3])), (dup, dup[:, 0] + rng.standard_normal(40))]:
         x, y = x - x.mean(axis=0), y - y.mean()
-        mine, theirs = _lars_path(x, y), sklearn.lars_path(x, y, method="lasso")
+        with warnings.catch_warnings():  # scikit-learn warns about the duplicate column; aptests must not
+            warnings.simplefilter("ignore", ConvergenceWarning)
+            theirs = sklearn.lars_path(x, y, method="lasso")
+        mine = _lars_path(x, y)
         grid = mine[0][0] * np.logspace(0, -3, 40)
         ours, ref = _lasso_at(*mine, grid), _lasso_at(theirs[0], theirs[2].T, grid)
 
