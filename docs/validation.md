@@ -202,8 +202,9 @@ One factor and the residuals of 10 assets are AR(1) with autocorrelation 0.5, T 
 | 3 | 34.6% | 7.5% | 90.3% |
 | 6 | 39.0% | 6.3% | 86.0% |
 | 11 | 50.2% | 7.1% | 81.1% |
+| `"auto"` | 36.9% | 7.2% | 81.7% |
 
-Without lags the bootstrap breaks the autocorrelation and over-rejects. The blocks bring the size close to 5%, not quite to it.
+Without lags the bootstrap breaks the autocorrelation and over-rejects. The blocks bring the size close to 5%, not quite to it. With `"auto"` the chi-square test takes the Newey-West (1994) lags and the bootstrap the Politis-White ones, 11.7 on average; the bootstrap then does as well as the best fixed choice.
 
 ### Simulation: a traded factor tested at its true premium
 

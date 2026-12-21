@@ -59,7 +59,8 @@ Every function with `lags` takes the same values:
 |---|---|
 | `0` (default) | robust to heteroskedasticity, not to autocorrelation |
 | a number | Newey-West with that many lags |
-| `"auto"` | Newey-West with the number of lags chosen by the Newey and West (1994) rule, as R's `sandwich::bwNeweyWest` does without prewhitening; the result's `lags` holds the number |
+| `"auto"` | Newey-West with the number of lags chosen by the Newey and West (1994) rule, as R's `sandwich::bwNeweyWest` does without prewhitening; the result's `lags` holds the number. With `bootstrap`, the block length instead, by Politis and White (2004) as corrected by Patton, Politis and White (2009) |
+| `"llsw"` | Newey-West with \(1.3\sqrt T\) less one lags (19 at T = 240), the bandwidth Lazarus, Lewis, Stock and Watson (2018) recommend together with `fixed_b=True` |
 | `"andrews"` | a first-order vector autoregression takes out most of the autocorrelation (prewhitening), and the quadratic-spectral kernel with Andrews' (1991) automatic bandwidth handles the rest (Andrews and Monahan 1992); equal to R's `sandwich::lrvar(type = "Andrews", adjust = FALSE)` |
 
 Newey-West standard errors are too small when the autocorrelation is strong. In simulations with ten assets, 600 months and residuals with first-order autocorrelation 0.5, t-tests of a true zero alpha rejected this often at the 5% level (10,000 samples):
@@ -68,7 +69,7 @@ Newey-West standard errors are too small when the autocorrelation is strong. In 
 |---|---|---|---|
 | 25.8% | 9.6% | 7.5% | 5.5% |
 
-`"andrews"` fits an autoregression to all the moments of a test, so it needs more periods than moments and raises an error otherwise. No choice of lags repairs a joint test of many assets in a short sample: the robust `grs` still rejected 12% of the time in this design, and 49% with 120 months. Neither `"auto"` nor `"andrews"` works with `bootstrap`, which needs a number: its blocks are `lags + 1` periods long.
+`"andrews"` fits an autoregression to all the moments of a test, so it needs more periods than moments and raises an error otherwise. No choice of lags repairs a joint test of many assets in a short sample: the robust `grs` still rejected 12% of the time in this design, and 49% with 120 months. `"andrews"` does not work with `bootstrap`, which needs a number: its blocks are `lags + 1` periods long. With `bootstrap`, `"auto"` chooses that number from the series the bootstrap resamples (returns and factors, or the residuals for the wild bootstrap of `beta_test` and `rank_test`), by the rule of Politis and White (2004) as corrected by Patton, Politis and White (2009), the longest over the series; the same lags then enter the statistic. It equals `b.star(round = TRUE)` of the R package np on 35 series.
 
 Too many lags make p-values too small even without autocorrelation, because the p-values assume that the number of lags is small relative to T (Kiefer and Vogelsang 2005 give critical values for when it is not). With independent residuals and 240 months, a 5% t-test of a true zero alpha rejected this often (10,000 samples, `lag_size`):
 

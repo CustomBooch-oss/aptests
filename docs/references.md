@@ -53,3 +53,6 @@ The papers whose methods aptests implements or follows. Each function's docstrin
 - Ferson and Foerster (1994), Finite sample properties of the generalized method of moments in tests of conditional asset pricing models, *Journal of Financial Economics*.
 - Kiefer and Vogelsang (2005), A new asymptotic theory for heteroskedasticity-autocorrelation robust tests, *Econometric Theory*.
 - Sun (2014), Let's fix it: fixed-b asymptotics versus small-b asymptotics in heteroskedasticity and autocorrelation robust inference, *Journal of Econometrics*.
+- Lazarus, Lewis, Stock and Watson (2018), HAR inference: recommendations for practice, *Journal of Business & Economic Statistics*.
+- Politis and White (2004), Automatic block-length selection for the dependent bootstrap, *Econometric Reviews*.
+- Patton, Politis and White (2009), Correction to "Automatic block-length selection for the dependent bootstrap", *Econometric Reviews*.

@@ -2,6 +2,11 @@
 
 ## 2.0.0 (unreleased)
 
+Added:
+
+- `lags="auto"` with `bootstrap`: the block length comes from the series the bootstrap resamples, by the rule of Politis and White (2004) as corrected by Patton, Politis and White (2009), the longest over the series; the same lags enter the statistic and the result's `lags` holds the number. It equals `b.star(round = TRUE)` of the R package np on 35 series. In `beta_test`, `rank_test`, `fama_macbeth`, `four_split`, `hj_distance` and `harvey_liu`, which refused `"auto"` with `bootstrap` before. With AR(1) residuals of 0.5 the bootstrap beta test rejected a useless factor 7.2% of the time at 5% (validation page, `beta_bootstrap_rates`).
+- `lags="llsw"`: Newey-West with the truncation \(1.3\sqrt T\) that Lazarus, Lewis, Stock and Watson (2018) recommend with fixed-b critical values (`fixed_b=True`); 19 lags at T = 240.
+
 Changed:
 
 - `premia_test`, `premia_confidence_set` and `premia_interval`: `factor_means` defaults to `None`, which is `"estimated"` for `"grs_far"`, `"gls_lm"`, `"jgls"` and `"fm_lm"`, and `"fixed"` for `"jfm"` and `"clr"`, which have no correction. With a traded factor the old default over-rejected a true premium (GLS-LM and CLR 25% at the 5% level, validation page); the new one rejects 4.3% to 5.6%. Results of those four methods change unless `factor_means="fixed"` is passed, which gives the 1.x results; `"ar"`, `"jfm"` and `"clr"` are unchanged.

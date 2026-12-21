@@ -83,4 +83,4 @@ To pick factors from many candidates with the adjustment built in, use [`harvey_
 
 ## "Which lags?"
 
-With autocorrelated returns use `lags="andrews"`, or `lags="auto"` where it needs more periods than you have; with `bootstrap`, pass a number. The [Fama-MacBeth guide](guide/fama-macbeth.md#choosing-the-lags) compares them.
+With autocorrelated returns use `lags="andrews"`, or `lags="auto"` where it needs more periods than you have; with `bootstrap`, `"auto"` chooses the block length. The [Fama-MacBeth guide](guide/fama-macbeth.md#choosing-the-lags) compares them.
