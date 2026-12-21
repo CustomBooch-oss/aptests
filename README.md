@@ -27,6 +27,7 @@ factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
 portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
 
 apt.evaluate(portfolios, factors).show()  # every standard check in one report
+print(apt.advise(portfolios, factors))  # which tests suit these data, with which options, and why
 
 apt.grs(portfolios, factors)  # are all alphas zero?
 res = apt.fama_macbeth(portfolios, factors)  # risk premia
@@ -49,7 +50,9 @@ aptests report portfolios.csv factors.csv --percent --risk-free RF --total-retur
 | Which of two models prices the assets better? | `rsquared_test`, `hj_distance_test`, `sharpe_model_test`, `compare_models` |
 | What if the model omits factors or some are weak? | `four_split`, `supervised_pca`, `giglio_xiu`, `omitted_factor_check` |
 | Do some assets add to others' frontier? | `huberman_kandel`, `step_down` |
-| Which of many candidate factors does a model need, or does a new one add to the zoo? | `harvey_liu`, `feng_giglio_xiu`, `adjust_pvalues` |
+| Which of many candidate factors does a model need, or does a new one add to the zoo? | `harvey_liu`, `feng_giglio_xiu`, `bryzgalova_huang_julliard`, `adjust_pvalues` |
+| Which models do best out of sample, allowing for noise? | `out_of_sample`, `model_confidence_set` |
+| One SDF from many stock characteristics? | `characteristic_portfolios`, `kozak_nagel_santosh` |
 | Is one Sharpe ratio higher than another? | `sharpe_ratio`, `sharpe_test` |
 
 [Which test do I need?](https://custombooch-oss.github.io/aptests/choosing-a-test/) covers every function, and the [guides](https://custombooch-oss.github.io/aptests/) explain each family with examples. Depends on NumPy and SciPy only.
@@ -62,7 +65,7 @@ Fast versions of every check run on each commit, and the full simulations run we
 
 - Rows are paired by position: row t of the test assets goes with row t of the factors. pandas inputs must have equal indexes, or aptests raises an error; NumPy arrays and Polars frames have no index, so they must already be in the same order. `align` matches panels by date, and `check_data` looks for problems before any test is run. Date and text columns are refused, not read as returns.
 - Asymptotic versions of some tests over-reject in short samples or with many test assets (for example the rank test's chi-square p-values: 10% to 17% at the 5% level with 25 assets and T = 720, and 68% at T = 120). The guides give the figures, and the affected tests offer exact or bootstrap p-values.
-- By default the i.i.d. methods of `premia_test` (all but `"ar"`) treat the factors as fixed, as the papers behind them do; for traded factors they then over-reject a true premium (up to 25% at the 5% level in simulations). `factor_means="estimated"` corrects GRS-FAR, GLS-LM, JGLS and FM-LM (sizes 4.3% to 5.6% in simulations); JFM and CLR have no correction. The identification guide gives the figures.
+- The i.i.d. methods of `premia_test` account for the estimation of the factor means by default since 2.0 (GRS-FAR, GLS-LM, JGLS and FM-LM; sizes 4.3% to 5.6% in simulations). JFM and CLR have no such correction and treat the factors as fixed, as the papers do; with traded factors they over-reject a true premium (up to 25% at the 5% level). The identification guide gives the figures.
 - Some results are checked against one outside implementation only, or (the CLR test, `rsquared_test`) against an independent calculation in the tests rather than another package; the [validation page](https://custombooch-oss.github.io/aptests/validation/) lists every check.
 
 ## The classic test, on real data
