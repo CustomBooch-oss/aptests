@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling>=1.24"]
+requires = ["hatchling>=1.27"]  # the first to write license-files as License-Expression and License-File (PEP 639)
 build-backend = "hatchling.build"
 
 [project]

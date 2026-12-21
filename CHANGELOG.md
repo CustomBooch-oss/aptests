@@ -36,6 +36,7 @@ Fixed:
 - `advise` names factors as given, checks for constant test assets first, and recommends `omitted_factor_check` and `giglio_xiu` only with at least 20 test assets, which both need
 - `bryzgalova_huang_julliard` and `feng_giglio_xiu` take numpy numbers as options; `adjust_pvalues` raises a TypeError for text
 - `beta_test(null="equal")` names the collinear test assets as given; `rank_test` and `premia_test` with `intercept=True` state their minimum periods in the user's N
+- Building from source needs hatchling 1.27, not 1.24 as stated: 1.24 and 1.25 refuse the `license-files` list, and 1.26 leaves the licence out of the metadata. Published wheels were built with a newer hatchling and are unaffected
 - The HTML report no longer marks stars inside names (`Mkt*RF`) as significance stars; `aptests check` gives no numpy warning when every test-asset value is missing
 
 ## 1.5.0 (2026-12-21)
