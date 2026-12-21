@@ -94,7 +94,7 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
     fmt = next((f for pattern, f in formats.items() if text.str.fullmatch(pattern).all()), None)
     # day and month in either order, as 01/02/2000: a number above 12 in either place settles which
     parts = text.str.extract(r"^(\d{1,2})[-/. ](\d{1,2})[-/. ]\d{2,4}\b")
-    numeric = fmt is None and bool(parts[0].notna().all())
+    numeric = fmt is None and bool(parts[0].notna().any())  # other rows count as 0/0
     first, second = (parts[i].fillna("0").astype(int) for i in (0, 1))
     dayfirst = numeric and bool((first > 12).any())
     monthfirst = numeric and bool((second > 12).any())

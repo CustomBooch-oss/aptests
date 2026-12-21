@@ -278,6 +278,15 @@ def test_the_lasso_path_is_exact_with_exactly_tied_columns() -> None:
     np.testing.assert_allclose(_lasso_at(alphas, coefs, grid), exact, atol=1e-12)
 
 
+def test_the_lasso_path_takes_a_column_tied_when_another_leaves() -> None:
+    from aptests.selection import _lars_path
+
+    rows = [[1.8, 1.4, -1.6, -0.2], [-0.2, -0.6, 0.4, -0.2], [-2.2, -1.6, 0.4, -0.2], [0.8, 1.4, 1.4, 1.8]]
+    x = np.array([*rows, [-0.2, -0.6, -0.6, -1.2]])  # column 1 is tied when column 0 leaves the path
+    alphas, coefs = _lars_path(x, np.array([7.5, -1.5, -13.5, 15, -7.5]))
+    assert alphas[-1] == 0 and np.allclose(coefs[-1], [6, 0, 1.5, 4.5], atol=1e-10)  # least squares
+
+
 def test_the_lasso_path_matches_scikit_learns_with_a_duplicate_column() -> None:
     sklearn = pytest.importorskip("sklearn.linear_model")
     from aptests.selection import _lars_path, _lasso_at

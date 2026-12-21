@@ -2,11 +2,12 @@
 
 ## 1.5.2 (2026-12-22)
 
-Fixed (all three came in with 1.5.1, which never reached PyPI):
+Fixed (the first three came in with 1.5.1, which never reached PyPI):
 
-- `read_returns`, `align` and the command line read ISO dates again: 1.5.1 refused daily dates (`2000-01-03`, "cannot read the dates") and month-start dates (`2000-02-01`, "read differently day-first and month-first"), as written by `DataFrame.to_csv`. The day-first check now applies only to dates that do not start with the year, and a day above 12 settles the order either way, so `01/05/2000, 01/13/2000` reads month-first and `01/02/2000, 13/02/2000` day-first
+- `read_returns`, `align` and the command line read ISO dates again: 1.5.1 refused daily dates (`2000-01-03`, "cannot read the dates") and month-start dates (`2000-02-01`, "read differently day-first and month-first"), as written by `DataFrame.to_csv`. The day-first check now applies only to dates that do not start with the year, and a day above 12 settles the order either way, so `01/05/2000, 01/13/2000` reads month-first and `01/02/2000, 13/02/2000` day-first; one row in another format (`Jan 2000`) no longer switches the check off
 - `beta_test(null="equal")` takes a factor among the test assets again: 1.5.1 checked the test assets instead of their differences, on which the test runs, for being spanned by the factors. Errors now name the differences (`'a - e'`)
-- The LASSO path inside `feng_giglio_xiu` no longer lets the copy of a column that has just left the path enter in its place, which gave a solution that is not the LASSO's (for duplicated candidate factors only)
+- The LASSO path inside `feng_giglio_xiu` no longer lets the copy of a column that has just left the path enter in its place, which gave a solution that is not the LASSO's (for duplicated candidate factors only). Checked against the optimality conditions on several thousand small designs: exact with duplicated columns, orthogonal ties and continuous data; with exactly tied columns in discrete data (small integers) a few designs in a thousand still give a path slightly off the LASSO's, as in 1.5.1 (1.5.0: about 2%)
+- `evaluate` and the `report` command refuse test assets or a risk-free rate in percent (a typical value above 0.2 per period), which gave alphas 100 times too large and a gross return of 1 + r for the HJ distance that is not one; the command line already converts with `--percent`, and now refuses percent files without it instead of warning (`check` still warns)
 
 Tests and CI: the exact-ties test of the LASSO path uses columns that are tied bit for bit, against the closed-form solution (scikit-learn's own path is wrong there); CI tests Python 3.11 with the newest versions as well as the oldest; the docs workflow grants Pages permissions only to its deploy job, and the publish workflow does not keep the checkout token.
 
