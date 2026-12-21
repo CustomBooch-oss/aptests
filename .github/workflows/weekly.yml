@@ -47,6 +47,8 @@ jobs:
           - sdf_gmm_size
           - fixed_b_rates
           - fixed_b_truncation
+          - harvey_liu_rates
+          - feng_giglio_xiu_rates
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7

@@ -1101,6 +1101,111 @@ def fixed_b_truncation() -> None:
             )
             check(bool(abs(z.mean() - 0.05) < 3 * se), f"fixed-b truncation, p={p}, b={b}")
     _fixed_b.KEPT = kept
+HL_SETTINGS = (
+    ("useless candidates, mean 0", 0.0, 0.0, False),
+    ("useless candidates, mean 0.5%", 0.005, 0.0, False),
+    ("first candidate priced", 0.0, 0.004, False),
+    ("useless, mean 0, 20% missing", 0.0, 0.0, True),
+)
+
+
+def _harvey_liu_sample(
+    rng: np.random.Generator, noise_mean: float, premium: float, unbalanced: bool
+) -> list[bool]:
+    t, n = 240, 25
+    mkt = 0.006 + 0.045 * rng.standard_normal(t)
+    cand = noise_mean + 0.03 * rng.standard_normal((t, 3))
+    r = np.outer(mkt, 0.5 + rng.random(n)) + 0.03 * rng.standard_normal((t, n))
+    if premium:
+        cand[:, 0] += premium - noise_mean
+        r += np.outer(cand[:, 0], rng.uniform(-1.0, 1.0, n))
+    if unbalanced:
+        r[rng.random((t, n)) < 0.2] = np.nan
+    res = apt.harvey_liu(
+        r, np.column_stack([mkt, cand]), baseline=[0], unbalanced=unbalanced, bootstrap=199, rng=rng
+    )
+    return [
+        len(res.selected) > 0,
+        res.single_pvalues[0]["factor_1"] <= 0.05,
+        res.selected[:1] == ["factor_1"],
+    ]
+
+
+def harvey_liu_rates(reps: int = 10_000) -> None:
+    """``harvey_liu`` with 25 assets priced by a market factor (the baseline), T = 240, three candidate
+    factors and 199 bootstrap draws, at 5%: how often any candidate is selected, the single test of the first
+    candidate rejects, and the first candidate is the one selected. Useless candidates with mean 0 (size),
+    with mean 0.5% a month (the bootstrap, which demeans the candidates' null, then understates the spread
+    of the statistic and over-rejects), the first candidate priced (0.4% a month, exposures from -1 to 1),
+    and useless candidates with 20% of returns missing (``unbalanced=True``)."""
+    print(
+        f"harvey_liu, T=240, N=25, 3 candidates, {reps} samples, at 5%"
+        " (any selected / single / first selected):"
+    )
+    for label, *args in HL_SETTINGS:
+        rates = np.mean(samples(_harvey_liu_sample, reps, 51, *args), axis=0)
+        print(f"  {label:32s} {rates[0]:.4f} / {rates[1]:.4f} / {rates[2]:.4f}", flush=True)
+        if label.endswith("mean 0") or label.endswith("missing"):
+            check(bool(rates[0] < 0.07 and rates[1] < 0.07), f"harvey_liu size ({label})")
+        if label.endswith("0.5%"):
+            check(bool(rates[0] > 0.1), "harvey_liu over-rejects useless candidates with a nonzero mean")
+
+
+def _fgx_design(kind: str, n: int, p: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
+    """Mean returns, betas, factor covariance and the new factor's SDF loading, following Feng, Giglio and
+    Xiu (2020), Internet Appendix A.1, steps 1-6, with a sparse structure: the new factor's covariances with
+    the assets load on two of four priced controls, the other controls track those four, and the new factor
+    itself is correlated with two controls. ``kind`` is redundant (SDF loading 0, covariances spanned by the
+    controls'), useless (loading 0, unrelated covariances) or useful (loading 4)."""
+    rng, s2 = np.random.default_rng(2020), 0.03**2
+    sig_h = np.diag(np.full(p, s2))
+    eta = np.zeros((1, p))
+    eta[0, :2] = [0.4, 0.3]
+    c1 = rng.standard_normal((n, 4)) * s2
+    link = np.zeros((4, p - 4))
+    link[rng.integers(0, 4, p - 4), np.arange(p - 4)] = rng.choice([-0.6, 0.6], p - 4)
+    ch = np.hstack([c1, c1 @ link + rng.standard_normal((n, p - 4)) * s2 * 0.8])
+    theta = np.zeros(p)
+    theta[:2] = [0.7, 0.5]
+    ce = rng.standard_normal(n) * s2 * (1.0 if kind == "useless" else 0.6)
+    cg = (ce if kind == "useless" else ch @ theta + ce)[:, None]
+    lam_g = 4.0 if kind == "useful" else 0.0
+    mu = 0.004 + cg[:, 0] * lam_g + ch @ np.r_[4.0, -3.0, 3.0, 2.0, np.zeros(p - 4)]
+    sig_v = np.block([[eta @ sig_h @ eta.T + 0.5 * s2, eta @ sig_h], [sig_h @ eta.T, sig_h]])
+    return mu, np.hstack([cg, ch]) @ np.linalg.inv(sig_v), sig_v, lam_g
+
+
+def _fgx_sample(
+    rng: np.random.Generator, t: int, mu: np.ndarray, beta: np.ndarray, sig_v: np.ndarray, truth: float
+) -> list[float]:
+    v = rng.standard_normal((t, beta.shape[1])) @ np.linalg.cholesky(sig_v).T
+    r = mu + v @ beta.T + 0.02 * rng.standard_t(5, (t, beta.shape[0])) / np.sqrt(5 / 3)
+    res = apt.feng_giglio_xiu(r, v[:, :1], v[:, 1:], repeats=1, rng=rng)
+    se = float(res.std_errors()[0])
+    est, single = float(res.params[0]), float(res.params_single[0])
+    return [abs(est - truth) > 1.96 * se, abs(single - truth) > 1.96 * se, est - truth, single - truth, se]
+
+
+FGX_SETTINGS = ((480, 200, 50), (240, 100, 50), (480, 100, 100))
+
+
+def feng_giglio_xiu_rates(reps: int = 10_000) -> None:
+    """``feng_giglio_xiu`` in the simulation design of Feng, Giglio and Xiu (2020), Internet Appendix A.1
+    (``_fgx_design``), with t(5) errors, one cross-validation split per sample (``repeats=1``): rejection
+    at 5% of the true SDF loading and bias of the double-selection estimate and of the single-selection
+    one, with the spread of the estimate against the mean standard error."""
+    for t, n, p in FGX_SETTINGS:
+        print(f"feng_giglio_xiu, T={t}, N={n}, {p} controls, {reps} samples (double / single selection):")
+        for kind in ("redundant", "useless", "useful"):
+            mu, beta, sig_v, truth = _fgx_design(kind, n, p)
+            x = np.array(samples(_fgx_sample, reps, 52, t, mu, beta, sig_v, truth))
+            print(
+                f"  {kind:9s} rejects {x[:, 0].mean():.4f} / {x[:, 1].mean():.4f}"
+                f"  bias {x[:, 2].mean():+.3f} / {x[:, 3].mean():+.3f}"
+                f"  sd {x[:, 2].std():.3f}  mean se {x[:, 4].mean():.3f}",
+                flush=True,
+            )
+            check(bool(x[:, 0].mean() < 0.1), f"feng_giglio_xiu double selection size ({kind}, T={t}, N={n})")
 
 
 CHECKS = (
@@ -1132,6 +1237,8 @@ CHECKS = (
     sdf_gmm_size,
     fixed_b_rates,
     fixed_b_truncation,
+    harvey_liu_rates,
+    feng_giglio_xiu_rates,
 )
 
 if __name__ == "__main__":
