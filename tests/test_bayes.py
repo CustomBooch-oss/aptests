@@ -56,6 +56,8 @@ def test_the_chain_is_reproducible_and_reports_its_draws() -> None:
         ({"psi": 0}, "psi must be a positive number"),
         ({"spike": 1.0}, "spike must be between 0 and 1"),
         ({"prior_inclusion": (1, 0)}, "prior_inclusion must be two positive numbers"),
+        ({"prior_inclusion": (1, np.inf)}, "prior_inclusion must be two positive numbers"),
+        ({"prior_inclusion": 2}, "prior_inclusion must be two positive numbers"),
         ({"weighting": "wls"}, "weighting must be"),
         ({"draws": 50}, "draws must be between 100"),
     ],
@@ -64,6 +66,12 @@ def test_bad_options_of_the_factor_selection_are_refused(options: dict, message:
     r, f = _zoo(120)
     with pytest.raises(ValueError, match=message):
         apt.bryzgalova_huang_julliard(r, f, **options)
+
+
+def test_a_prior_inclusion_that_draws_weights_of_zero_or_one_gives_no_warnings() -> None:
+    r, f = _zoo(120)  # Beta(0.01, 0.01) puts its draws at 0 or 1 in floating point
+    a = apt.bryzgalova_huang_julliard(r, f, prior_inclusion=(0.01, 0.01), draws=500, rng=0)
+    assert np.all((a.probabilities >= 0) & (a.probabilities <= 1))
 
 
 def test_the_factor_selection_needs_more_periods_than_series_and_identified_factors() -> None:

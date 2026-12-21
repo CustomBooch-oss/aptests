@@ -371,7 +371,7 @@ def _lars_path(x: Array, y: Array) -> tuple[Array, Array]:
         for j in np.flatnonzero(
             np.abs(corr) >= c * (1 - 1e-10)
         ):  # columns tied with the active ones enter together
-            if j not in active and j not in excluded and j != dropped and len(active) < min(n - 1, p):
+            if j not in active and j not in excluded and dropped < 0 and len(active) < min(n - 1, p):
                 add(int(j))
         signs = np.sign(corr[active])
         g1 = signs * (inv @ signs)

@@ -93,15 +93,21 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
         text = text.str.replace(r"\.0*$", "", regex=True)
     formats = {r"\d{6}": "%Y%m", r"\d{8}": "%Y%m%d", r"\d{4}": "%Y"}
     fmt = next((f for pattern, f in formats.items() if text.str.fullmatch(pattern).all()), None)
+    # day and month in either order, as 01/02/2000: a number above 12 in either place settles which
+    parts = text.str.extract(r"^(\d{1,2})[-/. ](\d{1,2})[-/. ]\d{2,4}\b")
+    numeric = fmt is None and bool(parts[0].notna().all())
+    first, second = (parts[i].fillna("0").astype(int) for i in (0, 1))
+    dayfirst = numeric and bool((first > 12).any())
+    monthfirst = numeric and bool((second > 12).any())
+    ambiguous = numeric and not dayfirst and not monthfirst and bool((first != second).any())
     try:
+        if dayfirst and monthfirst:
+            raise ValueError  # neither order reads every date
+        if fmt is None and text.str.fullmatch(r"-?\d+").all():  # row numbers, not dates
+            raise ValueError
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # pandas warns when it has to guess the format
-            if fmt is None and text.str.fullmatch(r"-?\d+").all():  # row numbers, not dates
-                raise ValueError
-            dates = pd.DatetimeIndex(pd.to_datetime(text, format=fmt))
-            ambiguous = fmt is None and not dates.equals(
-                pd.DatetimeIndex(pd.to_datetime(text, dayfirst=True))
-            )
+            dates = pd.DatetimeIndex(pd.to_datetime(text, format=fmt, dayfirst=dayfirst))
     except (ValueError, TypeError):
         raise ValueError(
             f"{path}: cannot read the dates in the {where} (first value {text[0]!r}); "
@@ -361,6 +367,7 @@ def characteristic_portfolios(
         if not names:
             raise ValueError("characteristics has no column besides date and asset")
         dates = r.index.union(c.index).sort_values()
+        dates = dates[dates <= r.index.max()]  # characteristics after the last return price nothing
         stocks = r.columns.get_level_values(1).union(c.columns.get_level_values(1))
         r = r[values[0]].reindex(index=dates, columns=stocks)
         cube = np.stack(

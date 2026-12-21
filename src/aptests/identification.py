@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from types import SimpleNamespace
 from typing import Literal
 
 import numpy as np
@@ -182,13 +183,18 @@ def beta_test(
         if r.shape[1] < 2:
             raise ValueError("beta_test with null='equal' needs at least 2 test assets")
         scale = np.abs(r).max()
-        raw, r = r, r[:, :1] - r[:, 1:]
+        r = r[:, :1] - r[:, 1:]
         for i in np.flatnonzero(r.std(axis=0) <= 1e-12 * scale):
             raise ValueError(f"test_assets columns 0 and {i + 1} are the same, up to a constant")
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     _check(t, k, n, "beta_test", null == "equal")
     check_regressors(f, "factors", factors)
-    check_assets(f, raw if null == "equal" else r, "test_assets", "factors", test_assets)  # names as given
+    if null == "equal":  # the test runs on the differences, so they must not be spanned
+        given = [c.removeprefix("_") for c in column_names(test_assets, n + 1, "")]
+        pairs = SimpleNamespace(columns=[f"{given[0]} - {c}" for c in given[1:]])
+        check_assets(f, r, "differences of test_assets", "factors", pairs)
+    else:
+        check_assets(f, r, "test_assets", "factors", test_assets)
     names = column_names(factors, k, "factor")
     label, hypothesis = (
         ("beta test", "beta = 0") if null == "zero" else ("equal-beta test", "beta_1 = ... = beta_N")

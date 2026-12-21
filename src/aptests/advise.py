@@ -96,8 +96,8 @@ def advise(
     - **Correlated residuals**: ``pesaran_cd``. If significant, a factor is likely missing:
       ``omitted_factor_check`` and ``giglio_xiu``.
     - Always ``alphas`` and ``fama_macbeth`` (report its misspecification-robust standard errors: Kan,
-      Robotti and Shanken 2013) and, with traded factors, ``traded_premia_test``. Lewellen, Nagel and
-      Shanken (2010) also suggest adding traded factors to the test assets.
+      Robotti and Shanken 2013) and, with traded factors, ``traded_premia_test`` (Lewellen, Nagel and
+      Shanken 2010: a traded factor's premium must equal its mean).
 
     The thresholds are tests at the 5% level, so with clean data a diagnostic fires by chance about 5%
     of the time. ``run()`` on the result runs the recommended tests.
@@ -163,14 +163,17 @@ def advise(
                 "many assets: it adds power when a few alphas are large (T >= 300)",
             )
         )
-    cd = pesaran_cd(r, f)
-    findings.append(f"cross-sectional dependence of the residuals: Pesaran CD p = {cd.pvalue:.3g}")
-    if cd.pvalue < 0.05 and n < 20:
-        findings.append("a factor may be missing, but omitted_factor_check and giglio_xiu need N >= 20")
-    elif cd.pvalue < 0.05:
-        reason = "the residuals move together (Pesaran CD p < 0.05): a factor may be missing"
-        recs.append(Recommendation("omitted_factor_check", dict(nw), reason))
-        recs.append(Recommendation("giglio_xiu", dict(nw), reason + "; premia robust to it"))
+    if n < 2:
+        findings.append("cross-sectional dependence of the residuals: not checked, it needs 2 test assets")
+    else:
+        cd = pesaran_cd(r, f)
+        findings.append(f"cross-sectional dependence of the residuals: Pesaran CD p = {cd.pvalue:.3g}")
+        if cd.pvalue < 0.05 and n < 20:
+            findings.append("a factor may be missing, but omitted_factor_check and giglio_xiu need N >= 20")
+        elif cd.pvalue < 0.05:
+            reason = "the residuals move together (Pesaran CD p < 0.05): a factor may be missing"
+            recs.append(Recommendation("omitted_factor_check", dict(nw), reason))
+            recs.append(Recommendation("giglio_xiu", dict(nw), reason + "; premia robust to it"))
     from .identification import beta_test
 
     if t <= n + k + 1:
@@ -214,8 +217,7 @@ def advise(
             Recommendation(
                 "traded_premia_test",
                 dict(nw),
-                "a traded factor's premium must equal its mean; Lewellen, Nagel and Shanken (2010) also add "
-                "the factors to the test assets",
+                "a traded factor's premium must equal its mean (Lewellen, Nagel and Shanken 2010)",
             )
         )
     return AdviceResult(findings, recs, lags, test_assets, factors, t, dropped)

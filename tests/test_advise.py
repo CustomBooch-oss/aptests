@@ -104,6 +104,12 @@ def test_weak_factors_are_named_as_the_caller_named_them() -> None:
     assert apt.advise(r, frame).findings[-1].endswith(": noise")
 
 
+def test_one_test_asset_gets_advice_without_the_cross_sectional_dependence_check() -> None:
+    r, f = _panel()
+    advice = apt.advise(r[:, :1], f)
+    assert "not checked, it needs 2 test assets" in advice.summary() and "alphas" in _functions(advice)
+
+
 def test_a_constant_test_asset_and_a_flag_given_as_text_are_refused() -> None:
     r, f = _panel()
     r[:, 0] = 0.0

@@ -505,6 +505,16 @@ def test_iid_premia_tests_refuse_test_assets_that_the_factors_span() -> None:
         apt.premia_test(with_factors[:, :9], f, [0.0, 0.0], method=method)  # one factor among them is fine
 
 
+def test_equal_beta_test_takes_a_factor_among_the_test_assets() -> None:
+    rng = np.random.default_rng(0)
+    f = rng.standard_normal((120, 1))
+    r = np.hstack([f, 1.1 * f + rng.standard_normal((120, 3))])  # the factor itself is test asset 0
+    assert 0 < apt.beta_test(r, f, null="equal")[0].pvalue < 1
+    r[:, 3] = r[:, 0] - 0.5 * f[:, 0]  # its difference from asset 0 is a multiple of the factor
+    with pytest.raises(ValueError, match="differences of test_assets column '0 - 3' is constant or an exact"):
+        apt.beta_test(r, f, null="equal")
+
+
 def test_equal_beta_test_refuses_two_assets_that_differ_by_a_constant() -> None:
     f, r = _panel(0, 300, _betas(0, 5, 2))
     r[:, 3] = r[:, 0] + 0.01
@@ -599,8 +609,8 @@ def test_equal_beta_and_premia_errors_name_the_test_assets_as_given() -> None:
     r = pd.DataFrame(
         f @ rng.uniform(0.5, 1.5, (1, 6)) + 0.02 * rng.standard_normal((120, 6)), columns=list("abcdef")
     )
-    r["e"] = r["d"] + 0.001 * r["c"]
-    with pytest.raises(ValueError, match="columns involved: 'c', 'd' and 'e'"):
+    r["e"] = (r["c"] + r["d"]) / 2  # weights summing to one: the differences from 'a' are collinear
+    with pytest.raises(ValueError, match="columns involved: 'a - c', 'a - d' and 'a - e'"):
         apt.beta_test(r, f, null="equal")
     with pytest.raises(ValueError, match=r"premia_test needs T > N \+ K; got T=4, K=1, N=3"):
         apt.premia_test(r.iloc[:4, :3], f[:4], [0.005], intercept=True)

@@ -226,9 +226,7 @@ class Evaluation(Result):
             se = hj.std_errors()
             hj_table = report.results_table("Hansen-Jagannathan distance", [("", hj.test)])
             hj_table.notes.insert(0, f"Sample distance: {hj.distance:.4f}.")
-            if (
-                hj.test.distribution == "weighted chi2" and self.nobs < 25 * self.n_assets
-            ):  # not bootstrap
+            if hj.test.distribution == "weighted chi2" and self.nobs < 25 * self.n_assets:  # not bootstrap
                 hj_table.notes.append(_MANY_ASSETS.format("HJ test"))
             sdf = [
                 hj_table,

@@ -258,8 +258,13 @@ def bryzgalova_huang_julliard(
         raise TypeError(f"spike must be a number, got {type(spike).__name__}")
     if not 0 < spike < 1:
         raise ValueError(f"spike must be between 0 and 1; got {spike!r}")
-    if len(prior_inclusion) != 2 or not all(
-        isinstance(v, int | float | np.number) and not isinstance(v, bool) and v > 0 for v in prior_inclusion
+    if (
+        np.ndim(prior_inclusion) != 1
+        or len(prior_inclusion) != 2
+        or not all(
+            isinstance(v, int | float | np.number) and not isinstance(v, bool) and np.isfinite(v) and v > 0
+            for v in prior_inclusion
+        )
     ):
         raise ValueError(f"prior_inclusion must be two positive numbers (a, b); got {prior_inclusion!r}")
     if weighting not in ("ols", "gls"):
@@ -342,7 +347,8 @@ def bryzgalova_huang_julliard(
             + 0.5 * lam_f**2 * (1 / spike - 1) / (sigma2 * psi_j)
         )
         gamma = gen.random(k) < expit(log_odds)
-        omega = gen.beta(a_w + gamma, b_w + 1 - gamma)
+        # a draw of exactly 0 or 1 (small a, b) would make the log-odds infinite and warn
+        omega = np.clip(gen.beta(a_w + gamma, b_w + 1 - gamma), 1e-300, 1 - 1e-16)
         d = np.array(first + list(1 / (np.where(gamma, 1.0, spike) * psi_j)))
         e = a - beta @ lam
         ssr = float(e @ e if w is None else e @ w @ e)
