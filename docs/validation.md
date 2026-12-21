@@ -10,6 +10,56 @@ What the simulations say about use:
 - The robust, large-sample versions over-reject when N is not small relative to T, some of them badly. Use them with long samples, or with the bootstrap where it is offered.
 - The other methods that need care are named in each chapter.
 
+## Strength of the evidence, function by function
+
+The checks differ in strength. Each function is placed by the strongest kind of evidence that covers the method as a whole, not one special case of it:
+
+- **A**: equals an independent implementation that was run (an R or Python package, or the authors' or another researcher's code), and is checked in simulations where the truth is known.
+- **B**: reproduces published results, or equals the authors' code transcribed line by line but not run, and is checked in simulations.
+- **C**: equals closed forms, identities, numerical derivatives or the jackknife, and is checked in simulations; there is no outside implementation to compare with.
+- **D**: simulations only, or less.
+
+A grade describes the evidence, not the method: a C function is not known to be wrong, and an A function can still be the wrong test for the data (the chapters below give the sizes). No function is at D.
+
+| Function | Grade | Strongest evidence |
+|---|---|---|
+| `grs` | A | spantest (R) and Thimme's code; exact size |
+| `kan_zhou_f1` | A | equals `grs` |
+| `pesaran_yamagata` | A | spantest (R) |
+| `alphas` | A | statsmodels OLS and HAC |
+| `pesaran_cd` | A | plm (R) |
+| `adjust_pvalues` | A | statsmodels |
+| `sharpe_test` | A | PeerPerformance (R), without lags |
+| `fama_macbeth` | A | Thimme's code and linearmodels; `unbalanced=True` linearmodels; `bootstrap` C |
+| `csrt` | A | Thimme's code |
+| `beta_test` | A | Thimme's code and statsmodels |
+| `rsquared_value_test` | A | Thimme's code (statistics and weights) |
+| `premia_test` | A | Thimme's code for the five Kleibergen methods; `"ar"`, `"clr"` and `factor_means="estimated"` C |
+| `sdf_gmm` | A | Thimme's code with one factor; GMM formulas and numerical derivatives |
+| `giglio_xiu` | A | Thimme's code |
+| `sharpe_model_test` | A / C | nested: statsmodels; non-nested: jackknife |
+| `bayes_alpha_test` | B | Barillas and Shanken's published example; numerical integration |
+| `supervised_pca` | B | authors' MATLAB, transcribed; the paper's simulation |
+| `fan_liao_yao` | B | the paper's formulas and simulation design; authors' code read |
+| `four_split` | B | the paper's formulas and calibrated design |
+| `residual_factor_check` | B | Kleibergen and Zhan's published simulation and data figures |
+| `hj_factor_selection` | B | Gospodinov, Kan and Robotti's Table 4 design |
+| `huberman_kandel` | C | identity with the step-down tests; exact size; robust version equals statsmodels for one asset |
+| `kan_zhou_f2`, `step_down`, `kempf_memmel` | C | identities; exact size |
+| `sharpe_ratio` | C | closed form; coverage |
+| `rank_test` | C | equals the robust `beta_test` with one factor; invariances; bootstrap size |
+| `premia_interval`, `premia_confidence_set` | C | exact ends of the GRS-FAR set; every point checked against `premia_test` |
+| `traded_premia_test` | C | numerical influence functions |
+| `rsquared_test` | C | independent delta-method calculation; jackknife |
+| `hj_distance`, `hj_distance_test` | C | numerical minimisation; jackknife; Imhof against exact and simulated values |
+| `weighted_chi2_sf` | C | exact for equal weights; Ruben's series against Imhof's integral |
+| `leave_out` | C | equals `fama_macbeth` without the assets |
+| `omitted_factor_check` | C | the portfolios by hand |
+| `harvey_liu` (new in 1.5) | C | each asset's own regression; the null exactly; no code from the authors |
+| `feng_giglio_xiu` (new in 1.5) | C | LASSO path equals scikit-learn's; Theorem 2's standard error by hand; the paper's simulation design |
+
+`evaluate`, `compare_models` and `tests_frame` run and tabulate the functions above. `read_returns`, `align` and `check_data` handle data and are covered by unit tests. `fixed_b=True` p-values come from a simulated limit, checked against more draws and in simulations (C).
+
 ## Classical tests
 
 - **R reference.** `grs` and `pesaran_yamagata` match the CRAN package spantest 1.1.3 to about `1e-12` on five datasets (`scripts/spantest_reference.R` regenerates the values; no spantest code is used).

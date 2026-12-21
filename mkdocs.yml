@@ -38,6 +38,7 @@ nav:
   - "Tutorial: testing a new factor": tutorial-new-factor.md
   - "Example: Fama-French 25 portfolios": fama-french.md
   - How it is validated: validation.md
+  - References: references.md
   - Stability: stability.md
   - API reference: api.md
 

@@ -1,0 +1,55 @@
+# References
+
+The papers whose methods aptests implements or follows. Each function's docstring names its own.
+
+- Gibbons, Ross and Shanken (1989), A test of the efficiency of a given portfolio, *Econometrica*.
+- Huberman and Kandel (1987), Mean-variance spanning, *Journal of Finance*.
+- Kan and Zhou (2012), Tests of mean-variance spanning, *Annals of Economics and Finance*.
+- Kempf and Memmel (2006), Estimating the global minimum variance portfolio, *Schmalenbach Business Review*.
+- Pesaran and Yamagata (2024), Testing for alpha in linear factor pricing models with a large number of securities, *Journal of Financial Econometrics*.
+- Fama and French (2015), A five-factor asset pricing model, *Journal of Financial Economics*.
+- Fama and MacBeth (1973), Risk, return, and equilibrium: empirical tests, *Journal of Political Economy*.
+- Shanken (1992), On the estimation of beta-pricing models, *Review of Financial Studies*.
+- Giglio and Xiu (2021), Asset pricing with omitted factors, *Journal of Political Economy*.
+- Giglio, Xiu and Zhang (2025), Test assets and weak factors, *Journal of Finance*.
+- Lewellen, Nagel and Shanken (2010), A skeptical appraisal of asset pricing tests, *Journal of Financial Economics*.
+- Kan, Robotti and Shanken (2013), Pricing model performance and the two-pass cross-sectional regression methodology, *Journal of Finance*.
+- Burnside (2016), Identification and inference in linear stochastic discount factor models with excess returns, *Journal of Financial Econometrics*.
+- Ruben (1962), Probability content of regions under spherical normal distributions, IV: the distribution of homogeneous and non-homogeneous quadratic functions of normal variables, *Annals of Mathematical Statistics*.
+- Cochrane (2005), *Asset Pricing*, revised edition, Princeton University Press.
+- Burnside (2011), The cross section of foreign currency risk premia and consumption growth risk: comment, *American Economic Review*.
+- Hansen and Jagannathan (1997), Assessing specification errors in stochastic discount factor models, *Journal of Finance*.
+- Jagannathan and Wang (1996), The conditional CAPM and the cross-section of expected returns, *Journal of Finance*.
+- Barillas and Shanken (2018), Comparing asset pricing models, *Journal of Finance*.
+- Chib, Zeng and Zhao (2020), On comparing asset pricing models, *Journal of Finance*.
+- Kan and Zhang (1999), Two-pass tests of asset pricing models with useless factors, *Journal of Finance*.
+- Kleibergen and Paap (2006), Generalized reduced rank tests using the singular value decomposition, *Journal of Econometrics*.
+- Cragg and Donald (1997), Inferring the rank of a matrix, *Journal of Econometrics*.
+- Gospodinov, Kan and Robotti (2014), Misspecification-robust inference in linear asset-pricing models with irrelevant risk factors, *Review of Financial Studies*.
+- Gospodinov, Kan and Robotti (2017), Spurious inference in reduced-rank asset-pricing models, *Econometrica*.
+- Anderson and Rubin (1949), Estimation of the parameters of a single equation in a complete system of stochastic equations, *Annals of Mathematical Statistics*.
+- Kleibergen (2009), Tests of risk premia in linear factor models, *Journal of Econometrics*.
+- Kleibergen and Zhan (2020), Robust inference for consumption-based asset pricing, *Journal of Finance*.
+- Kleibergen, Kong and Zhan (2023), Identification robust testing of risk premia in finite samples, *Journal of Financial Econometrics*.
+- Hall and Horowitz (1996), Bootstrap critical values for tests based on generalized-method-of-moments estimators, *Econometrica*.
+- Lo (2002), The statistics of Sharpe ratios, *Financial Analysts Journal*.
+- Jobson and Korkie (1981), Performance hypothesis testing with the Sharpe and Treynor measures, *Journal of Finance*.
+- Memmel (2003), Performance hypothesis testing with the Sharpe ratio, *Finance Letters*.
+- Ledoit and Wolf (2008), Robust performance hypothesis testing with the Sharpe ratio, *Journal of Empirical Finance*.
+- Holm (1979), A simple sequentially rejective multiple test procedure, *Scandinavian Journal of Statistics*.
+- Benjamini and Hochberg (1995), Controlling the false discovery rate: a practical and powerful approach to multiple testing, *Journal of the Royal Statistical Society B*.
+- Benjamini and Yekutieli (2001), The control of the false discovery rate in multiple testing under dependency, *Annals of Statistics*.
+- Harvey and Liu (2021), Lucky factors, *Journal of Financial Economics*.
+- Feng, Giglio and Xiu (2020), Taming the factor zoo: a test of new factors, *Journal of Finance*.
+- Belloni, Chernozhukov and Hansen (2014), Inference on treatment effects after selection among high-dimensional controls, *Review of Economic Studies*.
+- Efron, Hastie, Johnstone and Tibshirani (2004), Least angle regression, *Annals of Statistics*.
+- White (2000), A reality check for data snooping, *Econometrica*.
+- Harvey, Liu and Zhu (2016), ... and the cross-section of expected returns, *Review of Financial Studies*.
+- Imhof (1961), Computing the distribution of quadratic forms in normal variables, *Biometrika*.
+- Kleibergen and Zhan (2015), Unexplained factors and their effects on second pass R-squared's, *Journal of Econometrics*.
+- Fan, Liao and Yao (2015), Power enhancement in high-dimensional cross-sectional tests, *Econometrica*.
+- Anatolyev and Mikusheva (2022), Factor models with many assets: strong factors, weak factors, and the two-pass procedure, *Journal of Econometrics*.
+- Pesaran (2021), General diagnostic tests for cross-sectional dependence in panels, *Empirical Economics*.
+- Ferson and Foerster (1994), Finite sample properties of the generalized method of moments in tests of conditional asset pricing models, *Journal of Financial Economics*.
+- Kiefer and Vogelsang (2005), A new asymptotic theory for heteroskedasticity-autocorrelation robust tests, *Econometric Theory*.
+- Sun (2014), Let's fix it: fixed-b asymptotics versus small-b asymptotics in heteroskedasticity and autocorrelation robust inference, *Journal of Econometrics*.

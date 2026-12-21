@@ -71,6 +71,6 @@ ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --st
 
 ### Docstrings and tests
 
-- Docstrings are raw strings (`r"""..."""`) with LaTeX in `\( \)` and `\[ \]`. The first line is one sentence. Cite papers as "Author (year)", and add them to the README references.
+- Docstrings are raw strings (`r"""..."""`) with LaTeX in `\( \)` and `\[ \]`. The first line is one sentence. Cite papers as "Author (year)", and add them to docs/references.md (checked on Crossref). Give every new public function a grade in the evidence table of docs/validation.md (a test checks that it is there).
 - There is one test file per module. Test names are sentences that state the behaviour (`test_rank_test_with_intercept_does_not_depend_on_which_asset_comes_last`).
 - Every python block in `docs/` runs in the test suite and is formatted by `ruff format`.

@@ -29,3 +29,15 @@ def test_sources_and_docs_hold_no_control_characters() -> None:
     for path in [*root.glob("src/**/*.py"), *root.glob("docs/**/*.md"), root / "README.md"]:
         bad = re.findall(r"[\x00-\x08\x0b\x0c\x0e-\x1f]", path.read_text(encoding="utf-8"))
         assert not bad, f"{path.name}: {bad}"
+
+
+@pytest.mark.skipif(not DOCS.exists(), reason="docs not in this distribution")
+def test_every_public_function_has_a_grade_on_the_validation_page() -> None:
+    import inspect
+
+    import aptests as apt
+
+    text = (DOCS / "validation.md").read_text(encoding="utf-8")
+    table = text.split("## Strength of the evidence")[1].split("\n## ")[0]
+    missing = [n for n in apt.__all__ if inspect.isfunction(getattr(apt, n)) and f"`{n}`" not in table]
+    assert not missing, f"add these to the evidence table in docs/validation.md: {missing}"

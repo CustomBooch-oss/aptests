@@ -1,4 +1,4 @@
-"""Full-size simulations behind the figures in README.md ("How it is checked").
+"""Full-size simulations behind the figures in docs/validation.md and the guides.
 
 Slow (hours in all); the test suite runs smaller versions. Run: python scripts/validation.py, or name the
 checks to run, such as python scripts/validation.py spanning_size hj_size (the weekly workflow runs each
