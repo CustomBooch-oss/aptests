@@ -138,3 +138,30 @@ def test_estimated_factor_means_match_a_general_gmm_that_estimates_them(k: int) 
         got[means] = {"far": far.statistic * n1 * (t - k - 1) / d2, "gls_lm": lm.statistic}
     assert got["estimated"] == pytest.approx(expected, rel=0.05)
     assert min(got["fixed"][s] / expected[s] for s in expected) > 1.2  # the fixed-factor tests ignore it
+
+
+def _mcs_losses(seed: int) -> np.ndarray:
+    """Seven models' losses with a common shock and autocorrelation (as generated for the arch run)."""
+    rng = np.random.default_rng(seed)
+    t, k = 400, 7
+    e = rng.standard_normal((t, k)) + rng.standard_normal((t, 1))
+    for i in range(1, t):
+        e[i] += 0.4 * e[i - 1]
+    return 1 + np.array([0, 0.01, 0.02, 0.03, 0.05, 0.08, 0.12]) + 0.3 * e
+
+
+@pytest.mark.parametrize(
+    "case", REF["model_confidence_set"]["cases"], ids=lambda c: f"{c['method']}-{c['block_size']}"
+)
+def test_model_confidence_set_equals_arch_given_the_same_bootstrap_draws(case: dict) -> None:
+    ref = REF["model_confidence_set"]
+    res = apt.model_confidence_set(
+        _mcs_losses(ref["seed"]),
+        method="range" if case["method"] == "r" else "max",
+        bootstrap=ref["reps"],
+        lags=case["block_size"] - 1,
+        rng=case["seed"],
+        confidence_level=0.9,  # arch was run with size 0.1
+    )
+    np.testing.assert_allclose(res.pvalues, case["pvalues"], atol=1e-12)
+    assert [res.names.index(n) for n in res.included] == case["included"]

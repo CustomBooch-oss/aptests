@@ -32,6 +32,7 @@ DATA = {
     "models",
     "controls",
     "characteristics",
+    "losses",
 }
 OPTIONS = {
     "intercept",
@@ -67,6 +68,10 @@ OPTIONS = {
     "market_values",
     "penalty",
     "folds",
+    "window",
+    "expanding",
+    "traded",
+    "choose",
     "repeats",
     "psi",
     "spike",
@@ -118,7 +123,12 @@ def test_shared_options_have_the_conventional_defaults() -> None:
     }
     for name, fn in FUNCTIONS.items():
         for p in inspect.signature(fn).parameters.values():
-            if p.name in defaults and (name, p.name) != ("harvey_liu", "bootstrap"):  # a bootstrap test
+            bootstrapped = (name, p.name) in {  # bootstrap procedures; losses are autocorrelated, so blocks
+                ("harvey_liu", "bootstrap"),
+                ("model_confidence_set", "bootstrap"),
+                ("model_confidence_set", "lags"),
+            }
+            if p.name in defaults and not bootstrapped:
                 assert p.default == defaults[p.name], (name, p.name)
 
 
@@ -203,6 +213,7 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
     data = {"test_assets": r, "factors": f, "benchmarks": f, "factors1": f[:, :1], "factors2": f[:, 1:]}
     data |= {"returns": r[:, :1], "returns1": r[:, :1], "returns2": r[:, 1:2], "risk_premia": [0.005, 0.005]}
     data["models"] = {"small": f[:, :1], "both": f}
+    data["losses"] = r  # 24 models
     if name == "premia_interval":
         data["factors"] = f[:, :1]
     if name == "feng_giglio_xiu":
@@ -225,9 +236,10 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
         test = getattr(x, "test", None)
         if test is not None and name != "omitted_factor_check":  # its test uses half the sample
             assert (test.nobs, test.n_dropped, test.lags) == (x.nobs, x.n_dropped, x.lags)
-    if (
-        lags and name != "harvey_liu"
-    ):  # "auto" is replaced by the number it chose; harvey_liu's lags are a block length
+    if lags and name not in (
+        "harvey_liu",
+        "model_confidence_set",
+    ):  # "auto" is replaced by the number it chose; these two take lags as a block length
         auto = FUNCTIONS[name](*args, dropna=True, **robust, lags="auto")
         for x in auto if isinstance(auto, tuple) else [auto]:
             assert x.lags == "auto" if name == "evaluate" else np.all(np.asarray(x.lags) >= 0)

@@ -14,6 +14,7 @@ date, ``read_returns`` reads CSV files and ``check_data`` looks for problems in 
 from importlib import metadata as _metadata
 
 from ._common import TestResult
+from .advise import AdviceResult, advise
 from .bayes import (
     BayesAlphaResult,
     BryzgalovaHuangJulliardResult,
@@ -38,6 +39,7 @@ from .identification import (
     rank_test,
 )
 from .multiple import adjust_pvalues, tests_frame
+from .oos import ModelConfidenceSetResult, OutOfSampleResult, model_confidence_set, out_of_sample
 from .sdf import (
     FactorSelectionResult,
     HJResult,
@@ -87,6 +89,7 @@ __version__ = _metadata.version("aptests")
 
 __all__ = [
     "SE_TYPES",
+    "AdviceResult",
     "AlphaResult",
     "BayesAlphaResult",
     "BryzgalovaHuangJulliardResult",
@@ -100,7 +103,9 @@ __all__ = [
     "KozakNagelSantoshResult",
     "LeaveOutResult",
     "ModelComparisonResult",
+    "ModelConfidenceSetResult",
     "OmittedFactorResult",
+    "OutOfSampleResult",
     "PowerEnhancementResult",
     "PremiaIntervalResult",
     "ResidualFactorResult",
@@ -111,6 +116,7 @@ __all__ = [
     "ThreePassResult",
     "TwoPassResult",
     "adjust_pvalues",
+    "advise",
     "align",
     "alphas",
     "bayes_alpha_test",
@@ -137,7 +143,9 @@ __all__ = [
     "kempf_memmel",
     "kozak_nagel_santosh",
     "leave_out",
+    "model_confidence_set",
     "omitted_factor_check",
+    "out_of_sample",
     "pesaran_cd",
     "pesaran_yamagata",
     "premia_confidence_set",

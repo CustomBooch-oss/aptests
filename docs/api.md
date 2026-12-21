@@ -24,6 +24,10 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.evaluate
 
+::: aptests.advise
+
+::: aptests.AdviceResult
+
 ::: aptests.Evaluation
 
 ## Alpha tests
@@ -95,6 +99,14 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 ::: aptests.compare_models
 
 ::: aptests.ModelComparisonResult
+
+::: aptests.out_of_sample
+
+::: aptests.OutOfSampleResult
+
+::: aptests.model_confidence_set
+
+::: aptests.ModelConfidenceSetResult
 
 ::: aptests.rsquared_test
 

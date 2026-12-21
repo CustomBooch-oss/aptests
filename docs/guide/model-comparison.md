@@ -72,6 +72,29 @@ The columns are the GRS statistic and p-value, the Fama and French (2015) alpha 
 
 The table describes the sample. Adding a factor never lowers the Sharpe ratio or the R-squared, so a larger model looks better whether or not it is. The tests above say whether a difference between two models is more than noise.
 
+## Out of sample: `out_of_sample` and `model_confidence_set`
+
+In-sample statistics favour the larger model. `out_of_sample` re-estimates each model on a rolling window of past periods (or an expanding one, `expanding=True`) and judges it on the next period, which it has not seen:
+
+```python
+oos = apt.out_of_sample(portfolios, models, window=240)
+print(oos)
+oos.predictive_rsquared  # how well beta times the factor means predicts the next period's returns
+oos.sharpe_ratios  # the out-of-sample Sharpe ratio of each model's tangency portfolio
+```
+
+The measures are the tangency portfolio's Sharpe ratio (Kozak, Nagel and Santosh 2020; Lettau and Pelger 2020), the root mean square of the out-of-sample alphas (Lettau and Pelger 2020), and the total and predictive R-squared of Kelly, Pruitt and Su (2019): the shares of the test assets' squared returns that \(\hat\beta' f_t\) and \(\hat\beta'\hat\lambda\) explain. The factors must be traded, because the premia are their means. `window` defaults to half the periods.
+
+Which models are best, allowing for noise? The model confidence set of Hansen, Lunde and Nason (2011) keeps the models whose losses are not significantly worse than the best's:
+
+```python
+mcs = oos.model_confidence_set(rng=0)  # the per-period losses in oos.losses, with the models' names
+print(mcs)
+mcs.included  # the models in the 95% set
+```
+
+`apt.model_confidence_set` takes any losses, one column per model, lower being better, such as squared forecast errors. `method="range"` (the default) compares every pair of models, `"max"` each model with the average. Standard errors come from a circular block bootstrap with blocks chosen from the losses (`lags="auto"`). It gives the same p-values as the arch package given the same draws. With autocorrelated losses it drops a model as good as the best more often than the level allows (15% to 25% at 90% in the validation simulations; arch's MCS too), so read a borderline exclusion with care.
+
 ## What has been checked
 
 - The non-nested standard error matches the leave-one-out jackknife (within 1% at T = 500 and 0.3% at T = 2000, OLS and GLS).

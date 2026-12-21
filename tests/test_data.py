@@ -222,6 +222,7 @@ def test_check_data_tries_every_function_that_needs_only_test_assets_and_factors
         in (["test_assets", "factors"], ["test_assets", "benchmarks"])
     }
     assert needed - set(data._FUNCTIONS) == {
+        "advise",  # runs other tests itself
         "check_data",
         "evaluate",
         "harvey_liu",  # a bootstrap selection: too slow to try on every call

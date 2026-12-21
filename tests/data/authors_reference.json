@@ -31,6 +31,12 @@
    },
    "how": "run in R 4.6.1 (MCMCpack riwish), sourcing the file with its input check replaced by a no-op; sim_length 20000, r 0.001, aw = bw = 1, intercept TRUE; posterior means of gamma and of the factors' lambda. The package was archived because a dependency (nse) was; continuous_ss_sdf does not use it",
    "date": "2026-12-21"
+  },
+  "model_confidence_set": {
+   "source": "arch.bootstrap.MCS in arch 9.0.0 (Sheppard; NCSA licence), bootstrap='circular'",
+   "how": "run in Python with the losses generated in tests/test_authors_reference.py; arch draws its block starts with Generator.integers, as aptests does, so equal seeds give equal draws",
+   "numpy": "2.5.5",
+   "date": "2026-12-21"
   }
  },
  "supervised_pca": [
@@ -350,6 +356,141 @@
      -1.624e-05,
      -0.00011662,
      4.22e-05
+    ]
+   }
+  ]
+ },
+ "model_confidence_set": {
+  "seed": 2011,
+  "reps": 999,
+  "cases": [
+   {
+    "method": "r",
+    "block_size": 1,
+    "seed": 7,
+    "pvalues": [
+     1.0,
+     0.7327327327327328,
+     0.023023023023023025,
+     0.07007007007007007,
+     0.12812812812812813,
+     0.03303303303303303,
+     0.0
+    ],
+    "included": [
+     0,
+     1,
+     4
+    ]
+   },
+   {
+    "method": "r",
+    "block_size": 4,
+    "seed": 7,
+    "pvalues": [
+     1.0,
+     0.7767767767767768,
+     0.1831831831831832,
+     0.24824824824824826,
+     0.3153153153153153,
+     0.24824824824824826,
+     0.0
+    ],
+    "included": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ]
+   },
+   {
+    "method": "r",
+    "block_size": 10,
+    "seed": 7,
+    "pvalues": [
+     1.0,
+     0.8178178178178178,
+     0.26426426426426425,
+     0.27427427427427425,
+     0.36936936936936937,
+     0.26426426426426425,
+     0.0
+    ],
+    "included": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ]
+   },
+   {
+    "method": "max",
+    "block_size": 1,
+    "seed": 7,
+    "pvalues": [
+     1.0,
+     0.7327327327327328,
+     0.1091091091091091,
+     0.1091091091091091,
+     0.1091091091091091,
+     0.1091091091091091,
+     0.0
+    ],
+    "included": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ]
+   },
+   {
+    "method": "max",
+    "block_size": 4,
+    "seed": 7,
+    "pvalues": [
+     1.0,
+     0.7767767767767768,
+     0.3333333333333333,
+     0.3333333333333333,
+     0.3333333333333333,
+     0.3333333333333333,
+     0.0
+    ],
+    "included": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
+    ]
+   },
+   {
+    "method": "max",
+    "block_size": 10,
+    "seed": 7,
+    "pvalues": [
+     1.0,
+     0.8178178178178178,
+     0.4034034034034034,
+     0.4034034034034034,
+     0.4034034034034034,
+     0.4034034034034034,
+     0.0
+    ],
+    "included": [
+     0,
+     1,
+     2,
+     3,
+     4,
+     5
     ]
    }
   ]

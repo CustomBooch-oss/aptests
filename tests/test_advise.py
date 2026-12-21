@@ -1,0 +1,95 @@
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+import aptests as apt
+
+
+def _panel(
+    t: int = 240, n: int = 12, rho: float = 0.0, useless: bool = False, missing: bool = False, seed: int = 0
+):
+    """Test assets priced by two traded factors; optionally AR(1) residuals, a useless third factor and a
+    factor left out of the model."""
+    rng = np.random.default_rng(seed)
+    f = 0.005 + 0.04 * rng.standard_normal((t, 2))
+    e = 0.02 * rng.standard_normal((t, n))
+    for i in range(1, t):
+        e[i] += rho * e[i - 1]
+    r = f @ rng.uniform(0.5, 1.5, (2, n)) + e
+    if missing:
+        r += 0.03 * rng.standard_normal((t, 1)) @ rng.uniform(0.3, 1, (1, n))
+    if useless:
+        f = np.hstack([f, 0.04 * rng.standard_normal((t, 1))])
+    return r, f
+
+
+def _functions(advice: apt.AdviceResult) -> list[str]:
+    return [rec.function for rec in advice.recommendations]
+
+
+def test_clean_data_get_the_exact_grs_and_no_newey_west_lags() -> None:
+    advice = apt.advise(*_panel())
+    assert _functions(advice) == ["alphas", "grs", "beta_test", "fama_macbeth", "traded_premia_test"]
+    assert advice.chosen_lags == 0 and all(rec.options == {} for rec in advice.recommendations)
+    assert apt.advise(*_panel(), traded=False).recommendations[-1].function == "fama_macbeth"
+
+
+def test_autocorrelated_residuals_get_newey_west_and_fixed_b_with_the_llsw_bandwidth() -> None:
+    advice = apt.advise(*_panel(rho=0.5))
+    options = {rec.function: rec.options for rec in advice.recommendations}
+    assert advice.chosen_lags == "auto" and "residual autocorrelation: significant" in advice.summary()
+    assert options["alphas"] == {"lags": "llsw"}
+    assert options["grs"] == {"robust": True, "lags": "llsw", "fixed_b": True}
+    assert options["beta_test"] == {"robust": True, "lags": "auto"} and options["fama_macbeth"] == {
+        "lags": "auto"
+    }
+
+
+def test_a_useless_factor_brings_the_rank_test_and_a_missing_one_the_omitted_factor_checks() -> None:
+    weak = apt.advise(*_panel(useless=True))
+    assert "rank_test" in _functions(weak) and "factor_2" in weak.findings[-1]
+    one = apt.advise(_panel()[0], _panel(useless=True)[1][:, 2:])  # one useless factor alone
+    assert "premia_interval" in _functions(one)
+    missing = apt.advise(*_panel(missing=True))
+    assert {"omitted_factor_check", "giglio_xiu"} <= set(_functions(missing))
+
+
+def test_more_assets_than_periods_get_pesaran_yamagata_and_fan_liao_yao_with_enough_periods() -> None:
+    assert "pesaran_yamagata" in _functions(apt.advise(*_panel(t=100, n=150)))
+    many = _functions(apt.advise(*_panel(t=300, n=320)))
+    assert "fan_liao_yao" in many and "grs" not in many
+
+
+def test_run_gives_each_recommended_test_as_called_directly() -> None:
+    r, f = _panel(rho=0.5)
+    advice = apt.advise(r, f)
+    results = advice.run()
+    assert list(results) == _functions(advice)
+    assert results["grs"] == apt.grs(r, f, robust=True, lags="llsw", fixed_b=True)
+    assert results["fama_macbeth"] == apt.fama_macbeth(r, f, lags="auto")
+
+
+def test_dropna_drops_incomplete_periods_and_passes_dropna_to_every_test() -> None:
+    r, f = _panel()
+    r[[5, 9], 0] = np.nan
+    advice = apt.advise(r, f, dropna=True)
+    assert (advice.nobs, advice.n_dropped) == (238, 2) and "2 periods with missing values" in advice.summary()
+    assert all(rec.options.get("dropna") for rec in advice.recommendations)
+    assert all(not isinstance(v, str) for v in advice.run().values())
+    with pytest.raises(ValueError, match="dropna=True"):
+        apt.advise(r, f)
+
+
+def test_evaluate_with_choose_runs_the_advised_tests_and_says_why() -> None:
+    r, f = _panel(rho=0.5, missing=True)
+    ev = apt.evaluate(r, f, choose=True)
+    advice = apt.advise(r, f)
+    assert ev.advice == advice and ev.lags == "auto"
+    assert ev.grs == apt.grs(r, f, robust=True, lags="llsw", fixed_b=True)
+    assert ev.csrt == "not chosen by advise" and ev.sdf_gmm == "not chosen by advise"
+    assert set(ev.chosen) == set(_functions(advice))
+    text = ev.summary()
+    assert "Recommended tests:" in text and "giglio_xiu:" in text
+    with pytest.raises(ValueError, match="choose=True picks"):
+        apt.evaluate(r, f, choose=True, lags=2)

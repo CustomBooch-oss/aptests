@@ -1,0 +1,130 @@
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import aptests as apt
+
+
+def _market_and_value(t: int = 300, seed: int = 4) -> tuple[np.ndarray, np.ndarray]:
+    """Ten test assets priced by two traded factors."""
+    rng = np.random.default_rng(seed)
+    f = np.array([0.006, 0.003]) + np.array([0.045, 0.03]) * rng.standard_normal((t, 2))
+    r = f @ rng.uniform(0.3, 1.4, (2, 10)) + 0.02 * rng.standard_normal((t, 10))
+    return r, f
+
+
+@pytest.mark.parametrize("expanding", [False, True])
+def test_out_of_sample_measures_follow_their_definitions_period_by_period(expanding: bool) -> None:
+    r, f = _market_and_value()
+    res = apt.out_of_sample(r, {"CAPM": f[:, :1], "two": f}, window=120, expanding=expanding)
+    for m, x in enumerate((f[:, :1], f)):
+        fitted, predicted, tangency = [], [], []
+        for t in range(120, len(r)):
+            rows = slice(0 if expanding else t - 120, t)
+            design = np.column_stack([np.ones(t - rows.start), x[rows]])
+            beta = np.linalg.lstsq(design, r[rows], rcond=None)[0][1:]
+            lam, cov = x[rows].mean(axis=0), np.cov(x[rows], rowvar=False, bias=True).reshape(len(beta), -1)
+            fitted.append(x[t] @ beta)
+            predicted.append(lam @ beta)
+            tangency.append(x[t] @ np.linalg.solve(cov, lam))
+        out, fitted, predicted = r[120:], np.array(fitted), np.array(predicted)
+        assert res.sharpe_ratios[m] == pytest.approx(np.mean(tangency) / np.std(tangency, ddof=1), rel=1e-10)
+        assert res.rms_alphas[m] == pytest.approx(
+            np.sqrt(np.mean((out - fitted).mean(axis=0) ** 2)), rel=1e-10
+        )
+        assert res.total_rsquared[m] == pytest.approx(
+            1 - np.sum((out - fitted) ** 2) / np.sum(out**2), rel=1e-10
+        )
+        assert res.predictive_rsquared[m] == pytest.approx(
+            1 - np.sum((out - predicted) ** 2) / np.sum(out**2), rel=1e-10
+        )
+        np.testing.assert_allclose(res.losses[:, m], ((out - predicted) ** 2).mean(axis=1), rtol=1e-10)
+    assert res.losses.shape == (180, 2) and res.nobs == 300 and res.window == 120
+    assert list(res.to_frame().index) == ["CAPM", "two"]
+
+
+def test_out_of_sample_uses_half_the_periods_by_default_and_drops_missing_ones_with_dropna() -> None:
+    r, f = _market_and_value()
+    assert apt.out_of_sample(r, {"two": f}).window == 150
+    holed = r.copy()
+    holed[[3, 200], 2] = np.nan
+    res = apt.out_of_sample(holed, {"two": f}, window=100, dropna=True)
+    assert (res.nobs, res.n_dropped) == (298, 2)
+    expected = apt.out_of_sample(np.delete(r, [3, 200], 0), {"two": np.delete(f, [3, 200], 0)}, window=100)
+    np.testing.assert_array_equal(res.losses, expected.losses)
+
+
+@pytest.mark.parametrize(
+    ("models", "options", "message"),
+    [
+        ({}, {}, "models is empty"),
+        ([1], {}, "models must map a name"),
+        ({"a": "f"}, {"window": 3}, "window must be from 4"),
+        ({"a": "f"}, {"window": 299}, "to 298"),
+        ({"a": "f"}, {"window": 50.0}, "window must be an integer"),
+    ],
+)
+def test_out_of_sample_refuses_inputs_it_cannot_use(models: object, options: dict, message: str) -> None:
+    r, f = _market_and_value()
+    if isinstance(models, dict):
+        models = {k: f for k in models}
+    with pytest.raises((ValueError, TypeError), match=message):
+        apt.out_of_sample(r, models, **options)  # type: ignore[arg-type]
+
+
+def _losses(t: int = 300, seed: int = 0) -> np.ndarray:
+    rng = np.random.default_rng(seed)
+    e = rng.standard_normal((t, 5)) + rng.standard_normal((t, 1))
+    return 1 + np.array([0.0, 0.0, 0.02, 0.3, 0.5]) + 0.3 * e
+
+
+@pytest.mark.parametrize("method", ["range", "max"])
+def test_the_set_keeps_the_models_with_mcs_pvalues_above_one_minus_the_level(method: str) -> None:
+    x = pd.DataFrame(_losses(), columns=list("ABCDE"))
+    res = apt.model_confidence_set(x, method=method, lags=2, rng=1)
+    assert res.pvalues.max() == 1 and res.included[0] in "AB"
+    assert res.included == [n for n, p in zip(res.names, res.pvalues, strict=True) if p > 0.1]
+    assert set(res.included) | set(res.eliminated) == set("ABCDE") and "E" in res.eliminated
+    order = [res.names.index(n) for n in res.eliminated]
+    assert np.all(np.diff(res.pvalues[order]) >= 0)  # eliminated worst first, p-values only rise
+    assert apt.model_confidence_set(x, method=method, lags=2, rng=1) == res
+    wider = apt.model_confidence_set(x, method=method, lags=2, rng=1, confidence_level=0.99)
+    assert set(res.included) <= set(wider.included)
+    assert "MCS p-value" in res.summary() and res.lags == 2 and res.bootstrap == 999
+
+
+def test_auto_lags_choose_the_block_length_from_the_losses() -> None:
+    from aptests._bootstrap import block_lags
+
+    x = _losses()
+    assert apt.model_confidence_set(x, rng=0).lags == block_lags(x)
+
+
+@pytest.mark.parametrize(
+    ("losses", "options", "message"),
+    [
+        (np.ones((50, 1)), {}, "at least two models"),
+        (None, {"method": "sum"}, "method must be 'range' or 'max'"),
+        (None, {"bootstrap": 0}, "needs bootstrap draws"),
+        (None, {"lags": "andrews"}, "needs a block length"),
+        (np.column_stack([_losses()[:, 0]] * 2), {}, "identical losses"),
+        (np.column_stack([_losses()[:, 0]] * 2), {"method": "max"}, "identical losses"),
+        (np.where(np.arange(300)[:, None] == 4, np.nan, _losses()), {}, "dropna=True"),
+    ],
+)
+def test_the_model_confidence_set_refuses_inputs_it_cannot_use(
+    losses: object, options: dict, message: str
+) -> None:
+    with pytest.raises((ValueError, TypeError), match=message):
+        apt.model_confidence_set(_losses() if losses is None else losses, rng=0, **options)
+
+
+def test_the_result_runs_the_model_confidence_set_with_the_models_names() -> None:
+    r, f = _market_and_value()
+    res = apt.out_of_sample(r, {"CAPM": f[:, :1], "two": f}, window=120)
+    mcs = res.model_confidence_set(rng=3, lags=1)
+    plain = apt.model_confidence_set(res.losses, rng=3, lags=1)
+    assert mcs.names == ["CAPM", "two"] and set(mcs.included) | set(mcs.eliminated) == {"CAPM", "two"}
+    np.testing.assert_array_equal(mcs.pvalues, plain.pvalues)

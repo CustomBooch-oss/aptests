@@ -163,6 +163,7 @@ def _wide() -> tuple[np.ndarray, np.ndarray]:
 def _all_results() -> list:
     r, f = _wide()
     out = [
+        apt.advise(r, f),
         apt.alphas(r, f),
         apt.bayes_alpha_test(r, f),
         apt.bryzgalova_huang_julliard(r, f, draws=200, rng=0),
@@ -172,6 +173,8 @@ def _all_results() -> list:
         apt.hj_factor_selection(1 + r, f),
         apt.hj_distance(1 + r, f),
         apt.kozak_nagel_santosh(r),
+        apt.out_of_sample(r, {"one": f[:, :1], "two": f}),
+        apt.model_confidence_set(r[:, :3] ** 2, rng=0),
         apt.residual_factor_check(r, f),
         apt.fan_liao_yao(r, f),
         apt.four_split(r, f),

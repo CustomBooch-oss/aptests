@@ -126,6 +126,19 @@ report.grs.pvalue  # each result is also an attribute
 
 The report has numbered tables: tests of zero pricing errors, tests of identification, Fama-MacBeth risk premia with t-statistics for each type of standard error, and the Hansen-Jagannathan distance with the SDF coefficients. Notes under each table state the null hypotheses, the standard errors used and any test that could not be computed. Stars mark significance at the 5% (`*`) and 1% (`**`) levels; on a terminal `show()` prints those statistics in bold unless the `NO_COLOR` environment variable is set, and `show(color=False)` never does.
 
+### Letting the data choose the tests: `advise` and `choose=True`
+
+`advise` looks at the panel first and says which tests suit it, with which options and why:
+
+```python
+advice = apt.advise(portfolios, factors)
+print(advice)  # what it found, then each recommended call with its reason
+results = advice.run()  # {function name: result}
+report = apt.evaluate(portfolios, factors, choose=True)  # the report, with the advised tests only
+```
+
+It checks four things, each by a test at the 5% level: whether T is large enough against N for `grs` (otherwise `pesaran_yamagata`, and `fan_liao_yao` for many assets), whether the residuals or factors are autocorrelated (then Newey-West lags, and for the alpha t-tests the fixed-b p-values with the bandwidth of Lazarus, Lewis, Stock and Watson 2018), whether every factor has betas (`beta_test`; otherwise `rank_test`), and whether the residuals still move together (`pesaran_cd`; then `omitted_factor_check` and `giglio_xiu`). On clean simulated data each check fired about 5% of the time, as a 5% test should, and on data with the problem 94% to 100% (validation page). It recommends; it does not replace reading the results.
+
 ### Saving the report
 
 `report.save("report.html")` writes a standalone HTML page in the same layout, with a figure of realised against fitted mean returns (no outside resources, so it can be attached, archived or printed), `report.save("report.md")` Markdown for a README or a pull request, and any other name plain text. `to_html()`, `to_markdown()` and `summary()` return the same reports as strings.

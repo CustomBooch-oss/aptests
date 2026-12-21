@@ -1161,6 +1161,97 @@ def kns_shrinkage_rates(reps: int = 10_000) -> None:
         )
 
 
+def _mcs_null_sample(rng: np.random.Generator, t: int, rho: float, gap: float) -> list[float]:
+    e = rng.standard_normal((t, 5)) + rng.standard_normal((t, 1))  # a common shock, as in forecast losses
+    for i in range(1, t):
+        e[i] += rho * e[i - 1]
+    losses = 1 + 0.3 * e + np.array([0, 0, 0, gap, 2 * gap])
+    out = []
+    for method in ("range", "max"):
+        res = apt.model_confidence_set(losses, method=method, confidence_level=0.9, rng=rng)
+        out += [
+            float(not {"model_0", "model_1", "model_2"} <= set(res.included)),
+            float("model_4" in res.eliminated),
+        ]
+    return out
+
+
+def _oos_sample(rng: np.random.Generator, t: int) -> list[float]:
+    sd = np.array([0.045, 0.03])
+    f = np.array([0.006, 0.004]) + sd * rng.standard_normal((t, 2))
+    r = f @ rng.uniform(0.3, 1.4, (2, 10)) + 0.02 * rng.standard_normal((t, 10))
+    noise = 0.03 * rng.standard_normal((t, 1))
+    models = {"CAPM": f[:, :1], "true": f, "true + noise": np.hstack([f, noise])}
+    res = apt.out_of_sample(r, models)
+    mcs = res.model_confidence_set(confidence_level=0.9, rng=rng)
+    return [
+        *res.predictive_rsquared,
+        *res.sharpe_ratios,
+        float("true" in mcs.included),
+        float("CAPM" in mcs.eliminated),
+    ]
+
+
+def mcs_rates(reps: int = 10_000) -> None:
+    """The model confidence set (90%, 999 draws, automatic blocks) on five models' losses with a common
+    shock, independent or with autocorrelation 0.4, T = 250: how often it leaves out one of the three
+    equally good models (at most 10% in theory) and drops the worst, for loss gaps of 0, 0.05 and 0.1
+    (standard deviation of the losses about 0.5). Then out_of_sample on ten assets priced by two traded
+    factors, with the CAPM, the true model and the true model plus a useless factor, T = 480, a rolling
+    window of 240: mean predictive R-squared and Sharpe ratios, how often the true model is in the 90%
+    set and the CAPM out."""
+    for rho, gap in ((0.0, 0.0), (0.4, 0.0), (0.4, 0.05), (0.4, 0.1)):
+        x = np.array(samples(_mcs_null_sample, reps, 81, 250, rho, gap)).mean(axis=0)
+        print(
+            f"MCS T=250 autocorrelation {rho} gap {gap}, {reps} samples: leaves out a best model (range / "
+            f"max) {x[0]:.4f} / {x[2]:.4f}; drops the worst {x[1]:.4f} / {x[3]:.4f}",
+            flush=True,
+        )
+        if rho == 0:  # with autocorrelated losses it leaves out 15% to 25% (arch's MCS too): reported only
+            check(bool(x[0] < 0.115 and x[2] < 0.115), "MCS keeps the best models (independent losses)")
+    x = np.array(samples(_oos_sample, reps, 82, 480)).mean(axis=0)
+    print(
+        f"out_of_sample T=480 window 240, {reps} samples: predictive R2 CAPM {x[0]:.4f}, true {x[1]:.4f}, "
+        f"true + noise {x[2]:.4f}; Sharpe ratio {x[3]:.3f}, {x[4]:.3f}, {x[5]:.3f}; true model in the 90% "
+        f"set {x[6]:.4f}, CAPM dropped {x[7]:.4f}",
+        flush=True,
+    )
+    check(bool(x[6] > 0.885), "out_of_sample: the true model stays in the 90% set")
+
+
+def _advise_sample(rng: np.random.Generator, kind: str) -> list[float]:
+    t, n = 240, 12
+    f = 0.005 + 0.04 * rng.standard_normal((t, 2))
+    e = 0.02 * rng.standard_normal((t, n))
+    if kind == "autocorrelated":
+        for i in range(1, t):
+            e[i] += 0.3 * e[i - 1]
+    r = f @ rng.uniform(0.5, 1.5, (2, n)) + e
+    if kind == "missing factor":
+        r += 0.02 * rng.standard_normal((t, 1)) @ rng.uniform(0.2, 1, (1, n))
+    if kind == "useless factor":
+        f = np.hstack([f, 0.04 * rng.standard_normal((t, 1))])
+    advice = apt.advise(r, f)
+    called = {rec.function for rec in advice.recommendations}
+    return [float(advice.chosen_lags == "auto"), float("giglio_xiu" in called), float("rank_test" in called)]
+
+
+def advise_rates(reps: int = 10_000) -> None:
+    """How often each diagnostic of advise fires: on clean data (two traded factors price 12 assets,
+    T = 240), with AR(1) residuals of 0.3, with a factor missing from the model (loadings 0.2 to 1, as
+    volatile as the residuals) and with a useless third factor. Each is a 5% test (the autocorrelation
+    one with a Bonferroni correction), so on clean data each should fire at most about 5% of the time."""
+    for kind in ("clean", "autocorrelated", "missing factor", "useless factor"):
+        x = np.array(samples(_advise_sample, reps, 91, kind)).mean(axis=0)
+        print(
+            f"advise, {kind}, {reps} samples: Newey-West lags {x[0]:.4f}, missing-factor checks {x[1]:.4f}, "
+            f"rank_test (weak betas) {x[2]:.4f}",
+            flush=True,
+        )
+        if kind == "clean":
+            check(bool((x < 0.06).all()), "advise: diagnostics fire at most 5% on clean data")
+
+
 def _fixed_b_excess(w: float, q: np.ndarray, p: int) -> float:
     return float(np.mean(stats.chi2.sf(w * q, p))) - 0.05
 
@@ -1329,6 +1420,8 @@ CHECKS = (
     fixed_b_truncation,
     bhj_selection_rates,
     kns_shrinkage_rates,
+    mcs_rates,
+    advise_rates,
     harvey_liu_rates,
     feng_giglio_xiu_rates,
 )

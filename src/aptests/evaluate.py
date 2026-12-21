@@ -28,6 +28,7 @@ from ._common import (
     paired,
     with_sample,
 )
+from .advise import AdviceResult, advise
 from .bayes import BayesAlphaResult, bayes_alpha_test
 from .identification import beta_test, rank_test
 from .sdf import HJResult, SDFResult, hj_distance, sdf_gmm
@@ -46,6 +47,16 @@ _SE_LABELS = {
     "bootstrap": "Bootstrap",
 }
 NOT_RUN = "not computed"
+# The tests of the report that advise can recommend.
+_CHOOSABLE = (
+    "alphas",
+    "grs",
+    "pesaran_yamagata",
+    "beta_test",
+    "rank_test",
+    "fama_macbeth",
+    "traded_premia_test",
+)
 
 
 @dataclass(frozen=True, eq=False)
@@ -70,6 +81,8 @@ class Evaluation(Result):
     sdf_gmm: SDFResult | str = NOT_RUN
     lags: Lags = 0
     n_dropped: int = 0
+    advice: AdviceResult | None = None
+    chosen: dict[str, Any] | None = None
 
     def _alpha_table(self) -> report.Table:
         a = self.alphas
@@ -251,6 +264,7 @@ class Evaluation(Result):
             f"{self.n_assets} test asset{'s' if self.n_assets != 1 else ''}",
             f"T = {self._periods()}",
             f"Newey-West lags: {self.lags}",
+            *(["tests chosen by advise; see the reasons below"] if self.advice is not None else []),
             report.STARS_NOTE,
         ]
 
@@ -263,8 +277,14 @@ class Evaluation(Result):
         return report.to_text(title, tables, meta=meta, color=color)
 
     def summary(self) -> str:
-        """A text report: every test as numbered tables with notes."""
-        return self._render("text")
+        """A text report: every test as numbered tables with notes (with ``choose=True``, then the advice
+        and the chosen tests the tables do not show)."""
+        text = self._render("text")
+        if self.advice is None:
+            return text
+        shown = set(_CHOOSABLE)
+        extra = [f"{name}:\n{res}" for name, res in (self.chosen or {}).items() if name not in shown]
+        return "\n\n".join([text, self.advice.summary(), *extra])
 
     def to_markdown(self) -> str:
         """The report as Markdown, one section per table."""
@@ -333,6 +353,7 @@ def evaluate(
     factors: ArrayLike,
     *,
     risk_free: ArrayLike | None = None,
+    choose: bool = False,
     lags: Lags = 0,
     dropna: bool = False,
     bootstrap: int = 0,
@@ -360,8 +381,37 @@ def evaluate(
     that cannot run on these data (for example GRS with more assets than periods) is reported with
     the reason instead of a result. ``show()`` prints the report, ``summary()``, ``to_markdown()``
     and ``to_html()`` return it, and ``save(path)`` writes it to a file.
+
+    With ``choose=True`` the tests and their options come from ``advise`` instead: the report holds the
+    tests it recommends (the others read "not chosen by advise"), ``advice`` holds its findings and
+    reasons, and ``chosen`` every recommended result, including those outside the tables (such as
+    ``giglio_xiu`` when a factor seems missing). ``lags`` and ``bootstrap`` are then left to it.
     """
     check_lags(lags)
+    if choose:
+        if lags != 0 or bootstrap or risk_free is not None:
+            raise ValueError(
+                "choose=True picks the tests and options itself; leave out lags, bootstrap and risk_free"
+            )
+        advice = advise(test_assets, factors, dropna=dropna)
+        ran = advice.run()
+        skipped = "not chosen by advise"
+        return Evaluation(
+            nobs=advice.nobs or 0,
+            n_factors=as_panel(factors, "factors").shape[1],
+            n_assets=as_panel(test_assets, "test_assets").shape[1],
+            **{name: ran.get(name, skipped) for name in _CHOOSABLE},
+            csrt=skipped,
+            bayes_alpha_test=skipped,
+            hj_distance=skipped,
+            equal_beta_test=skipped,
+            rsquared_value_test=skipped,
+            sdf_gmm=skipped,
+            lags=advice.chosen_lags,
+            n_dropped=advice.n_dropped,
+            advice=advice,
+            chosen=ran,
+        )
     _bootstrap.check_draws(bootstrap)
     if bootstrap:
         np.random.default_rng(rng)  # a bad seed raises here, not as a reason in the report

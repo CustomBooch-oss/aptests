@@ -83,6 +83,8 @@ To pick factors from many candidates with the adjustment built in, use [`harvey_
 
 For a posterior probability that each candidate belongs in the SDF instead, robust to weak factors, use [`bryzgalova_huang_julliard`](guide/bayesian.md#which-factors-belong-in-the-sdf-bryzgalova_huang_julliard).
 
+To compare models on periods they were not estimated on, use [`out_of_sample`](guide/model-comparison.md#out-of-sample-out_of_sample-and-model_confidence_set), and the model confidence set to find the best ones allowing for noise.
+
 With dozens of characteristic portfolios, rather than a few factors, estimate one SDF on all of them with [`kozak_nagel_santosh`](guide/characteristics.md), which shrinks instead of selecting; `characteristic_portfolios` builds the portfolios from stock returns and characteristics.
 
 ## "Which lags?"

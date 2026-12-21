@@ -51,6 +51,8 @@ jobs:
           - feng_giglio_xiu_rates
           - bhj_selection_rates
           - kns_shrinkage_rates
+          - mcs_rates
+          - advise_rates
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
