@@ -545,6 +545,10 @@ def feng_giglio_xiu(
     ``penalty`` gives the three penalties (first selection, second selection, and the time-series
     selection of equation 10 for the standard errors) instead, on the scale of
     \(\tfrac{1}{2n}\lVert y - Xb\rVert^2 + \alpha\sum_j w_j|b_j|\) with standardised \(X\).
+
+    The t-test needs many fewer controls than test assets. In the validation design with T = 480 it
+    rejected a true loading 5% to 6% of the time at the 5% level with 50 controls and 200 assets, but
+    13% with 100 controls and 100 assets, where its standard error was about a quarter too small.
     """
     if penalty is None:
         _integer(folds, "folds", 2, 100)

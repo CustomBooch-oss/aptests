@@ -323,6 +323,26 @@ The test assumes that the errors are only weakly correlated. A correlation commo
 
     The test is conservative when the useless candidates have mean 0, as in the paper's own size checks, and rejects too often when their means are far from 0: the null replaces each candidate by its demeaned part, which leaves out how the noise in each asset's loading on the candidate, times the candidate's mean, spreads the intercepts. Factors such as long-short portfolios with a positive mean that price nothing are therefore selected more often than the nominal level.
 
+- **Feng-Giglio-Xiu.** The LASSO path of `feng_giglio_xiu` (least angle regression) equals scikit-learn's `lars_path` to `1e-9` at every penalty on a grid, on four panels from 30 x 30 to 200 x 150, one with more controls than rows. With negligible penalties every control is kept and the estimate equals the full OLS regression; with large ones none is kept, and the standard error equals Theorem 2's formula computed by hand. Cross-validated selections are reproducible with `rng`. No code from the authors is available.
+
+    ### Simulation: `feng_giglio_xiu`
+
+    The design of their Internet Appendix A.1, steps 1 to 7, with a sparse structure: four priced controls, the others tracking them, the tested factor correlated with two controls, an intercept of 0.4% a month in mean returns, t(5) errors. The tested factor is redundant (SDF loading 0, its covariances spanned by the controls'), useless (loading 0, unrelated covariances) or useful (loading 4). One cross-validation split per sample (`repeats=1`), 10,000 samples, rejections of the true loading at 5%, double selection against the first selection alone, bias, spread of the estimate and mean standard error (`feng_giglio_xiu_rates`):
+
+    | T | N | Controls | Factor | Double: size | Single: size | Double: bias | Single: bias | Spread | Mean standard error |
+    |---|---|---|---|---|---|---|---|---|---|
+    | 480 | 200 | 50 | redundant | 6.1% | 5.2% | -0.07 | +0.34 | 2.43 | 2.30 |
+    | 480 | 200 | 50 | useless | 4.9% | 3.6% | -0.04 | +0.10 | 2.28 | 2.27 |
+    | 480 | 200 | 50 | useful | 6.2% | 6.9% | +0.04 | -1.04 | 2.46 | 2.33 |
+    | 240 | 100 | 50 | redundant | 8.3% | 4.2% | +0.11 | +0.86 | 3.96 | 3.43 |
+    | 240 | 100 | 50 | useless | 5.0% | 3.2% | +0.16 | +0.37 | 3.40 | 3.36 |
+    | 240 | 100 | 50 | useful | 8.7% | 4.0% | +0.27 | -0.52 | 4.03 | 3.47 |
+    | 480 | 100 | 100 | redundant | 13.2% | 8.6% | -0.16 | +0.41 | 3.12 | 2.38 |
+    | 480 | 100 | 100 | useless | 6.7% | 4.3% | -0.24 | -0.06 | 2.50 | 2.32 |
+    | 480 | 100 | 100 | useful | 13.3% | 11.0% | -0.23 | -1.10 | 3.16 | 2.40 |
+
+    As in the paper, the first selection alone biases the estimate of a useful factor (by a quarter of its loading here) and double selection removes the bias. The standard error, which accounts for the time-series sampling of the covariances only, understates the spread as the number of controls approaches the number of assets: with 100 of each the test rejected 13% of the time. Over-rejection there did not depend on how many controls were selected (10% to 23% across samples selecting under 10 to over 40, 700 samples).
+
 ## Numerical stability and provenance
 
 - **Stress tests.** Every public function was run with warnings and floating-point errors raised on returns and factors scaled by 1e-8 to 1e8 (statistics, p-values and t-statistics unchanged to 1e-7 where the test is scale-free), on factors shifted by up to 1e6 (tests that depend only on the betas unchanged to 1e-6), on factor pairs (f1, f1 + e z), which span the same space as (f1, z) (tests invariant to recombining the factors matched the (f1, z) values to 1e-3 until they refused the data as nearly collinear), on test assets spanned by the factors up to noise of 1e-14, at the shortest sample each function accepts, and on float32, integer and polars inputs. Each call either returned finite results or raised a `ValueError`. tests/test_common.py, tests/test_identification.py and tests/test_sdf.py keep the cases that found the three fixes in the 1.1 changelog.
