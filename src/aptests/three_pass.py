@@ -110,12 +110,12 @@ def giglio_xiu(
     if n_components is None:
         jmax = min(20, len(eig))
         phi = 0.5 * np.median(eig[:jmax]) * (np.log(n) + np.log(t)) * (n**-0.5 + t**-0.5)
-        p = max(int(np.argmin(eig[:jmax] + np.arange(1, jmax + 1) * phi)), 1)
+        p = min(max(int(np.argmin(eig[:jmax] + np.arange(1, jmax + 1) * phi)), 1), min(n - 2, t - 1))
     else:
         if isinstance(n_components, bool) or not isinstance(n_components, int | np.integer):
             raise TypeError(f"n_components must be an integer, got {type(n_components).__name__}")
-        if not 1 <= n_components < min(n, t):
-            raise ValueError(f"n_components must be between 1 and min(N, T) - 1 = {min(n, t) - 1}")
+        if not 1 <= n_components <= min(n - 2, t - 1):  # N - 1 components fit the mean returns exactly
+            raise ValueError(f"n_components must be between 1 and min(N - 2, T - 1) = {min(n - 2, t - 1)}")
         p = int(n_components)
     v = np.sqrt(t) * vt[:p]  # (p, T), v v' / T = I
     beta = rc.T @ v.T / t  # (N, p)

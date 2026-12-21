@@ -159,7 +159,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "with --factor-columns"
             )
     assets = assets * scale
-    typical = float(np.nanmedian(np.abs(assets.to_numpy())))
+    values = np.abs(assets.to_numpy())
+    typical = float(np.nanmedian(values)) if np.isfinite(values).any() else 0.0
     if typical > 0.2:
         print(
             f"aptests: warning: the median absolute test-asset return is {typical:.3g} per period; "

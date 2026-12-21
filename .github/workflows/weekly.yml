@@ -45,6 +45,7 @@ jobs:
           - giglio_xiu_coverage
           - four_split_coverage
           - sdf_gmm_size
+          - gmm_many_assets_size
           - fixed_b_rates
           - fixed_b_truncation
           - harvey_liu_rates

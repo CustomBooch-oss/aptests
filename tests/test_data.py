@@ -307,3 +307,26 @@ def test_check_data_tells_missing_codes_dates_and_prices_from_returns_in_percent
     assert "d" in about("index levels")
     assert "e" in about("dates, not returns")
     assert "b" in about("percent, not decimals")
+
+
+def test_read_returns_reads_dates_saved_as_floats_and_refuses_dates_that_could_be_day_first(
+    tmp_path: Path,
+) -> None:
+    floats = tmp_path / "floats.csv"
+    floats.write_text("date,a\n200001.0,1\n200002.0,2\n200003.0,3\n", encoding="utf-8")
+    assert list(apt.read_returns(floats).index.month) == [1, 2, 3]
+    european = tmp_path / "european.csv"
+    european.write_text("date,a\n01.01.2000,1\n01.02.2000,2\n01.03.2000,3\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="read differently day-first and month-first"):
+        apt.read_returns(european)
+    late = tmp_path / "late.csv"  # a day above 12 settles it
+    late.write_text("date,a\n31.01.2000,1\n29.02.2000,2\n31.03.2000,3\n", encoding="utf-8")
+    assert list(apt.read_returns(late).index.month) == [1, 2, 3]
+
+
+def test_align_matches_years_dated_at_their_start_with_years_dated_at_their_end() -> None:
+    years = pd.date_range("2000-01-01", periods=5, freq="YS")
+    a = pd.DataFrame({"x": [0.1, 0.2, -0.1, 0.05, 0.0]}, index=years)
+    b = pd.DataFrame({"m": [0.08, 0.1, -0.2, 0.1, 0.03]}, index=years + pd.offsets.YearEnd(0))
+    x, m = apt.align(a, b)
+    assert len(x) == 5 and x.index.equals(m.index)

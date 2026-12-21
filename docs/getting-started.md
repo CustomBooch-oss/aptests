@@ -64,7 +64,7 @@ print(apt.check_data(portfolios, factors))
 ```
 
 - **`read_returns(path, percent=False)`** reads a CSV file into a DataFrame indexed by date: Kenneth French's files as downloaded (pass `percent=True`) and most spreadsheet exports. The list [below](#from-the-command-line) says what it accepts.
-- **`align(portfolios, factors, ...)`** keeps the dates that every panel has, in order. Monthly data are matched by month, so month-start and month-end dates match. It takes pandas objects with the dates in the index and Polars frames with a date column, and returns pandas objects.
+- **`align(portfolios, factors, ...)`** keeps the dates that every panel has, in order. Annual data are matched by year and monthly data by month, so dates at the start and at the end of a year or month match. It takes pandas objects with the dates in the index and Polars frames with a date column, and returns pandas objects.
 - **`check_data(portfolios, factors)`** looks for gaps in the dates, missing values, suspicious units and constant or collinear columns, and lists the functions that cannot run on the data, with the reason. In the example it reports that `dropna=True` would keep 120 of 168 periods, and all 168 without column `C`. `result.issues` holds the findings, and `result.to_frame()` the mean, volatility and missing values of each column.
 
 [From raw files to a checked result](from-raw-files.md) goes through these steps, the tests and the tables on one example.
@@ -147,7 +147,7 @@ What the command accepts, and what it refuses:
 
 - **The first table in the file.** Notes above it and further tables below it are skipped, so for French's files the command reads the first table: monthly, value-weighted returns. Blank lines are ignored.
 - **Separators.** Commas, tabs, or semicolons with decimal commas (European spreadsheet exports).
-- **Dates.** `199001`, `19900131`, `1990`, `1990-01-31`, `Jan 1990` and most other ways of writing a date, in any order. Monthly files are matched by month, so a month-end date matches `199001`; other files are matched by day. Only dates in both files are used, and the command prints how many and which. A date that appears twice is an error.
+- **Dates.** `199001`, `19900131`, `1990`, `1990-01-31`, `Jan 1990` and most other ways of writing a date, in any order. Annual files are matched by year (`1990` matches `1990-12-31`) and monthly files by month, so a month-end date matches `199001`; other files are matched by day. Dates such as `01.02.1990`, which read differently day-first and month-first, are refused: write them as `1990-02-01`. Only dates in both files are used, and the command prints how many and which. A date that appears twice is an error.
 - **Missing values.** Blank cells, `NA`, and French's codes `-99.99` and `-999` are missing. Then the command stops unless `--dropna` is given.
 - **Units.** If the returns look like percent without `--percent` (a median absolute return above 0.2 per period), or like decimals with it, the command warns.
 - **Text columns** are refused, with the column's name.

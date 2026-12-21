@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -46,6 +46,12 @@ _SE_LABELS = {
     "bootstrap": "Bootstrap",
 }
 NOT_RUN = "not computed"
+
+
+_MANY_ASSETS = (
+    "The {} over-rejects unless T is many times N: with 25 test assets priced exactly it rejected 27% "
+    "(T = 120) to 8% (T = 600) of the time at the 5% level in simulations, where GRS kept 5%."
+)
 
 
 @dataclass(frozen=True, eq=False)
@@ -207,6 +213,8 @@ class Evaluation(Result):
             se = hj.std_errors()
             hj_table = report.results_table("Hansen-Jagannathan distance", [("", hj.test)])
             hj_table.notes.insert(0, f"Sample distance: {hj.distance:.4f}.")
+            if hj.test.distribution == "weighted chi2" and self.nobs < 25 * self.n_assets:  # not bootstrap
+                hj_table.notes.append(_MANY_ASSETS.format("HJ test"))
             sdf = [
                 hj_table,
                 report.Table(
@@ -237,6 +245,7 @@ class Evaluation(Result):
                 [
                     "m = 1 - b'(f - Ef), by GMM with identity weights; alpha is the common pricing error "
                     f"(Burnside 2011). t-statistics in parentheses. {g.test._line()}.",
+                    *([_MANY_ASSETS.format("J test")] if self.nobs < 25 * self.n_assets else []),
                 ],
                 group=("t-statistic", 2, 2),
             )
@@ -250,9 +259,21 @@ class Evaluation(Result):
             f"{k} factor{'s' if k != 1 else ''}{names}",
             f"{self.n_assets} test asset{'s' if self.n_assets != 1 else ''}",
             f"T = {self._periods()}",
-            f"Newey-West lags: {self.lags}",
+            f"Newey-West lags: {self._lags_used()}",
             report.STARS_NOTE,
         ]
+
+    def _lags_used(self) -> str:
+        """``lags``, and with ``"auto"`` the number each test used; tests without lags are left out."""
+        if isinstance(self.lags, int):
+            return str(self.lags)
+        used = {}
+        for field in fields(self):
+            value = getattr(self, field.name)
+            first = value[0] if isinstance(value, tuple) and value else value
+            if field.name != "lags" and isinstance(getattr(first, "lags", None), int) and first.lags:
+                used[field.name] = first.lags
+        return f"{self.lags}" + (" (" + ", ".join(f"{k} {v}" for k, v in used.items()) + ")" if used else "")
 
     def _render(self, fmt: str, color: bool = False) -> str:
         title, tables, meta = "Evaluation of a linear factor model", self._tables(), self._meta()

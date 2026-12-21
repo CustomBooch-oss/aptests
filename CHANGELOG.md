@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.5.1 (2026-12-21)
+
+Fixed:
+
+- `lags="auto"` chooses one number of lags per call and uses it for every covariance: in `fama_macbeth` (and so `traded_premia_test`, `rsquared_test` and `leave_out`) and `sdf_gmm` from the moments of the misspecification-robust covariance, in `hj_distance` from the moments of its test. Each covariance chose its own before, while `lags` reported the largest and fixed-b p-values used it, so they did not match their statistic (by up to 0.05 at T = 120). Standard errors with `lags="auto"` change accordingly; integer lags are unaffected. `hj_distance_test` takes its lags only where a covariance is used. A test that would still choose two lags refuses `fixed_b=True`
+- The LASSO path inside `feng_giglio_xiu` is exact with exactly tied or duplicated columns, as scikit-learn's; it used to leave out tied columns or stop at a duplicate
+- `read_returns` and the command line refuse dates that read differently day-first and month-first (`01.02.2000`), which were read month-first, and read dates saved from a float column (`200001.0`), which became times on 1 January of year 1. `align` and the command line match annual data by year, so `2000` matches `2000-12-31`
+- `giglio_xiu` refuses `n_components` above N - 2, where the zero-beta rate and premia fit the mean returns exactly (standard errors near 0 and an R-squared above 1)
+- `lags="auto"` no longer fails on `fama_macbeth` when the mean returns do not differ
+- `fama_macbeth(unbalanced=True)` refuses infinite returns, which it took as missing
+- `rsquared_test` and `hj_distance_test` with `dropna=True` drop the periods missing in either model, as `compare_models` does; they refused before
+- `csrt`: the finite-sample test runs with T = N, as its F distribution allows; the robust one needs T > N and says so (both were refused as collinear)
+- `evaluate` with `lags="auto"` gives in its header the number of lags each test used
+- `feng_giglio_xiu` takes numpy numbers as penalties; `adjust_pvalues` raises a TypeError for text
+- `beta_test(null="equal")` names the collinear test assets as given; `rank_test` and `premia_test` with `intercept=True` state their minimum periods in the user's N
+- A non-traded factor near 1 is still refused as gross returns, but the message says it can be passed minus its mean, which changes no beta, premium or SDF
+- The HTML report no longer marks stars inside names (`Mkt*RF`) as significance stars; `aptests check` gives no numpy warning when every test-asset value is missing
+- Building from source needs hatchling 1.27, not 1.24 as stated: 1.24 and 1.25 refuse the `license-files` list, and 1.26 leaves the licence out of the metadata. The published 1.5.0 wheel was built with hatchling 1.33 and is unaffected
+
+Docs:
+
+- The J test of `sdf_gmm` and the HJ test of `hj_distance` over-reject when N is not small relative to T: with 25 test assets priced exactly by one factor, 27% and 25% at the 5% level with T = 120, 14% and 13% with T = 240, 8% with T = 600, where the exact GRS test kept 5% (10,000 samples). Their docstrings, guides and the validation page say so, a weekly check (`gmm_many_assets_size`) measures it, and `evaluate` notes it under both tables when T < 25 N
+
 ## 1.5.0 (2026-12-21)
 
 Added:

@@ -342,13 +342,35 @@ def _lars_path(x: Array, y: Array) -> tuple[Array, Array]:
     if top <= 0.0:
         return np.array(alphas), np.array(coefs)
     tiny = 1e-12 * top
-    active = [int(np.argmax(np.abs(corr)))]
-    inv = np.array([[1.0 / (x[:, active[0]] @ x[:, active[0]])]])  # inverse Gram of the active columns
+    active: list[int] = []
+    inv = np.zeros((0, 0))  # inverse Gram of the active columns
+    excluded: set[int] = set()  # combinations of the active columns, which cannot enter
+    dropped = -1
+
+    def add(j: int) -> bool:  # the inverse Gram with column j, by the partitioned inverse
+        nonlocal inv
+        b = x[:, active].T @ x[:, j]
+        ib = inv @ b
+        schur = x[:, j] @ x[:, j] - b @ ib
+        if schur <= 1e-12 * (x[:, j] @ x[:, j]):
+            excluded.add(j)
+            return False
+        inv = np.block(
+            [[inv + np.outer(ib, ib) / schur, -ib[:, None] / schur], [-ib[None, :] / schur, 1 / schur]]
+        )
+        active.append(j)
+        return True
+
     for _ in range(8 * min(n, p) + 8):
         corr = x.T @ (y - x @ beta)
-        c = float(np.max(np.abs(corr[active])))
-        if c <= tiny:
-            break
+        c = float(np.max(np.abs(corr[active]))) if active else top
+        if c <= tiny or any(abs(corr[j]) > c * (1 + 1e-8) for j in excluded):
+            break  # the end, or a column left out as collinear would now enter: the path is not exact
+        for j in np.flatnonzero(
+            np.abs(corr) >= c * (1 - 1e-10)
+        ):  # columns tied with the active ones enter together
+            if j not in active and j not in excluded and j != dropped and len(active) < min(n - 1, p):
+                add(int(j))
         signs = np.sign(corr[active])
         g1 = signs * (inv @ signs)
         if not np.all(np.isfinite(g1)) or g1.sum() <= 0:
@@ -357,7 +379,7 @@ def _lars_path(x: Array, y: Array) -> tuple[Array, Array]:
         w = aa * g1
         a = x.T @ (x[:, active] @ (w * signs))
         gamma, enter, drop = c / aa, -1, -1
-        inactive = np.setdiff1d(np.arange(p), active)
+        inactive = np.setdiff1d(np.arange(p), active + sorted(excluded))
         if inactive.size and len(active) < min(n - 1, p):
             for num, den in ((c - corr[inactive], aa - a[inactive]), (c + corr[inactive], aa + a[inactive])):
                 with np.errstate(divide="ignore", invalid="ignore"):
@@ -374,20 +396,15 @@ def _lars_path(x: Array, y: Array) -> tuple[Array, Array]:
         if z[k] < gamma:
             gamma, drop, enter = float(z[k]), k, -1
         beta[active] += gamma * d
+        dropped = -1
         if drop >= 0:
-            beta[active.pop(drop)] = 0.0
+            dropped = active.pop(drop)
+            beta[dropped] = 0.0
             xa = x[:, active]  # recomputed, not downdated: drops are rare and downdates lose accuracy
             inv = np.linalg.inv(xa.T @ xa)
-        elif enter >= 0:  # and with the new column, by the partitioned inverse
-            b = x[:, active].T @ x[:, enter]
-            ib = inv @ b
-            schur = x[:, enter] @ x[:, enter] - b @ ib
-            if schur <= 1e-12 * (x[:, enter] @ x[:, enter]):
-                break  # the new column is a combination of the active ones
-            inv = np.block(
-                [[inv + np.outer(ib, ib) / schur, -ib[:, None] / schur], [-ib[None, :] / schur, 1 / schur]]
-            )
-            active.append(enter)
+            excluded.clear()  # with a column gone, they may enter again
+        elif enter >= 0 and not add(enter):
+            break  # the new column is a combination of the active ones
         alphas.append(max(c - gamma * aa, 0.0) / n)
         coefs.append(beta.copy())
         if drop < 0 and enter < 0:  # the least-squares fit on the active set
@@ -557,7 +574,13 @@ def feng_giglio_xiu(
         if (
             not isinstance(penalty, tuple)
             or len(penalty) != 3
-            or not all(isinstance(a, int | float) and np.isfinite(a) and a > 0 for a in penalty)
+            or not all(
+                isinstance(a, int | float | np.number)
+                and not isinstance(a, bool)
+                and np.isfinite(a)
+                and a > 0
+                for a in penalty
+            )
         ):
             raise ValueError(f"penalty must be a tuple of three positive numbers; got {penalty!r}")
     check_lags(lags)

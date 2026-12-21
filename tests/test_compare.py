@@ -309,3 +309,18 @@ def test_compare_models_counts_the_test_assets_also_when_no_model_could_run() ->
     result = apt.compare_models(r, {"a": f})
     assert result.n_assets == 10
     assert "same 10 test assets" in str(result)
+
+
+def test_with_dropna_both_models_use_the_periods_that_neither_misses() -> None:
+    f, r = _panel(3, 240)
+    frame = pd.DataFrame(f, columns=["a", "b", "c"])
+    frame.loc[5, "c"] = np.nan  # an extra factor that starts later, say
+    assets = pd.DataFrame(r)
+    assets.iloc[9, 2] = np.nan
+    keep = frame.notna().all(axis=1) & assets.notna().all(axis=1)
+    for fn, data in [(apt.rsquared_test, assets), (apt.hj_distance_test, 1 + assets)]:
+        for small, large in [(frame[["a"]], frame), (frame[["a", "b"]], frame[["c"]])]:
+            got = fn(data, small, large, dropna=True)
+            want = fn(data[keep], small[keep], large[keep])
+            assert (got.nobs, got.n_dropped) == (238, 2), fn.__name__
+            assert got.statistic == pytest.approx(want.statistic, rel=1e-10), fn.__name__

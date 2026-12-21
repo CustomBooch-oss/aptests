@@ -66,3 +66,10 @@ def test_rsquared_is_nan_when_the_mean_returns_do_not_differ() -> None:
     f = 0.04 * rng.standard_normal((200, 1))
     r = f @ rng.uniform(0.5, 1.5, (1, 30)) + 0.02 * rng.standard_normal((200, 30))
     assert np.isnan(apt.giglio_xiu(r - r.mean(axis=0), f, n_components=1).rsquared)
+
+
+def test_n_minus_one_components_would_fit_the_mean_returns_exactly_and_are_refused() -> None:
+    r, g, _ = _omitted(np.random.default_rng(0), n=20, t=120)
+    with pytest.raises(ValueError, match="min\\(N - 2, T - 1\\) = 18"):
+        apt.giglio_xiu(r, g, n_components=19)
+    assert apt.giglio_xiu(r, g, n_components=18).risk_premia.shape == (2,)

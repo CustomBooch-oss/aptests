@@ -88,6 +88,8 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
     if index.isna().any():
         raise ValueError(f"{path}: the date is missing in data row {int(index.isna().argmax()) + 1}")
     text = pd.Index(index).astype(str).str.strip()
+    if text.str.fullmatch(r"\d{4,8}\.0*").all():  # dates saved from a float column, such as 200001.0
+        text = text.str.replace(r"\.0*$", "", regex=True)
     formats = {r"\d{6}": "%Y%m", r"\d{8}": "%Y%m%d", r"\d{4}": "%Y"}
     fmt = next((f for pattern, f in formats.items() if text.str.fullmatch(pattern).all()), None)
     try:
@@ -95,12 +97,21 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
             warnings.simplefilter("ignore")  # pandas warns when it has to guess the format
             if fmt is None and text.str.fullmatch(r"-?\d+").all():  # row numbers, not dates
                 raise ValueError
-            return pd.DatetimeIndex(pd.to_datetime(text, format=fmt))
+            dates = pd.DatetimeIndex(pd.to_datetime(text, format=fmt))
+            ambiguous = fmt is None and not dates.equals(
+                pd.DatetimeIndex(pd.to_datetime(text, dayfirst=True))
+            )
     except (ValueError, TypeError):
         raise ValueError(
             f"{path}: cannot read the dates in the {where} (first value {text[0]!r}); "
             "write them as YYYYMM, YYYY-MM-DD or similar"
         ) from None
+    if ambiguous:
+        raise ValueError(
+            f"{path}: the dates in the {where} (first value {text[0]!r}) read differently day-first and "
+            "month-first; write them as YYYY-MM-DD or YYYYMM"
+        )
+    return dates
 
 
 def read_table(pd: Any, path: str) -> tuple[Any, int]:
@@ -221,8 +232,10 @@ def _by_date(pd: Any, x: Any, name: str) -> Any:
 
 
 def match_dates(pd: Any, panels: Sequence[Any], names: Sequence[str]) -> list[Any]:
-    """Match the rows of panels with a DatetimeIndex: by month when every panel has at most one row
-    per month (so month-end and month-start dates match), otherwise by day. Rows are sorted."""
+    """Match the rows of panels with a DatetimeIndex: by year when every panel has at most one row per
+    year (so a year dated 1 January matches one dated 31 December), by month when every panel has at
+    most one row per month (so month-end and month-start dates match), otherwise by day. Rows are
+    sorted."""
     gaps = [p.index.unique().sort_values().to_series().diff().median() / pd.Timedelta(days=1) for p in panels]
     short, long = int(np.argmin(gaps)), int(np.argmax(gaps))
     if min(map(len, panels)) > 2 and gaps[long] > 1.5 * gaps[short]:
@@ -231,11 +244,11 @@ def match_dates(pd: Any, panels: Sequence[Any], names: Sequence[str]) -> list[An
             f"{gaps[short]:.0f} days apart, in {names[long]} {gaps[long]:.0f} days; give all at the same "
             "frequency (if dates are day-first, such as 31/01/2000, write them as YYYY-MM-DD)"
         )
-    monthly = all(p.index.to_period("M").is_unique for p in panels)
+    freq = next((f for f in ("Y", "M") if all(p.index.to_period(f).is_unique for p in panels)), None)
     out = []
     for panel, name in zip(panels, names, strict=True):
         panel = panel.copy()
-        panel.index = panel.index.to_period("M") if monthly else panel.index.normalize()
+        panel.index = panel.index.to_period(freq) if freq else panel.index.normalize()
         dup = panel.index[panel.index.duplicated()]
         if len(dup):
             raise ValueError(f"{name}: date {str(dup[0]).split()[0]} appears more than once")
@@ -264,8 +277,9 @@ def align(*panels: Any) -> tuple[Any, ...]:
     ``portfolios, factors = align(portfolios, factors)``
 
     Each panel is a pandas DataFrame or Series with the dates in its index, or a Polars frame with
-    one date column. Monthly data (at most one row per month in every panel) are matched by month,
-    so dates at the start and at the end of a month match; other data are matched by day.
+    one date column. Annual data (at most one row per year in every panel) are matched by year and
+    monthly data (at most one row per month) by month, so dates at the start and at the end of a year
+    or month match; other data are matched by day.
 
     Returns the panels in the order given as pandas objects (needs pandas) with the same index,
     sorted by date. Values are not changed and missing ones are kept. Repeated dates, panels without

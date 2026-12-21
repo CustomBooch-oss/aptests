@@ -222,9 +222,9 @@ def test_report_command_reads_french_missing_codes_as_missing(tmp_path: Path, ca
             "share no dates",
         ),
         (lambda f: f.iloc[::3], "different frequencies"),  # quarterly against monthly
-        (  # day-first dates, which pandas reads month-first as days of January
+        (  # day-first dates, which pandas would read month-first as days of January
             lambda f: f.set_axis(pd.PeriodIndex(f.index, freq="M").strftime("01/%m/%Y")),
-            "different frequencies",
+            "read differently day-first and month-first",
         ),
     ],
 )
@@ -415,3 +415,20 @@ def test_a_risk_free_column_left_unnamed_is_explained_with_the_full_command_for_
     with pytest.raises(SystemExit):
         main(["report", str(a), str(b)])
     assert "--percent --risk-free RF --total-returns" in capsys.readouterr().err
+
+
+def test_check_gives_no_numpy_warning_when_every_test_asset_value_is_missing(tmp_path: Path) -> None:
+    import warnings
+
+    dates = [f"{2000 + m // 12}{m % 12 + 1:02d}" for m in range(24)]
+    a, b = tmp_path / "a.csv", tmp_path / "b.csv"
+    a.write_text("date,x\n" + "".join(f"{d},-99.99\n" for d in dates), encoding="utf-8")
+    b.write_text(
+        "date,mkt\n" + "".join(f"{d},{0.01 * (i % 5)}\n" for i, d in enumerate(dates)), encoding="utf-8"
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        try:
+            main(["check", str(a), str(b)])
+        except SystemExit:
+            pass

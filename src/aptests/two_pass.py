@@ -190,7 +190,7 @@ def nw_bandwidth(h: Array) -> int:
     n = int(4 * (t / 100) ** (2 / 9))
     sig = np.array([x[: t - j] @ x[j:] / t for j in range(n + 1)])
     s0 = sig[0] + 2 * sig[1:].sum()
-    if s0 <= 0:
+    if not s0 > 0:  # also NaN, when the means do not differ
         return 0
     s1 = 2 * float(np.arange(1, n + 1) @ sig[1:])
     return record_lag(int(min(1.1447 * abs(s1 / s0) ** (2 / 3) * t ** (1 / 3), t - 1)))
@@ -322,7 +322,9 @@ def fama_macbeth(
     same \(\hat\gamma\) because \(\hat B\) and \(W\) are fixed.
 
     All moments are sample moments that divide by \(T\). ``lags`` sets Newey-West lags for the two
-    robust covariances. Without an intercept the returns should be excess returns.
+    robust covariances and the standard error of the R-squared; ``lags="auto"`` chooses one number from
+    the moments of the misspecification-robust covariance and uses it for all three. Without an
+    intercept the returns should be excess returns.
 
     The misspecification-robust covariance is the variance of the influence function of
     \(\hat\gamma\) as a smooth function of sample moments (estimated betas, pricing errors and, for
@@ -348,7 +350,7 @@ def fama_macbeth(
     other types are not derived for this case. ``pricing_errors`` are each asset's mean return less its
     fitted value, and ``rsquared`` compares them with the spread of the mean returns, so it can be
     negative. ``dropna`` then concerns the factors only. Without missing returns the estimates and the
-    Fama-MacBeth covariance equal the ordinary ones.
+    Fama-MacBeth covariance (with ``lags=0``) equal the ordinary ones.
     """
     _bootstrap.check_draws(bootstrap)
     if unbalanced:
@@ -382,6 +384,8 @@ def _unbalanced(
     check_values(r, "test_assets", test_assets)
     _repeated_periods(f, r, "factors", "test_assets")
     check_regressors(f, "factors", factors)
+    if np.isinf(r).any():
+        raise ValueError("test_assets contains infinite values; only NaN marks a missing return")
     present = np.isfinite(r)
     (t, n), k = r.shape, f.shape[1]
     p = k + int(intercept)
@@ -443,9 +447,9 @@ def _estimates(f: Array, r: Array, weighting: str, intercept: bool) -> tuple[Arr
 
 def _two_pass(
     test_assets: ArrayLike, factors: ArrayLike, weighting: str, intercept: bool, lags: Lags, dropna: bool
-) -> tuple[TwoPassResult, Array, Array, Array, Array]:
-    """``fama_macbeth`` without the bootstrap; also returns the data and the robust and
-    misspecification-robust influence functions of the premia (rows)."""
+) -> tuple[TwoPassResult, Array, Array, Lags, Array]:
+    """``fama_macbeth`` without the bootstrap; also returns the data, the lags used (``"auto"`` resolved
+    to one number) and the misspecification-robust influence function of the premia (rows)."""
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k = f.shape
     n = r.shape[1]
@@ -492,6 +496,8 @@ def _two_pass(
     h_mis = h_robust + (z @ xwx_inv.T) * u_t[:, None]
     if weighting == "gls":
         h_mis = h_mis - g_t * u_t[:, None]
+    if lags == "auto":  # one lag for every covariance, so that fixed-b p-values use the lag behind each
+        lags = nw_bandwidth(h_mis)
     cov_rob = _long_run(h_robust, lags) / t
     cov_mis = _long_run(h_mis, lags) / t
 
@@ -511,7 +517,7 @@ def _two_pass(
     res = TwoPassResult(
         names, gamma, covs, betas, e, r2, r2_se, weighting, t, column_names(test_assets, n, "asset")
     )
-    return res, f, r, h_robust, h_mis
+    return res, f, r, lags, h_mis
 
 
 @dataclass(frozen=True, eq=False)
@@ -655,13 +661,15 @@ def csrt(
     res = fama_macbeth(test_assets, factors, intercept=intercept, dropna=dropna)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, n = r.shape
-    check_returns(r, "test_assets", test_assets)
     x = np.hstack([np.ones((n, 1)), res.betas]) if intercept else res.betas
     df = n - x.shape[1]
     if df < 1:
         raise ValueError(f"csrt needs more test assets than parameters: N={n}, P={x.shape[1]}")
     if not robust and t - n + 1 < 1:
         raise ValueError(f"the finite-sample csrt needs T >= N; got T={t}, N={n}")
+    if robust and t <= n:  # its chi-square limit is no guide with fewer periods than test assets
+        raise ValueError(f"the robust csrt needs T > N; got T={t}, N={n}")
+    check_returns(r, "test_assets", test_assets, joint=t > n)  # T <= N: the returns are collinear anyway
     p_perp = linalg.null_space(x.T)  # (N, N - P), orthonormal
     fc = f - f.mean(axis=0)
     gamma1 = res.risk_premia[1:] if intercept else res.risk_premia
@@ -778,7 +786,7 @@ def traded_premia_test(
 
     Returns one result per factor, in the order of the columns of ``factors``.
     """
-    res, f, _, _, h_mis = _two_pass(test_assets, factors, weighting, intercept, lags, dropna)
+    res, f, _, lags, h_mis = _two_pass(test_assets, factors, weighting, intercept, lags, dropna)
     t, k = f.shape
     out = []
     for j, name in enumerate(column_names(factors, k, "factor")):
