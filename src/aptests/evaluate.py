@@ -382,11 +382,12 @@ def _rate(risk_free: ArrayLike, test_assets: ArrayLike, factors: ArrayLike) -> A
 
 
 def _refuse_percent(x: Array, name: str) -> None:
-    columns = [c[np.isfinite(c)] for c in x.T]
-    if any(c.size and np.median(np.abs(c)) > 0.2 for c in columns):  # column_kinds' percent rule
+    typical = [float(np.median(np.abs(c[np.isfinite(c)]))) for c in x.T if np.isfinite(c).any()]
+    # monthly returns in percent are typically 2 to 4 and daily ones 0.5 to 1; annual decimals reach 0.3
+    if typical and np.median(typical) > (0.2 if name == "risk_free" else 0.4):
         raise ValueError(
-            f"{name} look like returns in percent (a typical value above 0.2); evaluate needs decimals, "
-            "as it reports alphas in percent and adds 1 for gross returns: divide by 100"
+            f"{name} look like returns in percent (a typical value of {np.median(typical):.2g}); evaluate "
+            "needs decimals, as it reports alphas in percent and adds 1 for gross returns: divide by 100"
         )
 
 

@@ -585,3 +585,86 @@ def test_a_header_name_with_a_digit_a_windows_file_and_dots_for_missing_values_a
         True,
         False,
     ]
+
+
+_STYLES = ["%d%b%Y", "%d-%b-%Y", "%d %b %Y", '"%b %d, %Y"', "%Y-%m-%dT%H:%M:%SZ", "%Y%m", "%B %Y"]
+
+
+@pytest.mark.parametrize("style", _STYLES)
+def test_dates_in_every_common_form_mark_a_missing_header_and_a_broken_row(
+    tmp_path: Path, style: str
+) -> None:
+    r, _ = _frames()
+    rows = [
+        f"{d.strftime(style)},{a:.4f},{b:.4f}"
+        for d, (a, b) in zip(MONTHS, r[["A", "B"]].to_numpy(), strict=True)
+    ]
+    path = tmp_path / "r.csv"
+
+    def read(lines: list[str]) -> pd.DataFrame:
+        path.write_text("\n".join(lines), encoding="utf-8")
+        return apt.read_returns(path)
+
+    assert len(read(["date,A,B", *rows])) == 240
+    with pytest.raises(ValueError, match="first line starts with a date"):
+        read(rows)
+    with pytest.raises(ValueError, match="has 2 fields but the header has 3"):
+        read(["date,A,B", *rows[:9], rows[9].rsplit(",", 1)[0], *rows[10:]])
+    with pytest.raises(ValueError, match="interrupts the table"):
+        read(["date,A,B", *rows[:9], "# a note", *rows[9:]])
+
+
+def test_footnotes_and_annual_tables_after_the_monthly_one_are_left_out(tmp_path: Path) -> None:
+    rows = [f"{2000 + m // 12}{m % 12 + 1:02d},0.0{m % 9 + 1},0.01" for m in range(60)]
+    path = tmp_path / "r.csv"
+    for tail in (
+        ["Copyright 2025, Kenneth R. French"],
+        ["CRSP 2024, own calculations"],
+        ["", " Annual Factors: January-December", ",A,B", "2000,0.1,0.2", "2001,0.1,0.3"],
+        ["Annual Factors", "2000,0.1,0.2", "2001,0.1,0.3"],  # without a header of its own
+    ):
+        path.write_text("\n".join(["Notes, with commas", "", ",A,B", *rows, *tail]), encoding="utf-8")
+        assert len(apt.read_returns(path)) == 60
+
+
+def test_check_data_pairs_row_numbers_and_multi_indexes_by_position() -> None:
+    r, f = _frames()
+    for index in (
+        pd.RangeIndex(1900, 2140),  # rows 1900 to 2139 of a longer frame
+        pd.MultiIndex.from_product([range(2000, 2020), range(1, 13)]),
+    ):
+        assert apt.check_data(r.set_axis(index), f.set_axis(index)).nobs == 240
+
+
+def test_align_matches_event_days_by_day_with_two_in_a_month() -> None:
+    days = pd.to_datetime(
+        ["2000-02-02", "2000-03-21", "2000-05-16", "2000-12-19", "2001-01-03", "2001-01-31"]
+    )
+    events = pd.DataFrame({"x": np.arange(6.0)}, index=days)
+    assert len(apt.align(events, events * 2)[0]) == 6
+
+
+def test_characteristic_portfolios_take_dates_of_every_type() -> None:
+    r, c, months = _stocks()
+    expected = apt.characteristic_portfolios(r, c[:, :, None])[:, 0]
+    days = months.to_timestamp()
+    text = [str(d) for d in months]
+    weeks = pd.period_range("2000-01-03", periods=24, freq="W")
+    for first, second in (
+        (months, months),
+        (weeks, weeks),
+        ([200008 + i + 88 * ((i + 7) // 12) for i in range(24)],) * 2,
+        ([d.date() for d in days], days),
+        (text, days),
+    ):
+        out = apt.characteristic_portfolios(_long(r, first, "ret"), _long(c, second, "size"))
+        np.testing.assert_allclose(out["size"], expected)
+    typed = _long(c, months, "size").astype({"date": "period[M]"})  # Period objects against a Period column
+    out = apt.characteristic_portfolios(_long(r, months, "ret"), typed)
+    np.testing.assert_allclose(out["size"], expected)
+    frames = [_long(x, text, n).astype({"date": "category"}) for x, n in ((r, "ret"), (c, "size"))]
+    np.testing.assert_allclose(apt.characteristic_portfolios(*frames)["size"], expected)
+    gap = _long(r, text, "ret")
+    gap.loc[100, "date"] = None
+    with pytest.raises(ValueError, match="returns: the date is missing in row 100"):
+        apt.characteristic_portfolios(gap, _long(c, text, "size"))

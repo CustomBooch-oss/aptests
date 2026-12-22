@@ -141,7 +141,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif args.total_returns:
         fail("--total-returns needs --risk-free")
     if args.factor_columns is not None:
-        names = next(csv.reader([args.factor_columns]), [])  # a name with a comma can be quoted
+        names = next(
+            csv.reader([args.factor_columns], skipinitialspace=True), []
+        )  # a name with a comma can be quoted
         wanted = [c.strip() for c in names or [""]]
         if "" in wanted or len(set(wanted)) < len(wanted):
             fail(f"--factor-columns must name distinct columns, comma-separated; got {args.factor_columns!r}")
@@ -163,7 +165,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     assets = assets * scale
     values = np.abs(assets.to_numpy())
     typical = float(np.nanmedian(values)) if np.isfinite(values).any() else 0.0
-    if typical > 0.2 and args.command == "report":  # the report gives alphas in percent of decimals
+    if typical > 0.4 and args.command == "report":  # the report gives alphas in percent of decimals
         fail(
             f"the median absolute test-asset return is {typical:.3g} per period, so the files look like "
             "percent: pass --percent"

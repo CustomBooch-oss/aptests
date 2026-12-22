@@ -477,3 +477,13 @@ def test_a_tested_factor_that_is_also_a_control_is_named() -> None:
         ValueError, match="'factor_0' is also among the controls \\(collinear with 'control_2'"
     ):
         apt.feng_giglio_xiu(r, 2 * h[:, 2:3], h, penalty=(1.0, 1.0, 1.0))
+
+
+def test_factors_collinear_over_one_assets_periods_are_named() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.03 * rng.standard_normal((120, 3))
+    f[:40, 2] = 2 * f[:40, 1]
+    r = f[:, :1] + 0.02 * rng.standard_normal((120, 6))
+    r[40:, 0] = np.nan
+    with pytest.raises(ValueError, match="collinear over the periods of test_assets column 0"):
+        apt.harvey_liu(r, f, baseline=[1], unbalanced=True, bootstrap=99)

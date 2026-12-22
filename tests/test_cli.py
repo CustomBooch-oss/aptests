@@ -466,7 +466,7 @@ def test_factor_names_with_a_comma_and_a_lower_case_risk_free_column(tmp_path: P
     a, b, *_ = _files(tmp_path)
     named = tmp_path / "named.csv"
     pd.read_csv(b, index_col=0).rename(columns={"SMB": "Small, Big", "RF": "risk_free"}).to_csv(named)
-    out = _run(["report", str(a), str(named), "--percent", "--factor-columns", 'Mkt-RF,"Small, Big"'])
+    out = _run(["report", str(a), str(named), "--percent", "--factor-columns", 'Mkt-RF, "Small, Big"'])
     assert "2 factors: Mkt-RF, Small, Big" in out
     with pytest.raises(SystemExit):
         main(["report", str(a), str(named), "--percent"])

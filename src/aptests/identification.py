@@ -718,7 +718,7 @@ def premia_interval(
     whole real line, so it cannot be missed or cut off by the choice of a grid. The set covers the
     true premium with the stated probability whether or not the factor is weak, in long samples: with
     ``lags`` and many test assets it is far too narrow, often empty, unless T is many times N (its test
-    rejected the true premium in 80% of samples with 25 assets, T = 400 and AR(1) errors of 0.5). It can be
+    rejected the true premium in 78% of samples with 25 assets, T = 400 and AR(1) data of 0.5). It can be
 
     - one interval, the usual case;
     - unbounded, when the factor's betas are too small to identify the premium: the whole line, or

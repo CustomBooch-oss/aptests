@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import codecs
 import csv
+import datetime
 import io
 import os
 import re
@@ -59,8 +60,11 @@ from .two_pass import (
 
 __all__ = ["DataCheckResult", "align", "characteristic_portfolios", "check_data", "read_returns"]
 
-# A field that is a date: 200001, 2000-01-31, 1/31/2000 00:00:00 or Jan 2000
-_DATE_FIELD = re.compile(r"\d[\d/.:T+ -]*|[A-Za-z]{3,9}[ -]\d{2,4}")
+# A field that is a date: 200001, 2000-01-31, 1/31/2000 00:00:00, Jan 2000, 31-Jan-2000 or 2000Q1
+_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+_DATE_FIELD = re.compile(
+    rf"\d[\d/.:TZ+ -]*|(?:\d{{1,2}}[ -]?)?{_MONTH}[ .-]*(?:\d{{1,2}},? )?\d{{2,4}}|\d{{4}}[ -]?Q[1-4]", re.I
+)
 
 
 def _first_table(lines: list[str], sep: str) -> list[str]:
@@ -83,7 +87,8 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
             )
         if len(block) > 1:  # another table starts with its header, so a dated row here belongs to this one
             after, m = _first_field(lines[i + 1], sep) if i + 1 < len(lines) else ("", 0)
-            if m == width and _DATE_FIELD.fullmatch(after):
+            years = [len(x) == 4 for x in (after, _first_field(block[-1], sep)[0])]
+            if m == width and _DATE_FIELD.fullmatch(after) and years[0] == years[1]:  # not an annual table
                 raise ValueError(f"the line {line.strip()[:60]!r} interrupts the table; remove it")
             break
         block, width = ([line], n) if n >= 2 else ([], 0)
@@ -164,7 +169,9 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
         raise ValueError(f"{path}: {exc}") from None
     if not table:
         raise ValueError(f"{path}: no table found (a header line, then one line per date)")
-    if _DATE_FIELD.fullmatch(_first_field(table[0], sep)[0]):
+    head = [x.strip() for x in next(csv.reader([table[0]], delimiter=sep))]
+    numbers = all(re.fullmatch(r"-?\d*[.,]\d+", x) for x in head[1:])
+    if _DATE_FIELD.fullmatch(head[0]) or (numbers and re.search(r"\d", head[0])):
         raise ValueError(f"{path}: the first line starts with a date, not column names; add a header line")
     frame = pd.read_csv(
         io.StringIO("\n".join(table)),
@@ -209,8 +216,11 @@ def _has_dates(x: Any) -> bool:
     """Whether ``x`` is a pandas object whose index is not just row numbers (as after dropping rows),
     or a Polars frame with a date column."""
     if hasattr(x, "iloc"):
-        if type(x.index).__name__ in ("DatetimeIndex", "PeriodIndex"):
+        kind = type(x.index).__name__
+        if kind in ("DatetimeIndex", "PeriodIndex") or x.index.dtype.kind == "M":
             return True
+        if kind in ("RangeIndex", "MultiIndex"):
+            return False
         if x.index.dtype.kind in "iuf":  # such as 200001 or 1990
             return len(x) > 0 and any(a <= x.index.min() and x.index.max() <= b for a, b in DATE_RANGES)
         return (
@@ -280,7 +290,7 @@ def match_dates(pd: Any, panels: Sequence[Any], names: Sequence[str]) -> list[An
             "frequency (if dates are day-first, such as 31/01/2000, write them as YYYY-MM-DD)"
         )
     freq = next((f for f in ("Y", "M") if all(p.index.to_period(f).is_unique for p in panels)), None)
-    if freq is None and min(gaps) > 28:  # monthly but for a repeated month, which is refused below
+    if freq is None and 28 < min(gaps) <= max(gaps) < 32:  # monthly but for a repeated month, refused below
         freq = "M"
     out = []
     for panel, name in zip(panels, names, strict=True):
@@ -353,11 +363,13 @@ def _wide(pd: Any, x: Any, name: str, date: str, asset: str) -> Any:
     missing = [c for c in (date, asset) if c not in frame.columns]
     if missing:
         raise ValueError(f"{name} has no column {_listed(missing)}; name the columns with date and asset")
-    kind = frame[date].dtype
-    if kind.kind in "OUST" and not isinstance(kind, pd.PeriodDtype):  # text sorts 02/2001 before 10/2000
-        days = pd.Index(frame[date].unique())
+    if frame[date].isna().any():
+        raise ValueError(f"{name}: the date is missing in row {int(frame[date].isna().argmax())}")
+    text = len(frame) > 0 and isinstance(frame[date].iloc[0], str | datetime.date)  # a Timestamp is a date
+    if text and frame[date].dtype.kind != "M":  # text sorts 02/2001 before 10/2000
+        days = pd.Index(list(frame[date].unique()), dtype=object)
         parsed = dict(zip(days, _dates(pd, days, name, f"column {date}"), strict=True))
-        frame = frame.assign(**{date: frame[date].map(parsed)})
+        frame = frame.assign(**{date: frame[date].astype(object).map(parsed)})
     repeated = frame.duplicated([date, asset])
     if repeated.any():
         first = frame[repeated]  # by column, as a row would turn the asset into a float

@@ -794,15 +794,16 @@ def test_specification_tests_do_not_depend_on_the_order_of_the_assets(lags) -> N
         assert two.pvalue == pytest.approx(one.pvalue, rel=1e-6) and two.lags == one.lags
 
 
-def test_a_premium_that_equals_the_factor_mean_by_construction_has_nothing_to_test() -> None:
+def test_a_premium_that_equals_the_factor_mean_by_construction_is_not_rejected() -> None:
     rng = np.random.default_rng(0)
     f = 0.005 + 0.04 * rng.standard_normal((240, 2))
     r = f @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((240, 8))
-    with pytest.raises(ValueError, match="nothing to test"):
-        apt.traded_premia_test(np.hstack([r, f]), f, weighting="gls", intercept=False)
-    with pytest.raises(ValueError, match="nothing to test"):
-        apt.traded_premia_test(f, f, intercept=False)
-    assert len(apt.traded_premia_test(np.hstack([r, f]), f, intercept=False)) == 2  # OLS has something
+    for assets, options in ((np.hstack([r, f]), {"weighting": "gls"}), (f, {})):
+        for test in apt.traded_premia_test(assets, f, intercept=False, **options):
+            assert (test.statistic, test.pvalue) == (0.0, 1.0)
+    one = apt.traded_premia_test(np.hstack([r, f[:, :1]]), f, weighting="gls", intercept=False)
+    assert one[0].pvalue == 1.0 and 0 < one[1].pvalue < 1  # only the first factor is a test asset
+    assert all(test.statistic > 0 for test in apt.traded_premia_test(np.hstack([r, f]), f, intercept=False))
 
 
 @pytest.mark.parametrize("level", [0.0, 0.01, 0.07, 0.1, 0.33])

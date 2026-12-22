@@ -319,8 +319,8 @@ def _unbalanced_panels(
 
 
 def _varies(f: Array, present: Array, names: list[str], test_assets: ArrayLike) -> None:
-    """Raise if a factor is constant over the periods of a test asset long enough to enter the statistic:
-    the asset's intercept beside that factor is not identified."""
+    """Raise if a factor is constant, or the factors are collinear, over the periods of a test asset long
+    enough to enter the statistic: the asset's intercept beside them is not identified."""
     enough = present.sum(axis=0) >= 6
     for j, name in enumerate(names):
         x = np.where(present > 0, f[:, j : j + 1], np.nan)[:, enough]
@@ -329,6 +329,16 @@ def _varies(f: Array, present: Array, names: list[str], test_assets: ArrayLike) 
             raise ValueError(
                 f"factor {name!r} is constant over the periods of test_assets column {c}, so that asset "
                 "cannot tell it from the intercept; leave out the asset or the factor"
+            )
+
+    for i in np.flatnonzero(enough & (present.sum(axis=0) < len(present))):
+        own = f[present[:, i] > 0]
+        own = (own - own.mean(axis=0)) / own.std(axis=0)
+        if np.linalg.matrix_rank(own) < min(own.shape[1], len(own) - 1):
+            label = _columns(test_assets, present.shape[1], [int(i)])[0]
+            raise ValueError(
+                f"the factors are collinear over the periods of test_assets column {label}; leave out the "
+                "asset or one of the factors"
             )
 
 

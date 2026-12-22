@@ -137,7 +137,7 @@ results = advice.run()  # {function name: result}
 report = apt.evaluate(portfolios, factors, choose=True)  # the report, with the advised tests only
 ```
 
-It checks four things, each by a test at the 5% level: whether T is large enough against N for `grs` (otherwise `pesaran_yamagata`, and `fan_liao_yao` for many assets), whether the residuals or factors are autocorrelated (then Newey-West lags, and for the alpha t-tests the fixed-b p-values with the bandwidth of Lazarus, Lewis, Stock and Watson 2018), whether every factor has betas (`beta_test`; otherwise `rank_test`), and whether the residuals still move together (`pesaran_cd`; then `omitted_factor_check` and `giglio_xiu`). On clean simulated data each check fired about 5% of the time, as a 5% test should, and on data with the problem 94% to 100% (validation page). It recommends; it does not replace reading the results.
+It checks four things, each by a test at the 5% level: whether T is large enough against N for `grs` (otherwise `pesaran_yamagata`, and `fan_liao_yao` for many assets), whether the residuals or factors are autocorrelated (then Newey-West lags, no tests that reject far too often on such data, and for the alpha t-tests the bandwidth of Lazarus, Lewis, Stock and Watson 2018, whose p-values are `advice.run()["alphas"].pvalues("robust", fixed_b=True)`), whether every factor has betas (`beta_test`; otherwise `rank_test`), and whether the residuals still move together (`pesaran_cd`; then `omitted_factor_check` and `giglio_xiu`). On clean simulated data each check fired about 5% of the time, as a 5% test should, and on data with the problem 94% to 100% (validation page). For factors that are not traded returns pass `traded=False`: their alphas say nothing about the model, so it recommends `csrt` or `rsquared_value_test` instead. `evaluate(choose=True)` takes the factors as traded. It recommends; it does not replace reading the results.
 
 ### Saving the report
 
@@ -163,7 +163,7 @@ What the command accepts, and what it refuses:
 - **Separators.** Commas, tabs, or semicolons with decimal commas (European spreadsheet exports).
 - **Dates.** `199001`, `19900131`, `1990`, `1990-01-31`, `Jan 1990` and most other ways of writing a date, with four-digit years, in any order. Annual files are matched by year (`1990` matches `1990-12-31`) and monthly files by month, so a month-end date matches `199001`; other files are matched by day. Dates such as `01.02.1990`, which read differently day-first and month-first, are refused: write them as `1990-02-01`. Only dates in both files are used, and the command prints how many and which. A date that appears twice is an error.
 - **Missing values.** Blank cells, `NA`, and French's codes `-99.99` and `-999` are missing. Then the command stops unless `--dropna` is given.
-- **Units.** If the returns look like percent without `--percent` (a median absolute return above 0.2 per period), `report` refuses them and `check` warns; if they look like decimals with it, both warn.
+- **Units.** If the returns look like percent without `--percent` (a median absolute return above 0.4 per period), `report` refuses them; between 0.2 and 0.4, as annual returns can have, it warns, and `check` always only warns; if they look like decimals with it, both warn.
 - **Text columns** are refused, with the column's name.
 
 ## With pandas

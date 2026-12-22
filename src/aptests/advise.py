@@ -105,8 +105,9 @@ def advise(
       Shanken 2010: a traded factor's premium must equal its mean).
 
     The thresholds are tests at the 5% level, so with clean data a diagnostic fires by chance about 5%
-    of the time. ``run()`` on the result runs the recommended tests. Constant or collinear test assets are
-    refused.
+    of the time; the bootstrap ``beta_test`` finds betas for a useless factor up to 12% of the time when N
+    is close to T. ``run()`` on the result runs the recommended tests. Constant or collinear test assets
+    are refused.
     """
     from .identification import beta_test
     from .spanning import pesaran_cd
@@ -157,8 +158,9 @@ def advise(
                 {"robust": True, "lags": "llsw", "fixed_b": True, **base} if auto else base,
                 "joint test of zero alphas, T > N + K"
                 + (
-                    "; robust with fixed-b p-values, as the errors are autocorrelated (it still over-rejects "
-                    "unless T is many times N: validation page)"
+                    "; robust with fixed-b p-values, as the errors are autocorrelated. It still rejects too "
+                    "often unless T is many times N (at 5%, 15% with N = 12, T = 240 and 27% with N = 25, "
+                    "T = 400): confirm a rejection with adjust_pvalues on the p-values of alphas"
                     if auto
                     else "; exact F with normal i.i.d. errors"
                 ),
@@ -182,7 +184,9 @@ def advise(
                     base,
                     "many assets: it adds power when a few alphas are large (T >= 300)",
                 )
-    elif n > k + 1:
+    elif n <= k + 1:
+        findings.append(f"no test of the model's pricing: csrt needs more than K + 1 = {k + 1} test assets")
+    else:
         if auto or t <= n:
             recommend(
                 "rsquared_value_test",

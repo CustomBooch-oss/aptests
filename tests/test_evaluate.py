@@ -183,3 +183,13 @@ def test_returns_in_percent_are_refused_as_the_report_assumes_decimals() -> None
         apt.evaluate(100 * r, 100 * f)
     with pytest.raises(ValueError, match="risk_free look like returns in percent"):
         apt.evaluate(r, f, risk_free=np.full(180, 0.3))
+
+
+def test_annual_returns_in_decimals_are_not_taken_for_percent() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.08 + 0.3 * rng.standard_normal((60, 1))
+    r = f @ rng.uniform(0.8, 1.2, (1, 8)) + 0.2 * rng.standard_normal((60, 8))
+    assert np.median(np.abs(r)) > 0.2
+    assert apt.evaluate(r, f).nobs == apt.evaluate(r, f, choose=True).nobs == 60
+    with pytest.raises(ValueError, match="look like returns in percent"):
+        apt.evaluate(5 * r / 0.4, 5 * f / 0.4)

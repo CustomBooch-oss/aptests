@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from scipy import stats
+from scipy import optimize, stats
 
 import aptests as apt
 from aptests import _fixed_b
@@ -171,8 +171,27 @@ def test_fixed_b_is_refused_if_a_test_ever_chose_two_automatic_lags() -> None:
         two_lags(np.array([0.01, -0.02, 0.03, 0.0, 0.01, -0.01]), lags="auto", fixed_b=True)
 
 
-@pytest.mark.parametrize(("t", "p"), [(150, 5), (300, 25), (300, 100), (1500, 10)])
+@pytest.mark.parametrize(("t", "p"), [(150, 5), (300, 25), (300, 100), (300, 298), (5000, 100)])
 def test_without_lags_the_p_values_are_those_of_hotellings_exact_f_test(t: int, p: int) -> None:
     for level in (0.2, 0.05, 0.01):  # W = T p / (T - p) F(p, T - p) for a mean of normal data
         w = stats.f.isf(level, p, t - p) * p * t / (t - p)
-        assert _fixed_b.sf(w, p, 0, t) == pytest.approx(level, rel=0.06)
+        assert _fixed_b.sf(w, p, 0, t) == pytest.approx(level, rel=1e-9)
+    if p <= 100:  # and the draws, which the tests with lags use, agree
+        q = _fixed_b._q(p, t, 1.0)
+        w = stats.f.isf(0.05, p, t - p) * p * t / (t - p)
+        assert np.mean(stats.chi2.sf(w * q, p)) == pytest.approx(0.05, abs=0.002)
+
+
+@pytest.mark.parametrize(("t", "p", "lags"), [(1500, 25, 2), (1500, 60, 5), (1500, 25, 40), (1200, 5, 20)])
+def test_long_samples_have_the_p_values_of_the_exact_distribution(t: int, p: int, lags: int) -> None:
+    j = np.arange(t)  # every eigenvalue of the T x T matrix, drawn one by one
+    k = np.maximum(0.0, 1.0 - np.abs(j[:, None] - j) / (lags + 1))
+    k = k - k.mean(axis=0) - k.mean(axis=1)[:, None] + k.mean()
+    lam = np.clip(np.linalg.eigvalsh(k / t), 0.0, None)
+    rng = np.random.default_rng(0)
+    q = []
+    for _ in range(1000):
+        x = np.sqrt(lam)[:, None] * rng.standard_normal((t, p))
+        q.append(1 / np.linalg.inv(x.T @ x)[0, 0])
+    w = optimize.brentq(lambda w: np.mean(stats.chi2.sf(w * np.array(q), p)) - 0.05, 1e-3, 1e6)
+    assert _fixed_b.sf(w, p, lags, t) == pytest.approx(0.05, abs=0.006)  # 3 standard errors

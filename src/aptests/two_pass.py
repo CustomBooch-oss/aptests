@@ -809,7 +809,8 @@ def traded_premia_test(
     with the misspecification-robust variance of ``fama_macbeth`` extended to \(\bar f_k\)
     (Newey-West with ``lags``). Only the results for traded factors (excess returns) are
     meaningful; Lewellen, Nagel and Shanken also recommend including the factors among the test
-    assets.
+    assets. With GLS weights and no intercept a factor among the test assets has a premium equal to its
+    mean by construction; its statistic is then 0 and its p-value 1.
     ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
     Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
 
@@ -822,12 +823,9 @@ def traded_premia_test(
         i = j + int(intercept)
         h = h_mis[:, i] - (f[:, j] - f[:, j].mean())
         if np.abs(h).max() <= 1e-10 * f[:, j].std():
-            raise ValueError(
-                f"the premium of {name} equals its mean whatever the data, as the factors are among the test "
-                f"assets (or span them) with weighting={weighting!r}, intercept={intercept}: nothing to test"
-            )
+            h = np.zeros(t)  # the factor is priced by construction: what is left is rounding error
         d = float(res.risk_premia[i] - f[:, j].mean())
-        stat = d * d / (_long_run(h[:, None] - h.mean(), lags)[0, 0] / t)
+        stat = d * d / (_long_run(h[:, None] - h.mean(), lags)[0, 0] / t) if h.any() else 0.0
         out.append(
             TestResult(
                 f"Traded-factor premium test, {name}",

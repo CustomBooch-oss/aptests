@@ -82,3 +82,15 @@ def test_giglio_xiu_uses_no_more_components_than_the_test_assets_have() -> None:
     assert apt.giglio_xiu(r, v[:, :1]).n_components <= 3
     with pytest.raises(ValueError, match="between 1 and 3"):
         apt.giglio_xiu(r, v[:, :1], n_components=4)
+
+
+def test_giglio_xiu_counts_copied_test_assets_once() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((200, 1))
+    r = f @ rng.uniform(0.5, 1.5, (1, 5)) + 0.02 * rng.standard_normal((200, 5))
+    res = apt.giglio_xiu(np.tile(r, 5), f)
+    assert res.n_components <= 3 and np.all(res.std_errors() > 1e-6)
+    with pytest.raises(ValueError, match="between 1 and 3"):
+        apt.giglio_xiu(np.tile(r, 5), f, n_components=4)
+    with pytest.raises(ValueError, match="at least 3 different test assets"):
+        apt.giglio_xiu(np.tile(r[:, :2], 10), f)

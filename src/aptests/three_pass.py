@@ -108,7 +108,10 @@ def giglio_xiu(
     rc, fc = r - r.mean(axis=0), f - f.mean(axis=0)
     _, sing, vt = np.linalg.svd(rc.T / np.sqrt(n * t), full_matrices=False)
     eig = sing**2
-    most = min(n - 2, t - 1, int((sing > 1e-10 * sing[0]).sum()))  # N - 1 fit the mean returns exactly
+    distinct = np.unique(r, axis=1).shape[1]  # with one component fewer the mean returns fit exactly
+    most = min(distinct - 2, t - 1, int((sing > 1e-10 * sing[0]).sum()))
+    if most < 1:
+        raise ValueError(f"giglio_xiu needs at least 3 different test assets; got {distinct}")
     if n_components is None:
         jmax = min(20, len(eig))
         phi = 0.5 * np.median(eig[:jmax]) * (np.log(n) + np.log(t)) * (n**-0.5 + t**-0.5)
@@ -118,8 +121,8 @@ def giglio_xiu(
             raise TypeError(f"n_components must be an integer, got {type(n_components).__name__}")
         if not 1 <= n_components <= most:
             raise ValueError(
-                f"n_components must be between 1 and {most}: at most N - 2, T - 1 and the number of "
-                "components the test assets have"
+                f"n_components must be between 1 and {most}: at most N - 2 (different test "
+                "assets), T - 1 and the number of components they have"
             )
         p = int(n_components)
     v = np.sqrt(t) * vt[:p]  # (p, T), v v' / T = I
