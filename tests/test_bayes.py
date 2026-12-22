@@ -205,3 +205,14 @@ def test_the_inverse_wishart_draws_have_the_mean_and_variance_of_the_distributio
     exact = stats.invwishart(df=20, scale=root @ root.T)
     np.testing.assert_allclose(draws.mean(axis=0), exact.mean(), atol=0.002)
     np.testing.assert_allclose(draws.var(axis=0), exact.var(), rtol=0.08)
+
+
+def test_the_prior_variance_and_the_sharpe_multiple_are_two_ways_to_say_the_same() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((120, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((120, 8))
+    a = apt.bayes_alpha_test(r, f, sharpe_multiple=1.7, prior_null=0.3)
+    b = apt.bayes_alpha_test(r, f, k=a.k, prior_null=0.3)
+    assert b.max_sharpe == pytest.approx(a.max_sharpe) == pytest.approx(1.7 * a.factor_sharpe)
+    odds = a.bayes_factor * 0.3 / 0.7
+    assert a.posterior_null == pytest.approx(odds / (1 + odds)) == pytest.approx(b.posterior_null)

@@ -87,6 +87,7 @@ jobs:
       - run: python -m pytest -q tests/test_random_calls.py
         env:
           APTESTS_RANDOM_CALLS: "1000"  # per function
+          APTESTS_RANDOM_FIRST: ${{ github.run_number }}000  # other calls every week
 
   real-data:
     runs-on: ubuntu-latest

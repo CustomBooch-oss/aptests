@@ -3,7 +3,8 @@
 Whatever the call, it must give a finite result that is the same for arrays and data frames, on a second call
 and in any order of the assets, and leave the data as they were; or it must refuse with a ValueError. A new
 function is covered without a change here, unless its data differ. APTESTS_RANDOM_CALLS sets the calls per
-function: a few in the test suite, hundreds in the weekly workflow. A failure names its function and seed.
+function (a few in the test suite, 1,000 in the weekly workflow) and APTESTS_RANDOM_FIRST the first seed. A
+failure names its function and seed.
 
 The numbers of other calls are kept in data/numbers.json, so a change that moves any of them is noticed. After
 one that should, ``APTESTS_WRITE_NUMBERS=1 pytest tests/test_random_calls.py -k kept`` writes them again.
@@ -28,6 +29,7 @@ import pytest
 import aptests as apt
 
 CALLS = int(os.environ.get("APTESTS_RANDOM_CALLS", "4"))
+FIRST = int(os.environ.get("APTESTS_RANDOM_FIRST", "0"))
 
 # How a function takes the data, where that is not test assets and factors.
 DATA: dict[str, Callable[[Any, Any], tuple[Any, ...]]] = {
@@ -174,7 +176,7 @@ def _pvalues(x: Any) -> np.ndarray:
     return np.array([float(v) for name, value in _numbers(x) if name == "pvalue" for v in value.ravel()])
 
 
-@pytest.mark.parametrize("seed", range(CALLS))
+@pytest.mark.parametrize("seed", range(FIRST, FIRST + CALLS))
 @pytest.mark.parametrize("name", NAMES)
 def test_a_random_call_gives_a_sound_result_or_a_clear_refusal(name: str, seed: int) -> None:
     rng = np.random.default_rng([seed, *name.encode()])
@@ -280,3 +282,74 @@ def test_the_numbers_of_a_function_are_the_ones_kept(name: str) -> None:
     for s, digest in now.items():
         for field, (value, size) in digest.items():
             assert abs(value - kept[name][s][field]) <= 1e-6 * size + 1e-13, (s, field)
+
+
+# The fewest periods each function takes with 25 test assets and 2 factors, and the fewest test assets with
+# 120 periods (premia_test and the two premia sets here have one factor when the assets are odd in number, and
+# sharpe_model_test takes no assets).
+FEWEST = {
+    "advise": (5, 1),
+    "alphas": (4, 1),
+    "bayes_alpha_test": (28, 1),
+    "beta_test": (29, 1),
+    "bryzgalova_huang_julliard": (29, 2),
+    "compare_models": (3, 1),
+    "csrt": (25, 4),
+    "evaluate": (3, 1),
+    "fama_macbeth": (4, 3),
+    "fan_liao_yao": (4, 2),
+    "feng_giglio_xiu": (20, 5),
+    "four_split": (16, 5),
+    "giglio_xiu": (20, 20),
+    "grs": (28, 1),
+    "harvey_liu": (15, 2),
+    "hj_distance": (25, 4),
+    "hj_distance_test": (25, 4),
+    "hj_factor_selection": (25, 4),
+    "huberman_kandel": (28, 1),
+    "kan_zhou_f1": (28, 1),
+    "kan_zhou_f2": (27, 1),
+    "kempf_memmel": (28, 1),
+    "kozak_nagel_santosh": (41, 1),
+    "leave_out": (4, 4),
+    "model_confidence_set": (4, 2),
+    "omitted_factor_check": (60, 20),
+    "out_of_sample": (6, 1),
+    "pesaran_cd": (5, 2),
+    "pesaran_yamagata": (8, 1),
+    "premia_confidence_set": (27, 2),
+    "premia_interval": (27, 2),
+    "premia_test": (27, 2),
+    "rank_test": (28, 3),
+    "residual_factor_check": (4, 4),
+    "rsquared_test": (4, 3),
+    "rsquared_value_test": (4, 4),
+    "sdf_gmm": (23, 4),
+    "sharpe_model_test": (3, 0),
+    "sharpe_ratio": (3, 1),
+    "sharpe_test": (3, 1),
+    "step_down": (28, 1),
+    "supervised_pca": (30, 20),
+    "traded_premia_test": (4, 3),
+}
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_the_smallest_sample_a_function_takes(name: str) -> None:
+    periods, assets = FEWEST[name]
+    options = {"bootstrap": 99} if name in BOOTSTRAPS else {}
+    options |= {k: 200 for k in ("draws",) if k in _choices(name)}
+    for t, n, enough in (
+        (periods, 25, True),
+        (periods - 1, 25, False),
+        (120, assets, True),
+        *([(120, assets - 1, False)] if assets else []),
+    ):
+        rng = np.random.default_rng([t, n, 2])
+        f = 0.005 + 0.04 * rng.standard_normal((t, 2))
+        r = 0.001 + f @ rng.uniform(0.5, 1.5, (2, n)) + 0.02 * rng.standard_normal((t, n))
+        if enough:
+            _call(name, r, f, options)
+        else:
+            with pytest.raises(ValueError):
+                _call(name, r, f, options)

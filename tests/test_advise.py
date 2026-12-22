@@ -192,3 +192,11 @@ def test_results_that_hold_the_frames_given_can_be_compared() -> None:
     for x, y in (panels, tuple(map(pl.from_pandas, panels))):
         assert apt.advise(x, y) == apt.advise(x, y)
         assert apt.advise(x, y) != apt.advise(2 * x, y)
+
+
+def test_fan_liao_yao_is_recommended_only_in_long_samples_with_at_least_as_many_assets() -> None:
+    rng = np.random.default_rng(0)
+    for t, n, expected in ((120, 150, False), (300, 300, True), (301, 300, False)):
+        f = 0.005 + 0.04 * rng.standard_normal((t, 1))
+        r = f @ rng.uniform(0.5, 1.5, (1, n)) + 0.02 * rng.standard_normal((t, n))
+        assert ("fan_liao_yao" in _functions(apt.advise(r, f))) == expected
