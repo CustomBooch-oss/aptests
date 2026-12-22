@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import independent
 import numpy as np
+import pandas as pd
 import pytest
 from scipy import stats
 
@@ -119,3 +121,54 @@ def test_one_kind_alone_gives_the_frame_with_t_statistics() -> None:
     assert {"tstats", "pvalues"} <= set(res.to_frame("robust").columns) & set(
         res.to_frame(confidence_level=0.9).columns
     )
+
+
+def test_deflated_sharpe_gives_the_published_example() -> None:
+    """Bailey and López de Prado (2014): 1,250 days, annual ratio 2.5, skewness -3, kurtosis 10, 100 trials
+    whose annual ratios have variance 0.5."""
+    from aptests.sharpe import _expected_maximum
+
+    assert _expected_maximum(100) * np.sqrt(0.5 / 250) == pytest.approx(0.1132, abs=5e-5)
+    # with a kurtosis of 1 plus the squared skewness the returns take two values, the low one 8.4% of the time
+    x = np.where(np.random.default_rng(0).permutation(1250) < 105, 0.0, 1.0)
+    x = (x - x.mean()) / x.std() + 2.5 / np.sqrt(250)
+    assert stats.skew(x) == pytest.approx(-3, abs=0.005)
+    got = apt.deflated_sharpe(x, 100, sharpe_variance=0.5 / 250)
+    assert got.probabilities[0] == pytest.approx(0.9004, abs=2e-4)
+
+
+@pytest.mark.parametrize("seed", range(4))
+def test_deflated_sharpe_equals_an_independent_version(seed: int) -> None:
+    x = independent.panel(seed, 200, 3, 1)[0]
+    got = apt.deflated_sharpe(x, 40)
+    for i in range(3):
+        best, probability = independent.deflated_sharpe(x[:, i], 40, 1 / 200)
+        assert got.expected_maximum[i] == pytest.approx(best, rel=1e-12)
+        assert got.probabilities[i] == pytest.approx(probability, rel=1e-10)
+    alone = apt.deflated_sharpe(x, 1)
+    assert (alone.expected_maximum == 0).all() and (alone.probabilities >= got.probabilities).all()
+
+
+def test_with_the_minimum_periods_the_probability_is_95_percent() -> None:
+    x = 0.01 + 0.03 * np.random.default_rng(0).standard_normal((150, 3))
+    got = apt.deflated_sharpe(x, 10, sharpe_variance=0.002)
+    z = stats.norm.ppf(got.probabilities) * np.sqrt((got.minimum_periods - 1) / 149)
+    np.testing.assert_allclose(stats.norm.cdf(z), 0.95, rtol=1e-12)
+    assert np.isinf(apt.deflated_sharpe(-x, 10).minimum_periods).all()
+
+
+def test_deflated_sharpe_takes_missing_values_and_refuses_bad_options() -> None:
+    x = 0.03 * np.random.default_rng(0).standard_normal((100, 2))
+    x[:10, 1] = np.nan
+    got = apt.deflated_sharpe(pd.DataFrame(x, columns=["a", "b"]), 5, dropna=True)
+    assert list(got.nobs) == [100, 90] and list(got.n_dropped) == [0, 10]
+    assert "10 missing values dropped" in str(got) and list(got.to_frame().index) == ["a", "b"]
+    for change, message in [
+        ({"n_trials": 0}, "n_trials must be"),
+        ({"n_trials": 2.5}, "n_trials must be"),
+        ({"n_trials": 5, "sharpe_variance": 0.0}, "sharpe_variance must be a positive number"),
+    ]:
+        with pytest.raises(ValueError, match=message):
+            apt.deflated_sharpe(x[:, 0], **change)
+    with pytest.raises(ValueError, match="takes only two values"):
+        apt.deflated_sharpe(0.75 + np.where(np.arange(50) % 10 == 0, 3, -1 / 3), 5)

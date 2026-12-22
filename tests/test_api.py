@@ -33,6 +33,12 @@ DATA = {
     "controls",
     "characteristics",
     "losses",
+    "characteristic",
+    "n_trials",
+    "nobs",
+    "n_assets",
+    "n_factors",
+    "sharpe_ratio",
 }
 OPTIONS = {
     "intercept",
@@ -82,6 +88,14 @@ OPTIONS = {
     "pcs",
     "date",
     "asset",
+    "n_tests",
+    "names",
+    "alternative",
+    "sharpe_variance",
+    "factor_sharpe_ratio",
+    "n_portfolios",
+    "breakpoint_stocks",
+    "increasing",
 }
 TAIL = ["lags", "fixed_b", "dropna", "bootstrap", "rng"]
 ABBREVIATIONS = {"df", "cov", "nobs", "pvalue"}
@@ -125,6 +139,8 @@ def test_shared_options_have_the_conventional_defaults() -> None:
         for p in inspect.signature(fn).parameters.values():
             bootstrapped = (name, p.name) in {  # bootstrap procedures; losses are autocorrelated, so blocks
                 ("harvey_liu", "bootstrap"),
+                ("romano_wolf", "bootstrap"),
+                ("monotonicity_test", "bootstrap"),
                 ("model_confidence_set", "bootstrap"),
                 ("model_confidence_set", "lags"),
             }
@@ -216,6 +232,9 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
     data |= {"returns": r[:, :1], "returns1": r[:, :1], "returns2": r[:, 1:2], "risk_premia": [0.005, 0.005]}
     data["models"] = {"small": f[:, :1], "both": f}
     data["losses"] = r  # 24 models
+    data["n_trials"] = 10
+    if name == "monotonicity_test":
+        data["returns"] = r[:, :2]
     if name == "premia_interval":
         data["factors"] = f[:, :1]
     if name == "feng_giglio_xiu":
@@ -230,7 +249,9 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
     lags = {"lags": 2} if "lags" in params else {}
     res = FUNCTIONS[name](*args, dropna=True, **robust, **lags)
     for x in res if isinstance(res, tuple) else [res]:
-        dropped = 10 if name in ("sharpe_ratio", "kozak_nagel_santosh") else 13  # one panel
+        dropped = (
+            10 if name in ("sharpe_ratio", "deflated_sharpe", "kozak_nagel_santosh") else 13
+        )  # one panel
         assert np.all(x.nobs == 250 - dropped) and np.all(x.n_dropped == dropped)
         if hasattr(x, "lags"):
             assert np.all(x.lags == lags.get("lags"))
@@ -241,7 +262,10 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
     if lags and name not in (
         "harvey_liu",
         "model_confidence_set",
-    ):  # "auto" is replaced by the number it chose; these two take lags as a block length
+        "monotonicity_test",
+        "romano_wolf",
+        "characteristic_premia",
+    ):  # "auto" is replaced by the number it chose; these take lags as a block length
         auto = FUNCTIONS[name](*args, dropna=True, **robust, lags="auto")
         for x in auto if isinstance(auto, tuple) else [auto]:
             assert x.lags == "auto" if name == "evaluate" else np.all(np.asarray(x.lags) >= 0)

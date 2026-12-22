@@ -48,6 +48,8 @@ jobs:
           - gmm_many_assets_size
           - fixed_b_rates
           - harvey_liu_rates
+          - romano_wolf_rates
+          - monotonicity_rates
           - feng_giglio_xiu_rates
           - bhj_selection_rates
           - kns_shrinkage_rates

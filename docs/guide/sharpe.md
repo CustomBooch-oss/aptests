@@ -28,6 +28,20 @@ With autocorrelated returns, pass `lags` (for example, a few months for hedge-fu
 
 In simulations with fat-tailed t(5) returns and \(T = 600\), the 95% interval covered the true ratio 92% to 98% of the time.
 
+## The best of many: `deflated_sharpe`
+
+The best of 100 strategies without skill still shows a positive Sharpe ratio. `deflated_sharpe` (Bailey and López de Prado 2014) computes how high that is expected to be, and the probability that the strategy's true ratio is above it, allowing for skewness and fat tails:
+
+```python
+print(apt.deflated_sharpe(strategy, 100))
+```
+
+- `n_trials` counts every variant tried, not only those reported. The formula takes the trials as independent, so many variants of one idea count as fewer.
+- `sharpe_variance` is the variance of the Sharpe ratios (per period) across the trials. Give it if you have them. The default 1/T is the variance when none has any skill, and is too small when the trials differ in their true ratios.
+- `minimum_periods` says how long a sample would have to be for 95% at the same ratio.
+
+The returns are taken as independent over time. With the return series of all the trials, prefer [`romano_wolf`](multiple-testing.md#many-signals-against-a-benchmark-romano_wolf), which needs neither the count nor these approximations.
+
 ## Comparing two ratios: `sharpe_test`
 
 `sharpe_test(returns1, returns2)` tests \(H_0: SR_1 = SR_2\) for two series observed over the same periods, as in Ledoit and Wolf (2008):
@@ -39,4 +53,4 @@ where the standard error uses the delta method on both means and second moments,
 Ledoit and Wolf pick the bandwidth automatically with a prewhitened kernel, and recommend a studentised bootstrap in small samples. Here the bandwidth is `lags`, and there is no bootstrap. With `lags=0`, the statistic equals that of R's PeerPerformance `sharpeTesting(x, y, control = list(hac = FALSE, ttype = 1))` up to its \(T - 1\) divisor.
 
 !!! note "Many strategies"
-    Testing many strategies against one benchmark and keeping the best inflates false discoveries. Adjust the p-values with [`adjust_pvalues`](multiple-testing.md).
+    Testing many strategies against one benchmark and keeping the best inflates false discoveries. Adjust the p-values with [`adjust_pvalues`](multiple-testing.md), or see `deflated_sharpe` above.

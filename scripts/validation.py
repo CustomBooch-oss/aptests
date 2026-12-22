@@ -1405,6 +1405,72 @@ def harvey_liu_rates(reps: int = 10_000) -> None:
             check(bool(rates[0] > 0.1), "harvey_liu over-rejects useless candidates with a nonzero mean")
 
 
+def _romano_wolf_sample(rng: np.random.Generator, tails: bool, priced: float) -> list[float]:
+    t, n = 240, 50
+    f = 0.005 + 0.04 * rng.standard_normal((t, 3))
+    e = np.sqrt(0.5) * (rng.standard_normal((t, 1)) + rng.standard_normal((t, n)))
+    if tails:  # t(4) errors with a common scale, so volatility moves in common
+        e /= np.sqrt(rng.chisquare(4, (t, 1)) / 2)
+    r = f @ rng.uniform(0.5, 1.5, (3, n)) + 0.03 * e
+    r[:, :5] += priced
+    res = apt.romano_wolf(r, f, bootstrap=399, rng=rng)
+    holm = apt.adjust_pvalues(apt.alphas(r, f).pvalues())
+    first = 5 if priced else 0
+    return [
+        (res.pvalues[first:] <= 0.05).any(),
+        (holm[first:] <= 0.05).any(),
+        (res.pvalues[:5] <= 0.05).mean(),
+        (holm[:5] <= 0.05).mean(),
+    ]
+
+
+def romano_wolf_rates(reps: int = 10_000) -> None:
+    """``romano_wolf`` with 50 test assets whose errors have correlation 0.5, three factors, T = 240 and 399
+    draws, at 5%: how often it rejects any true null, and the share of five false ones (alphas of 0.7% a
+    month) it finds, beside Holm's adjustment of normal p-values."""
+    print(
+        f"romano_wolf, T=240, N=50, {reps} samples, at 5% (any false rejection: RW / Holm; found: RW / Holm):"
+    )
+    for tails in (False, True):
+        for priced in (0.0, 0.007):
+            rates = np.mean(samples(_romano_wolf_sample, reps, 77, tails, priced), axis=0)
+            label = f"{'t(4)' if tails else 'normal'} errors, {'5 alphas' if priced else 'no alpha'}"
+            found = f"; {rates[2]:.4f} / {rates[3]:.4f}" if priced else ""
+            print(f"  {label:26s} {rates[0]:.4f} / {rates[1]:.4f}{found}", flush=True)
+            check(bool(rates[0] < 0.07), f"romano_wolf family-wise size ({label})")
+
+
+MONOTONICITY = {
+    "equal means": lambda n: np.zeros(n),
+    "one flat step": lambda n: 0.01 * np.r_[np.arange(n - 1), n - 2],
+    "rise of 0.2%": lambda n: 0.002 * np.arange(n),
+    "rise of 0.4%": lambda n: 0.004 * np.arange(n),
+}
+
+
+def _monotonicity_sample(rng: np.random.Generator, n: int, label: str) -> list[bool]:
+    x = 0.05 * rng.standard_normal((480, 1)) + 0.015 * rng.standard_normal((480, n)) + MONOTONICITY[label](n)
+    p = [
+        apt.monotonicity_test(x, method=method, bootstrap=399, rng=rng).pvalue
+        for method in ("conservative", "patton_timmermann")
+    ]
+    return [v <= 0.05 for v in p]
+
+
+def monotonicity_rates(reps: int = 10_000) -> None:
+    """``monotonicity_test`` on 5 and 10 portfolios, T = 480 and 399 draws, at 5%: equal means, steep steps
+    but one flat (both true nulls), and rises of 0.2% and 0.4% a month from each portfolio to the next."""
+    print(f"monotonicity_test, T=480, {reps} samples, at 5% (conservative / patton_timmermann):")
+    for n in (5, 10):
+        for label in MONOTONICITY:
+            rates = np.mean(samples(_monotonicity_sample, reps, 78, n, label), axis=0)
+            print(f"  N={n:2d}, {label:14s} {rates[0]:.4f} / {rates[1]:.4f}", flush=True)
+            if not label.startswith("rise"):
+                check(bool(rates[0] < 0.07), f"monotonicity_test size (N={n}, {label})")
+            if label == "one flat step":
+                check(bool(rates[1] > 0.3), "patton_timmermann over-rejects with one flat step")
+
+
 def _fgx_design(kind: str, n: int, p: int) -> tuple[np.ndarray, np.ndarray, np.ndarray, float]:
     """Mean returns, betas, factor covariance and the new factor's SDF loading, following Feng, Giglio and
     Xiu (2020), Internet Appendix A.1, steps 1-6, with a sparse structure: the new factor's covariances with
@@ -1798,6 +1864,8 @@ CHECKS = (
     csrt_short_samples,
     unstated_assumptions,
     harvey_liu_rates,
+    romano_wolf_rates,
+    monotonicity_rates,
     feng_giglio_xiu_rates,
     feng_giglio_xiu_few_assets,
 )

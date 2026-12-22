@@ -498,3 +498,91 @@ def shrinkage_scores(x: np.ndarray, grid: np.ndarray, folds: int) -> np.ndarray:
             e = mean - cov @ shrinkage_sdf(fit, kappa)
             scores[i] += (1 - e @ e / (mean @ mean)) / folds
     return scores
+
+
+def sorted_portfolios(returns, characteristic, n, values=None, marked=None):
+    """Portfolio returns by a loop over stocks; NYSE breakpoints with ``marked``."""
+    t_max, stocks = returns.shape
+    out = np.full((t_max - 1, n), np.nan)
+    for t in range(t_max - 1):
+        c = characteristic[t]
+        base = [c[i] for i in range(stocks) if np.isfinite(c[i]) and (marked is None or marked[t, i])]
+        cuts = np.quantile(base, [k / n for k in range(1, n)])
+        members = [[] for _ in range(n)]
+        for i in range(stocks):
+            if np.isfinite(c[i]) and np.isfinite(returns[t + 1, i]):
+                weight = 1.0 if values is None else values[t, i]
+                if weight > 0:
+                    members[sum(1 for cut in cuts if cut < c[i])].append((weight, returns[t + 1, i]))
+        for j, held in enumerate(members):
+            if held:
+                out[t, j] = sum(w * r for w, r in held) / sum(w for w, _ in held)
+    return out
+
+
+def monotonicity(x, rows, conservative):
+    """The studentised statistic for a rise at every step and its p-value: Patton and Timmermann (2010), or
+    the largest p-value over the steps when all the others are steep (Romano and Wolf 2013, eq. 3.6)."""
+    d = np.column_stack([x[:, i + 1] - x[:, i] for i in range(x.shape[1] - 1)])
+    centred = np.array([d[ix].mean(axis=0) - d.mean(axis=0) for ix in rows])
+    s = np.sqrt(((centred - centred.mean(axis=0)) ** 2).mean(axis=0))
+    stat, p = (d.mean(axis=0) / s).min(), []
+    for flat in range(d.shape[1]) if conservative else [slice(None)]:
+        others = np.full(d.shape[1], 1e6 if conservative else 0.0)
+        others[flat] = 0.0
+        p.append((1 + np.sum((centred / s + others).min(axis=1) >= stat)) / (len(rows) + 1))
+    return stat, max(p)
+
+
+def characteristic_regressions(returns, characteristics, lags):
+    """Fama and MacBeth's (1973) regressions of returns on characteristics of the period before."""
+    slopes, fits = [], []
+    for t in range(len(returns) - 1):
+        ok = np.isfinite(returns[t + 1]) & np.isfinite(characteristics[t]).all(axis=1)
+        y = returns[t + 1, ok]
+        _, b, e = ols(y, characteristics[t][ok])
+        slopes.append(b)
+        fits.append(1 - e.var() / y.var())
+    slopes = np.array(slopes)
+    return {
+        "premia": slopes.mean(axis=0),
+        "cov": bartlett(slopes, lags) / len(slopes),
+        "rsquared": np.mean(fits),
+    }
+
+
+def step_down(r, f, rows, two_sided):
+    """Romano and Wolf's (2005, 2016) adjusted p-values, by regressions in every resample."""
+    t, n = r.shape
+
+    def alphas(r, f):
+        x = np.ones((t, 1)) if f is None else np.column_stack([np.ones(t), f])
+        inverse = np.linalg.inv(x.T @ x)
+        b = inverse @ x.T @ r
+        e = r - x @ b
+        return b[0], np.sqrt((e**2).sum(axis=0) / (t - x.shape[1]) * inverse[0, 0])
+
+    a, se = alphas(r, f)
+    size = np.abs if two_sided else np.asarray
+    stat, draws = size(a / se), []
+    for ix in rows:
+        b, sb = alphas(r[ix], None if f is None else f[ix])
+        draws.append(size((b - a) / sb))
+    draws, order, p, last = np.array(draws), np.argsort(-stat), np.empty(n), 0.0
+    for j in range(n):
+        largest = draws[:, order[j:]].max(axis=1)
+        last = max(last, (1 + np.sum(largest >= stat[order[j]])) / (len(rows) + 1))
+        p[order[j]] = last
+    return a / se, p
+
+
+def deflated_sharpe(x, trials, variance):
+    """Bailey and López de Prado (2014): the expected best of ``trials`` and the probability above it."""
+    t, m, s = len(x), x.mean(), x.std()
+    ratio, skew, kurt = m / s, ((x - m) ** 3).mean() / s**3, ((x - m) ** 4).mean() / s**4
+    g = 0.5772156649015329
+    z = stats.norm.ppf([1 - 1 / trials, 1 - np.exp(-1) / trials])
+    best = np.sqrt(variance) * ((1 - g) * z[0] + g * z[1])
+    return best, stats.norm.cdf(
+        (ratio - best) * np.sqrt(t - 1) / np.sqrt(1 - skew * ratio + (kurt - 1) / 4 * ratio**2)
+    )

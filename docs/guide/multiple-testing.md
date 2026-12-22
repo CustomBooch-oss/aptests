@@ -38,10 +38,36 @@ p = 2 * stats.norm.sf(np.abs(t_stats))
 print(apt.adjust_pvalues(p, method="by") < 0.05)
 ```
 
+When you kept only the best results, say how many tests there were with `n_tests`. A signal with p = 0.0004, the best of 200 tried:
+
+```python
+print(apt.adjust_pvalues([0.0004], n_tests=200))  # 0.08: not significant at 5%
+```
+
 Two caveats:
 
 - **Count every test you ran**, not just those you report. The adjustment only helps if the family is complete. Factors tried in earlier papers count too, which is the point of the t > 3 rule.
 - **These methods take the p-values as given.** They do not fix a p-value that is wrong to begin with, such as a Fama-MacBeth t-statistic for a useless factor. Check [identification](identification.md) first.
+
+## Many signals against a benchmark: `romano_wolf`
+
+With the return series of every signal you tried, test their alphas on a benchmark model together. `romano_wolf` resamples the periods, so it uses the actual correlation between the signals, where Holm's adjustment must allow for the worst case. The chance of one or more false discoveries stays near the level.
+
+```python
+rng = np.random.default_rng(1)
+market = 0.005 + 0.045 * rng.standard_normal((360, 1))
+common = 0.02 * rng.standard_normal((360, 1))  # what the signals have in common
+signals = 0.3 * market + common + 0.01 * rng.standard_normal((360, 200))
+signals[:, 0] += 0.0045  # only the first has an alpha
+
+res = apt.romano_wolf(signals, market, alternative="greater", rng=0)
+print(res.rejected())
+print(res)
+```
+
+`factors=None` tests the mean returns instead. `alternative="two-sided"` (the default) also finds negative alphas. The functions differ in what they ask: `romano_wolf` which of many return series have an alpha, `harvey_liu` which factors help to price a given set of test assets.
+
+With the best strategy's returns only, and the number tried, [`deflated_sharpe`](sharpe.md#the-best-of-many-deflated_sharpe) compares its Sharpe ratio with the best that luck would give.
 
 ## Choosing factors from many candidates: `harvey_liu`
 

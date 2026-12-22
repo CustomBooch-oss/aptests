@@ -53,6 +53,11 @@ A grade describes the evidence, not the method: a C function is not known to be 
 | `hj_factor_selection` | B | Gospodinov, Kan and Robotti's Table 4 design |
 | `huberman_kandel` | C | identity with the step-down tests; exact size; robust version equals statsmodels for one asset |
 | `kan_zhou_f2`, `step_down`, `kempf_memmel` | C | identities; exact size |
+| `characteristic_premia` | A | linearmodels' `FamaMacBeth`; new in 2.0 |
+| `romano_wolf` | C | a version with a regression per resample; family-wise size; new in 2.0 |
+| `deflated_sharpe` | B | the paper's example (0.1132 and 0.9004); new in 2.0 |
+| `monotonicity_test` | B | the published p-values for size and book-to-market portfolios, from an independent version it equals; size; new in 2.0 |
+| `grs_power` | C | rejection rates in samples with the same noncentrality; new in 2.0 |
 | `sharpe_ratio` | C | closed form; coverage |
 | `rank_test` | C | equals the robust `beta_test` with one factor; invariances; bootstrap size |
 | `premia_interval`, `premia_confidence_set` | C | exact ends of the GRS-FAR set; every point checked against `premia_test` |
@@ -69,7 +74,7 @@ A grade describes the evidence, not the method: a C function is not known to be 
 | `out_of_sample` (new in 2.0) | C | each measure by hand, period by period; simulations |
 | `kozak_nagel_santosh` (new in 2.0) | C | the gradients of the paper's objectives; the sparse estimator equals scikit-learn's elastic net; cross-validation by hand; simulations of the paper's prior |
 
-`evaluate`, `compare_models` and `tests_frame` run and tabulate the functions above. `read_returns`, `align`, `characteristic_portfolios` and `check_data` handle data and are covered by unit tests (`characteristic_portfolios` against the weights of Kozak, Nagel and Santosh 2020, eqs. 31-32, computed stock by stock). `fixed_b=True` p-values come from a simulated limit, checked against more draws and in simulations (C).
+`evaluate`, `compare_models` and `tests_frame` run and tabulate the functions above. `read_returns`, `align`, `characteristic_portfolios`, `sort_portfolios` and `check_data` handle data and are covered by unit tests (`characteristic_portfolios` against the weights of Kozak, Nagel and Santosh 2020, eqs. 31-32, computed stock by stock). `fixed_b=True` p-values come from a simulated limit, checked against more draws and in simulations (C).
 
 ## Classical tests
 
@@ -357,6 +362,21 @@ The test assumes that the errors are only weakly correlated. A correlation commo
 
     The misspecified model has an HJ distance of 0.63. With the misspecification-robust t-statistics the paper's f4 survives 0.8% to 0.9% of the time. `scripts/validation.py` (`gkr_selection`) produces the figures.
 
+- **Romano-Wolf step-down.** The t-statistics and both kinds of p-value in `romano_wolf` equal those of two versions that run a regression in every resample, one of them written without sight of this one, on 60 random panels with the same draws.
+
+    ### Simulation: `romano_wolf`
+
+    50 test assets whose errors have correlation 0.5, three factors, T = 240, 399 draws, 10,000 samples, at 5% (`romano_wolf_rates`). A false rejection is one or more true nulls rejected; five assets have an alpha of 0.7% a month in the second and fourth rows:
+
+    | Errors | Alphas | False rejection, `romano_wolf` | Holm | Alphas found, `romano_wolf` | Holm |
+    |---|---|---:|---:|---:|---:|
+    | normal | none | 4.8% | 3.6% | | |
+    | normal | five | 4.7% | 3.5% | 63.0% | 59.1% |
+    | t(4), common volatility | none | 4.4% | 3.5% | | |
+    | t(4), common volatility | five | 4.2% | 3.3% | 63.9% | 61.0% |
+
+- **Deflated Sharpe ratio.** `deflated_sharpe` gives the paper's example: an expected best of 0.1132 a day among 100 trials, and a probability of 0.9004 for an annual ratio of 2.5 over 1,250 days with skewness -3 and kurtosis 10.
+- **Monotonicity test.** Rejection rates of both versions, for true and false nulls, are in the [guide](guide/sorts.md#do-mean-returns-rise-at-every-step-monotonicity_test) (`monotonicity_rates`, 10,000 samples). An independent version gives p-values of 0.25 for size portfolios and 0.002 for book-to-market ones on July 1963 to December 2006 of today's French data, where Patton and Timmermann published 0.274 and 0.000.
 - **Harvey-Liu selection.** The intercepts and standard errors in `harvey_liu` equal each asset's own least-squares regression to `1e-14` and `1e-10`, with and without missing returns, and a candidate replaced by the paper's pseudo-factor has a statistic of 0 to `1e-12`. With missing returns (`unbalanced=True`) the pseudo-factor is built for each asset over its own periods. Bootstrap draws are reproducible with `rng`, and the multiple-test p-value is never below the single one. No code from the authors is available.
 
     ### Simulation: `harvey_liu`

@@ -15,6 +15,11 @@ The papers whose methods aptests implements or follows. Each function's docstrin
 - Giglio, Xiu and Zhang (2025), Test assets and weak factors, *Journal of Finance*.
 - Lewellen, Nagel and Shanken (2010), A skeptical appraisal of asset pricing tests, *Journal of Financial Economics*.
 - Kozak, Nagel and Santosh (2020), Shrinking the cross-section, *Journal of Financial Economics*.
+- Patton and Timmermann (2010), Monotonicity in asset returns: new tests with applications to the term structure, the CAPM, and portfolio sorts, *Journal of Financial Economics*.
+- Romano and Wolf (2013), Testing for monotonicity in expected asset returns, *Journal of Empirical Finance*.
+- Romano and Wolf (2005), Stepwise multiple testing as formalized data snooping, *Econometrica*.
+- Romano and Wolf (2016), Efficient computation of adjusted p-values for resampling-based stepdown multiple testing, *Statistics & Probability Letters*.
+- Bailey and López de Prado (2014), The deflated Sharpe ratio: correcting for selection bias, backtest overfitting, and non-normality, *Journal of Portfolio Management*.
 - Hansen, Lunde and Nason (2011), The model confidence set, *Econometrica*.
 - Lettau and Pelger (2020), Factors that fit the time series and cross-section of stock returns, *Review of Financial Studies*.
 - Kelly, Pruitt and Su (2019), Characteristics are covariances: a unified model of risk and return, *Journal of Financial Economics*.

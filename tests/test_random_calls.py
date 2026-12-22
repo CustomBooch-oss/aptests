@@ -43,6 +43,8 @@ DATA: dict[str, Callable[[Any, Any], tuple[Any, ...]]] = {
     "sharpe_test": lambda r, f: (_some(r, 0, 1), _some(f, 0, 1)),
     "sharpe_ratio": lambda r, f: (r,),
     "kozak_nagel_santosh": lambda r, f: (r,),
+    "deflated_sharpe": lambda r, f: (r, 20),
+    "monotonicity_test": lambda r, f: (r,),
     "model_confidence_set": lambda r, f: (r * r,),
     "premia_test": lambda r, f: (r, g := _some(f, 0, 1 if r.shape[1] % 2 else 4), [0.004] * g.shape[1]),
     "premia_interval": lambda r, f: (r, _some(f, 0, 1)),
@@ -53,8 +55,11 @@ OTHER_DATA = {  # files, p-values and stock panels: tested on their own
     "adjust_pvalues",
     "align",
     "characteristic_portfolios",
+    "characteristic_premia",
     "check_data",
+    "grs_power",
     "read_returns",
+    "sort_portfolios",
     "tests_frame",
     "weighted_chi2_sf",
 }
@@ -74,19 +79,21 @@ VALUES: dict[str, list[Any]] = {
     "threshold_p": [0.05, None],
     "spike": [0.001, 0.2],
 }
-BOOTSTRAPS = {"harvey_liu", "model_confidence_set"}  # always
+BOOTSTRAPS = {"harvey_liu", "model_confidence_set", "monotonicity_test", "romano_wolf"}  # always
 # Statistics that depend on which asset comes last or first, as their docstrings say, or on random draws.
 ORDER_MATTERS = {"fm_lm", "jfm"}
 RANDOM = {
     "harvey_liu",
     "model_confidence_set",
+    "monotonicity_test",
+    "romano_wolf",
     "bryzgalova_huang_julliard",
     "feng_giglio_xiu",
     "advise",
     "evaluate",
 }
-ONE_BY_ONE = {"sharpe_test", "sharpe_ratio"}  # results per series, not of the whole panel
-MAY_BE_INFINITE = {"bayes_factor", "intervals"}
+ONE_BY_ONE = {"sharpe_test", "sharpe_ratio", "deflated_sharpe"}  # results per series, not of the whole panel
+MAY_BE_INFINITE = {"bayes_factor", "intervals", "minimum_periods"}
 MAY_BE_NAN = {"rsquared_std_error", "rsquared"}  # undefined with one asset or without the covariance
 
 
@@ -228,7 +235,13 @@ def test_dropna_equals_dropping_the_periods_by_hand(name: str) -> None:
     r = f @ rng.uniform(0.5, 1.5, (3, 25)) + 0.02 * rng.standard_normal((160, 25))
     gone = [5, 60, 61]
     r[5, 0] = f[60, 0] = f[61, 0] = np.nan
-    if name in ("sharpe_ratio", "kozak_nagel_santosh", "model_confidence_set"):
+    if name in (
+        "sharpe_ratio",
+        "deflated_sharpe",
+        "monotonicity_test",
+        "kozak_nagel_santosh",
+        "model_confidence_set",
+    ):
         r[gone] = np.nan  # one panel: every series misses the same periods
     if name == "sharpe_model_test":
         f[gone] = np.nan
@@ -309,6 +322,9 @@ FEWEST = {
     "bayes_alpha_test": (28, 1),
     "beta_test": (29, 1),
     "bryzgalova_huang_julliard": (29, 2),
+    "deflated_sharpe": (4, 1),
+    "monotonicity_test": (5, 2),
+    "romano_wolf": (12, 1),
     "compare_models": (3, 1),
     "csrt": (25, 4),
     "evaluate": (3, 1),

@@ -77,7 +77,9 @@ Use [`sharpe_ratio`](guide/sharpe.md) for each ratio's confidence interval, and 
 
 ## "I tested many factors or strategies. Which results survive?"
 
-Adjust the p-values with [`adjust_pvalues`](guide/multiple-testing.md): Holm to control the chance of any false positive, Benjamini-Yekutieli to control the share of false discoveries.
+With the return series of all of them, use [`romano_wolf`](guide/multiple-testing.md#many-signals-against-a-benchmark-romano_wolf): which alphas differ from zero, allowing for all the tests and for the correlation between the series. With only the best strategy's returns and the number tried, use [`deflated_sharpe`](guide/sharpe.md#the-best-of-many-deflated_sharpe).
+
+With p-values only, adjust them with [`adjust_pvalues`](guide/multiple-testing.md) (`n_tests` if you have only the best ones): Holm to control the chance of any false positive, Benjamini-Yekutieli to control the share of false discoveries.
 
 To pick factors from many candidates with the adjustment built in, use [`harvey_liu`](guide/multiple-testing.md#choosing-factors-from-many-candidates-harvey_liu). To ask whether one new factor adds to a zoo of hundreds of existing ones, use [`feng_giglio_xiu`](guide/multiple-testing.md#a-new-factor-against-the-zoo-feng_giglio_xiu).
 
@@ -86,6 +88,14 @@ For a posterior probability that each candidate belongs in the SDF instead, robu
 To compare models on periods they were not estimated on, use [`out_of_sample`](guide/model-comparison.md#out-of-sample-out_of_sample-and-model_confidence_set), and the model confidence set to find the best ones allowing for noise.
 
 With dozens of characteristic portfolios, rather than a few factors, estimate one SDF on all of them with [`kozak_nagel_santosh`](guide/characteristics.md), which shrinks instead of selecting; `characteristic_portfolios` builds the portfolios from stock returns and characteristics.
+
+## "Does a stock characteristic predict returns?"
+
+Build portfolios with [`sort_portfolios`](guide/sorts.md), test whether their mean returns rise at every step with [`monotonicity_test`](guide/sorts.md#do-mean-returns-rise-at-every-step-monotonicity_test), and hold other characteristics fixed with [`characteristic_premia`](guide/sorts.md#regressions-on-characteristics-characteristic_premia).
+
+## "Is my sample long enough?"
+
+Ask [`grs_power`](guide/alpha-tests.md#is-the-sample-long-enough-grs_power) how often the GRS test would find a model that misses a given Sharpe ratio.
 
 ## "Which lags?"
 

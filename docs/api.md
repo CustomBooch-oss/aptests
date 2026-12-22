@@ -14,6 +14,8 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.align
 
+::: aptests.sort_portfolios
+
 ::: aptests.characteristic_portfolios
 
 ::: aptests.check_data
@@ -40,11 +42,21 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.grs
 
+::: aptests.grs_power
+
 ::: aptests.pesaran_yamagata
 
 ::: aptests.fan_liao_yao
 
 ::: aptests.pesaran_cd
+
+## Stock characteristics
+
+::: aptests.characteristic_premia
+
+::: aptests.CharacteristicPremiaResult
+
+::: aptests.monotonicity_test
 
 ## Spanning
 
@@ -162,6 +174,10 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.sharpe_ratio
 
+::: aptests.deflated_sharpe
+
+::: aptests.DeflatedSharpeResult
+
 ::: aptests.SharpeResult
 
 ::: aptests.sharpe_test
@@ -169,6 +185,10 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 ## Multiple testing
 
 ::: aptests.adjust_pvalues
+
+::: aptests.romano_wolf
+
+::: aptests.RomanoWolfResult
 
 ::: aptests.tests_frame
 

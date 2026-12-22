@@ -13,6 +13,7 @@ from ._common import (
     Array,
     Estimates,
     Lags,
+    Result,
     TestResult,
     as_matrix,
     as_panel,
@@ -24,11 +25,12 @@ from ._common import (
     column_names,
     paired,
     pandas_module,
+    shortened,
     with_sample,
 )
 from .two_pass import _long_run, llsw_lags, nw_bandwidth
 
-__all__ = ["SharpeResult", "sharpe_ratio", "sharpe_test"]
+__all__ = ["DeflatedSharpeResult", "SharpeResult", "deflated_sharpe", "sharpe_ratio", "sharpe_test"]
 
 
 @dataclass(frozen=True, eq=False)
@@ -176,3 +178,124 @@ def sharpe_test(
     return TestResult(
         "Ledoit-Wolf Sharpe ratio test", z, float(2 * stats.norm.sf(abs(z))), "normal", (), "SR_1 = SR_2"
     )
+
+
+@dataclass(frozen=True, eq=False)
+class DeflatedSharpeResult(Result):
+    r"""Sharpe ratios judged against the best that chance alone would give (``deflated_sharpe``).
+
+    One entry per series: ``sharpe_ratios`` (per period), ``expected_maximum``, the Sharpe ratio expected of
+    the best of ``n_trials`` strategies without any skill, ``probabilities``, the deflated Sharpe ratio of
+    Bailey and López de Prado (2014), that is, the probability that the true ratio exceeds that maximum,
+    and ``minimum_periods``, how many periods it would take to be 95% sure of that at the estimated ratio
+    (infinite when the ratio does not exceed the maximum).
+    """
+
+    names: list[str]
+    sharpe_ratios: Array
+    expected_maximum: Array
+    probabilities: Array
+    minimum_periods: Array
+    n_trials: int
+    nobs: Array
+    n_dropped: Array
+
+    def to_frame(self) -> Any:
+        """One row per series as a pandas DataFrame (needs pandas)."""
+        columns = ("sharpe_ratios", "expected_maximum", "probabilities", "minimum_periods", "nobs")
+        return pandas_module().DataFrame({c: getattr(self, c) for c in columns}, index=self.names)
+
+    def summary(self) -> str:
+        """A text table with one line per series."""
+        width = max(len(n) for n in self.names) + 2
+        rows = [
+            f"{n:{width}s}{s:10.4f}{m:14.4f}{p:12.4f}{need:14.0f}{t:8d}"
+            for n, s, m, p, need, t in zip(
+                self.names,
+                self.sharpe_ratios,
+                self.expected_maximum,
+                self.probabilities,
+                self.minimum_periods,
+                self.nobs,
+                strict=True,
+            )
+        ]
+        dropped = int(np.sum(self.n_dropped))
+        return "\n".join(
+            [
+                f"Deflated Sharpe ratios (per period) after {self.n_trials} trial{'s' * (self.n_trials != 1)}"
+                + f"; {dropped} missing values dropped" * (dropped > 0),
+                f"{'':{width}s}{'sharpe':>10s}{'luck':>14s}{'P(above)':>12s}{'periods':>14s}{'T':>8s}",
+                *shortened(rows, self.probabilities),
+                "luck: the expected best of the trials without skill; periods: needed for P(above) = 0.95",
+            ]
+        )
+
+
+def deflated_sharpe(
+    returns: ArrayLike, n_trials: int, *, sharpe_variance: float | None = None, dropna: bool = False
+) -> DeflatedSharpeResult:
+    r"""Deflated Sharpe ratio: the probability that a strategy is better than the best of many by luck.
+
+    Of ``n_trials`` strategies without skill, the best still shows a positive Sharpe ratio. Bailey and
+    López de Prado (2014) give its expected value
+
+    \[ SR_0 = \sqrt{V}\left((1 - \gamma)\Phi^{-1}\!\left(1 - \tfrac1M\right)
+    + \gamma\,\Phi^{-1}\!\left(1 - \tfrac1{M e}\right)\right), \]
+
+    with \(M\) the number of trials, \(V\) the variance of their Sharpe ratios and \(\gamma\) Euler's
+    constant, and the probability that the strategy's true ratio is above it,
+
+    \[ \Phi\!\left(\frac{(\widehat{SR} - SR_0)\sqrt{T - 1}}
+    {\sqrt{1 - \hat\gamma_3\widehat{SR} + \tfrac{\hat\gamma_4 - 1}{4}\widehat{SR}^2}}\right), \]
+
+    with the skewness \(\hat\gamma_3\) and kurtosis \(\hat\gamma_4\) (3 for a normal) of ``returns``, each
+    column a strategy. A probability above 0.95 is evidence of skill. With ``n_trials=1`` it is their
+    probabilistic Sharpe ratio, against zero.
+
+    ``n_trials`` must count every strategy tried, not only those kept. The formula is for independent
+    trials; variants of one idea count as fewer. ``sharpe_variance`` is \(V\), per period, best
+    estimated from the Sharpe ratios of all the trials; without it \(V = 1/T\), the variance when no trial has
+    any skill. Returns are excess returns, taken as independent over time: with autocorrelation the
+    standard error is wrong, and ``sharpe_ratio`` with ``lags`` gives a robust one. With the return series of
+    all the trials, ``romano_wolf`` uses their actual correlation instead of these approximations.
+
+    With ``dropna``, each column's missing values are dropped separately.
+    """
+    if isinstance(n_trials, bool) or not isinstance(n_trials, int | np.integer) or n_trials < 1:
+        raise ValueError(f"n_trials must be a whole number of at least 1; got {n_trials!r}")
+    if sharpe_variance is not None and not (0 < sharpe_variance < np.inf):
+        raise ValueError(f"sharpe_variance must be a positive number; got {sharpe_variance!r}")
+    check_flag(dropna, "dropna")
+    x = as_panel(returns, "returns") if dropna else as_matrix(returns, "returns")
+    check_size(x, "returns", returns)
+    check_values(x, "returns", returns)
+    n = x.shape[1]
+    names = column_names(returns, n, "series")
+    out = np.empty((4, n))
+    nobs = np.isfinite(x).sum(axis=0)
+    for i in range(n):
+        xi = x[np.isfinite(x[:, i]), i]
+        t = len(xi)
+        if t < 4:
+            raise ValueError(f"returns column {names[i]} needs at least four observations")
+        sr = _moments(xi[:, None])[0][0]
+        z = (xi - xi.mean()) / xi.std()
+        spread = 1.0 - (z**3).mean() * sr + ((z**4).mean() - 1.0) / 4 * sr**2
+        if spread <= 1e-10:
+            raise ValueError(f"returns column {names[i]} takes only two values; no spread to judge it by")
+        best = _expected_maximum(int(n_trials)) * np.sqrt(
+            1 / t if sharpe_variance is None else sharpe_variance
+        )
+        ahead = sr - best
+        need = 1.0 + spread * (stats.norm.ppf(0.95) / ahead) ** 2 if ahead > 0 else np.inf
+        out[:, i] = sr, best, stats.norm.cdf(ahead * np.sqrt((t - 1) / spread)), need
+    return DeflatedSharpeResult(names, out[0], out[1], out[2], out[3], int(n_trials), nobs, len(x) - nobs)
+
+
+def _expected_maximum(m: int) -> float:
+    """The approximate expected maximum of ``m`` independent standard normals, 0 for one."""
+    if m == 1:
+        return 0.0
+    tail: Any = stats.norm.isf([1 / m, 1 / (m * np.e)])
+    return float((1 - np.euler_gamma) * tail[0] + np.euler_gamma * tail[1])

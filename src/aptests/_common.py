@@ -876,6 +876,14 @@ class Estimates(Result):
         return "\n".join(lines)
 
 
+def shortened(rows: list[str], size: Array, most: int = 40) -> list[str]:
+    """The lines of a table, or of one with more than ``most`` the 20 with the largest ``size``."""
+    if len(rows) <= most:
+        return rows
+    keep = np.sort(np.argsort(-size, kind="stable")[:20])
+    return [*(rows[i] for i in keep), f"... and {len(rows) - 20} smaller t-statistics (to_frame() has all)"]
+
+
 def column_names(x: object, n: int, prefix: str) -> list[str]:
     """Column names of a pandas or Polars frame (or a named series); ``prefix_i`` otherwise."""
     cols = getattr(x, "columns", None)

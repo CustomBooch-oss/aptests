@@ -64,6 +64,19 @@ print(apt.grs(mispriced, factors).pvalue)  # tiny: the model is rejected
 
 **Robust version.** `grs(test_assets, factors, robust=True, lags=...)` replaces the F test with the Wald test \(T\hat\alpha'\hat V_\alpha^{-1}\hat\alpha \sim \chi^2(N)\), with the GMM covariance of the intercepts, robust to non-normal, heteroskedastic and (with `lags`) autocorrelated residuals. It needs more periods than the F test to be accurate.
 
+## Is the sample long enough? `grs_power`
+
+A GRS test that does not reject may only lack power. `grs_power` gives the chance of a rejection when the test assets would raise the highest attainable Sharpe ratio from that of the factors to a given level (Gibbons, Ross and Shanken 1989), both per period:
+
+```python
+annual = np.sqrt(12)
+for months in (120, 240, 600):
+    power = apt.grs_power(months, [5, 10, 25], 1, 0.7 / annual, factor_sharpe_ratio=0.4 / annual)
+    print(months, power.round(2))  # with 5, 10 and 25 test assets
+```
+
+Fewer, well-chosen test assets give more power than many that add nothing to the Sharpe ratio.
+
 ## Many assets: Pesaran-Yamagata
 
 GRS needs \(T > N + K\) and inverts an \(N \times N\) covariance matrix. With hundreds of stocks, use `pesaran_yamagata`, which builds on the individual alpha t-statistics and corrects for cross-sectional dependence. It works when \(N\) exceeds \(T\).

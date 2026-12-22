@@ -28,6 +28,7 @@ from ._common import (
     Lags,
     Result,
     TestResult,
+    as_numbers,
     check_assets,
     check_lags,
     check_level,
@@ -40,6 +41,7 @@ from ._common import (
     pandas_module,
     refuse_level,
     residual_cov,
+    shortened,
     with_sample,
 )
 from .two_pass import _long_run
@@ -50,6 +52,7 @@ __all__ = [
     "alphas",
     "fan_liao_yao",
     "grs",
+    "grs_power",
     "huberman_kandel",
     "kan_zhou_f1",
     "kan_zhou_f2",
@@ -168,6 +171,58 @@ def grs(
     return TestResult("GRS", stat, float(stats.f.sf(stat, n, d2)), "F", (n, d2), "alpha = 0")
 
 
+def grs_power(
+    nobs: ArrayLike,
+    n_assets: ArrayLike,
+    n_factors: ArrayLike,
+    sharpe_ratio: ArrayLike,
+    *,
+    factor_sharpe_ratio: ArrayLike = 0.0,
+    confidence_level: float = 0.95,
+) -> Array:
+    r"""Power of the GRS test: how often it rejects a model that leaves this much Sharpe ratio unused.
+
+    Given the factors, the GRS statistic has a noncentral \(F(N, T - N - K)\) distribution with
+    noncentrality \(\lambda = T\alpha'\Sigma^{-1}\alpha / (1 + \theta_f^2)\) (Gibbons, Ross and Shanken 1989),
+    and \(\alpha'\Sigma^{-1}\alpha = \theta^2 - \theta_f^2\), where \(\theta\) is the highest Sharpe ratio of
+    the factors and test assets together (``sharpe_ratio``) and \(\theta_f\) that of the factors
+    (``factor_sharpe_ratio``, in the sample). Both are per period: for months, an annual ratio over
+    \(\sqrt{12}\).
+
+    Every argument can be an array, and the result has their common shape. A test that seldom rejects says
+    little when it does not: with 120 months and 25 assets, a missing annual Sharpe ratio of 0.5 beside a
+    market of 0.4 is found about one time in ten. The formula assumes normal residuals, and power falls with
+    more test assets unless they add to the Sharpe ratio.
+    """
+    check_level(confidence_level)
+    t, n, k, total, own = (
+        as_numbers(v, name)
+        for v, name in (
+            (nobs, "nobs"),
+            (n_assets, "n_assets"),
+            (n_factors, "n_factors"),
+            (sharpe_ratio, "sharpe_ratio"),
+            (factor_sharpe_ratio, "factor_sharpe_ratio"),
+        )
+    )
+    try:
+        t, n, k, total, own = np.broadcast_arrays(t, n, k, total, own)
+    except ValueError:
+        raise ValueError("the arguments of grs_power must have shapes that broadcast together") from None
+    if not (np.isfinite(t).all() and (n >= 1).all() and (k >= 1).all() and (t - n - k >= 1).all()):
+        raise ValueError("grs_power needs at least one asset, one factor and T - N - K >= 1")
+    if not ((own >= 0).all() and (total >= own).all() and np.isfinite(total).all()):
+        raise ValueError(
+            "sharpe_ratio is of the factors and the test assets together, so it must be at least "
+            "factor_sharpe_ratio, which must not be negative"
+        )
+    d2 = t - n - k
+    critical: Any = stats.f.isf(1.0 - confidence_level, n, d2)
+    out: Any = stats.ncf.sf(critical, n, d2, t * (total**2 - own**2) / (1.0 + own**2))
+    # scipy's noncentral F is not defined without noncentrality in every version
+    return np.where(total == own, 1.0 - confidence_level, out)
+
+
 @dataclass(frozen=True, eq=False)
 class AlphaResult(Estimates):
     r"""Time-series regressions \(R_{it} = \alpha_i + \beta_i' f_t + \varepsilon_{it}\), one per test asset.
@@ -254,10 +309,11 @@ class AlphaResult(Estimates):
             f"{'':{width}s}{'alpha':>12s}{'t ols':>10s}{'t robust':>10s}{'R^2':>8s}",
         ]
         t_ols, t_rob = self.tstats("ols"), self.tstats("robust")
-        for i, name in enumerate(self.names):
-            lines.append(
-                f"{name:{width}s}{self.alphas[i]:12.4g}{t_ols[i]:10.2f}{t_rob[i]:10.2f}{self.rsquared[i]:8.3f}"
-            )
+        rows = [
+            f"{name:{width}s}{self.alphas[i]:12.4g}{t_ols[i]:10.2f}{t_rob[i]:10.2f}{self.rsquared[i]:8.3f}"
+            for i, name in enumerate(self.names)
+        ]
+        lines += shortened(rows, np.abs(t_rob))
         rel, share = self.relative_mean_absolute_alpha, self.unexplained_share
         lines.append(
             f"A|a| = {self.mean_absolute_alpha:.4g}, A|a|/A|r| = {_fmt(rel)}, "

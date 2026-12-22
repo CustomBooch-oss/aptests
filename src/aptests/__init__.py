@@ -38,7 +38,7 @@ from .identification import (
     premia_test,
     rank_test,
 )
-from .multiple import adjust_pvalues, tests_frame
+from .multiple import RomanoWolfResult, adjust_pvalues, romano_wolf, tests_frame
 from .oos import ModelConfidenceSetResult, OutOfSampleResult, model_confidence_set, out_of_sample
 from .sdf import (
     FactorSelectionResult,
@@ -52,13 +52,15 @@ from .sdf import (
     weighted_chi2_sf,
 )
 from .selection import FengGiglioXiuResult, HarveyLiuResult, feng_giglio_xiu, harvey_liu
-from .sharpe import SharpeResult, sharpe_ratio, sharpe_test
+from .sharpe import DeflatedSharpeResult, SharpeResult, deflated_sharpe, sharpe_ratio, sharpe_test
+from .sorts import CharacteristicPremiaResult, characteristic_premia, monotonicity_test, sort_portfolios
 from .spanning import (
     AlphaResult,
     PowerEnhancementResult,
     alphas,
     fan_liao_yao,
     grs,
+    grs_power,
     huberman_kandel,
     kan_zhou_f1,
     kan_zhou_f2,
@@ -93,7 +95,9 @@ __all__ = [
     "AlphaResult",
     "BayesAlphaResult",
     "BryzgalovaHuangJulliardResult",
+    "CharacteristicPremiaResult",
     "DataCheckResult",
+    "DeflatedSharpeResult",
     "Evaluation",
     "FactorSelectionResult",
     "FengGiglioXiuResult",
@@ -110,6 +114,7 @@ __all__ = [
     "PremiaIntervalResult",
     "Recommendation",
     "ResidualFactorResult",
+    "RomanoWolfResult",
     "SDFResult",
     "SharpeResult",
     "SupervisedPCAResult",
@@ -124,9 +129,11 @@ __all__ = [
     "beta_test",
     "bryzgalova_huang_julliard",
     "characteristic_portfolios",
+    "characteristic_premia",
     "check_data",
     "compare_models",
     "csrt",
+    "deflated_sharpe",
     "evaluate",
     "fama_macbeth",
     "fan_liao_yao",
@@ -134,6 +141,7 @@ __all__ = [
     "four_split",
     "giglio_xiu",
     "grs",
+    "grs_power",
     "harvey_liu",
     "hj_distance",
     "hj_distance_test",
@@ -145,6 +153,7 @@ __all__ = [
     "kozak_nagel_santosh",
     "leave_out",
     "model_confidence_set",
+    "monotonicity_test",
     "omitted_factor_check",
     "out_of_sample",
     "pesaran_cd",
@@ -155,12 +164,14 @@ __all__ = [
     "rank_test",
     "read_returns",
     "residual_factor_check",
+    "romano_wolf",
     "rsquared_test",
     "rsquared_value_test",
     "sdf_gmm",
     "sharpe_model_test",
     "sharpe_ratio",
     "sharpe_test",
+    "sort_portfolios",
     "step_down",
     "supervised_pca",
     "tests_frame",

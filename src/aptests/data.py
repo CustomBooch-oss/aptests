@@ -546,6 +546,40 @@ def _long_values(x: Any, name: str) -> Array:
         return _floats(x)
 
 
+def _stock_frames(
+    pd: Any, returns: Any, characteristics: Any, date: str, asset: str, label: str
+) -> tuple[Array, Array, Any, Any, list[str]]:
+    """Long frames of returns and characteristics as arrays, periods x stocks (x characteristics), with
+    their dates, stocks and names of the characteristics. ``label`` is the caller's word for the second."""
+    if not (hasattr(returns, "columns") and hasattr(characteristics, "columns")):
+        raise TypeError(f"give returns and {label} both as long frames or both as arrays")
+    r = _wide(pd, returns, "returns", date, asset)
+    c = _wide(pd, characteristics, label, date, asset)
+    values = r.columns.get_level_values(0).unique()
+    if len(values) != 1:
+        raise ValueError(f"returns must have one column besides {date} and {asset}, got {len(values)}")
+    names = [str(n) for n in c.columns.get_level_values(0).unique()]
+    if not names:
+        raise ValueError(f"{label} has no column besides {date} and {asset}")
+    try:
+        dates = r.index.union(c.index).sort_values()
+    except TypeError:
+        raise TypeError(
+            f"the {date} columns of returns and {label} are of different types: give dates"
+        ) from None
+    # characteristics after the last return, or before the last date ahead of the first, price nothing
+    dates = dates[dates <= r.index.max()]
+    early = dates[dates < r.index.min()]
+    dates = dates[dates >= early[-1]] if len(early) else dates
+    given, known = (x.columns.get_level_values(1).unique() for x in (r, c))
+    if not given.isin(known).any():
+        raise ValueError(f"returns and {label} share no {asset}, such as {given[0]!r} and {known[0]!r}")
+    stocks = given.union(known)
+    r = r[values[0]].reindex(index=dates, columns=stocks)
+    cube = np.stack([_long_values(c[n].reindex(index=dates, columns=stocks), n) for n in names], axis=-1)
+    return _long_values(r, "returns"), cube, dates, stocks, names
+
+
 def characteristic_portfolios(
     returns: Any, characteristics: Any, *, date: str = "date", asset: str = "asset"
 ) -> Any:
@@ -575,36 +609,8 @@ def characteristic_portfolios(
     """
     if hasattr(returns, "columns") or hasattr(characteristics, "columns"):
         pd = pandas_module("characteristic_portfolios with frames")
-        if not (hasattr(returns, "columns") and hasattr(characteristics, "columns")):
-            raise TypeError("give returns and characteristics both as long frames or both as arrays")
-        r = _wide(pd, returns, "returns", date, asset)
-        c = _wide(pd, characteristics, "characteristics", date, asset)
-        values = r.columns.get_level_values(0).unique()
-        if len(values) != 1:
-            raise ValueError(f"returns must have one column besides {date} and {asset}, got {len(values)}")
-        names = [str(n) for n in c.columns.get_level_values(0).unique()]
-        if not names:
-            raise ValueError("characteristics has no column besides date and asset")
-        try:
-            dates = r.index.union(c.index).sort_values()
-        except TypeError:
-            raise TypeError(
-                f"the {date} columns of returns and characteristics are of different types: give dates"
-            ) from None
-        # characteristics after the last return, or before the last date ahead of the first, price nothing
-        dates = dates[dates <= r.index.max()]
-        early = dates[dates < r.index.min()]
-        dates = dates[dates >= early[-1]] if len(early) else dates
-        given, known = (x.columns.get_level_values(1).unique() for x in (r, c))
-        if not given.isin(known).any():
-            raise ValueError(
-                f"returns and characteristics share no {asset}, such as {given[0]!r} and {known[0]!r}"
-            )
-        stocks = given.union(known)
-        r = r[values[0]].reindex(index=dates, columns=stocks)
-        cube = np.stack([_long_values(c[n].reindex(index=dates, columns=stocks), n) for n in names], axis=-1)
-        out = characteristic_portfolios(_long_values(r, "returns"), cube)
-        return pd.DataFrame(out, index=dates[1:], columns=names)
+        r, cube, dates, _, names = _stock_frames(pd, returns, characteristics, date, asset, "characteristics")
+        return pd.DataFrame(characteristic_portfolios(r, cube), index=dates[1:], columns=names)
     r, c = as_numbers(returns, "returns"), as_numbers(characteristics, "characteristics")
     if r.ndim != 2 or c.ndim != 3 or c.shape[:2] != r.shape:
         raise ValueError(

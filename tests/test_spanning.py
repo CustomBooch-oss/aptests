@@ -425,3 +425,28 @@ def test_tables_refuse_two_assets_of_the_same_name() -> None:
     for table in (apt.alphas(r, f).to_frame, apt.fama_macbeth(r, f).asset_frame):
         with pytest.raises(ValueError, match="test_assets has more than one 'Lo'"):
             table()
+
+
+def test_grs_power_equals_the_rejection_rate_in_samples_with_the_same_noncentrality() -> None:
+    """Factors with a fixed sample Sharpe ratio, so that the noncentral F is exact."""
+    rng = np.random.default_rng(12)
+    t, n = 60, 5
+    f = rng.standard_normal((t, 1))
+    f = 0.04 * ((f - f.mean()) / f.std() + 0.1)
+    alpha = 0.02 * 0.18 * np.ones(n)  # alpha' Sigma^-1 alpha = 5 * 0.18^2
+    p = [apt.grs(alpha + f + 0.02 * rng.standard_normal((t, n)), f).pvalue for _ in range(4000)]
+    expected = apt.grs_power(t, n, 1, np.sqrt(0.01 + n * 0.18**2), factor_sharpe_ratio=0.1)
+    assert np.mean(np.array(p) < 0.05) == pytest.approx(float(expected), abs=0.025)
+
+
+def test_grs_power_rises_with_the_sample_and_is_the_level_under_the_null() -> None:
+    power = apt.grs_power([60, 120, 240, 600], 10, 3, 0.3, factor_sharpe_ratio=0.1)
+    assert (np.diff(power) > 0).all() and power.shape == (4,)
+    assert apt.grs_power(120, 10, 3, 0.1, factor_sharpe_ratio=0.1) == pytest.approx(0.05)
+    assert apt.grs_power(120, 10, 3, 0.1 + 1e-9, factor_sharpe_ratio=0.1) == pytest.approx(0.05, abs=1e-6)
+    with pytest.raises(ValueError, match="at least factor_sharpe_ratio"):
+        apt.grs_power(120, 10, 3, 0.1, factor_sharpe_ratio=0.2)
+    with pytest.raises(ValueError, match="T - N - K >= 1"):
+        apt.grs_power(12, 10, 3, 0.1)
+    with pytest.raises(ValueError, match="broadcast"):
+        apt.grs_power([60, 120], [1, 2, 3], 3, 0.1)

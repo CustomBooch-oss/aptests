@@ -230,6 +230,7 @@ def test_check_data_tries_every_function_that_needs_only_test_assets_and_factors
         "kan_zhou_f2",
         "leave_out",  # as fama_macbeth, but one regression per test asset
         "premia_interval",  # one factor only
+        "romano_wolf",  # a bootstrap of the alphas, which alphas tries
     }
 
 

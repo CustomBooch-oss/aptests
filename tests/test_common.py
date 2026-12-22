@@ -187,6 +187,9 @@ def _all_results() -> list:
         apt.fama_macbeth(r, f),
         apt.leave_out(r, f),
         apt.harvey_liu(r, f, bootstrap=99, rng=0),
+        apt.romano_wolf(r, f, bootstrap=99, rng=0),
+        apt.deflated_sharpe(f, 10),
+        apt.characteristic_premia(r, r[:, :, None] ** 2),
         apt.feng_giglio_xiu(r, f[:, :1], f[:, 1:], repeats=1, rng=0),
     ]
     results = {n for n in apt.__all__ if n.endswith("Result") or n == "Evaluation"} - {"TestResult"}

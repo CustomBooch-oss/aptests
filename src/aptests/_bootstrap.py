@@ -113,6 +113,13 @@ def block_indices(t: int, draws: int, lags: Lags, rng: np.random.Generator, need
     return out
 
 
+DEGENERATE = (
+    "a bootstrap resample of the periods left the data degenerate (collinear factors or a singular "
+    "matrix: is a factor or test asset non-zero in only a few periods?); use more periods or leave "
+    "out the bootstrap"
+)
+
+
 def resample(rows: np.ndarray, estimate: Callable[[np.ndarray], Any]) -> Array:
     """``estimate(ix)`` for each resample of the periods in ``rows``, as an array. A resample that leaves
     the data degenerate raises one ValueError rather than the estimator's own error, which would
@@ -120,11 +127,7 @@ def resample(rows: np.ndarray, estimate: Callable[[np.ndarray], Any]) -> Array:
     try:
         return np.array([estimate(ix) for ix in rows])
     except (np.linalg.LinAlgError, ValueError) as err:
-        raise ValueError(
-            "a bootstrap resample of the periods left the data degenerate (collinear factors or a singular "
-            "matrix: is a factor or test asset non-zero in only a few periods?); use more periods or leave "
-            "out the bootstrap"
-        ) from err
+        raise ValueError(DEGENERATE) from err
 
 
 def pvalue(stat: float, draws: Array) -> float:
