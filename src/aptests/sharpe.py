@@ -114,12 +114,12 @@ def sharpe_ratio(
 ) -> SharpeResult:
     r"""Sharpe ratio of each column of ``returns``, with a robust confidence interval.
 
-    ``returns`` should be excess returns. The Sharpe ratio \(\hat\mu / \hat\sigma\) is per period
-    (multiply by \(\sqrt{12}\) for monthly data to annualise, if the returns are not autocorrelated).
-    Its standard error comes from the delta method applied to the mean and the second moment, with a
-    Newey-West covariance with ``lags`` (Lo 2002). It is valid for non-normal and, with ``lags``,
-    autocorrelated returns. For i.i.d. normal returns it is close to
-    \(\sqrt{(1 + \widehat{SR}^2/2)/T}\).
+    ``returns`` should be excess returns. The Sharpe ratio \(\hat\mu / \hat\sigma\), with
+    \(\hat\sigma^2\) the mean squared deviation (divisor T, not T - 1), is per period (multiply by
+    \(\sqrt{12}\) for monthly data to annualise, if the returns are not autocorrelated). Its standard
+    error comes from the delta method applied to the mean and the second moment, with a Newey-West
+    covariance with ``lags`` (Lo 2002). It is valid for non-normal and, with ``lags``, autocorrelated
+    returns. For i.i.d. normal returns it is close to \(\sqrt{(1 + \widehat{SR}^2/2)/T}\).
 
     With ``dropna``, each column's missing values are dropped separately.
     """

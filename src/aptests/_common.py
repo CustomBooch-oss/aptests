@@ -245,6 +245,15 @@ def _columns(source: object, n: int, which: Iterable[int]) -> list[str]:
 
 # Kenneth French's files code a missing return as -99.99 or -999; neither is a possible return.
 MISSING_CODES = (-99.99, -999.0)
+# Codes of other sources, none of them a return in any unit: runs of nines below -100%.
+_LOW_CODES = (*MISSING_CODES, -999.9, -999.99, -9999.0, -9999.99, -99999.0, -999999.0)
+# The same in a column of decimals, where +/-99 cannot be a return either: CRSP's -44 to -99 among them.
+_DECIMAL_CODES = (
+    *_LOW_CODES,
+    *(c / 100 for c in _LOW_CODES),
+    *(-44.0, -55.0, -66.0, -77.0, -88.0, -99.0, -99.9),
+    *(99.0, 99.9, 99.99, 999.0, 999.99, 9999.0, 99999.0, 999999.0),
+)
 DATE_RANGES = ((1800, 2200), (180001, 220012), (18000101, 22001231))
 ASSET_NAMES = ("test_assets", "returns", "returns1", "returns2", "benchmarks")
 _GROSS_OK: ContextVar[bool] = ContextVar("aptests_gross_ok", default=False)
@@ -285,12 +294,18 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
             good = (cnt >= 23) & (denom > 0)
             rho[good] = (da * db).sum(axis=0)[good] / denom[good]
     decimals = med_abs <= 0.2
-    low = np.flatnonzero(lo <= -0.99)  # every code, a hundredth of one included, is at most -0.9999
+    low = np.flatnonzero((lo <= -0.99) | ((hi >= 98.0) & decimals))  # no code lies between
     if len(low):
         part = v[:, low]
         hit = np.zeros(part.shape, dtype=bool)
-        for c in MISSING_CODES:
-            hit |= (np.abs(part - c) <= -1e-9 * c) | ((np.abs(part - c / 100) <= -1e-11 * c) & decimals[low])
+        for c in _DECIMAL_CODES:
+            # a count that is mostly zero can reach 99
+            can = (
+                np.ones(len(low), dtype=bool)
+                if c in _LOW_CODES
+                else decimals[low] & ((c < 0) | (med_abs[low] > 0))
+            )
+            hit |= (np.abs(part - c) <= 1e-9 * abs(c)) & can
         kinds["coded"] = [int(cols[j]) for j in low[hit.any(axis=0)]]
     rest = np.flatnonzero((lo < hi) & (~decimals | (rho > 0.95)))  # decimal returns need no more checks
     med = np.full(len(lo), np.nan)
@@ -319,8 +334,9 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
 
 
 _REFUSED = {
-    "coded": "has the value -99.99 or -999 (or a hundredth of it), Kenneth French's code for a missing "
-    "return; make those values NaN (aptests.read_returns does) and pass dropna=True",
+    "coded": "has a value such as -99.99, -999 or -99 (or a hundredth of it), a code for a missing "
+    "return; make those values NaN and pass dropna=True (aptests.read_returns does for Kenneth "
+    "French's -99.99 and -999)",
     "dates": "looks like dates, not returns; leave it out or make it the index",
     "rows": "looks like row numbers (whole numbers in equal steps), not returns; leave it out",
     "prices": "looks like prices or index levels, not returns; use their percentage changes",

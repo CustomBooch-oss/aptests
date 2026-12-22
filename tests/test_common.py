@@ -364,7 +364,7 @@ def _model(t: int = 240, n: int = 12) -> tuple[np.ndarray, np.ndarray]:
         ),
         (
             lambda r, f: (np.where(np.arange(len(r))[:, None] == 5, -99.99, 100 * r), 100 * f),
-            "-99.99 or -999",
+            "a code for a missing return",
         ),
         (lambda r, f: (r, 1 + f), "factors column 0 looks like gross returns.*minus its mean"),
         (lambda r, f: (np.vstack([r, r]), np.vstack([f, f])), "periods 1 and 241 have the same values"),
@@ -438,3 +438,27 @@ def test_automatic_lags_are_the_same_for_returns_in_percent(lags) -> None:
             for x in (f, one)
         )
         np.testing.assert_allclose([x.pvalue for x in a], [x.pvalue for x in b], rtol=1e-6)
+
+
+@pytest.mark.parametrize("code", [-9999, -999, -99.99, -99, -99.9, -88, -66, 99, 999, 9999, -0.9999, -9.99])
+def test_codes_for_missing_values_are_refused_in_decimals(code):
+    """One -9999 left in the data moved a t-statistic from 1.0 to -6.5 without a word."""
+    rng = np.random.default_rng(3)
+    f = rng.normal(0.006, 0.045, (240, 2))
+    r = f @ rng.uniform(0.3, 1.2, (2, 5)) + 0.02 * rng.normal(size=(240, 5))
+    r[17, 4] = code
+    with pytest.raises(ValueError, match="column 4 has a value such as"):
+        apt.fama_macbeth(r, f)
+
+
+def test_values_that_only_look_like_codes_are_taken():
+    """A stock can lose 99%, and in percent -99 is that; a count that is mostly zero can reach 99."""
+    rng = np.random.default_rng(3)
+    f = rng.normal(0.6, 4.5, (240, 2))
+    r = f @ rng.uniform(0.3, 1.2, (2, 5)) + 2 * rng.normal(size=(240, 5))
+    r[17, 4] = -99.0
+    assert np.isfinite(apt.fama_macbeth(r, f).risk_premia).all()
+    assert any("column 4 has a value such as -99" in issue for issue in apt.check_data(r, f).issues)
+    count = np.where(rng.random(240) < 0.2, rng.integers(1, 90, 240), 0.0)
+    count[5] = 99.0
+    assert np.isfinite(apt.alphas(r, np.column_stack([f, count])).alphas).all()

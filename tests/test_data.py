@@ -304,7 +304,7 @@ def test_check_data_tells_missing_codes_dates_and_prices_from_returns_in_percent
     def about(words: str) -> str:
         return next(i for i in text if words in i)
 
-    assert "b" in about("codes for a missing return") and "c" in about("codes for a missing return")
+    assert "b" in about("codes for missing returns") and "c" in about("codes for missing returns")
     assert "d" in about("index levels")
     assert "e" in about("dates, not returns")
     assert "b" in about("percent, not decimals")
@@ -497,7 +497,7 @@ def test_characteristic_portfolios_refuse_unmatched_assets_and_missing_codes_and
         apt.characteristic_portfolios(_long(r, days, "ret", [str(i) for i in range(12)]), size)
     coded = r.copy()
     coded[3, 2] = -99.99
-    with pytest.raises(ValueError, match="codes for a missing value"):
+    with pytest.raises(ValueError, match=r"stock 2 .* hold a code for a missing value"):
         apt.characteristic_portfolios(_long(coded, days, "ret"), size)
     gaps = _long(r, days, "ret").drop(index=[30, 31])
     expected = apt.characteristic_portfolios(gaps, size)

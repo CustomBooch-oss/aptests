@@ -208,3 +208,15 @@ def test_the_header_names_every_factor_whatever_its_name() -> None:
     f = pd.DataFrame(0.005 + 0.04 * rng.standard_normal((120, 2)), columns=["const", "Mkt"])
     r = f.to_numpy() @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((120, 6))
     assert "2 factors: const, Mkt" in apt.evaluate(r, f).summary()
+
+
+def test_evaluate_refuses_a_rate_in_percent_and_counts():
+    rng = np.random.default_rng(4)
+    f = rng.normal(0.006, 0.045, (240, 1))
+    r = f @ np.ones((1, 4)) + 0.02 * rng.normal(size=(240, 4))
+    rate = np.linspace(0.01, 0.45, 240)  # a typical rate of 0.23% a month, but also of 0.05% with this max
+    for rf in (rate, rate**3 * 4):
+        with pytest.raises(ValueError, match=r"risk_free .* in percent"):
+            apt.evaluate(r, f, risk_free=rf)
+    with pytest.raises(ValueError, match="column 3 looks like returns in percent"):
+        apt.evaluate(np.column_stack([r[:, :3], rng.integers(3, 60, 240)]), f)

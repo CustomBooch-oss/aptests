@@ -406,6 +406,10 @@ def compare_models(
     The table describes the models; it does not test which is better. A larger model has the higher
     Sharpe ratio and R-squared in any sample. To test a difference use ``sharpe_model_test``,
     ``rsquared_test`` or ``hj_distance_test`` on two models.
+
+    The alphas, GRS and Sharpe ratios judge a model of traded factors (excess returns) only: with a
+    factor that is not a return, such as consumption growth, the model does not imply zero intercepts,
+    so compare such models by ``fama_macbeth`` and ``hj_distance``.
     """
     if not isinstance(models, Mapping):
         raise TypeError("models must map a name to the factors of each model, as in {'CAPM': market}")

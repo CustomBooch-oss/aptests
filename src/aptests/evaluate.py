@@ -387,8 +387,10 @@ def _refuse_percent(x: Array, name: str, source: object = None) -> None:
     for c, label in zip(x.T, _columns(source, x.shape[1], range(x.shape[1])), strict=True):
         c = c[np.isfinite(c)]
         size = float(np.median(np.abs(c))) if c.size else 0.0
-        # annual returns of stocks in decimals can be as large, but no return in decimals is below -1
-        if size > 0.2 and (name == "risk_free" or c.min() < -1.5):
+        # annual returns of stocks in decimals can be as large, but no return in decimals is below -1 or
+        # typically above 1, and no risk-free rate reaches 0.3 (in percent a month it did in most decades)
+        rate = name == "risk_free"
+        if (size > 0.2 and (rate or c.min() < -1.5 or size > 1.0)) or (rate and c.max() > 0.3):
             raise ValueError(
                 f"{name} column {label} looks like returns in percent (a typical value of {size:.2g}); "
                 "evaluate needs decimals, as it reports alphas in percent and adds 1 for gross returns: "

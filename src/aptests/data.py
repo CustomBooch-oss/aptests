@@ -615,8 +615,11 @@ def characteristic_portfolios(
         raise ValueError("characteristic portfolios need at least two periods")
     if np.isinf(r).any() or np.isinf(c).any():
         raise ValueError("returns and characteristics must be finite numbers or NaN")
-    if np.isin(r, MISSING_CODES).any():
-        raise ValueError("returns hold -99.99 or -999, codes for a missing value: replace them with NaN")
+    if coded := column_kinds(r)["coded"]:
+        raise ValueError(
+            f"returns of stock {coded[0]} (counted from 0) hold a code for a missing value, such as -99.99, "
+            "-999 or -99: replace it with NaN"
+        )
     held = np.isfinite(r[1:])
     empty = np.flatnonzero(~held.any(axis=1))
     if empty.size:
@@ -737,7 +740,7 @@ def _unit_issues(x: Array, name: str, source: Any) -> list[str]:
     for cols, what in [
         (
             coded,
-            "data with -99.99 or -999 (perhaps divided by 100), codes for a missing return; make them NaN",
+            "data with codes for missing returns, such as -99.99, -999 or -99 or a hundredth; make them NaN",
         ),
         (dates, "dates, not returns; leave them out or put them in the index"),
         (rows, "row numbers (whole numbers in equal steps), not returns; leave them out"),
@@ -755,6 +758,14 @@ def _unit_issues(x: Array, name: str, source: Any) -> list[str]:
                 )
             )
             out.append(f"{name}: {label} like {what}")
+    # in percent a stock can lose 99%, so that value is refused in decimals only
+    odd = np.isin(x, (-99.9, -99.0, -88.0, -77.0, -66.0, 9999.0, 99999.0)).any(axis=0)
+    seen = kinds["coded"] + kinds["dates"] + kinds["rows"]
+    if cols := [int(j) for j in np.flatnonzero(odd) if j not in seen]:
+        out.append(
+            f"{name}: column{'s' * (len(cols) > 1)} {_listed(_columns(source, x.shape[1], cols))} "
+            f"{'have' if len(cols) > 1 else 'has'} a value such as -99, a code for missing data in many files"
+        )
     return out
 
 
