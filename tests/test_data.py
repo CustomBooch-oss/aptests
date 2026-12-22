@@ -705,6 +705,14 @@ def test_a_file_without_a_header_is_refused_in_unusual_date_styles_too(tmp_path:
         apt.read_returns(path)
 
 
+def test_a_month_written_1_alone_is_refused_and_read_as_october_beside_two_digit_months() -> None:
+    for dates in (["2000.1"], ["2000.1", "2001.1", "2002.1"]):
+        with pytest.raises(ValueError, match="can be January or October"):
+            data._dates(pd, pd.Index(dates), "r.csv")
+    for dates in (["2000.09", "2000.1"], ["2000.1", "2000.11"]):
+        assert 10 in data._dates(pd, pd.Index(dates), "r.csv").month
+
+
 def test_january_beside_october_in_text_dates_is_read() -> None:
     text = [f"{2000 + m // 12}.{m % 12 + 1}" for m in range(24)]
     frame = pd.DataFrame({"x": np.arange(24.0)}, index=text)
@@ -832,7 +840,7 @@ def test_a_second_line_of_names_or_notes_with_commas_are_refused_not_guessed(tmp
             apt.read_returns(path)
 
 
-@pytest.mark.parametrize("last", ["200004", "2.5", "-0.5", "NA,-0.638,1.2", "200004,1.5,2,3"])
+@pytest.mark.parametrize("last", ["200004", "20", "2.5", "-0.5", "NA,-0.638,1.2", "200004,1.5,2,3"])
 def test_a_broken_last_row_is_refused_not_dropped(tmp_path: Path, last: str) -> None:
     path = tmp_path / "r.csv"
     path.write_text(f"date,a\n200001,1.5\n200002,2.5\n200003,3.5\n{last}\n")
@@ -842,7 +850,15 @@ def test_a_broken_last_row_is_refused_not_dropped(tmp_path: Path, last: str) -> 
 
 @pytest.mark.parametrize(
     "dates",
-    [["20150709", "31.12.2015"], ["31/12/2015", "2015-07-09"], ["May 2015", "2015-07-09", "12/31/2015"]],
+    [
+        ["20150709", "31.12.2015"],
+        ["31/12/2015", "2015-07-09"],
+        ["May 2015", "2015-07-09", "12/31/2015"],
+        ["200901", "200902", "2010-07-31"],
+        ["2009-01-31", "200902"],
+        ["200901", "20090228"],
+        ["200901", "Feb 2009"],
+    ],
 )
 def test_dates_written_in_several_ways_are_refused_not_swapped(dates: list[str]) -> None:
     with pytest.raises(ValueError, match="written in several ways"):
@@ -855,3 +871,43 @@ def test_thinly_traded_assets_that_agree_by_chance_are_not_a_repeat() -> None:
     f = rng.normal(0, 0.01, (1500, 1)).round(3)
     r[900], f[900] = r[100], f[100]
     assert apt.alphas(r, f).nobs == 1500
+
+
+@pytest.mark.parametrize("style", ["%d-%b-%Y", "%b %Y", "%d%b%Y", "%B %d %Y", "%d.%m.%Y"])
+def test_a_last_line_cut_within_its_date_is_refused_and_a_footnote_is_not(tmp_path: Path, style: str) -> None:
+    dates = pd.date_range("2000-01-31", periods=9, freq=MONTHS.freq).strftime(style)
+    rows = [f"{d},{x}" for d, x in zip(dates, np.arange(9) / 100, strict=True)]
+    path = tmp_path / "r.csv"
+    for length in range(1, len(dates[-1])):
+        path.write_text("\n".join(["date,a", *rows[:-1], dates[-1][:length]]))
+        with pytest.raises(ValueError):
+            apt.read_returns(path)
+    path.write_text("\n".join(["date,a", *rows, "", "Source: a database"]))
+    assert len(apt.read_returns(path)) == 9
+
+
+def test_abbreviated_months_with_and_without_a_point_are_one_style() -> None:
+    dates = data._dates(pd, pd.Index(["Apr. 2000", "May 2000", "Jun. 2000"]), "r.csv")
+    assert dates.month.tolist() == [4, 5, 6]
+
+
+def test_two_notes_with_as_many_commas_are_not_the_table(tmp_path: Path) -> None:
+    path = tmp_path / "F-F_Research_Data_Factors_daily.csv"  # the notes of his daily factors in 2026
+    path.write_text(
+        "This file was created by using the 202610 CRSP database.\n"
+        "The Tbill return is the simple daily rate that, over the number of trading days\n"
+        "compounds to 1-month TBill rate. The 1-month TBill rate data are from Ibbotson, then ICE BofA.\n\n"
+        ",Mkt-RF,SMB,HML,RF\n19260701,    0.09,   -0.23,   -0.28,    0.01\n"
+        "19260702,    0.45,   -0.34,   -0.03,    0.01\n\nCopyright 2026 Eugene F. Fama\n"
+    )
+    res = apt.read_returns(path, percent=True)
+    assert res.shape == (2, 4) and list(res) == ["Mkt-RF", "SMB", "HML", "RF"]
+
+
+def test_a_table_whose_first_date_is_blank_is_not_skipped_for_the_next_one(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text(
+        ",A,B\n,0.01,0.02\n200002,0.01,0.02\n\nAnnual\n,A,B,C\n2000,0.1,0.2,0.3\n2001,0.1,0.2,0.3\n"
+    )
+    with pytest.raises(ValueError):
+        apt.read_returns(path)

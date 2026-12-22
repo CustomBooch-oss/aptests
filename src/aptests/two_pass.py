@@ -745,7 +745,8 @@ def rsquared_value_test(
     (\(\gamma_1 = 0\)). \(T\hat R^2\) converges to \(\sum_i \xi_i \chi^2_{1,i}\), where \(\xi_i\)
     are the eigenvalues of \(H_{22}^{-1} \hat V_{22} / \hat Q_0\); \(H_{22}\) is the factor block of
     \((X'X)^{-1}\) and \(\hat V_{22}\) the misspecification-robust asymptotic covariance of
-    \(\hat\gamma_1\), estimated without imposing the null.
+    \(\hat\gamma_1\), at the estimated \(\hat\gamma_1\) except in the term for the estimated betas, which is
+    zero under the null.
 
     Both are robust to heteroskedasticity and, with ``lags``, autocorrelation; the p-values come
     from ``weighted_chi2_sf``.

@@ -17,6 +17,7 @@ import io
 import json
 import os
 import sys
+import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -33,6 +34,14 @@ FILES = {
     "p25": "25_Portfolios_5x5_CSV.zip",
     "ind17": "17_Industry_Portfolios_CSV.zip",
 }
+READ_ONLY = (  # only to check that read_returns reads them
+    "F-F_Research_Data_Factors_daily_CSV.zip",
+    "F-F_Research_Data_Factors_weekly_CSV.zip",
+    "F-F_ST_Reversal_Factor_CSV.zip",
+    "10_Portfolios_Prior_12_2_CSV.zip",
+    "Portfolios_Formed_on_ME_CSV.zip",
+    "Emerging_5_Factors_CSV.zip",
+)
 START, END = 196307, 202312
 RESULTS = Path(__file__).parents[1] / "tests" / "data" / "real_data_results.json"
 
@@ -261,6 +270,33 @@ def compare(new: dict[str, float], stored: dict[str, float], rtol: float, atol: 
     return bad
 
 
+def reader_errors() -> list[str]:
+    """French's files as downloaded today, read by ``read_returns``: the ones that are refused or differ from
+    the first table of the file, found here by its rows alone."""
+    bad = []
+    for name in (*FILES.values(), *READ_ONLY):
+        raw = zipfile.ZipFile(io.BytesIO(_download(name)))
+        content = raw.read(raw.namelist()[0])
+        lines = [[c.strip() for c in x.split(",")] for x in content.decode("latin-1").splitlines()]
+        start = next(i for i, x in enumerate(lines) if len(x) > 1 and not x[0] and lines[i + 1][0].isdigit())
+        rows = []
+        for x in lines[start + 1 :]:
+            if not (x[0].isdigit() and len(x[0]) == len(lines[start + 1][0])):
+                break
+            rows.append([float(c) if c not in ("-99.99", "-999") else np.nan for c in x[1:] if c])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "french.csv"
+            path.write_bytes(content)
+            try:
+                got = apt.read_returns(path).to_numpy()
+            except ValueError as error:
+                bad.append(f"{name}: {error}")
+                continue
+        if got.shape != np.shape(rows) or not np.allclose(got, rows, equal_nan=True):
+            bad.append(f"{name}: read {got.shape} for {np.shape(rows)}, or other values")
+    return bad
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--write", action="store_true")
@@ -290,6 +326,9 @@ def main() -> int:
     rtol, atol = (1e-9, 1e-12) if same_data else (0.05, 1e-3)
     bad = compare(new, stored["results"], rtol, atol)
     print(f"{len(new)} results, data {'unchanged' if same_data else 'revised'}; {len(bad)} differ")
+    unread = reader_errors()
+    print(f"{len(FILES) + len(READ_ONLY)} files; read_returns fails on {len(unread)}")
+    bad += unread
     for line in bad[:50]:
         print("  ", line)
     return 1 if bad else 0

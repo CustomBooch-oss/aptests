@@ -62,15 +62,31 @@ __all__ = ["DataCheckResult", "align", "characteristic_portfolios", "check_data"
 
 # A field that is a date: 200001, 2000-01-31, 1/31/2000 00:00:00, Jan 2000, 31-Jan-2000 or 2000Q1
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+_MONTHS = [
+    *("january", "february", "march", "april", "may", "june", "july"),
+    *("august", "september", "october", "november", "december"),
+]
 _DATE_FIELD = re.compile(
     rf"\d[\d/.:TZ+ -]*|(?:\d{{1,2}}[ -]?)?{_MONTH}[ .-]*(?:\d{{1,2}},? )?\d{{2,4}}|\d{{4}}[ -]?Q[1-4]", re.I
 )
 
 
+def _shape(field: str) -> str:
+    """How a date is written: 0 for digits, their number if there is nothing else, and a for a name."""
+    if field.isdigit():
+        return f"{len(field)} digits"
+    return re.sub(r"[^\W\d_]+\.?", "a", re.sub(r"\d+", "0", field))
+
+
 def _dated(field: str, like: str) -> bool:
     """Whether a first field is a date: in a known form, or in the form of the row above it."""
-    shape, other = (re.sub("[A-Za-z]+", "a", re.sub(r"\d+", "0", x)) for x in (field, like))
-    return bool(_DATE_FIELD.fullmatch(field)) or ("0" in shape and shape == other)
+    return bool(_DATE_FIELD.fullmatch(field)) or ("0" in _shape(field) and _shape(field) == _shape(like))
+
+
+def _cut_short(field: str, like: str) -> bool:
+    """Whether a field could be the start of a date written like the one above it."""
+    name = field.isalpha() and not any(m.startswith(field.lower()) for m in _MONTHS)
+    return not name and _shape(like).startswith(_shape(field))
 
 
 def _first_table(lines: list[str], sep: str) -> list[str]:
@@ -85,16 +101,18 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
         if block and n == width:
             block.append(line)
             continue
+        # Two lines of notes can have as many commas as each other, but no date is as long as a sentence.
+        table = len(block) > 1 and len(_first_field(block[1], sep)[0]) <= 40
         # A dated row of another length is a broken row, not the start of another table.
         last = _first_field(block[-1], sep)[0] if block else ""
         numbers = re.search(rf"(?:^|{sep})\s*-?\d*\.\d", line)  # a row without its date
-        broken = _dated(first, last)
-        if (block and n > 1 and broken) or (len(block) > 1 and (numbers or broken)):
+        broken = _dated(first, last) or (n == 1 and i == len(lines) - 1 and _cut_short(first, last))
+        if (block and n > 1 and broken) or (table and (numbers or broken)):
             raise ValueError(
                 f"the row for {first} has {n} fields but the header has {width}; "
                 f"write a missing value as an empty field ({sep}{sep}) and quote text that holds a {sep!r}"
             )
-        if len(block) > 1:  # another table starts with its header, so a dated row here belongs to this one
+        if table:  # another table starts with its header, so a dated row here belongs to this one
             rest = (_first_field(x, sep) for x in lines[i + 1 :])
             after, m = next((x for x in rest if x[1] == width), ("", 0))
             years = [len(x) == 4 for x in (after, last)]
@@ -122,23 +140,26 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
         text = text.str.replace(r"\.0*$", "", regex=True)
     if text.str.fullmatch(r"\d{4}\.\d{1,2}").all():  # 2000.10 read as the number 2000.1
         clear = text.str.endswith(".10").any()  # beside 2000.10, 2000.1 is January
-        if not clear and text.str.fullmatch(r"\d{4}\.[2-9]").any() and text.str.endswith(".1").any():
+        one = text.str.endswith(".1").any()
+        october = text.str.fullmatch(r"\d{4}\.(?:0\d|1[12])").any()  # the other months have two digits
+        if one and not clear and (text.str.fullmatch(r"\d{4}\.[2-9]").any() or not october):
             raise ValueError(
                 f"{path}: 2000.1 can be January or October in the {where}; write 200001 or 200010"
             )
         text = text if clear else text.str.replace(r"\.1$", ".10", regex=True)
+    shapes = text.map(_shape)
+    if shapes.nunique() > 1:  # pandas would guess, date by date
+        other = text[int((shapes != shapes[0]).argmax())]
+        raise ValueError(
+            f"{path}: the dates in the {where} are written in several ways, such as {text[0]!r} and "
+            f"{other!r}; write them all as YYYY-MM-DD"
+        )
     formats = {r"\d{6}": "%Y%m", r"\d{8}": "%Y%m%d", r"\d{4}": "%Y"}
     fmt = next((f for pattern, f in formats.items() if text.str.fullmatch(pattern).all()), None)
     # day and month in either order, as 01/02/2000: a number above 12 in either place settles which
     parts = text.str.extract(r"^(\d{1,2})[-/. ](\d{1,2})[-/. ]\d{2,4}\b")
     numeric = fmt is None and bool(parts[0].notna().any())  # other rows count as 0/0
     first, second = (parts[i].fillna("0").astype(int) for i in (0, 1))
-    if numeric and parts[0].isna().any():  # pandas would read the others in that order too, as 2000-31-12
-        other = text[int((parts[0].isna() != parts[0].isna().iloc[0]).argmax())]
-        raise ValueError(
-            f"{path}: the dates in the {where} are written in several ways, such as {text[0]!r} and "
-            f"{other!r}; write them all as YYYY-MM-DD"
-        )
     dayfirst = numeric and bool((first > 12).any())
     monthfirst = numeric and bool((second > 12).any())
     ambiguous = numeric and not dayfirst and not monthfirst and bool((first != second).any())

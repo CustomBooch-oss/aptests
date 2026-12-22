@@ -115,7 +115,8 @@ def out_of_sample(
     In period \(t\) it is then judged on data it has not seen:
 
     - ``sharpe_ratios``: the Sharpe ratio of the tangency portfolio's returns \(\hat w' f_t\), as in
-      Kozak, Nagel and Santosh (2020) and Lettau and Pelger (2020);
+      Kozak, Nagel and Santosh (2020) and Lettau and Pelger (2020), with the sample variance over
+      \(n - 1\) for \(n\) periods (``sharpe_ratio`` divides by \(n\));
     - ``rms_alphas``: \(\sqrt{\tfrac1N\sum_i \bar\alpha_i^2}\), with \(\bar\alpha_i\) the mean of
       \(r_{it} - \hat\beta_i' f_t\) over the out-of-sample periods (Lettau and Pelger 2020);
     - ``total_rsquared``: \(1 - \sum_{i,t}(r_{it} - \hat\beta_i' f_t)^2 / \sum_{i,t} r_{it}^2\), and

@@ -258,6 +258,12 @@ def bryzgalova_huang_julliard(
     two-pass estimates, the posterior does not credit it with a large premium. The intercept's prior
     is flat (precision \(10^{-5}\)).
 
+    As in the authors' code, each draw of the mean and covariance is followed by one draw of every other
+    quantity, starting from the last ones. The probabilities can therefore differ from the posterior
+    probabilities averaged over the draws of the mean and covariance (0.15 against 0.26 for one factor in
+    an example with ``prior_inclusion=(1, 9)``, ``psi=20`` and T = 3,000); the two approach each other as T
+    grows.
+
     ``psi`` sets how much of the test assets' squared Sharpe ratio the prior expects the factors to
     explain; the result reports it as ``prior_sharpe``. The authors use ``psi`` from 1 to 10 and
     ``spike`` 0.001; ``prior_inclusion=(1, 1)`` gives each factor a prior probability of 1/2, and
