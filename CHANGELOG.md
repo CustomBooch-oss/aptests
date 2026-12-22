@@ -16,21 +16,19 @@ Added:
 Changed (`scripts/changes_in_2_0.py` prints the before-and-after figures quoted here and below, with either version installed):
 
 - `premia_test`, `premia_confidence_set` and `premia_interval`: `factor_means` defaults to `None`, which is `"estimated"` for `"grs_far"`, `"gls_lm"`, `"jgls"` and `"fm_lm"`, and `"fixed"` for `"jfm"` and `"clr"`, which have no correction. With a traded factor the old default over-rejected a true premium (GLS-LM and CLR 25% at the 5% level, validation page); the new one rejects 4.3% to 5.6%. Results of `"grs_far"`, `"gls_lm"` and `"fm_lm"` change unless `factor_means="fixed"` is passed, which gives the 1.x results; `"ar"`, `"jgls"`, `"jfm"` and `"clr"` are unchanged.
-- `fixed_b=True` draws the reference distribution from every eigenvalue of the Bartlett matrix, and is exact without lags (Hotelling's test). It kept the 200 largest and averaged the rest, which made joint tests with many restrictions, few lags and more than 200 periods reject too often: a mean test whose exact p-value is 0.05 got 0.036 with 25 restrictions and T = 300, and 0.0007 with 100. Fixed-b p-values with 200 periods or fewer, and of t-tests, change within simulation error. The first call with 100 restrictions takes some seconds
 - `feng_giglio_xiu`: the terms of the variance are centred at their mean, as in the paper's proof of Theorem 1 (Theorem 2 is printed without it). With `lags`, each lag added \(\hat\lambda_g\hat\lambda_g'\), so the standard error of a priced factor was too large: 1.86 against an actual spread of 1.38 with 12 lags and a loading of 8 (T = 480), now 1.29. The test of a zero loading is unaffected
 
-Fixed (besides every fix of 1.5.1 and 1.5.2, below):
+Fixed (besides every fix of 1.5.1, 1.5.2 and 1.5.3, below):
 
 - `evaluate` with `lags="auto"`, `"llsw"` or `choose=True` gives in its header the number of lags each test used, not just `auto`
 - `kozak_nagel_santosh(n_factors=...)` uses the LASSO path of 1.5.2 (see there)
 - `lags="auto"` no longer fails on 7 or fewer periods
 - `kozak_nagel_santosh` refuses folds of one period (it returned the smallest kappa with warnings)
 - `model_confidence_set` refuses negative lags and samples too short for its bootstrap; `out_of_sample` names the model and window whose factors are collinear within the window (a numpy error before), and its default window fits the widest model; true-or-false options of `out_of_sample` and `model_confidence_set` are checked
-- `csrt(robust=True)` and `rsquared_value_test(null="one")` with `lags="auto"` or `"andrews"` give the same result for every order of the test assets. The lags were chosen in an arbitrary basis of the portfolios orthogonal to the betas, so over 30 orders of the same 25 assets the lags ran from 0 to 12 and the p-value from 0.48 to 0.69
 - `traded_premia_test` gives a statistic of 0 (p = 1) where a factor's premium equals its mean by construction (GLS without an intercept and with the factor among the test assets); the p-value was made of rounding error and rejected 43% of the time
 - `four_split` and `fama_macbeth(unbalanced=True)` refuse a factor that is constant over a block or an asset's own periods at any level; at most levels other than 0 rounding error passed for variation and gave betas such as -4e14
 - `wald_test(fixed_b=True)` after `lags="andrews"` says that fixed-b needs a number of lags; `asset_frame()` refuses repeated factor names, of which it kept one; `residual_factor_check` refuses factors that fit the test assets exactly
-- `read_returns`, `align` and the command line refuse two-digit years, which pandas puts in the wrong century (63 in 2063) or reads as days; read `2000.10` as October (it became January, as the column is read as numbers); refuse a table interrupted by a comment or by a dated row with too many fields, a quoted date or a month's name, where they stopped reading without a word; match Polars dates with a time zone by local time instead of UTC; and refuse two rows in one month of otherwise monthly data, which made `align` match by day and drop months
+- `align` and the command line match Polars dates with a time zone by local time instead of UTC, and refuse two rows in one month of otherwise monthly data, which made them match by day and drop months
 - `characteristic_portfolios` with frames orders text dates (`02/2001`) by time instead of alphabetically, which paired returns with later characteristics, and so returns them as dates and refuses labels that are not dates (`t001`); refuses frames without a common asset, whose portfolios were all zero, and -99.99 and -999 among the returns; takes nullable columns and characteristics that start before the returns
 - `check_data` takes frames whose rows were filtered (their row numbers were read as dates); `aptests check` explains a file without factors instead of a traceback; `--factor-columns` takes a quoted name with a comma; a first header with a digit (`date1`) is read
 - `bryzgalova_huang_julliard` draws the covariance from the generator itself: scipy's inverse-Wishart draws differ between its versions, so the same `rng` gave other draws with another scipy. Results with a given `rng` change once. The result holds `spike`, `prior_inclusion` and `intercept`, and that of `feng_giglio_xiu` `folds` and `repeats`
@@ -47,6 +45,15 @@ Fixed (besides every fix of 1.5.1 and 1.5.2, below):
 - `evaluate`'s notes on which tests assume independent errors name only the tests in the table, and the HJ test's note gives that test's own rejection rates
 - `bryzgalova_huang_julliard` and `feng_giglio_xiu` take numpy numbers as options; `adjust_pvalues` raises a TypeError for text
 - `bryzgalova_huang_julliard` gives no warnings when an inclusion weight is drawn at 0 or 1 (a small `prior_inclusion`) and refuses a `prior_inclusion` that is not two finite positive numbers; `characteristic_portfolios` with frames ignores characteristics dated after the last return
+
+## 1.5.3 (2026-12-22)
+
+Fixed. All four gave wrong results without a word and are in earlier releases too:
+
+- `fixed_b=True` in joint tests (`grs`, `beta_test`, `premia_test`, the Wald tests): p-values were too small with many restrictions and more than 200 periods, because only the 200 largest eigenvalues of the reference distribution were drawn. A test whose exact p-value is 0.05 got 0.036 with 25 restrictions and T = 300, and 0.0007 with 100. They are now exact without lags (Hotelling's test) and use every eigenvalue with lags; with 200 periods or fewer nothing changes beyond simulation error, and t-tests change within it. The first call with 100 restrictions takes some seconds
+- `csrt(robust=True)` and `rsquared_value_test(null="one")` with `lags="auto"` or `"andrews"`: the result depended on the order of the test assets, as the lags were chosen in an arbitrary basis of the portfolios orthogonal to the betas. Over 30 orders of the same 25 assets the lags ran from 0 to 12 and the p-value from 0.48 to 0.69. Other values of `lags` are unaffected
+- `read_returns`, `align`, `check_data` and the command line refuse dates with two-digit years (`Jul-63`, `1/31/65`): pandas puts the year 63 in 2063 or reads it as a day, so months were dropped or put out of order. `2000.10` is read as October; it became January, as pandas reads the column as numbers
+- `read_returns` and the command line refuse a table interrupted by a dated row with too many fields, a quoted date or a month's name, or by comment lines: they stopped reading there and used the rows above
 
 ## 1.5.2 (2026-12-22)
 

@@ -1,4 +1,4 @@
-"""The before-and-after figures in the 2.0.0 section of CHANGELOG.md, for the aptests that is installed.
+"""The before-and-after figures in the 1.5.3 and 2.0.0 sections of CHANGELOG.md, for the installed aptests.
 
 It prints the 2.0 figures; in an environment with aptests==1.5.2, the old ones.
 """
