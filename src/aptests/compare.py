@@ -23,6 +23,7 @@ from ._common import (
     check_regressors,
     check_same_index,
     check_unique,
+    ols,
     paired,
     pandas_module,
     same_periods,
@@ -236,14 +237,12 @@ def sharpe_model_test(
     if larger:
         big, small = (f2, f1) if larger == 2 else (f1, f2)
         t = small.shape[0]
-        x = np.hstack([np.ones((t, 1)), small])
-        coef = np.linalg.lstsq(x, big[:, extra], rcond=None)[0]
-        eps = big[:, extra] - x @ coef
+        alpha, _, eps = ols(small, big[:, extra])
         fc = small - small.mean(axis=0)
         w = 1.0 - fc @ np.linalg.solve(fc.T @ fc / t, small.mean(axis=0))  # row 1 of (X'X/T)^-1 x_t
         h = eps * w[:, None]
         return _wald(
-            coef[0],
+            alpha,
             _long_run(h, lags) / t,
             "Nested Sharpe ratio test",
             "the extra factors have zero alpha: the models have the same maximum squared Sharpe ratio",

@@ -1059,3 +1059,19 @@ def test_a_quote_that_is_not_closed_does_not_take_in_the_rows_after_it(tmp_path:
         path.write_text("date,a\n" + rows)
         with pytest.raises(ValueError):
             apt.read_returns(path)
+
+
+@pytest.mark.parametrize("form", ["{y}Q{q}", "{y}q{q}", "{y}-Q{q}", "{q}Q{y}"])
+def test_quarters_are_read_in_every_form_that_names_them(form: str) -> None:
+    quarters = pd.Index([form.format(y=y, q=q) for y in range(2000, 2004) for q in (1, 2, 3, 4)])
+    dates = data._dates(pd, quarters, "r.csv")
+    assert dates.to_period("Q").equals(pd.period_range("2000Q1", periods=16, freq="Q"))
+
+
+def test_a_month_code_is_not_read_as_a_second() -> None:
+    with pytest.raises(ValueError, match="cannot read the dates"):
+        data._dates(pd, pd.Index(["M1 2000", "M2 2000", "M3 2000"]), "r.csv")
+    assert data._dates(pd, pd.Index(["2000-01-31 16:00", "2000-02-29 16:00"]), "r.csv").hour.tolist() == [
+        16,
+        16,
+    ]

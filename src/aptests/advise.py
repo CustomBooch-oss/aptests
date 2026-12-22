@@ -9,7 +9,17 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy import stats
 
-from ._common import Lags, Result, as_panel, check_assets, check_flag, check_regressors, column_names, paired
+from ._common import (
+    Lags,
+    Result,
+    as_panel,
+    check_assets,
+    check_flag,
+    check_regressors,
+    column_names,
+    ols,
+    paired,
+)
 
 __all__ = ["AdviceResult", "Recommendation", "advise"]
 
@@ -119,8 +129,7 @@ def advise(
     check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
     t, n, k = r.shape[0], r.shape[1], f.shape[1]
     dropped = as_panel(test_assets, "test_assets").shape[0] - t
-    x = np.column_stack([np.ones(t), f])
-    resid = r - x @ np.linalg.lstsq(x, r, rcond=None)[0]
+    resid = ols(f, r)[2]
     findings = [f"T = {t} periods, N = {n} test assets, K = {k} factors"]
     if dropped:
         findings.append(f"{dropped} periods with missing values dropped (dropna=True)")

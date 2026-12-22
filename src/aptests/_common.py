@@ -516,6 +516,25 @@ def _collinear_message(name: str, columns: list[int], n: int, source: object, re
     return f"{name} are collinear (or nearly): {rest} (columns involved: {which})"
 
 
+def ols(f: Array, r: Array) -> tuple[Array, Array, Array]:
+    """Intercepts (N), slopes (N x K) and residuals (T x N) of regressions of the columns of ``r`` on
+    ``[1, f]``, on centred factors: a mean that is large beside the variation would cost digits."""
+    mu, rbar = f.mean(axis=0), r.mean(axis=0)
+    coef, *_ = np.linalg.lstsq(f - mu, r - rbar, rcond=None)
+    b: Array = coef.T
+    return rbar - b @ mu, b, r - rbar - (f - mu) @ coef
+
+
+def refuse_level(f: Array, name: str, source: object = None) -> None:
+    """Refuse a column that hardly varies beside its size, for methods that cannot centre it."""
+    flat = np.flatnonzero(f.std(axis=0) <= 1e-5 * np.abs(f).max(axis=0))
+    for c in _columns(source, f.shape[1], flat):
+        raise ValueError(
+            f"{name} column {c} varies by less than a hundred thousandth of its size, too little to tell it "
+            "from the intercept: subtract its mean, or use its change or growth rate"
+        )
+
+
 def check_regressors(f: Array, name: str, source: object = None) -> None:
     """Raise if a column of ``f`` is constant or the columns are collinear (with the intercept).
     ``source``, here and below, is the panel the caller gave, for its column names."""
@@ -535,9 +554,7 @@ def check_assets(
 ) -> None:
     """Raise if a test asset is constant or exactly spanned by ``[1, f]`` or, with ``joint``, if the
     residuals of the test assets are collinear (a test asset is a combination of others and ``f``)."""
-    x = np.hstack([np.ones((r.shape[0], 1)), f])
-    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
-    e = r - x @ coef
+    e = ols(f, r)[2]
     n, sd_e = r.shape[1], e.std(axis=0)
     spanned = np.flatnonzero(sd_e <= 1e-8 * r.std(axis=0) + 1e-12 * np.abs(r).max(axis=0))
     for c in _columns(source, n, spanned):

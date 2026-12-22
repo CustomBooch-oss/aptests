@@ -140,6 +140,7 @@ class TwoPassResult(Estimates):
         model implies (``fitted``), their difference (``pricing_errors``) and ``beta_<factor>``."""
         fitted, k = self._fitted(), self.betas.shape[1]
         check_unique(self.names, "factors")
+        check_unique(self.asset_names, "test_assets")
         data = {
             "mean_returns": fitted + self.pricing_errors,
             "fitted": fitted,

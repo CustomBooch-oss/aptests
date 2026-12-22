@@ -28,6 +28,7 @@ from ._common import (
     column_names,
     paired,
     pandas_module,
+    refuse_level,
     same_periods,
     with_sample,
 )
@@ -231,6 +232,7 @@ def harvey_liu(
     if len(set(names)) < len(names):
         raise ValueError(f"the factors need distinct names to be told apart; got {', '.join(names)}")
     check_regressors(f, "factors", factors)
+    refuse_level(f, "factors", factors)
     base = [
         _position(b, names)
         for b in ([baseline] if isinstance(baseline, str | int | np.integer) else baseline)

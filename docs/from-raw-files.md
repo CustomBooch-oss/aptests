@@ -65,6 +65,10 @@ There are three ways to go on with a portfolio that starts late:
 assets = excess.drop(columns="P5")
 ```
 
+After `dropna=True` the periods on either side of a gap count as neighbours: Newey-West lags, blocks of a bootstrap and estimation windows run across it. With many gaps inside the sample and autocorrelated returns the standard errors change (by 7% in an example with every third month missing); missing months at the start or the end do no harm.
+
+Results carry the names of the columns as text, so join them to a frame with numbers as column names by `frame.columns.astype(str)`. Two assets with the same name are refused in tables of results.
+
 ## 4. Test
 
 Choose the lags first. Monthly returns have little autocorrelation, but residuals of portfolios can have some, and `lags="andrews"` [measures it](guide/fama-macbeth.md#choosing-the-lags).

@@ -429,3 +429,21 @@ def test_a_polars_lazyframe_is_refused_with_the_way_out() -> None:
     for call in (lambda: apt.grs(lazy, F), lambda: apt.check_data(lazy, F), lambda: apt.align(lazy, lazy)):
         with pytest.raises(TypeError, match="collect"):
             call()
+
+
+def test_a_factor_with_a_huge_level_is_exact_or_refused() -> None:
+    for level in (1e2, 1e4, 1e6, 1e8 / 2):
+        a, b = apt.alphas(R, F + level), apt.alphas(R, F)
+        np.testing.assert_allclose(a.rsquared, b.rsquared, rtol=1e-7)
+        np.testing.assert_allclose(a.alphas, b.alphas - level * b.betas.sum(axis=1), rtol=1e-6)
+        assert apt.pesaran_cd(R, F + level).statistic == pytest.approx(
+            apt.pesaran_cd(R, F).statistic, rel=1e-6
+        )
+    limit = [t(R, F + 1e4).statistic for t in (apt.grs, apt.pesaran_yamagata)]  # as the level grows
+    for level in (1e6, 1e8 / 2):
+        got = [t(R, F + level).statistic for t in (apt.grs, apt.pesaran_yamagata)]
+        assert got == pytest.approx(limit, rel=1e-4)
+    with pytest.raises(ValueError, match="subtract its mean"):
+        apt.harvey_liu(R, F + 1e6, bootstrap=99)
+    with pytest.raises(ValueError, match="subtract its mean"):
+        apt.huberman_kandel(R, F + 1e4, robust=True)

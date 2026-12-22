@@ -195,7 +195,7 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
         if parts == {"5"} or not all(1 <= int(x) <= 12 for x in parts):  # 1995.25 is a quarter of a year on
             raise ValueError(f"{path}: the {where} holds decimal years such as {text[0]!r}; write YYYY-MM-DD")
     text = text.str.replace(r"^(\d{4})-?[mM](\d{1,2})$", r"\1-\2", regex=True)  # 2000m1, 2000M01 or 2000-M01
-    if text.str.fullmatch(r"\d{4}\D[1-4]").all() and text.str[:4].nunique() > 1:
+    if text.str.fullmatch(r"\d{4}[^\dA-Za-z][1-4]").all() and text.str[:4].nunique() > 1:
         raise ValueError(
             f"{path}: the {where} holds {text[0]!r} and so on to 4 in every year, which can be quarters or "
             "months; write 1980Q1 or 1980-01"
@@ -236,6 +236,8 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
             warnings.simplefilter("ignore")  # pandas warns when it has to guess the format
             dates = pd.DatetimeIndex(pd.to_datetime(text, format=fmt, dayfirst=dayfirst))
         if dates.year.min() < 1800 or dates.year.max() > 2200:
+            raise ValueError
+        if not text.str.contains(":").any() and (dates != dates.normalize()).any():  # M1 2000 as a second
             raise ValueError
     except (ValueError, TypeError):
         raise ValueError(

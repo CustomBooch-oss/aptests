@@ -18,6 +18,7 @@ from ._common import (
     check_level,
     check_regressors,
     column_names,
+    ols,
     paired,
     with_sample,
 )
@@ -126,10 +127,7 @@ def bayes_alpha_test(
     mu = f.mean(axis=0)
     fc = f - mu
     sh2 = float(mu @ np.linalg.solve(fc.T @ fc / t, mu))
-    x = np.hstack([np.ones((t, 1)), f])
-    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
-    e = r - x @ coef
-    alpha = coef[0]
+    alpha, _, e = ols(f, r)
     wald = t * float(alpha @ np.linalg.solve(e.T @ e / t, alpha)) / (1.0 + sh2)
 
     if k is None:

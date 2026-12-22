@@ -415,3 +415,13 @@ def test_huberman_kandel_when_the_benchmarks_do_span(n: int, robust: bool) -> No
     else:
         assert res.df == ((2, 146) if n == 1 else (2 * n, 2 * (150 - 3 - n)))
         assert res.pvalue == pytest.approx(stats.f.sf(res.statistic, *res.df), rel=1e-12)
+
+
+def test_tables_refuse_two_assets_of_the_same_name() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.04 * rng.standard_normal((120, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 4)) + 0.02 * rng.standard_normal((120, 4))
+    r = pd.DataFrame(r, columns=["Lo", "Hi", "Lo", "Hi"])
+    for table in (apt.alphas(r, f).to_frame, apt.fama_macbeth(r, f).asset_frame):
+        with pytest.raises(ValueError, match="test_assets has more than one 'Lo'"):
+            table()

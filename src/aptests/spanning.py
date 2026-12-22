@@ -35,8 +35,10 @@ from ._common import (
     check_unique,
     column_names,
     logdet,
+    ols,
     paired,
     pandas_module,
+    refuse_level,
     residual_cov,
     with_sample,
 )
@@ -150,10 +152,7 @@ def grs(
     _check_dims(t, k, n, 1, "grs")
     check_regressors(f, "factors", factors)
     check_assets(f, r, "test_assets", "factors", test_assets)
-    x = np.hstack([np.ones((t, 1)), f])
-    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
-    alpha = coef[0]
-    e = r - x @ coef
+    alpha, _, e = ols(f, r)
     sigma = e.T @ e / t
     mu = f.mean(axis=0)
     fc = f - mu
@@ -236,6 +235,7 @@ class AlphaResult(Estimates):
             return self._one_kind(kind, confidence_level)
         pd = pandas_module()
         check_unique(self.factor_names, "factors")
+        check_unique(self.names, "test_assets")
         data: dict[str, Array] = {"alphas": self.alphas}
         for kind in ("ols", "robust"):
             data[f"std_errors_{kind}"] = self.std_errors(kind)
@@ -290,9 +290,7 @@ def alphas(
         raise ValueError(f"alphas needs T > K + 1 periods; got T={t}, K={k}")
     check_regressors(f, "factors", factors)
     check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
-    x = np.hstack([np.ones((t, 1)), f])
-    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
-    a, e = coef[0], r - x @ coef
+    a, betas, e = ols(f, r)
     mu = f.mean(axis=0)
     fc = f - mu
     omega = fc.T @ fc / t
@@ -314,7 +312,7 @@ def alphas(
     return AlphaResult(
         names=column_names(test_assets, n, "asset"),
         alphas=a,
-        betas=coef[1:].T,
+        betas=betas,
         rsquared=rsq,
         cov=cov,
         mean_absolute_alpha=float(np.abs(a).mean()),
@@ -397,6 +395,7 @@ def huberman_kandel(
     if robust:
         if t <= 2 * n:  # the covariance of the 2N restrictions has rank T - 1 at most
             raise ValueError(f"huberman_kandel with robust=True needs T > 2N; got T={t}, N={n}")
+        refuse_level(r1, "benchmarks", benchmarks)
         x = np.hstack([np.ones((t, 1)), r1])
         sxx_inv = np.linalg.inv(x.T @ x / t)
         theta = sxx_inv @ (x.T @ r2 / t)  # (K+1, N)
@@ -501,12 +500,10 @@ def pesaran_yamagata(
         raise ValueError(f"pesaran_yamagata needs T - K - 1 > 4; got {v}")
     check_regressors(f, "factors", factors)
     check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
-    x = np.hstack([np.ones((t, 1)), f])
-    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
-    e = r - x @ coef
+    alpha, _, e = ols(f, r)
     s2 = (e * e).sum(axis=0) / v
-    xtx_inv00 = np.linalg.inv(x.T @ x)[0, 0]
-    tstat = coef[0] / np.sqrt(s2 * xtx_inv00)
+    mu, fc = f.mean(axis=0), f - f.mean(axis=0)
+    tstat = alpha / np.sqrt(s2 * (1.0 / t + mu @ np.linalg.solve(fc.T @ fc, mu)))
     rho2 = 0.0
     if n > 1:
         corr = np.atleast_2d(np.corrcoef(e, rowvar=False))
@@ -648,11 +645,9 @@ def fan_liao_yao(
         raise ValueError(f"fan_liao_yao needs T > K + 1 and T >= 3; got T = {t}, K = {k}")
     check_regressors(f, "factors", factors)
     check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
-    x = np.hstack([np.ones((t, 1)), f])
-    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
-    alpha, e = coef[0], r - x @ coef
-    fbar = f.mean(axis=0)
-    a = float(1.0 - fbar @ np.linalg.solve(f.T @ f / t, fbar))
+    alpha, _, e = ols(f, r)
+    fbar, fc = f.mean(axis=0), f - f.mean(axis=0)
+    a = float(1.0 / (1.0 + fbar @ np.linalg.solve(fc.T @ fc / t, fbar)))  # the a of the docstring
     s2 = (e * e).mean(axis=0)
     sd = np.sqrt(s2)
     corr = (e.T @ e / t) / np.outer(sd, sd)
@@ -720,9 +715,7 @@ def pesaran_cd(
         raise ValueError(f"pesaran_cd needs T > K + 2; got T={t}, K={k}")
     check_regressors(f, "factors", factors)
     check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
-    x = np.hstack([np.ones((t, 1)), f])
-    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
-    e = r - x @ coef
+    e = ols(f, r)[2]
     z = e / np.sqrt((e * e).sum(axis=0))
     each = (z.sum(axis=1) ** 2 - (z * z).sum(axis=1)) / 2  # each period's part of the sum over i < j
     scale = 1 / np.sqrt((each * each).sum()) if robust else np.sqrt(2 * t / (n * (n - 1)))
