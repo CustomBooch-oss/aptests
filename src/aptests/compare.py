@@ -307,7 +307,7 @@ def hj_distance_test(
             "Nested HJ distance test",
             "the extra factors have zero SDF coefficients: the models have the same HJ distance",
         )
-    q = np.ones(r.shape[1]) if prices is None else as_matrix(prices, "prices").ravel()
+    q = np.ones(r.shape[1]) if prices is None else as_matrix(np.asarray(prices), "prices").ravel()
     (v1, h1), (v2, h2) = (_hj_influence(r, f, q, fit.params) for f, fit in zip((f1, f2), fits, strict=True))
     return _z(
         v1,

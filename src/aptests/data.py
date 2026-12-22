@@ -224,6 +224,8 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # pandas warns when it has to guess the format
             dates = pd.DatetimeIndex(pd.to_datetime(text, format=fmt, dayfirst=dayfirst))
+        if dates.year.min() < 1800 or dates.year.max() > 2200:
+            raise ValueError
     except (ValueError, TypeError):
         raise ValueError(
             f"{path}: cannot read the dates in the {where} (first value {text[0]!r}); "
@@ -275,12 +277,14 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
             io.StringIO("\n".join(table)),
             sep=sep,
             decimal="," if sep != "," and re.search(r"\d,\d", "\n".join(table[1:])) else ".",
-            index_col=0,
+            converters={0: str},  # the dates as written
             skipinitialspace=True,
             na_values=["", "NA", "NaN", "nan", ".", "-"],
         )
     except IndexError:  # pandas 1.5, where a quote is not closed
         raise ValueError(f"{path}: a row cannot be read; is a quote not closed?") from None
+    dates = pd.Index(frame.iloc[:, 0], name=str(frame.columns[0])).str.strip()
+    frame = frame.iloc[:, 1:].set_axis(dates.where(~dates.str.lower().isin(["", *_MISSING])), axis=0)
     unnamed = [c for c in frame.columns if str(c).startswith("Unnamed: ") and frame[c].isna().all()]
     frame = frame.drop(columns=unnamed)  # from a separator at the end of every line
     frame.columns = [str(c).strip() for c in frame.columns]

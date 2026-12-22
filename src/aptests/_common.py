@@ -147,12 +147,21 @@ def check_flag(value: object, name: str) -> None:
 def _check_order(x: object, name: str) -> None:
     """Refuse rows whose dates are not in order: lags, blocks of periods and windows would be wrong."""
     index: Any = getattr(x, "index", None)
-    if not hasattr(index, "is_monotonic_increasing") or index.is_monotonic_increasing:
+    if not hasattr(index, "is_monotonic_increasing"):
         return
-    dates = str(index.dtype).startswith(("datetime", "period"))
-    codes = getattr(index.dtype, "kind", "") in "iu" and index.min() >= 1800  # 1999, 199901 or 19990131
-    if dates or (codes and len(index) > 5 and index.is_unique and index.is_monotonic_decreasing):
-        raise ValueError(f"{name}: the periods are not in order of time; sort them with .sort_index()")
+    ordered = index.is_monotonic_increasing
+    if not str(index.dtype).startswith(("datetime", "period")):
+        from .data import _dates, _has_dates
+
+        if not _has_dates(x):  # row numbers or other labels
+            return
+        if getattr(index.dtype, "kind", "O") not in "iuf":  # text sorts 02/2001 before 10/2000
+            try:
+                ordered = _dates(pandas_module(), index, name, "index").is_monotonic_increasing
+            except ValueError:  # not dates after all
+                return
+    if not ordered:
+        raise ValueError(f"{name}: the periods are not in order of time; sort them, as aptests.align does")
 
 
 def as_panel(x: ArrayLike, name: str) -> Array:

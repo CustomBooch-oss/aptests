@@ -678,8 +678,10 @@ def test_october_written_with_a_dot_is_not_read_as_january(tmp_path: Path) -> No
     )
     assert apt.read_returns(path).index.month.tolist() == list(range(1, 13))
     path.write_text("date,x\n" + "".join(f"2000.{m},0.0{m % 9}\n" for m in range(1, 13)), encoding="utf-8")
+    assert apt.read_returns(path).index.month.tolist() == list(range(1, 13))
+    codes = pd.Index([2000 + m / 10 if m < 10 else 2000 + m / 100 for m in range(1, 13)])  # as numbers
     with pytest.raises(ValueError, match="can be January or October"):
-        apt.read_returns(path)
+        data._dates(pd, codes, "r.csv")
 
 
 def test_a_first_header_with_a_digit_beside_numeric_names_is_a_header(tmp_path: Path) -> None:
@@ -853,6 +855,7 @@ def test_a_broken_last_row_is_refused_not_dropped(tmp_path: Path, last: str) -> 
     [
         ["20150709", "31.12.2015"],
         ["31/12/2015", "2015-07-09"],
+        ["200201", "200202", "2002.03"],
         ["May 2015", "2015-07-09", "12/31/2015"],
         ["200901", "200902", "2010-07-31"],
         ["2009-01-31", "200902"],
@@ -970,6 +973,12 @@ def test_rows_that_are_not_in_order_of_time_are_refused_and_files_are_sorted(tmp
     back["codes"] = tuple(x.set_axis(x.index.strftime("%Y%m").astype(int), axis=0) for x in back["dates"])
     mixed = np.random.default_rng(0).permutation(len(r))
     back["shuffled"] = r.iloc[mixed], f.iloc[mixed]
+    for form in ("%Y-%m", "%b %Y", "%Y%m"):
+        text = r.index.strftime(form)
+        apt.fama_macbeth(
+            r.set_axis(text, axis=0), f.set_axis(text, axis=0), lags=3
+        )  # in order, if not as text
+        back[form] = tuple(x.set_axis(text, axis=0).iloc[mixed] for x in (r, f))
     for a, b in back.values():
         for call in (
             lambda a=a, b=b: apt.out_of_sample(a, {"FF3": b}),
@@ -983,3 +992,18 @@ def test_rows_that_are_not_in_order_of_time_are_refused_and_files_are_sorted(tmp
     path = tmp_path / "r.csv"
     r.iloc[::-1].to_csv(path)
     assert (apt.read_returns(path).index == r.index).all()
+
+
+def test_years_far_from_now_are_refused(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    for odd in ("Jul 0201", "Jul 2999"):
+        path.write_text(f"date,a\nJun 2001,0.1\n{odd},0.2\n")
+        with pytest.raises(ValueError, match="four-digit years"):
+            apt.read_returns(path)
+
+
+def test_prices_labelled_by_numbers_in_the_order_of_the_assets_are_accepted() -> None:
+    r, f = _frames()
+    r = 1 + r.set_axis([10112, 10111, 10110, 10109, 10108, 10107], axis=1)
+    prices = pd.Series(1.0, index=r.columns)
+    assert apt.hj_distance(r, f, prices=prices).distance == apt.hj_distance(r, f).distance

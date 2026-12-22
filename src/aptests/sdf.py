@@ -225,7 +225,7 @@ def hj_distance(
     n = r.shape[1]
     if n <= k + 1:
         raise ValueError(f"hj_distance needs N > K + 1 test assets; got N={n}, K={k}")
-    q = np.ones(n) if prices is None else as_matrix(prices, "prices").ravel()
+    q = np.ones(n) if prices is None else as_matrix(np.asarray(prices), "prices").ravel()
     check_order(prices, "prices", column_names(test_assets, n, "asset"), "test_assets")
     if q.shape != (n,):
         raise ValueError(f"prices must have one entry per asset ({n})")

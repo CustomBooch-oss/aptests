@@ -498,6 +498,7 @@ def test_controls_that_are_combinations_of_others_are_refused_where_the_path_sto
     with pytest.raises(ValueError, match="controls are exact combinations of others"):
         apt.feng_giglio_xiu(r, g, h, penalty=(1e-9, 1e-9, 1e-9))
     apt.feng_giglio_xiu(r, g, h[:, :11], penalty=(1e-9, 1e-9, 1e-9))
+    assert apt.feng_giglio_xiu(r, g, h, penalty=(1.0, 1.0, 1.0)).selected == []  # above where it stops
 
 
 @pytest.mark.parametrize("size", [0.01, 1.0, 100.0])
