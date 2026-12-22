@@ -1333,6 +1333,28 @@ def autocorrelated_sizes(reps: int = 10_000) -> None:
         check(bool(x[3] < 0.12), f"rsquared_value_test keeps its size, N={n}, T={t}, AR {rho}")
 
 
+def _nested_rsquared_sample(rng: np.random.Generator, alpha: np.ndarray, b: np.ndarray) -> list[bool]:
+    f = 0.02 + 0.04 * rng.standard_normal((250, 1))
+    f = np.hstack([f, 0.7 * f + 0.02 * rng.standard_normal((250, 1))])
+    r = alpha + f @ b + 0.04 * rng.standard_normal((250, 20))
+    premia = apt.fama_macbeth(r, f)
+    old = 2 * stats.norm.sf(abs(premia.tstats("misspecification_robust")[2]))
+    return [apt.rsquared_test(r, f[:, :1], f).pvalue < 0.05, bool(old < 0.05)]
+
+
+def nested_rsquared_size(reps: int = 10_000) -> None:
+    """rsquared_test with nested models when the extra factor has a premium only through its correlation (0.8)
+    with the other: the two models have the same R-squared, and miss the mean returns by the same alphas."""
+    rng = np.random.default_rng(5)
+    b = np.vstack([rng.normal(1, 0.5, 20), rng.normal(0.5, 0.5, 20)])
+    x = np.vstack([np.ones(20), b])
+    alpha = 0.01 * rng.normal(size=20)
+    alpha -= alpha @ np.linalg.pinv(x) @ x
+    size, old = np.array(samples(_nested_rsquared_sample, reps, 93, alpha, b)).mean(axis=0)
+    print(f"nested rsquared_test, {reps} samples: rejects {size:.4f}; the test of the premium {old:.4f}")
+    check(abs(size - 0.05) < 0.015, "nested rsquared_test size")
+
+
 HL_SETTINGS = (
     ("useless candidates, mean 0", 0.0, 0.0, False),
     ("useless candidates, mean 0.5%", 0.005, 0.0, False),
@@ -1720,6 +1742,7 @@ CHECKS = (
     mcs_rates,
     advise_rates,
     autocorrelated_sizes,
+    nested_rsquared_size,
     many_assets_sizes,
     hj_bootstrap_size,
     premia_interval_shapes,

@@ -21,7 +21,7 @@ Each model is fitted by `fama_macbeth` with the same `weighting` ("ols" or "gls"
 
 ## Nested models
 
-When every column of one factor set is a column of the other, the two population R-squared are equal exactly when the risk premia of the extra factors are zero. The test is the Wald test of those premia with the misspecification-robust covariance; chi-square with one degree of freedom per extra factor. The result's name is "Nested R-squared test".
+When every column of one factor set is a column of the other, the two population R-squared are equal exactly when the extra factors have zero prices of covariance risk, \(\lambda = V_f^{-1}\gamma\) with \(\gamma\) the risk premia (Kan, Robotti and Shanken 2013). The test is the Wald test of those prices with the misspecification-robust covariance; chi-square with one degree of freedom per extra factor. The t-statistic of an extra factor's premium in `fama_macbeth` answers another question when the factors are correlated: such a factor can have a premium and add nothing to the R-squared, or add to it without a premium. (Before 2.0 the test was of the premia.) The result's name is "Nested R-squared test".
 
 ## Non-nested models
 
@@ -31,7 +31,7 @@ For non-nested models the statistic is
 
 where the standard error comes from the influence functions of the two sample R-squared. The influence functions account for estimated betas, mean returns and, for GLS, the estimated weight matrix. Pass `lags` for Newey-West lags. The standard normal approximation holds under the null when at least one model is misspecified. Positive z means the first model has the higher R-squared. The result's name is "Non-nested R-squared test".
 
-Limitation: if both models price the assets exactly, or the factors they do not share have zero premia in both, the non-nested statistic is not normal; Kan, Robotti and Shanken test those cases first. `aptests` does not run those pre-tests.
+Limitation: if both models price the assets exactly, or the factors they do not share have zero prices of covariance risk in both, the non-nested statistic is not normal; Kan, Robotti and Shanken test those cases first. `aptests` does not run those pre-tests.
 
 ## Comparing by Sharpe ratio: `sharpe_model_test`
 

@@ -458,6 +458,11 @@ def _lars_path(x: Array, y: Array) -> tuple[Array, Array]:
 def _lasso_at(alphas: Array, coefs: Array, grid: Array) -> Array:
     """The LASSO coefficients at each penalty in ``grid`` (len(grid) x p), by linear interpolation
     between the knots of the path."""
+    if alphas.min() > 1e-9 * alphas.max() and grid.min() < alphas.min() * (1 - 1e-9):  # it ends at zero
+        raise ValueError(
+            "some controls are exact combinations of others, so the LASSO is not defined at small penalties: "
+            "leave one of them out"
+        )
     order = np.argsort(alphas, kind="stable")
     xs, ys = alphas[order], coefs[order]
     out = np.empty((len(grid), coefs.shape[1]))

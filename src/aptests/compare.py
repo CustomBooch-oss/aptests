@@ -32,7 +32,7 @@ from ._common import (
 from .evaluate import _rate, _rows, _run
 from .sdf import HJResult, hj_distance
 from .spanning import AlphaResult, alphas, grs
-from .two_pass import FLAT_MEANS, TwoPassResult, _long_run, _rsquared_influence, fama_macbeth
+from .two_pass import FLAT_MEANS, TwoPassResult, _long_run, _rsquared_influence, _two_pass, fama_macbeth
 
 __all__ = [
     "ModelComparisonResult",
@@ -149,15 +149,17 @@ def rsquared_test(
     Both models are fitted by ``fama_macbeth`` with the same ``weighting`` and ``intercept``.
 
     **Nested models** (every column of one factor set is a column of the other): the two
-    population \(R^2\) are equal exactly when the risk premia of the extra factors are zero, so the
-    test is the Wald test of those premia with the misspecification-robust covariance, which is
-    \(\chi^2\) with one degree of freedom per extra factor.
+    population \(R^2\) are equal exactly when the extra factors have zero prices of covariance risk
+    \(\lambda = V_f^{-1}\gamma\), with \(\gamma\) the risk premia. The test is the Wald test of those
+    prices with their misspecification-robust covariance, \(\chi^2\) with one degree of freedom per
+    extra factor. A zero premium is something else when the factors are correlated: a factor can have
+    one and still raise the \(R^2\), or have a premium and not raise it.
 
     **Non-nested models**: \(z = (\hat\rho^2_1 - \hat\rho^2_2) / \mathrm{se}\), where the standard
     error comes from the influence functions of the two sample \(R^2\) (estimated betas, mean returns
     and, for GLS, the weight matrix), with ``lags`` Newey-West lags. \(z\) is standard normal when
     the \(R^2\) are equal and at least one model is misspecified. If both models price the assets
-    exactly, or the factors they do not share have zero premia in both, the statistic's
+    exactly, or the factors they do not share have zero prices in both, the statistic's
     distribution is not normal; Kan, Robotti and Shanken test those cases first.
 
     In both cases ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and
@@ -170,20 +172,19 @@ def rsquared_test(
     f1, f2, r = _pair_models(test_assets, factors1, factors2, lags, dropna)
     larger, extra = _nesting(f1, f2, "R-squared")
     if larger:
-        res = fama_macbeth(
-            test_assets,
-            (factors1, factors2)[larger - 1],
-            weighting=weighting,
-            intercept=intercept,
-            lags=lags,
-            dropna=dropna,
-        )
-        idx = np.flatnonzero(extra) + int(intercept)
+        big = (factors1, factors2)[larger - 1]
+        res, f, _, _, h = _two_pass(test_assets, big, weighting, intercept, 0, dropna)
+        fc = f - f.mean(axis=0)
+        v = fc.T @ fc / len(f)
+        prices = np.linalg.solve(v, res.risk_premia[int(intercept) :])
+        # influence of V^-1 gamma: that of gamma, less that of V times the prices
+        h = np.linalg.solve(v, (h[:, int(intercept) :] - fc * (fc @ prices)[:, None] + v @ prices).T).T
         return _wald(
-            res.risk_premia[idx],
-            res.cov["misspecification_robust"][np.ix_(idx, idx)],
+            prices[extra],
+            _long_run(h[:, extra], lags) / len(f),
             "Nested R-squared test",
-            "the extra factors have zero premia: the models have the same cross-sectional R-squared",
+            "the extra factors have zero prices of covariance risk: the models have the same "
+            "cross-sectional R-squared",
         )
     for factors in (factors1, factors2):  # fama_macbeth's input checks (identification, GLS needs T > N)
         fama_macbeth(test_assets, factors, weighting=weighting, intercept=intercept, dropna=dropna)

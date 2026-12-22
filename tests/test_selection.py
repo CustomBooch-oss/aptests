@@ -487,3 +487,14 @@ def test_factors_collinear_over_one_assets_periods_are_named() -> None:
     r[40:, 0] = np.nan
     with pytest.raises(ValueError, match="collinear over the periods of test_assets column 0"):
         apt.harvey_liu(r, f, baseline=[1], unbalanced=True, bootstrap=99)
+
+
+def test_controls_that_are_combinations_of_others_are_refused_where_the_path_stops() -> None:
+    rng = np.random.default_rng(3)
+    h = 0.04 * rng.standard_normal((300, 12))
+    h[:, 11] = h[:, 0] + h[:, 1]
+    g = 0.005 + 0.04 * rng.standard_normal((300, 1))
+    r = 0.005 + np.hstack([g, h]) @ rng.uniform(-1, 1, (13, 60)) + 0.02 * rng.standard_normal((300, 60))
+    with pytest.raises(ValueError, match="controls are exact combinations of others"):
+        apt.feng_giglio_xiu(r, g, h, penalty=(1e-9, 1e-9, 1e-9))
+    apt.feng_giglio_xiu(r, g, h[:, :11], penalty=(1e-9, 1e-9, 1e-9))
