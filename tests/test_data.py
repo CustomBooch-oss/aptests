@@ -961,3 +961,25 @@ def test_a_lone_quote_is_a_broken_row(tmp_path: Path) -> None:
     path.write_text('date,a\n2000-01-31,0.1\n"\n2000-02-29,0.2\n')
     with pytest.raises(ValueError):
         apt.read_returns(path)
+
+
+def test_rows_that_are_not_in_order_of_time_are_refused_and_files_are_sorted(tmp_path: Path) -> None:
+    r, f = _frames()
+    back = {"dates": (r.iloc[::-1], f.iloc[::-1])}
+    back["months"] = tuple(x.set_axis(x.index.to_period("M"), axis=0) for x in back["dates"])
+    back["codes"] = tuple(x.set_axis(x.index.strftime("%Y%m").astype(int), axis=0) for x in back["dates"])
+    mixed = np.random.default_rng(0).permutation(len(r))
+    back["shuffled"] = r.iloc[mixed], f.iloc[mixed]
+    for a, b in back.values():
+        for call in (
+            lambda a=a, b=b: apt.out_of_sample(a, {"FF3": b}),
+            lambda a=a, b=b: apt.fama_macbeth(a, b, lags=3),
+            lambda a=a: apt.sharpe_ratio(a),
+        ):
+            with pytest.raises(ValueError, match="not in order of time"):
+                call()
+        assert any("not in order" in x for x in apt.check_data(a, b).issues)
+    apt.grs(*(x.reset_index(drop=True).iloc[mixed] for x in (r, f)))  # row numbers say nothing of time
+    path = tmp_path / "r.csv"
+    r.iloc[::-1].to_csv(path)
+    assert (apt.read_returns(path).index == r.index).all()

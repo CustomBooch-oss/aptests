@@ -300,7 +300,7 @@ class Evaluation(Result):
     def _lags_used(self) -> str:
         """``lags``, and with ``"auto"`` or ``"llsw"`` (or tests chosen by ``advise``) the number each test
         used; tests without lags are left out."""
-        if isinstance(self.lags, int) and self.advice is None:
+        if isinstance(self.lags, int | np.integer) and self.advice is None:
             return str(self.lags)
         used = {}
         for field in fields(self):

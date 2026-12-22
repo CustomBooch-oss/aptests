@@ -44,6 +44,9 @@ def _file(rng: np.random.Generator) -> tuple[Any, ...]:
     style = STYLES[rng.integers(len(STYLES))]
     code = ["", "-99.99", "-999", "NA"][rng.integers(4)]
     cells = [[(code if np.isnan(v) else f"{v:.6f}").replace(".", mark) for v in row] for row in x]
+    if rng.random() < 0.2:  # every cell in quotes
+        cells = [[f'"{c}"' for c in row] for row in cells]
+        style = style if '"' in style else f'"{style}"'
     rows = [sep.join([d, *c]) for d, c in zip(dates.strftime(style), cells, strict=True)]
     names = [f"P{j}" for j in range(n)]
     above = [NOTES[i] for i in rng.integers(len(NOTES), size=rng.integers(0, 5))]

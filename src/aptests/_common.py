@@ -144,9 +144,21 @@ def check_flag(value: object, name: str) -> None:
         raise TypeError(f"{name} must be True or False, got {value!r}")
 
 
+def _check_order(x: object, name: str) -> None:
+    """Refuse rows whose dates are not in order: lags, blocks of periods and windows would be wrong."""
+    index: Any = getattr(x, "index", None)
+    if not hasattr(index, "is_monotonic_increasing") or index.is_monotonic_increasing:
+        return
+    dates = str(index.dtype).startswith(("datetime", "period"))
+    codes = getattr(index.dtype, "kind", "") in "iu" and index.min() >= 1800  # 1999, 199901 or 19990131
+    if dates or (codes and len(index) > 5 and index.is_unique and index.is_monotonic_decreasing):
+        raise ValueError(f"{name}: the periods are not in order of time; sort them with .sort_index()")
+
+
 def as_panel(x: ArrayLike, name: str) -> Array:
     """``x`` as a 2-D float array with observations in rows, missing values included."""
     refuse_lazy(x, name)
+    _check_order(x, name)
     bad = _non_numeric_columns(x)
     if bad:
         raise TypeError(

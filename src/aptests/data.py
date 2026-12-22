@@ -138,14 +138,16 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
         if block and n == width:
             # A note can have as many commas as the header below it, but it starts with a sentence.
             note = len(block) == 1 and _sentence(block[0], sep) and not _is_date(first)
-            block = [line] if note else [*block, line]
+            if note:
+                block = []
+            block.append(line)
             continue
         table = len(block) > 1
         # A row of another length that starts with a date or a number is a broken row: another table starts
         # with its header, and a note with a word.
         last = _first_field(block[-1], sep)[0] if block else ""
         mark = "." if sep == "," else ".,"
-        numbers = re.search(rf"(?:^|{sep})\s*-?\d*[{mark}]\d", line)  # a row without its date
+        numbers = re.search(rf"(?:^|{sep})\s*\"?-?\d*[{mark}]\d", line)  # a row without its date
         lost = numbers or first.lower() in _MISSING
         lost = lost or (n == 1 and i == len(lines) - 1 and _cut_short(first, last))
         if block and (_dated(first, last) or _NUMBER.fullmatch(first) or (table and lost)):
@@ -302,13 +304,15 @@ def read_returns(path: str | os.PathLike[str], *, percent: bool = False) -> Any:
     semicolon or a tab, decimal commas are understood, and dates may be written YYYYMM, YYYYMMDD,
     YYYY or in any form pandas reads. His codes for a missing return, -99.99 and -999, become NaN. A
     file with a broken row, or with dates written in several ways, is refused; a row without a date and
-    without any value counts as blank.
+    without any value counts as blank. The rows are returned in order of time.
 
     With ``percent`` the numbers are divided by 100, so that 1.5 becomes 0.015: aptests takes
     returns in decimals, and French's files are in percent.
     """
     check_flag(percent, "percent")
     frame, _ = read_table(pandas_module("read_returns"), os.fspath(path))
+    if not frame.index.is_monotonic_increasing:
+        frame = frame.sort_index(kind="stable")
     return frame / 100 if percent else frame
 
 
@@ -765,8 +769,8 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
         names = ("test_assets", "factors")
         dated = _all_by_date(pd, (r_in, f_in), names)
         if dated[0].index.equals(dated[1].index):
-            r_in, f_in = dated
-            issues += _date_issues(r_in.index)
+            issues += _date_issues(dated[0].index)
+            r_in, f_in = (x.sort_index(kind="stable") for x in dated)
         else:
             r_in, f_in = match_dates(pd, dated, names)
             lost = [len(x) - len(r_in) for x in dated]
