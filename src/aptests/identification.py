@@ -549,6 +549,9 @@ def premia_test(
       when the factor is strong and as robust as AR when it is weak; its p-value is conditional on
       the strength of the betas.
 
+    FM-LM and JFM weight the assets equally, so with ``intercept=True`` they change, sometimes much, with
+    the asset that comes last, which is subtracted from the others; the other methods do not.
+
     ``factor_means`` says what the methods other than ``"ar"`` condition on. The default ``None`` is
     ``"estimated"`` for every method that has it and ``"fixed"`` for ``"jfm"`` and ``"clr"``. With
     ``"fixed"`` they treat the factors as fixed (Kleibergen, Kong and Zhan 2023, Assumption 2) and test

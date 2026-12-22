@@ -612,8 +612,11 @@ def fan_liao_yao(
     where \(\hat S = \{j : |\hat\alpha_j| > \hat v_j^{1/2} \log(\log T) \sqrt{\log N}\}\) and
     \(\hat\Sigma_u\) is the residual covariance (divided by \(T\)) with its correlations thresholded
     at \(c \sqrt{\log N / T}\) with \(c\) = ``threshold_c``, ``thresholding`` ``"soft"`` (as in
-    the paper's simulations) or ``"hard"``. The paper leaves \(c\) to the user; the default 1 kept
-    the size near 5% in its simulation design and variants (scripts/validation.py), where the
+    the paper's simulations) or ``"hard"``, which is unreliable in samples of this size: with the default
+    \(c\) it rejected a true null 29% of the time at N = 100, T = 240 with independent residuals and 63%
+    with correlations of 0.4 in blocks of 5 assets (``"soft"``: 12% and 6%). The paper leaves \(c\) to
+    the user; with ``"soft"`` the default 1 kept the size near 5% in its simulation design and variants
+    at \(T = 300\) and more (scripts/validation.py), where the
     smallest \(c\) that keeps \(\hat\Sigma_u\) positive definite, the POET rule, rejected a true
     null almost always when \(N > T\).
 

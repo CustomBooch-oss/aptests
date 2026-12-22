@@ -186,9 +186,9 @@ def harvey_liu(
     by each asset's share of the total market value, averaged over the periods (their value-weighted
     statistic). Both models' intercepts are scaled by the baseline model's \(s_i\).
 
-    Under the null that a candidate adds nothing, it is replaced by its part that the selected
-    factors explain: its regression on them, minus the intercept (with no factor selected yet,
-    the candidate demeaned). The pseudo-factor leaves every intercept unchanged in the sample.
+    Under the null that a candidate adds nothing, it is replaced by itself less the intercept of its
+    regression on the selected factors (with no factor selected yet, the candidate demeaned), so that
+    they explain its mean. The pseudo-factor leaves every intercept unchanged in the sample.
     Resampling the periods (with ``bootstrap`` draws, in blocks of ``lags + 1`` periods) gives each
     candidate's null distribution, and the minimum over the candidates in each draw gives the
     multiple-testing adjusted p-value of the best one (White 2000). The best candidate is selected

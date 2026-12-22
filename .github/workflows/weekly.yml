@@ -55,6 +55,7 @@ jobs:
           - advise_rates
           - autocorrelated_sizes
           - nested_rsquared_size
+          - hard_threshold_size
           - many_assets_sizes
           - hj_bootstrap_size
           - premia_interval_shapes

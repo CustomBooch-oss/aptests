@@ -1612,6 +1612,28 @@ def ar_size_and_lm_power(reps: int = 10_000) -> None:
     check(bool(x[3] > x[5]), "GLS-LM has more power than GRS-FAR")
 
 
+def _hard_threshold_sample(rng: np.random.Generator, blocks: bool) -> list[float]:
+    f, e = 0.005 + 0.04 * rng.standard_normal((240, 3)), rng.standard_normal((240, 100))
+    if blocks:
+        e = np.sqrt(0.6) * e + np.sqrt(0.4) * np.repeat(rng.standard_normal((240, 20)), 5, axis=1)
+    r = f @ rng.uniform(0.5, 1.5, (3, 100)) + 0.05 * e
+    out = []
+    for kind in ("soft", "hard"):
+        try:
+            out.append(float(apt.fan_liao_yao(r, f, thresholding=kind).test.pvalue < 0.05))
+        except ValueError:  # the thresholded covariance is not positive definite
+            out.append(np.nan)
+    return out
+
+
+def hard_threshold_size(reps: int = 2_000) -> None:
+    """fan_liao_yao with soft and hard thresholding at the default c, N = 100, T = 240: independent residuals,
+    and correlations of 0.4 within blocks of 5 assets."""
+    for blocks in (False, True):
+        soft, hard = np.nanmean(samples(_hard_threshold_sample, reps, 101, blocks), axis=0)
+        print(f"{'blocks' if blocks else 'independent'}, {reps} samples: soft {soft:.4f}, hard {hard:.4f}")
+
+
 def _csrt_sample(rng: np.random.Generator, t: int, n: int, k: int = 1) -> float:
     f = 0.005 + 0.04 * rng.standard_normal((t, k))
     r = f @ rng.uniform(0.5, 1.5, (k, n)) + 0.02 * rng.standard_normal((t, n))
@@ -1744,6 +1766,7 @@ CHECKS = (
     advise_rates,
     autocorrelated_sizes,
     nested_rsquared_size,
+    hard_threshold_size,
     many_assets_sizes,
     hj_bootstrap_size,
     premia_interval_shapes,
