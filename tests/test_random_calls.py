@@ -338,7 +338,7 @@ FEWEST = {
 def test_the_smallest_sample_a_function_takes(name: str) -> None:
     periods, assets = FEWEST[name]
     options = {"bootstrap": 99} if name in BOOTSTRAPS else {}
-    options |= {k: 200 for k in ("draws",) if k in _choices(name)}
+    options |= {k: v for k, v in (("rng", 0), ("draws", 200)) if k in _choices(name)}
     for t, n, enough in (
         (periods, 25, True),
         (periods - 1, 25, False),
