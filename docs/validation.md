@@ -111,9 +111,9 @@ A grade describes the evidence, not the method: a C function is not known to be 
     | recommended, with a warning: robust `grs`, `lags="llsw"`, fixed-b | 26.5% | 46.9% | 15.7% | 10.1% |
     | left out: `pesaran_yamagata` | 98.6% | 98.2% | 86.8% | 49.0% |
     | left out: `csrt`, robust | 74.7% | 91.4% | 38.4% | 41.8% |
-    | left out: `premia_interval` (`premia_test`, `"ar"`) | 78.0% | 92.4% | 43.6% | 45.8% |
-    | not used: `beta_test`, robust chi-square | 75.8% | 90.3% | 46.4% | 52.3% |
-    | not used: `rank_test`, chi-square | 70.2% | 86.1% | 37.9% | 46.5% |
+    | left out: `premia_interval` (`premia_test`, `"ar"`) | 77.9% | 92.4% | 43.5% | 45.7% |
+    | not used: `beta_test`, robust chi-square | 75.9% | 90.4% | 46.6% | 52.3% |
+    | not used: `rank_test`, chi-square | 70.2% | 86.2% | 37.9% | 46.7% |
 - **Sharpe ratios.** With `lags=0`, `sharpe_test` equals R's PeerPerformance 2.4.1 `sharpeTesting(x, y, control = list(hac = FALSE, ttype = 1))` up to its `T - 1` divisor (to `1e-12`). The standard error of `sharpe_ratio` matches the textbook `sqrt((1 + SR^2/2) / T)` for normal returns, the 95% interval covers the true ratio 92% to 98% of the time for t(5) returns, and `sharpe_test` keeps its size for correlated fat-tailed series with equal ratios.
 - **Multiple testing.** `adjust_pvalues` matches statsmodels' `multipletests` (Bonferroni, Holm, `fdr_bh`, `fdr_by`) to `1e-12`.
 
@@ -188,9 +188,9 @@ Five assets, one traded factor, T = 240, 10,000 samples, rejection rates at 5% o
 |---|---|---|---|---|---|---|---|---|---|---|
 | independent, usual | 5.1% | 5.6% | 6.5% | 8.1% | 13.1% | 21.0% | 5.7% | 7.4% | 8.2% | 26.1% |
 | independent, fixed-b | 5.0% | 5.0% | 4.9% | 4.9% | 4.8% | 4.8% | 5.0% | 4.9% | 5.0% | 5.1% |
-| AR(1) 0.5, usual | 26.0% | 10.1% | 8.4% | 9.4% | 14.0% | 21.9% | 9.1% | 8.8% | 22.3% | 32.1% |
+| AR(1) 0.5, usual | 26.0% | 10.1% | 8.4% | 9.4% | 14.0% | 21.9% | 9.2% | 8.8% | 22.3% | 32.1% |
 | AR(1) 0.5, fixed-b | 25.8% | 9.3% | 6.4% | 5.7% | 5.4% | 5.3% | 7.9% | 5.9% | 16.1% | 8.3% |
-| power (alphas 0.3%), usual | 58.7% | 38.0% | 33.6% | 34.5% | 40.6% | 49.8% | 35.6% | 33.8% | 83.2% | 85.0% |
+| power (alphas 0.3%), usual | 58.7% | 38.0% | 33.6% | 34.5% | 40.6% | 49.8% | 35.7% | 33.8% | 83.2% | 85.0% |
 | power (alphas 0.3%), fixed-b | 58.3% | 36.2% | 29.0% | 26.3% | 22.8% | 20.8% | 32.9% | 27.1% | 77.6% | 52.2% |
 
 In the AR(1) design the factor has autocorrelation 0.3. Fixed-b corrects for many lags, not for too few. The fixed-b distribution is drawn once per number of restrictions and bandwidth, 10,000 draws (fewer above 50 restrictions, down to 1,000) from the eigenvalues of the Bartlett matrix: of the T x T matrix up to 1,000 periods; beyond that of a grid of 1,000 points, or with a bandwidth of at most 2% of T from the kernel's Fourier transform at all T periods. Without lags the p-values are exact (Hotelling's F test). Against 1,500 to 6,000 draws from every eigenvalue of the T x T matrix, the p-value at the 5% critical value was 0.047 to 0.057 for 25 to 100 restrictions, T = 1,500 and 3,000 and 3 to 150 lags (Monte Carlo standard error 0.001 to 0.002).
