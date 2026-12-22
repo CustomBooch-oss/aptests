@@ -174,3 +174,9 @@ def test_a_model_whose_factors_stand_still_out_of_sample_is_named() -> None:
     r = f + 0.02 * rng.standard_normal((100, 4))
     with pytest.raises(ValueError, match="model 'sparse': its factors do not vary over the 40 out-of-sample"):
         apt.out_of_sample(r, {"sparse": f}, window=60, expanding=True)
+
+
+def test_the_confidence_level_is_printed_without_rounding() -> None:
+    losses = np.random.default_rng(0).random((60, 3))
+    res = apt.model_confidence_set(losses, confidence_level=0.975, bootstrap=99, rng=0)
+    assert "in the 97.5% set" in res.summary()

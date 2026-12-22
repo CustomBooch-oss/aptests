@@ -306,7 +306,7 @@ class Evaluation(Result):
         for field in fields(self):
             value = getattr(self, field.name)
             first = value[0] if isinstance(value, tuple) and value else value
-            if field.name != "lags" and isinstance(getattr(first, "lags", None), int) and first.lags:
+            if field.name != "lags" and isinstance(getattr(first, "lags", None), int):
                 used[field.name] = first.lags
         return f"{self.lags}" + (" (" + ", ".join(f"{k} {v}" for k, v in used.items()) + ")" if used else "")
 

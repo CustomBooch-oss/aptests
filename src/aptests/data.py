@@ -67,6 +67,12 @@ _DATE_FIELD = re.compile(
 )
 
 
+def _dated(field: str, like: str) -> bool:
+    """Whether a first field is a date: in a known form, or in the form of the row above it."""
+    shape, other = (re.sub("[A-Za-z]+", "a", re.sub(r"\d+", "0", x)) for x in (field, like))
+    return bool(_DATE_FIELD.fullmatch(field)) or ("0" in shape and shape == other)
+
+
 def _first_table(lines: list[str], sep: str) -> list[str]:
     """The header and rows of the first table: the first run of two or more non-blank lines with the
     same number (at least two) of fields. Notes above it and further tables below it (such as the
@@ -80,7 +86,8 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
             block.append(line)
             continue
         # A dated row of another length is a broken row, not the start of another table.
-        if block and n > 1 and _DATE_FIELD.fullmatch(first):
+        last = _first_field(block[-1], sep)[0] if block else ""
+        if block and n > 1 and _dated(first, last):
             raise ValueError(
                 f"the row for {first} has {n} fields but the header has {width}; "
                 f"write a missing value as an empty field ({sep}{sep}) and quote text that holds a {sep!r}"
@@ -88,8 +95,8 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
         if len(block) > 1:  # another table starts with its header, so a dated row here belongs to this one
             rest = (_first_field(x, sep) for x in lines[i + 1 :])
             after, m = next((x for x in rest if x[1] == width), ("", 0))
-            years = [len(x) == 4 for x in (after, _first_field(block[-1], sep)[0])]
-            if m == width and _DATE_FIELD.fullmatch(after) and years[0] == years[1]:  # not an annual table
+            years = [len(x) == 4 for x in (after, last)]
+            if m == width and _dated(after, last) and years[0] == years[1]:  # not an annual table
                 raise ValueError(f"the line {line.strip()[:60]!r} interrupts the table; remove it")
             break
         block, width = ([line], n) if n >= 2 else ([], 0)
@@ -97,9 +104,11 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
 
 
 def _first_field(line: str, sep: str) -> tuple[str, int]:
-    """The first field of a line and the number of its fields (a quoted one may hold the separator)."""
-    fields = next(csv.reader([line], delimiter=sep))
-    return fields[0].strip(), len(fields)
+    """The first field of a line and the number of its fields (a quoted one may hold the separator). A
+    note that a spreadsheet padded with empty cells has one."""
+    fields = [x.strip() for x in next(csv.reader([line], delimiter=sep))]
+    note = not any(fields[1:]) and not _DATE_FIELD.fullmatch(fields[0])
+    return fields[0], 1 if note else len(fields)
 
 
 def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
@@ -132,6 +141,15 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
             raise ValueError
         if fmt is None and text.str.fullmatch(r"-?\d+").all():  # row numbers, not dates
             raise ValueError
+        if fmt == "%Y" and not text.str.fullmatch(r"(?:1[89]|2[01])\d\d").all():  # 6307 is July 1963
+            raise ValueError
+        # pandas takes the form of the first date for all, and May can be a short or a full month name
+        if (
+            fmt is None
+            and int(pd.__version__.split(".")[0]) >= 2
+            and text.str.contains("may", case=False).any()
+        ):
+            fmt = "mixed"
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # pandas warns when it has to guess the format
             dates = pd.DatetimeIndex(pd.to_datetime(text, format=fmt, dayfirst=dayfirst))
@@ -179,10 +197,7 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
         raise ValueError(f"{path}: no table found (a header line, then one line per date)")
     head = [x.strip() for x in next(csv.reader([table[0]], delimiter=sep))]
     numbers = all(re.fullmatch(r"-?\d*[.,]\d+", x) for x in head[1:])
-    # a first field in the pattern of the ones below it, such as Fri 31 Dec 1999, is a date too
-    pattern = [re.sub("[A-Za-z]+", "a", re.sub(r"\d+", "0", _first_field(x, sep)[0])) for x in table[:2]]
-    alike = "0" in pattern[0] and pattern[0] == pattern[1]
-    if _DATE_FIELD.fullmatch(head[0]) or (numbers and alike):
+    if _dated(head[0], _first_field(table[1], sep)[0] if numbers else ""):
         raise ValueError(f"{path}: the first line starts with a date, not column names; add a header line")
     frame = pd.read_csv(
         io.StringIO("\n".join(table)),
@@ -201,7 +216,7 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
             f"{path}: column(s) {', '.join(map(repr, text))} are not numbers; the first column "
             "must hold the dates and every other column one return series"
         )
-    frame.index = _dates(pd, frame.index, path)
+    frame.index = _dates(pd, frame.index, path).tz_localize(None)
     codes = frame.isin(MISSING_CODES)
     return frame.mask(codes), int(codes.to_numpy().sum())
 
@@ -289,9 +304,9 @@ def _by_date(pd: Any, x: Any, name: str) -> Any:
 
 def match_dates(pd: Any, panels: Sequence[Any], names: Sequence[str]) -> list[Any]:
     """Match the rows of panels with a DatetimeIndex: by year when every panel has at most one row per
-    year (so a year dated 1 January matches one dated 31 December), by month when every panel has at
-    most one row per month (so month-end and month-start dates match), otherwise by day. Rows are
-    sorted."""
+    year (so a year dated 1 January matches one dated 31 December), else by quarter or by month when every
+    panel has at most one row in each (so month-end and month-start dates match), otherwise by day. Rows
+    are sorted."""
     gaps = [p.index.unique().sort_values().to_series().diff().median() / pd.Timedelta(days=1) for p in panels]
     short, long = int(np.argmin(gaps)), int(np.argmax(gaps))
     if min(map(len, panels)) > 2 and gaps[long] > 1.5 * gaps[short]:
@@ -300,7 +315,7 @@ def match_dates(pd: Any, panels: Sequence[Any], names: Sequence[str]) -> list[An
             f"{gaps[short]:.0f} days apart, in {names[long]} {gaps[long]:.0f} days; give all at the same "
             "frequency (if dates are day-first, such as 31/01/2000, write them as YYYY-MM-DD)"
         )
-    freq = next((f for f in ("Y", "M") if all(p.index.to_period(f).is_unique for p in panels)), None)
+    freq = next((f for f in ("Y", "Q", "M") if all(p.index.to_period(f).is_unique for p in panels)), None)
     if freq is None and 28 < min(gaps) <= max(gaps) < 32:  # monthly but for a repeated month, refused below
         freq = "M"
     out = []

@@ -108,6 +108,8 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
     lower = _ruben_cdf(x, w)
     if lower is not None and lower < 0.5:  # small x, where Imhof's integral converges slowly
         return 1.0 - lower
+    if stats.chi2.sf(x, w.size) == 0.0:  # an upper bound, as no weight is above 1
+        return 0.0
     if x > w.sum():  # above the mean
         tail = _far_tail(x, w)
         if tail < 0.01:  # where its error is below 1e-8 of the probability
@@ -718,6 +720,7 @@ def kozak_nagel_santosh(
         )
     if pcs:
         _, q = np.linalg.eigh(np.atleast_2d(np.cov(x, rowvar=False)))
+        q = q * np.where(q.sum(axis=0) < 0, -1.0, 1.0)  # the signs LAPACK gives differ between machines
         x = x @ q[:, ::-1]
         names = [f"PC{j + 1}" for j in range(h)]
 

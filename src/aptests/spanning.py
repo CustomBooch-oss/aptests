@@ -235,6 +235,7 @@ class AlphaResult(Estimates):
         if kind is not None or confidence_level is not None:
             return self._one_kind(kind, confidence_level)
         pd = pandas_module()
+        check_unique(self.factor_names, "factors")
         data: dict[str, Array] = {"alphas": self.alphas}
         for kind in ("ols", "robust"):
             data[f"std_errors_{kind}"] = self.std_errors(kind)

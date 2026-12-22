@@ -84,10 +84,10 @@ A grade describes the evidence, not the method: a C function is not known to be 
 
     | T | `psi` | mean probability, true factors | mean probability, useless | true above 1/2 | useless above 1/2 | useless 95% interval excludes 0 |
     |---|---|---|---|---|---|---|
-    | 240 | 20 | 0.637 | 0.503 | 76.6% | 51.7% | 0.0% |
-    | 600 | 20 | 0.879 | 0.500 | 98.9% | 50.1% | 0.0% |
-    | 1200 | 20 | 0.970 | 0.500 | 100% | 49.7% | 0.0% |
-    | 600 | 1 | 0.619 | 0.500 | 85.8% | 49.9% | 0.0% |
+    | 240 | 20 | 0.637 | 0.503 | 76.9% | 51.8% | 0.0% |
+    | 600 | 20 | 0.880 | 0.501 | 98.9% | 50.6% | 0.0% |
+    | 1200 | 20 | 0.970 | 0.500 | 100% | 49.8% | 0.0% |
+    | 600 | 1 | 0.619 | 0.500 | 86.4% | 50.2% | 0.0% |
 
     A useless factor keeps its prior probability of 1/2, and its price of risk is shrunk to zero: its interval never excluded zero. Read the probabilities against the prior, not against 1/2.
 - **Shrinkage SDF.** `kozak_nagel_santosh` was checked against the paper's formulas: its L2 coefficients zero the gradients of both penalised objectives (eqs. 26 and 27) to `1e-10`, its sparse coefficients equal scikit-learn's `ElasticNet` at the same L1 and L2 penalties to `1e-8`, and its cross-validated R-squared equals a by-hand loop over the blocks (eq. 30). No code from the authors was run (theirs is MATLAB). In simulations (`kns_shrinkage_rates`, 10,000 samples), 25 portfolios with decaying principal-component variances have SDF coefficients drawn from the paper's prior with root expected maximum squared Sharpe ratio \(\kappa\) per period. The out-of-sample R-squared of the means, scored on the population moments, was:

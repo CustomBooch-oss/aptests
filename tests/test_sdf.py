@@ -449,3 +449,17 @@ def test_factor_selection_refuses_prices_in_another_order_and_shrinkage_runs_on_
         apt.hj_factor_selection(gross, f, prices=prices[::-1])
     one = apt.kozak_nagel_santosh(f[["m"]], kappa=0.3, pcs=True)
     assert abs(one.params[0]) == pytest.approx(abs(apt.kozak_nagel_santosh(f[["m"]], kappa=0.3).params[0]))
+
+
+def test_weighted_chi2_sf_is_zero_far_beyond_the_range_of_floats() -> None:
+    assert apt.weighted_chi2_sf(1e18, [1.0, 0.5, 1e-3]) == 0.0
+
+
+def test_principal_components_have_loadings_with_a_positive_sum() -> None:
+    rng = np.random.default_rng(0)
+    r = 0.01 + 0.05 * rng.standard_normal((120, 1)) + 0.03 * rng.standard_normal((120, 5))
+    res = apt.kozak_nagel_santosh(r, pcs=True, kappa=1.0)
+    assert np.corrcoef(res.sdf, r.mean(axis=1))[0, 1] < 0 < res.params[0]  # the first one is their average
+    _, q = np.linalg.eigh(np.cov(r, rowvar=False))
+    q = q[:, ::-1] * np.sign(q[:, ::-1].sum(axis=0))
+    np.testing.assert_allclose(res.params, apt.kozak_nagel_santosh(r @ q, kappa=1.0).params, rtol=1e-8)

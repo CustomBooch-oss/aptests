@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 import statsmodels.api as sm
 from scipy import stats
@@ -387,3 +388,12 @@ def test_the_robust_cd_test_keeps_its_size_when_volatility_moves_in_common_and_f
     assert np.mean(plain) > 0.2 and np.mean(robust) < 0.12
     r += 0.02 * rng.standard_normal((240, 1))
     assert apt.pesaran_cd(r, f, robust=True).pvalue < 1e-4
+
+
+def test_frames_refuse_repeated_factor_names_instead_of_losing_a_column() -> None:
+    rng = np.random.default_rng(0)
+    f = pd.DataFrame(0.04 * rng.standard_normal((120, 2)), columns=["Mkt", "Mkt"])
+    r = f.to_numpy() @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((120, 6))
+    for result in (apt.alphas(r, f), apt.leave_out(r, f)):
+        with pytest.raises(ValueError, match="more than one 'Mkt'"):
+            result.to_frame()

@@ -4,16 +4,21 @@ Whatever the call, it must give a finite result that is the same for arrays and 
 and in any order of the assets, and leave the data as they were; or it must refuse with a ValueError. A new
 function is covered without a change here, unless its data differ. APTESTS_RANDOM_CALLS sets the calls per
 function: a few in the test suite, hundreds in the weekly workflow. A failure names its function and seed.
+
+The numbers of other calls are kept in data/numbers.json, so a change that moves any of them is noticed. After
+one that should, ``APTESTS_WRITE_NUMBERS=1 pytest tests/test_random_calls.py -k kept`` writes them again.
 """
 
 from __future__ import annotations
 
 import dataclasses
 import inspect
+import json
 import os
+import pathlib
 import pickle
 import typing
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import numpy as np
@@ -37,7 +42,7 @@ DATA: dict[str, Callable[[Any, Any], tuple[Any, ...]]] = {
     "sharpe_ratio": lambda r, f: (r,),
     "kozak_nagel_santosh": lambda r, f: (r,),
     "model_confidence_set": lambda r, f: (r * r,),
-    "premia_test": lambda r, f: (r, f, [0.004] * f.shape[1]),
+    "premia_test": lambda r, f: (r, g := _some(f, 0, 1 if r.shape[1] % 2 else 4), [0.004] * g.shape[1]),
     "premia_interval": lambda r, f: (r, _some(f, 0, 1)),
     "premia_confidence_set": lambda r, f: (r, _some(f, 0, 1), np.linspace(-0.02, 0.03, 11)),
     "feng_giglio_xiu": lambda r, f: (r, _some(f, 0, 1), _some(f, 1, f.shape[1])),
@@ -110,10 +115,11 @@ def _panel(rng: np.random.Generator) -> tuple[np.ndarray, np.ndarray]:
     return r, f
 
 
-def _options(name: str, rng: np.random.Generator) -> dict[str, Any]:
+def _choices(name: str) -> dict[str, list[Any]]:
+    """The values to try for each option of a function."""
     function = getattr(apt, name)
     hints = typing.get_type_hints(inspect.unwrap(function))
-    out: dict[str, Any] = {}
+    out: dict[str, list[Any]] = {}
     for p in inspect.signature(function).parameters.values():
         if p.kind is not p.KEYWORD_ONLY or p.name == "dropna":
             continue
@@ -123,17 +129,23 @@ def _options(name: str, rng: np.random.Generator) -> dict[str, Any]:
         if choices is None and hints[p.name] is bool:
             choices = [False, True]
         if choices is None:
-            literals = [
-                x
-                for x in (hints[p.name], *typing.get_args(hints[p.name]))
-                if typing.get_origin(x) is typing.Literal
-            ]
+            types = (hints[p.name], *typing.get_args(hints[p.name]))
+            literals = [x for x in types if typing.get_origin(x) is typing.Literal]
             choices = [v for x in literals for v in typing.get_args(x)]
         if p.name == "bootstrap" and name in BOOTSTRAPS:
             choices = [99]
-        if choices and (p.name in ("rng", "bootstrap", "draws", "repeats", "folds") or rng.random() < 0.6):
-            out[p.name] = choices[int(rng.integers(len(choices)))]
+        if choices:
+            out[p.name] = choices
     return out
+
+
+def _options(name: str, rng: np.random.Generator) -> dict[str, Any]:
+    always = ("rng", "bootstrap", "draws", "repeats", "folds")
+    return {
+        option: choices[int(rng.integers(len(choices)))]
+        for option, choices in _choices(name).items()
+        if option in always or rng.random() < 0.6
+    }
 
 
 def _call(name: str, r: Any, f: Any, options: dict[str, Any]) -> Any:
@@ -218,3 +230,53 @@ def test_dropna_equals_dropping_the_periods_by_hand(name: str) -> None:
     for (field, a), (_, b) in zip(_numbers(got), _numbers(expected), strict=True):
         if field != "n_dropped":
             np.testing.assert_allclose(a, b, rtol=1e-9, atol=1e-12, err_msg=field)
+
+
+KEPT = pathlib.Path(__file__).parent / "data" / "numbers.json"
+
+
+def _digest(result: Any) -> dict[str, tuple[float, float]]:
+    """A weighted sum of the values in each field of a result, and the size of its terms."""
+    out = {}
+    for i, (field, values) in enumerate(_numbers(result)):
+        v = np.nan_to_num(values.ravel(), nan=7.0, posinf=8.0, neginf=9.0)
+        terms = v * np.cos(np.arange(v.size))
+        out[f"{i} {field}"] = (float(terms.sum()), float(np.abs(terms).sum()))
+    return out
+
+
+def _kept_calls(name: str) -> Iterator[tuple[str, Any, Any, dict[str, Any]]]:
+    """Each option on its own in three ordinary panels, then random calls."""
+    fixed = {k: v[0] for k, v in _choices(name).items() if k in ("rng", "draws", "repeats", "folds")}
+    fixed |= {"bootstrap": 99} if name in BOOTSTRAPS else {}
+    for t, n, k in ((120, 7, 2), (90, 30, 3), (240, 25, 2)):
+        rng = np.random.default_rng([t, n, k])
+        f = 0.005 + 0.04 * rng.standard_normal((t, k))
+        r = 0.001 + f @ rng.uniform(0.5, 1.5, (k, n)) + 0.02 * rng.standard_normal((t, n))
+        yield f"{t} {n} defaults", r, f, fixed
+        for option, choices in _choices(name).items():
+            for value in dict.fromkeys(choices):
+                yield f"{t} {n} {option}={value}", r, f, {**fixed, option: value}
+    for seed in range(30):
+        rng = np.random.default_rng([seed, 2026, *name.encode()])
+        yield str(seed), *_panel(rng), _options(name, rng)
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_the_numbers_of_a_function_are_the_ones_kept(name: str) -> None:
+    now: dict[str, dict[str, tuple[float, float]]] = {}
+    for label, r, f, options in _kept_calls(name):
+        try:
+            now[label] = _digest(_call(name, r, f, options))
+        except ValueError:
+            pass
+    kept = json.loads(KEPT.read_text(encoding="utf-8")) if KEPT.exists() else {}
+    if os.environ.get("APTESTS_WRITE_NUMBERS"):
+        kept[name] = {s: {k: float(f"{v:.9g}") for k, (v, _) in d.items()} for s, d in now.items()}
+        KEPT.write_text(
+            json.dumps(dict(sorted(kept.items())), separators=(",", ":")) + "\n", encoding="utf-8"
+        )
+    assert {s: list(d) for s, d in now.items()} == {s: list(d) for s, d in kept[name].items()}
+    for s, digest in now.items():
+        for field, (value, size) in digest.items():
+            assert abs(value - kept[name][s][field]) <= 1e-6 * size + 1e-13, (s, field)

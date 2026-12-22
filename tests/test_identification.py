@@ -632,3 +632,18 @@ def test_andrews_lags_with_almost_as_many_assets_as_periods_are_refused_not_nega
         r, f = 0.03 * rng.standard_normal((60, 40)), 0.04 * rng.standard_normal((60, 1))
         with pytest.raises(ValueError, match="lags='andrews'"):
             apt.rank_test(r, f, lags="andrews")
+
+
+@pytest.mark.parametrize("means", ["fixed", "estimated"])
+def test_premia_interval_finds_the_narrow_part_of_a_set_around_the_worst_premium(means: str) -> None:
+    g = np.random.default_rng(0)
+    f = g.normal(0.006, 0.045, (240, 1))
+    beta = np.r_[1, 2, 3, g.normal(1, 0.3, 6)]  # an index fund, two leveraged ones and six portfolios
+    r = f @ beta[None] + g.normal(size=(240, 9)) * np.r_[[0.004] * 3, np.full(6, 0.025)]
+    sets = apt.premia_interval(r, f, method="gls_lm", factor_means=means).intervals
+    assert len(sets) == 2 and sets[0][1] - sets[0][0] < 0.002
+    for low, high in sets:
+        for x, inside in ((low, True), (high, True), (low, False), (high, False)):
+            step = (1 if (x == low) == inside else -1) * 1e-3 * (high - low)
+            p = apt.premia_test(r, f, [x + step], method="gls_lm", factor_means=means).pvalue
+            assert (p > 0.05) == inside

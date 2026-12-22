@@ -560,6 +560,7 @@ class LeaveOutResult(Result):
         number of test assets, the premia, ``tstats_<name>`` for one type of standard error (by default
         ``"misspecification_robust"``) and ``rsquared``."""
         rows = self._rows()
+        check_unique(self.full.names, "factors")
         data: dict[str, list[Any]] = {"n_assets": [len(res.asset_names) for res in rows.values()]}
         data |= {n: [res.risk_premia[j] for res in rows.values()] for j, n in enumerate(self.full.names)}
         for j, n in enumerate(self.full.names):

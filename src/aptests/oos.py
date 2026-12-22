@@ -231,7 +231,7 @@ class ModelConfidenceSetResult(Result):
         lines = [
             f"Model confidence set (Hansen, Lunde and Nason 2011), {statistic} statistic, "
             f"{self.n_draws} block-bootstrap draws (blocks of {self.lags + 1}), T = {self._periods()}",
-            f"{'model':<{width}}  mean loss  MCS p-value  in the {self.confidence_level:.0%} set",
+            f"{'model':<{width}}  mean loss  MCS p-value  in the {100 * self.confidence_level:g}% set",
         ]
         for name, loss, p in zip(self.names, self.mean_losses, self.pvalues, strict=True):
             lines.append(

@@ -709,3 +709,83 @@ def test_january_beside_october_in_text_dates_is_read() -> None:
     text = [f"{2000 + m // 12}.{m % 12 + 1}" for m in range(24)]
     frame = pd.DataFrame({"x": np.arange(24.0)}, index=text)
     assert apt.align(frame, frame)[0].index.month.tolist() == [*range(1, 13)] * 2
+
+
+UNUSUAL = ["%A, %B {d}, %Y", "%a {d} %b %Y", "%m/%d/%Y 12:00 AM", "%Y-%b-%d", "%Y %b", "{d}. %B %Y", "{q}Q%Y"]
+
+
+def _unusual_lines(style: str, start: str = "1999-01-31") -> list[str]:
+    dates = pd.date_range(start, periods=30, freq=pd.offsets.QuarterEnd() if "{q}" in style else MONTHS.freq)
+    r = np.random.default_rng(3).normal(0.01, 0.04, (30, 2)).round(4)
+    labels = [d.strftime(style.replace("{d}", str(d.day)).replace("{q}", str(d.quarter))) for d in dates]
+    return ["Date,A,B"] + [f'"{d}",{a},{b}' for d, (a, b) in zip(labels, r, strict=True)]
+
+
+@pytest.mark.parametrize("style", UNUSUAL)
+@pytest.mark.parametrize("row", [1, 2, 15])
+def test_a_broken_row_is_refused_in_unusual_date_styles_too(tmp_path: Path, style: str, row: int) -> None:
+    lines = _unusual_lines(style)
+    path = tmp_path / "r.csv"
+    path.write_text("\n".join(lines))
+    try:
+        assert len(apt.read_returns(path)) == 30
+    except ValueError as error:  # a form that pandas cannot read is refused as such
+        assert "cannot read the dates" in str(error)
+    lines[row] += ",0.01"
+    path.write_text("\n".join(lines))
+    with pytest.raises(ValueError, match="fields but the header has"):
+        apt.read_returns(path)
+    lines = _unusual_lines(style)
+    path.write_text("\n".join([*lines[:15], "revised", *lines[15:]]))
+    with pytest.raises(ValueError, match="'revised' interrupts the table"):
+        apt.read_returns(path)
+
+
+@pytest.mark.parametrize("style", ["%b %Y", "%d %b %Y", "%B %d, %Y"])
+def test_dates_that_start_in_may_are_read(tmp_path: Path, style: str) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text("\n".join(_unusual_lines(style, "1999-05-31")))
+    assert (
+        apt.read_returns(path).index.to_period("M").equals(pd.period_range("1999-05", periods=30, freq="M"))
+    )
+
+
+def test_notes_a_spreadsheet_padded_with_empty_cells_are_left_out(tmp_path: Path) -> None:
+    r, _ = _frames()
+    rows = r.to_csv(index_label="Date").splitlines()
+    rows[3] = str(r.index[2].date()) + "," * 6  # a month without any return is no note
+    path = tmp_path / "r.csv"
+    notes = ["Monthly returns" + "," * 6, "," * 6, "In decimals" + "," * 6]
+    path.write_text("\n".join([*notes, *rows, "," * 6, "Source: a database" + "," * 6]))
+    assert (apt.read_returns(path).index == r.index).all()
+    path.write_text("\n".join([*rows[:50], "A note" + "," * 6, "Another" + "," * 6, *rows[50:]]))
+    with pytest.raises(ValueError, match="interrupts the table"):
+        apt.read_returns(path)
+
+
+def test_quarter_starts_are_matched_with_quarter_ends() -> None:
+    r, f = _frames()
+    r, f = r.iloc[2::3], f.iloc[2::3]
+    starts = f.set_axis(f.index.to_period("Q").to_timestamp())
+    assert apt.align(r, starts)[1].to_numpy() == pytest.approx(f.to_numpy())
+
+
+def test_daily_dates_with_a_utc_stamp_are_read_and_year_month_codes_are_not_years(tmp_path: Path) -> None:
+    r, _ = _frames()
+    path = tmp_path / "r.csv"
+    r.tz_localize("UTC").to_csv(path)
+    back = apt.read_returns(path)
+    assert back.index.tz is None and (back.index == r.index).all()
+    r.set_axis(r.index.strftime("%y%m").astype(int) + 6300).to_csv(path)
+    with pytest.raises(ValueError, match="four-digit years"):
+        apt.read_returns(path)
+
+
+def test_two_days_that_agree_by_chance_are_not_a_repeat() -> None:
+    rng = np.random.default_rng(1)
+    f = rng.normal(0, 0.01, (10_000, 4)).round(3)
+    r = (f @ np.ones((4, 1)) + rng.normal(0, 0.01, (10_000, 1))).round(3)
+    r[700], f[700] = r[31], f[31]
+    assert apt.alphas(r, f).nobs == 10_000
+    with pytest.raises(ValueError, match="same values"):
+        apt.alphas(np.vstack([r, r]), np.vstack([f, f]))
