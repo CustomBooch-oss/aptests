@@ -176,7 +176,14 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
             for method in ["grs_far", "gls_lm", "jgls", "fm_lm", "jfm"] + (
                 ["clr"] if f.shape[1] == 1 else []
             ):
-                put(f"premia_{method}/{tag}", apt.premia_test(r, f, fm.risk_premia[1:], method=method))
+                put(
+                    f"premia_{method}/{tag}",
+                    apt.premia_test(r, f, fm.risk_premia[1:], method=method, factor_means="fixed"),
+                )
+            for method in ("grs_far", "gls_lm", "jgls", "fm_lm"):  # the default since 2.0, estimated means
+                put(
+                    f"premia_{method}_default/{tag}", apt.premia_test(r, f, fm.risk_premia[1:], method=method)
+                )
             hj = apt.hj_distance(gross, f, lags=3)
             out[f"hj/{tag}.dist"] = hj.distance
             put(f"hj/{tag}", hj.test)
