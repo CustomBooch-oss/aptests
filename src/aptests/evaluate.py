@@ -286,7 +286,7 @@ class Evaluation(Result):
 
     def _meta(self) -> list[str]:
         fm = self.fama_macbeth
-        names = "" if isinstance(fm, str) else ": " + ", ".join(n for n in fm.names if n != "const")
+        names = "" if isinstance(fm, str) else ": " + ", ".join(fm.names[-self.n_factors :])
         k = self.n_factors
         return [
             f"{k} factor{'s' if k != 1 else ''}{names}",

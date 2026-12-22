@@ -82,6 +82,9 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
     lines = [line for line in lines if line.strip(sep + " \t\r")]  # without blank lines and empty rows
     for i, line in enumerate(lines):
         first, n = _first_field(line, sep)
+        if len(block) == 1 and n == width and not re.search(r"\d", first):
+            block = [line]  # no date below it, so it was a note, not the header
+            continue
         if block and n == width:
             block.append(line)
             continue
@@ -141,7 +144,7 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
             raise ValueError
         if fmt is None and text.str.fullmatch(r"-?\d+").all():  # row numbers, not dates
             raise ValueError
-        if fmt == "%Y" and not text.str.fullmatch(r"(?:1[89]|2[01])\d\d").all():  # 6307 is July 1963
+        if fmt and not text.str.match("1[89]|2[01]").all():  # 6307 is July 1963, and 102010 October 2010
             raise ValueError
         # pandas takes the form of the first date for all, and May can be a short or a full month name
         if (
@@ -302,6 +305,25 @@ def _by_date(pd: Any, x: Any, name: str) -> Any:
     return out
 
 
+def _all_by_date(pd: Any, panels: Sequence[Any], names: Sequence[str]) -> list[Any]:
+    """``_by_date`` of each panel. Dates in different time zones are refused: the same period can have
+    another day in each."""
+    out = [_by_date(pd, p, n) for p, n in zip(panels, names, strict=True)]
+    zones = {}
+    for panel, name in zip(panels, names, strict=True):
+        dates = panel.index if hasattr(panel, "iloc") else panel[_date_columns(panel)[0]].dtype
+        zone = getattr(dates, "tz", None) or getattr(dates, "time_zone", None)
+        if zone is not None:
+            zones[str(zone)] = name
+    if len(zones) > 1:
+        (z1, n1), (z2, n2) = list(zones.items())[:2]
+        raise ValueError(
+            f"the dates of {n1} are in the time zone {z1} and those of {n2} in {z2}, where the same period "
+            "can fall on another day; convert them to one zone (tz_convert) or drop it (tz_localize(None))"
+        )
+    return out
+
+
 def match_dates(pd: Any, panels: Sequence[Any], names: Sequence[str]) -> list[Any]:
     """Match the rows of panels with a DatetimeIndex: by year when every panel has at most one row per
     year (so a year dated 1 January matches one dated 31 December), else by quarter or by month when every
@@ -354,18 +376,19 @@ def align(*panels: Any) -> tuple[Any, ...]:
 
     Each panel is a pandas DataFrame or Series with the dates in its index, or a Polars frame with
     one date column. Annual data (at most one row per year in every panel) are matched by year and
-    monthly data (at most one row per month) by month, so dates at the start and at the end of a year
-    or month match; other data are matched by day.
+    quarterly and monthly data (at most one row in each) by quarter or month, so dates at the start and
+    at the end of a period match; other data are matched by day.
 
     Returns the panels in the order given as pandas objects (needs pandas) with the same index,
-    sorted by date. Values are not changed and missing ones are kept. Repeated dates, panels without
-    a common date and panels of different frequencies are refused.
+    sorted by date: a PeriodIndex of the years, quarters or months, or the days. Values are not changed
+    and missing ones are kept. Repeated dates, panels without a common date, in different time zones or of
+    different frequencies are refused.
     """
     if len(panels) < 2:
         raise ValueError("align needs at least two panels")
     pd = pandas_module("align")
     names = [f"panel {i + 1}" for i in range(len(panels))]
-    return tuple(match_dates(pd, [_by_date(pd, p, n) for p, n in zip(panels, names, strict=True)], names))
+    return tuple(match_dates(pd, _all_by_date(pd, panels, names), names))
 
 
 def _rank_weights(c: Array, held: Array) -> Array:
@@ -389,8 +412,10 @@ def _wide(pd: Any, x: Any, name: str, date: str, asset: str) -> Any:
     missing = [c for c in (date, asset) if c not in frame.columns]
     if missing:
         raise ValueError(f"{name} has no column {_listed(missing)}; name the columns with date and asset")
-    if frame[date].isna().any():
-        raise ValueError(f"{name}: the date is missing in row {int(frame[date].isna().argmax())}")
+    for column in (date, asset):
+        if frame[column].isna().any():
+            row = int(frame[column].isna().argmax())
+            raise ValueError(f"{name}: the {column} is missing in row {row}")
     text = len(frame) > 0 and isinstance(frame[date].iloc[0], str | datetime.date)  # a Timestamp is a date
     if text and frame[date].dtype.kind != "M":  # text sorts 02/2001 before 10/2000
         days = pd.Index(list(frame[date].unique()), dtype=object)
@@ -648,12 +673,12 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
     cost with ``dropna=True``, returns that look like percent or gross returns, constant or
     collinear columns, and the functions that cannot run, for example because there are too few
     periods for the number of test assets. The functions are tried on the data, so their own checks
-    decide, but their results are not shown. Nothing is changed and no problem raises an error or a
-    warning: read ``issues`` and ``refused``, or print the result.
+    decide, but their results are not shown. Nothing is changed, and no problem in panels that can be
+    paired raises an error or a warning: read ``issues`` and ``refused``, or print the result.
 
     Panels with dates (see ``align``) are matched by date first, and a difference between their
-    dates is an issue. Panels that cannot be paired at all, with no common date or with different
-    numbers of rows and no dates, raise an error.
+    dates is an issue. Panels that cannot be paired, with no common date, with a date that repeats in one
+    of them only or with different numbers of rows and no dates, raise an error.
 
     An issue is something to look at, not always a mistake: a macroeconomic factor, for example,
     need not be a return in decimals.
@@ -667,15 +692,16 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
     if _has_dates(r_in) and _has_dates(f_in):
         pd = pandas_module("check_data with dated panels")
         names = ("test_assets", "factors")
-        dated = [_by_date(pd, x, n) for x, n in zip((r_in, f_in), names, strict=True)]
+        dated = _all_by_date(pd, (r_in, f_in), names)
         if dated[0].index.equals(dated[1].index):
             r_in, f_in = dated
             issues += _date_issues(r_in.index)
         else:
             r_in, f_in = match_dates(pd, dated, names)
             lost = [len(x) - len(r_in) for x in dated]
+            how = "differ" if any(lost) else "are in another order"
             issues.append(
-                f"the dates differ ({lost[0]} of {len(dated[0])} in test_assets and {lost[1]} of "
+                f"the dates {how} ({lost[0]} of {len(dated[0])} in test_assets and {lost[1]} of "
                 f"{len(dated[1])} in factors are not in both); call align(test_assets, factors) first"
             )
             index = r_in.index

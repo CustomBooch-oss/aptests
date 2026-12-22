@@ -201,3 +201,10 @@ def test_annual_returns_in_decimals_are_not_taken_for_percent() -> None:
         for choose in (False, True):
             with pytest.raises(ValueError, match="looks like returns in percent"):
                 apt.evaluate(x, rng.standard_normal((500, 1)), choose=choose)
+
+
+def test_the_header_names_every_factor_whatever_its_name() -> None:
+    rng = np.random.default_rng(0)
+    f = pd.DataFrame(0.005 + 0.04 * rng.standard_normal((120, 2)), columns=["const", "Mkt"])
+    r = f.to_numpy() @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((120, 6))
+    assert "2 factors: const, Mkt" in apt.evaluate(r, f).summary()

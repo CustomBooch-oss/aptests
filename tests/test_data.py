@@ -789,3 +789,42 @@ def test_two_days_that_agree_by_chance_are_not_a_repeat() -> None:
     assert apt.alphas(r, f).nobs == 10_000
     with pytest.raises(ValueError, match="same values"):
         apt.alphas(np.vstack([r, r]), np.vstack([f, f]))
+
+
+def test_panels_in_different_time_zones_are_refused_not_shifted_by_a_day() -> None:
+    days = pd.date_range("2000-03-28", periods=40, freq="D", tz="Asia/Tokyo")
+    a = pd.DataFrame({"a": np.arange(40.0)}, days)
+    b = a.set_axis(days.tz_convert("UTC"))
+    with pytest.raises(ValueError, match="time zone Asia/Tokyo and those of panel 2 in UTC"):
+        apt.align(a, b)
+    polars = pl.DataFrame({"date": days.tz_localize(None), "a": np.arange(40.0)})
+    polars = polars.with_columns(pl.col("date").dt.replace_time_zone("Asia/Tokyo"))
+    with pytest.raises(ValueError, match="time zone"):
+        apt.align(polars, b)
+    for x, y in ((a, polars), (a, a.tz_localize(None))):  # one zone, or dates without one
+        np.testing.assert_array_equal(*apt.align(x, y))
+
+
+@pytest.mark.parametrize("library", [pd, pl])
+def test_a_missing_asset_name_is_refused_not_dropped(library) -> None:
+    names = [None if (t, i) == (1, 2) else f"s{i}" for t in range(4) for i in range(5)]
+    long = {"date": np.repeat([1, 2, 3, 4], 5), "asset": names, "x": np.arange(20.0)}
+    clean = {**long, "asset": [f"s{i}" for t in range(4) for i in range(5)]}
+    for r, c in ((long, clean), (clean, long)):
+        with pytest.raises(ValueError, match="the asset is missing in row 7"):
+            apt.characteristic_portfolios(library.DataFrame(r), library.DataFrame(c))
+
+
+@pytest.mark.parametrize("dates", [("102010", "112010"), ("10312010", "11302010")])
+def test_dates_with_the_month_first_and_no_separator_are_not_years(tmp_path: Path, dates: tuple) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text(f"date,a\n{dates[0]},0.01\n{dates[1]},0.02\n")
+    with pytest.raises(ValueError, match="write them as YYYYMM"):
+        apt.read_returns(path)
+
+
+def test_notes_with_commas_above_the_table_are_left_out(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    table = "date,a\n201010,0.01\n201011,0.02\n201012,0.03\n"
+    path.write_text("Returns in percent, monthly\nSource: CRSP, 2020\n" + table)
+    assert apt.read_returns(path)["a"].tolist() == [0.01, 0.02, 0.03]
