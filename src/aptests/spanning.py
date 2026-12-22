@@ -140,7 +140,7 @@ def grs(
     with 1, 5, 10 and 25 test assets, and 5.8%, 8.5%, 13.9% and 48.3% with 4 lags (10,000 samples).
     With many test assets use each asset's robust t-test in ``alphas``, which kept its size.
     ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
-    Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
+    Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
     """
     check_lags(lags)
     if (lags or fixed_b) and not robust:

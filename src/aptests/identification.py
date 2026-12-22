@@ -553,9 +553,10 @@ def premia_test(
     ``"estimated"`` for every method that has it and ``"fixed"`` for ``"jfm"`` and ``"clr"``. With
     ``"fixed"`` they treat the factors as fixed (Kleibergen, Kong and Zhan 2023, Assumption 2) and test
     the premia given the factors drawn: they leave out the sampling error of the factor means, so
-    with traded factors, whose betas are large relative to the residual noise, GLS-LM, CLR, JFM,
-    FM-LM and GRS-FAR over-reject a true premium (GLS-LM and CLR 25%, the others 9% to 19% at the
-    5% level in the simulations of the identification guide); JGLS is unaffected. With
+    with betas that are large relative to the residual noise, as those of traded factors, GLS-LM, CLR,
+    JFM, FM-LM and GRS-FAR over-reject a true premium (GLS-LM and CLR 25%, the others 9% to 19% at the
+    5% level in the simulations of the identification guide, and more with ``intercept=False``); JGLS is
+    unaffected. With
     ``"estimated"`` the covariance of the pricing errors adds that sampling error, so the test is of
     the unconditional expected returns, as a traded factor's premium (its mean) needs. GRS-FAR,
     GLS-LM, JGLS and FM-LM keep their distributions, which are then approximations (the exact

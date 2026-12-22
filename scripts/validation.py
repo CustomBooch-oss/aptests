@@ -1612,17 +1612,18 @@ def ar_size_and_lm_power(reps: int = 10_000) -> None:
     check(bool(x[3] > x[5]), "GLS-LM has more power than GRS-FAR")
 
 
-def _csrt_sample(rng: np.random.Generator, t: int, n: int) -> float:
-    f = 0.005 + 0.04 * rng.standard_normal((t, 1))
-    r = f @ rng.uniform(0.5, 1.5, (1, n)) + 0.02 * rng.standard_normal((t, n))
+def _csrt_sample(rng: np.random.Generator, t: int, n: int, k: int = 1) -> float:
+    f = 0.005 + 0.04 * rng.standard_normal((t, k))
+    r = f @ rng.uniform(0.5, 1.5, (k, n)) + 0.02 * rng.standard_normal((t, n))
     return float(apt.csrt(r, f).pvalue < 0.05)
 
 
 def csrt_short_samples(reps: int = 10_000) -> None:
-    """The F version of csrt with almost as many assets as periods, where it rejects too rarely."""
-    for t, n in ((12, 10), (27, 25), (30, 25), (60, 25)):
-        rate = np.mean(samples(_csrt_sample, reps, 100, t, n))
-        print(f"csrt, T={t}, N={n}, {reps} samples: rejects a true model {rate:.4f}", flush=True)
+    """The F version of csrt with almost as many assets as periods, where it rejects too rarely, and with
+    three factors."""
+    for t, n, k in ((12, 10, 1), (27, 25, 1), (30, 25, 1), (60, 25, 1), (60, 25, 3)):
+        rate = np.mean(samples(_csrt_sample, reps, 100, t, n, k))
+        print(f"csrt, T={t}, N={n}, K={k}, {reps} samples: rejects a true model {rate:.4f}", flush=True)
 
 
 def _volatility(rng: np.random.Generator, t: int, strength: float) -> np.ndarray:

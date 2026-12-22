@@ -12,7 +12,7 @@ The chapters follow the kinds of methods. Each gives the checks against outside 
 
 What the simulations say about use:
 
-- The exact F tests (`grs`, `beta_test`, the spanning tests, and `csrt`, whose F is an approximation) keep their size in every sample size tried; `csrt` rejects too rarely when T is close to N (1.2% with T = 27, N = 25; `csrt_short_samples`).
+- The exact F tests (`grs`, `beta_test`, the spanning tests) keep their size in every sample size tried. The F of `csrt` is an approximation: it rejects too rarely when T is close to N (1.2% with T = 27, N = 25) and a little too often with several factors in short samples (6.0% with T = 60, N = 25 and three factors; `csrt_short_samples`).
 - The robust, large-sample versions over-reject when N is not small relative to T, some of them badly. Use them with long samples, or with the bootstrap where it is offered.
 - The other methods that need care are named in each chapter.
 

@@ -681,8 +681,10 @@ def csrt(
     where \(y_t\) carries Shanken's correction for the estimated betas, as in Kan, Robotti and Shanken
     (2013). By default the test is Shanken's finite-sample approximation
     \(Q (T - N + 1)/(N - P) \sim F(N - P,\ T - N + 1)\) for i.i.d. normal returns, conservative with T
-    close to N (it rejected a true model 1.2% of the time at 5% with T = 27, N = 25). With ``robust=True``
-    it is \(TQ \sim \chi^2(N - P)\), with \(\hat S\) robust to heteroskedasticity and (with ``lags``)
+    close to N (it rejected a true model 1.2% of the time at 5% with T = 27, N = 25) and a little
+    liberal with several factors in short samples (6.0% with T = 60, N = 25 and three factors). With
+    ``robust=True`` it is \(TQ \sim \chi^2(N - P)\), with \(\hat S\) robust to heteroskedasticity and
+    (with ``lags``)
     autocorrelation.
     """
     check_lags(lags)
@@ -819,7 +821,7 @@ def traded_premia_test(
     assets. With GLS weights and no intercept a factor among the test assets has a premium equal to its
     mean by construction, as has every factor with T - 1 test assets; its statistic is then 0 and its
     p-value 1. ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang
-    (2005) for the Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
+    (2005) for the Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
 
     Returns one result per factor, in the order of the columns of ``factors``.
     """
@@ -1004,6 +1006,9 @@ def four_split(
     rng: int | np.random.Generator | None = None,
 ) -> FourSplitResult:
     r"""Risk premia robust to weak and missing factors: the four-split estimator (Anatolyev-Mikusheva 2022).
+
+    The returns must be excess returns: the regression has no zero-beta rate, and one that is not zero
+    goes into the premia.
 
     A two-pass regression is inconsistent when the errors share factors that the model leaves out or
     when a factor is weak. The four-split estimator (their section 5.2) splits the periods into four

@@ -163,7 +163,7 @@ def rsquared_test(
     distribution is not normal; Kan, Robotti and Shanken test those cases first.
 
     In both cases ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and
-    Vogelsang (2005) for the Newey-West lags used, which keeps its size when ``lags`` is not small
+    Vogelsang (2005) for the Newey-West lags used, which over-rejects less when ``lags`` is not small
     relative to T.
 
     A positive statistic in the non-nested case means the first model has the higher \(R^2\).
@@ -225,7 +225,7 @@ def sharpe_model_test(
     first; this function does not). With small Sharpe ratios and a few hundred periods the test is
     conservative. A positive statistic means the first model has the higher Sharpe ratio.
     ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
-    Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
+    Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
     """
     check_same_index(factors1, factors2, "factors1", "factors2")
     f1, f2 = paired(factors1, factors2, "factors1", "factors2", dropna)
@@ -289,7 +289,7 @@ def hj_distance_test(
     those cases first; this function does not). A positive statistic means the first model has the
     larger distance, that is, prices the assets worse.
     ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
-    Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
+    Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
     """
     test_assets, factors1, factors2 = _common_periods(test_assets, factors1, factors2, dropna)
     f1, f2, r = _pair_models(test_assets, factors1, factors2, lags, dropna)
