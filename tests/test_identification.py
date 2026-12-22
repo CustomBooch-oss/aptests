@@ -627,13 +627,8 @@ def test_the_interval_gives_no_warning_when_the_factor_is_a_test_asset() -> None
 
 
 def test_andrews_lags_with_almost_as_many_assets_as_periods_are_refused_not_negative() -> None:
-    refused = 0
-    for seed in range(20):  # the statistic could be -1e17 with p = 1
+    for seed in range(20):  # the statistic was up to 1e19 in size, and negative with p = 1 in some samples
         rng = np.random.default_rng(seed)
-        r, f = 0.03 * rng.standard_normal((35, 33)), 0.04 * rng.standard_normal((35, 1))
-        try:
-            assert apt.rank_test(r, f, lags="andrews").statistic >= 0
-        except ValueError as err:
-            assert "lags='andrews'" in str(err)
-            refused += 1
-    assert refused > 0
+        r, f = 0.03 * rng.standard_normal((60, 40)), 0.04 * rng.standard_normal((60, 1))
+        with pytest.raises(ValueError, match="lags='andrews'"):
+            apt.rank_test(r, f, lags="andrews")
