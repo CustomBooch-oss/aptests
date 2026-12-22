@@ -1,0 +1,20 @@
+# Upgrading to 2.0
+
+Most code runs unchanged. These changes can alter a result or stop a call; the [changelog](https://github.com/CustomBooch-oss/aptests/blob/main/CHANGELOG.md) lists everything, with the bugs fixed.
+
+## Numbers that change
+
+| Call | What changes | To get the 1.x result |
+| :--- | :--- | :--- |
+| `premia_test`, `premia_confidence_set`, `premia_interval` with `method="grs_far"`, `"gls_lm"` or `"fm_lm"` | the sampling error of the factor means now counts, without which a true premium of a traded factor was rejected up to 25% of the time at 5% | `factor_means="fixed"` |
+| `rsquared_test` with nested models | tests the prices of covariance risk of the extra factors, not their premia; the old test was wrong with correlated factors | none: do not use it |
+| `feng_giglio_xiu(lags=...)` with a priced factor | standard errors are smaller; the test of a zero loading is unaffected | none |
+| `lags="auto"` and `"andrews"` in `sharpe_ratio`, `sharpe_test`, `sdf_gmm` and `huberman_kandel(robust=True)`, among others | the number of lags no longer depends on the units of the returns | pass the number of lags |
+
+## Calls that need a change
+
+- `result.conf_int("robust", 0.9)` is now `result.conf_int("robust", confidence_level=0.9)`.
+- Arrays in results cannot be written to. Copy one first: `premia = result.risk_premia.copy()`.
+- Frames with a date index must be in order of time, without repeated dates. `align` sorts them. For a resample of the periods, call `reset_index(drop=True)` first.
+- More data that cannot be returns is refused, such as codes for missing values like -9999 or -99 in decimals.
+- Modules inside the package have moved. Import names from `aptests` itself, not from `aptests.two_pass` and the like, which were never public.

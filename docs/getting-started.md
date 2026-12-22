@@ -63,7 +63,7 @@ portfolios, factors = apt.align(portfolios.iloc[12:], factors)
 print(apt.check_data(portfolios, factors))
 ```
 
-- **`read_returns(path, percent=False)`** reads a CSV file into a DataFrame indexed by date: Kenneth French's files as downloaded (pass `percent=True`) and most spreadsheet exports. The list [below](#from-the-command-line) says what it accepts.
+- **`read_returns(path, percent=False)`** reads a CSV file into a DataFrame indexed by date: Kenneth French's files as downloaded (pass `percent=True`) and most spreadsheet exports. The [command-line page](command-line.md) says what it accepts.
 - **`align(portfolios, factors, ...)`** keeps the dates that every panel has, in order. Annual data are matched by year and monthly data by month, so dates at the start and at the end of a year or month match. It takes pandas objects with the dates in the index and Polars frames with a date column, and returns pandas objects.
 - **`check_data(portfolios, factors)`** looks for gaps in the dates, missing values, suspicious units and constant or collinear columns, and lists the functions that cannot run on the data, with the reason. In the example it reports that `dropna=True` would keep 120 of 168 periods, and all 168 without column `C`. `result.issues` holds the findings, and `result.to_frame()` the mean, volatility and missing values of each column.
 
@@ -141,30 +141,7 @@ It checks four things, each by a test at the 5% level: whether T is large enough
 
 ### Saving the report
 
-`report.save("report.html")` writes a standalone HTML page in the same layout, with a figure of realised against fitted mean returns (no outside resources, so it can be attached, archived or printed), `report.save("report.md")` Markdown for a README or a pull request, and any other name plain text. `to_html()`, `to_markdown()` and `summary()` return the same reports as strings.
-
-### From the command line
-
-With pandas installed, `aptests report` runs `evaluate` on two CSV files whose first column is the date and whose other columns are returns. Kenneth French's files work as downloaded. They are in percent, the portfolio files hold total returns, and the factor file holds the risk-free rate:
-
-```bash
-aptests report portfolios.csv factors.csv --percent --risk-free RF --total-returns
-aptests report portfolios.csv factors.csv --percent --risk-free RF --total-returns --factor-columns Mkt-RF,SMB,HML -o ff3.html
-```
-
-`aptests check portfolios.csv factors.csv --percent --risk-free RF --total-returns` reads the same files and prints what `check_data` finds, without running the report. Its exit code is 1 when there are issues.
-
-`--lags` takes an integer, `auto`, `andrews` or `llsw`, `--dropna` drops dates with missing values, `--bootstrap 999 --seed 1` adds bootstrap results (premia, rank test, HJ test) that are the same on every run, and `aptests report --help` lists every option. `python -m aptests` is the same command.
-
-What the command accepts, and what it refuses:
-
-- **The first table in the file.** Notes above it and further tables below it are skipped, so for French's files the command reads the first table: monthly, value-weighted returns. Blank lines are ignored.
-- **Nothing in between.** A comment inside the table, or a dated row with too few or too many fields, is refused.
-- **Separators.** Commas, tabs, or semicolons with decimal commas (European spreadsheet exports).
-- **Dates.** `199001`, `19900131`, `1990`, `1990-01-31`, `Jan 1990` and most other ways of writing a date, with four-digit years, in any order. Annual files are matched by year (`1990` matches `1990-12-31`) and monthly files by month, so a month-end date matches `199001`; other files are matched by day. Dates such as `01.02.1990`, which read differently day-first and month-first, are refused: write them as `1990-02-01`. Only dates in both files are used, and the command prints how many and which. A date that appears twice is an error.
-- **Missing values.** Blank cells, `NA`, and French's codes `-99.99` and `-999` are missing. Then the command stops unless `--dropna` is given.
-- **Units.** If the returns look like percent without `--percent` (a typical absolute return above 0.4 per period, or above 0.2 with a loss of more than 150%), `report` refuses them; it warns above 0.2 otherwise, as annual returns can be that large, and `check` only warns; if they look like decimals with it, both warn.
-- **Text columns** are refused, with the column's name.
+`report.save("report.html")` writes a standalone HTML page in the same layout, with a figure of realised against fitted mean returns (no outside resources, so it can be attached, archived or printed), `report.save("report.md")` Markdown for a README or a pull request, and any other name plain text. `to_html()`, `to_markdown()` and `summary()` return the same reports as strings. The [command line](command-line.md) writes the same reports from CSV files.
 
 ## With pandas
 

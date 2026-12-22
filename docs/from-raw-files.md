@@ -106,4 +106,4 @@ print(premia)
 
 Each result records what it was computed from (`fm.nobs`, `fm.n_dropped`, `fm.lags`), and two results are equal (`==`) when every number in them is, which makes it easy to see whether a change to the data changed the result.
 
-[`evaluate`](getting-started.md#every-check-at-once) runs the alpha, identification and premia tests at once, and [`aptests report`](getting-started.md#from-the-command-line) does the same from the command line. [Which test do I need?](choosing-a-test.md) lists the tests by question.
+[`evaluate`](getting-started.md#every-check-at-once) runs the alpha, identification and premia tests at once, and [`aptests report`](command-line.md) does the same from the command line. [Which test do I need?](choosing-a-test.md) lists the tests by question.

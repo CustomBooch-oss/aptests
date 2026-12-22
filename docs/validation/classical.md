@@ -1,0 +1,71 @@
+# Classical tests
+
+- **R reference.** `grs` and `pesaran_yamagata` match the CRAN package spantest 1.1.3 on five datasets (`pesaran_yamagata` on four, as it needs two assets), the statistics to about `1e-12` and the p-values to `1e-8` (`scripts/spantest_reference.R` regenerates the values; no spantest code is used).
+- **Time-series alphas.** `alphas`, its OLS and Newey-West standard errors and the R-squared equal statsmodels' OLS (nonrobust and HAC) asset by asset to `1e-12`. The Fama-French (2015) statistics follow their definitions, and in simulations the unexplained share is near 0 for a model that prices the assets and near 1 for an irrelevant factor. On Fama and French's own sample the statistics are close to their Table 5, with the gap of the same size as the gap in GRS that comes from revisions of French's data (see the [alpha tests guide](../guide/alpha-tests.md#each-assets-alpha-alphas)).
+- **Exact null distributions.** With i.i.d. normal residuals and `T = 20`, the p-values of `kan_zhou_f1`, `kan_zhou_f2`, `huberman_kandel` and `kempf_memmel` are uniform under the null (Kolmogorov-Smirnov, 20,000 samples), as exact F tests must be. At 5% they reject 4.8%, 5.4%, 5.0% and 5.3% of the time (standard error 0.2 points).
+- **Identities.** `kan_zhou_f1` equals `grs`. `huberman_kandel` equals the product of the two step-down likelihood ratios. `kempf_memmel` equals the F test on the global minimum-variance weights from Kempf and Memmel's single regression.
+- **Bayesian alpha test.** `bayes_alpha_test` reproduces Barillas and Shanken's CAPM-versus-FF3 example (Bayes factor 0.13, posterior 11.6%). For one asset its closed form matches numerical integration of the stated priors to `1e-6`.
+- **Bayesian factor selection.** `bryzgalova_huang_julliard` was compared with the authors' own R code, `continuous_ss_sdf` of BayesianFactorZoo 0.0.0.3 (run in R; the package is archived on CRAN), on a panel of three factors that price 25 assets and three useless ones, T = 600, with OLS and GLS weighting and `psi` 1 and 5, 20,000 draws each. With `rng` 3, 4 and 5 the posterior probabilities differed by at most 0.056 and the prices of risk by at most 0.0015, within the spread of this chain across seeds (0.06 and 0.003). The authors' code caps the inclusion odds at 1000 and draws \(\sigma^2\) with the previous draw's \(\gamma\); aptests follows the paper (their Proposition 3) on both, which moves the results by less than the Monte Carlo error. `tests/test_authors_reference.py` holds the R output.
+
+    In simulations (`bhj_selection_rates`, 10,000 samples of a 2,000-draw chain each), two factors with Sharpe ratio 0.3 per period price 25 assets and three more are useless:
+
+    | T | `psi` | mean probability, true factors | mean probability, useless | true above 1/2 | useless above 1/2 | useless 95% interval excludes 0 |
+    |---|---|---|---|---|---|---|
+    | 240 | 20 | 0.637 | 0.503 | 76.9% | 51.8% | 0.0% |
+    | 600 | 20 | 0.880 | 0.501 | 98.9% | 50.6% | 0.0% |
+    | 1200 | 20 | 0.970 | 0.500 | 100% | 49.8% | 0.0% |
+    | 600 | 1 | 0.619 | 0.500 | 86.4% | 50.2% | 0.0% |
+
+    A useless factor keeps its prior probability of 1/2, and its price of risk is shrunk to zero: its interval never excluded zero. Read the probabilities against the prior, not against 1/2.
+- **Shrinkage SDF.** `kozak_nagel_santosh` was checked against the paper's formulas: its L2 coefficients zero the gradients of both penalised objectives (eqs. 26 and 27) to `1e-10`, its sparse coefficients equal scikit-learn's `ElasticNet` at the same L1 and L2 penalties to `1e-8`, and its cross-validated R-squared equals a by-hand loop over the blocks (eq. 30). No code from the authors was run (theirs is MATLAB). In simulations (`kns_shrinkage_rates`, 10,000 samples), 25 portfolios with decaying principal-component variances have SDF coefficients drawn from the paper's prior with root expected maximum squared Sharpe ratio \(\kappa\) per period. The out-of-sample R-squared of the means, scored on the population moments, was:
+
+    | T | true \(\kappa\) | \(\kappa\) by 3-fold cross-validation | true \(\kappa\) given | no shrinkage | median chosen / true \(\kappa\) |
+    |---|---|---|---|---|---|
+    | 240 | 0.3 | 0.520 | 0.580 | 0.057 | 0.56 |
+    | 600 | 0.3 | 0.725 | 0.793 | 0.694 | 0.61 |
+    | 600 | 0.1 | 0.082 | 0.126 | -1.607 | 0.50 |
+
+    Shrinkage helps most when the sample is short or the Sharpe ratios small; at T = 600 and \(\kappa = 0.3\) the gain over no shrinkage is 0.031 (standard error 0.004). Cross-validation on three consecutive blocks chooses about half the true \(\kappa\), so it shrinks somewhat more than the prior would, at a cost of 0.04 to 0.07 in R-squared.
+- **Model confidence set.** `model_confidence_set` gives the same p-values as `MCS` of the arch package (9.0.0, `bootstrap="circular"`) to `1e-12` given the same seed, for both statistics and block lengths 1, 4 and 10 (arch draws its blocks the same way; `tests/test_authors_reference.py` holds arch's output). In simulations (`mcs_rates`, 10,000 samples, 999 draws each, T = 250, automatic blocks), five models' losses share a common shock; three are equally good. With independent losses the 90% set left out one of the three 7.6% (`range`) and 6.5% (`max`) of the time, below the 10% the theory allows. With losses of autocorrelation 0.4 it left them out 10% to 15%, and arch's MCS did the same (15% to 25% in a check of 1,000 samples with its own bootstraps): the procedure, not the code. A model worse by 0.1 (losses of standard deviation about 0.5) was dropped in 99.9% of samples.
+- **Out-of-sample evaluation.** `out_of_sample` equals a period-by-period loop of regressions, means and tangency weights to `1e-10`, for rolling and expanding windows. In simulations (`mcs_rates`, 10,000 samples), ten assets are priced by two traded factors, T = 480 with a rolling window of 240. The true model's out-of-sample Sharpe ratio was 0.162 against 0.110 for the CAPM; its predictive R-squared was 0.023 (the CAPM 0.020; mean returns are small against monthly noise). The true model was in the 90% model confidence set in 96.8% of samples; the CAPM was dropped in only 4.2%, so out of sample the set separates such models only over long samples.
+- **Advice.** `advise` rests on 5% tests: residual and factor autocorrelation (Bonferroni over all of them), the bootstrap `beta_test` for each factor and the robust `pesaran_cd`. In simulations (`advise_rates`, 10,000 samples, two traded factors and 12 assets, T = 240), on clean data the autocorrelation check fired 5.0% of the time and the missing-factor check 5.5%, and no real factor was taken for useless. AR(1) residuals of 0.3 and a missing factor were found in every sample and a useless third factor in 94.7%. With the autocorrelated residuals the missing-factor check fired 7.7% of the time. At N = 25, T = 120 and AR(1) 0.5 the bootstrap `beta_test` still finds betas for a useless factor 23% of the time (600 samples). With autocorrelated data `advise` leaves out tests that then reject far too often, and takes the bootstrap p-values of others. Rejection rates of a true null at 5%, with one traded factor that prices the assets exactly, a useless factor, and AR(1) factors and errors (`autocorrelated_sizes`, 10,000 samples):
+
+    | Test | N = 25, T = 400, AR 0.5 | N = 25, T = 240, AR 0.5 | N = 12, T = 240, AR 0.5 | N = 25, T = 400, AR 0.2 |
+    |---|---|---|---|---|
+    | recommended: `rsquared_value_test`, `lags="llsw"` (factors not traded) | 4.4% | 4.5% | 6.9% | 3.2% |
+    | recommended: `beta_test`, bootstrap | 8.7% | 12.6% | 7.9% | 5.9% |
+    | recommended: `rank_test`, bootstrap | 7.8% | 10.8% | 7.6% | 5.8% |
+    | recommended, with a warning: robust `grs`, `lags="llsw"`, fixed-b | 26.5% | 46.9% | 15.7% | 10.1% |
+    | left out: `pesaran_yamagata` | 98.6% | 98.2% | 86.8% | 49.0% |
+    | left out: `csrt`, robust | 74.7% | 91.4% | 38.4% | 41.8% |
+    | left out: `premia_interval` (`premia_test`, `"ar"`) | 77.9% | 92.4% | 43.5% | 45.7% |
+    | not used: `beta_test`, robust chi-square | 75.9% | 90.4% | 46.6% | 52.3% |
+    | not used: `rank_test`, chi-square | 70.2% | 86.2% | 37.9% | 46.7% |
+- **Sharpe ratios.** With `lags=0`, `sharpe_test` equals R's PeerPerformance 2.4.1 `sharpeTesting(x, y, control = list(hac = FALSE, ttype = 1))` up to its `T - 1` divisor (to `1e-12`). The standard error of `sharpe_ratio` matches the textbook `sqrt((1 + SR^2/2) / T)` for normal returns, the 95% interval covers the true ratio 92% to 98% of the time for t(5) returns, and `sharpe_test` keeps its size for correlated fat-tailed series with equal ratios.
+- **Multiple testing.** `adjust_pvalues` matches statsmodels' `multipletests` (Bonferroni, Holm, `fdr_bh`, `fdr_by`) to `1e-12`.
+
+## Simulation: size and power of the alpha tests
+
+Design: three traded factors (means 0.6%, 0.2% and 0.3% a month, standard deviations 4.5%, 3% and 3%), normal errors with standard deviation 2% and correlation 0.2 between all assets, betas drawn once. Null: the factors price the assets. Alternative: alphas with standard deviation 0.2% a month. 10,000 samples, rejection rates at 5% (`alpha_and_beta_rates`):
+
+| Test | T = 120, N = 10: size | power | T = 120, N = 25: size | power | T = 600, N = 25: size | power |
+|---|---|---|---|---|---|---|
+| `grs` | 4.8% | 64% | 4.8% | 70% | 5.0% | 100% |
+| `grs(robust=True)` | 12.0% | 78% | 35.1% | 96% | 8.3% | 100% |
+| `pesaran_yamagata` | 7.1% | 57% | 7.9% | 59% | 6.4% | 100% |
+
+The power of a test that over-rejects is not comparable with that of one that does not.
+
+## Simulation: size and power of `pesaran_cd`
+
+`pesaran_cd` equals the CD statistic of `pcdtest` in the R package plm (2.6.7) to `1e-12` on four panels (`scripts/plm_reference.R`). In simulations the assets load on K factors. Size: independent residuals. Power: a missing factor, as volatile as the residuals, with loadings between 0 and 0.4, or with loadings that average zero, between about -0.4 and 0.4. 10,000 samples, rejection rates at 5% (`pesaran_cd_rates`):
+
+| T | N | K | size | missing factor, positive loadings | missing factor, loadings average zero |
+|---|---|---|---|---|---|
+| 60 | 25 | 1 | 5.1% | 93.0% | 4.4% |
+| 60 | 25 | 5 | 6.2% | 92.5% | 5.3% |
+| 240 | 25 | 3 | 4.6% | 99.9% | 6.6% |
+| 120 | 200 | 3 | 5.3% | 100.0% | 5.8% |
+| 600 | 25 | 3 | 5.0% | 100.0% | 12.1% |
+
+The test adds correlations with their signs, so it has almost no power against a factor on which the loadings average zero, as Pesaran (2021) states.

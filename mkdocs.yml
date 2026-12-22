@@ -22,6 +22,7 @@ nav:
   - Home: index.md
   - Getting started: getting-started.md
   - From raw files to a checked result: from-raw-files.md
+  - From the command line: command-line.md
   - Which test do I need?: choosing-a-test.md
   - Guides:
       - Alpha tests (GRS and friends): guide/alpha-tests.md
@@ -39,9 +40,20 @@ nav:
       - Multiple testing and the factor zoo: guide/multiple-testing.md
   - "Tutorial: testing a new factor": tutorial-new-factor.md
   - "Example: Fama-French 25 portfolios": fama-french.md
-  - How it is validated: validation.md
+  - How it is validated:
+      - Overview and evidence: validation.md
+      - Classical tests: validation/classical.md
+      - Two-pass regressions and covariances: validation/two-pass.md
+      - Autocorrelation and unbalanced panels: validation/autocorrelation.md
+      - Weak identification: validation/identification.md
+      - Misspecification and useless factors: validation/misspecification.md
+      - Many test assets: validation/many-assets.md
+      - Factor selection: validation/selection.md
+      - Numerical stability and provenance: validation/numerics.md
+      - Differences from spantest: validation/spantest.md
   - References: references.md
   - Stability: stability.md
+  - Upgrading to 2.0: upgrading.md
   - API reference: api.md
 
 markdown_extensions:
@@ -71,3 +83,7 @@ plugins:
             inherited_members: true
             separate_signature: true
             show_signature_annotations: true
+
+validation:
+  links:
+    anchors: warn
