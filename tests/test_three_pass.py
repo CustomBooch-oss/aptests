@@ -94,5 +94,8 @@ def test_giglio_xiu_counts_copied_test_assets_once() -> None:
         apt.giglio_xiu(np.tile(r, 5), f, n_components=4)
     funds = apt.giglio_xiu(r @ rng.dirichlet(np.ones(5), 25).T, f)  # 25 portfolios of the 5
     assert funds.n_components <= 3 and np.all(funds.std_errors() > 1e-6)
+    twenty = 0.03 * rng.standard_normal((21, 20))
+    with pytest.raises(ValueError, match="between 1 and 18"):
+        apt.giglio_xiu(np.tile(twenty, 2), rng.standard_normal((21, 1)), n_components=20)
     with pytest.raises(ValueError, match="at least 3 test assets that are not combinations"):
         apt.giglio_xiu(np.tile(r[:, :2], 10), f)

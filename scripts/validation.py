@@ -1566,7 +1566,7 @@ def _ar_sample(rng: np.random.Generator, t: int, n: int) -> float:
 
 def _lm_power_sample(rng: np.random.Generator) -> list[float]:
     f = 0.005 + 0.045 * rng.standard_normal((240, 1))
-    f += 0.005 - f.mean()  # the methods that treat the factors as fixed then keep their size
+    f += 0.005 - f.mean()  # as the methods that treat the factors as fixed assume
     r = 0.001 + f @ rng.uniform(0.8, 1.3, (1, 25)) + 0.02 * rng.standard_normal((240, 25))
     options = {"factor_means": "fixed"}
     return [

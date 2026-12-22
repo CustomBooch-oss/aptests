@@ -110,7 +110,7 @@ def giglio_xiu(
     eig = sing**2
     distinct = int((sing > 1e-10 * sing[0]).sum())  # fewer when assets are copies or portfolios of others
     # with one component fewer than assets the zero-beta rate and the premia fit the mean returns exactly
-    most = min(n - 2, t - 1) if distinct >= min(n, t - 1) else distinct - 2
+    most = min(np.unique(r, axis=1).shape[1] - 2, t - 1) if distinct >= min(n, t - 1) else distinct - 2
     if most < 1:
         raise ValueError(f"giglio_xiu needs at least 3 test assets that are not combinations; got {distinct}")
     if n_components is None:

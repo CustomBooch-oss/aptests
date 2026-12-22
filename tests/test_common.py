@@ -405,3 +405,9 @@ def test_a_constant_test_asset_is_refused_by_the_two_pass_regression() -> None:
     r, f = _model()
     with pytest.raises(ValueError, match="test_assets column 12 is constant"):
         apt.fama_macbeth(np.column_stack([r, np.full(len(r), 0.01)]), f)
+
+
+def test_two_panels_with_the_periods_in_columns_are_recognised() -> None:
+    rng = np.random.default_rng(0)
+    with pytest.raises(ValueError, match=r"3 != 10; periods go in rows.*pass both transposed"):
+        apt.grs(rng.standard_normal((10, 120)), rng.standard_normal((3, 120)))

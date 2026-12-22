@@ -86,16 +86,18 @@ def _non_numeric_columns(x: object) -> list[str]:
 
 
 def _floats(x: Any) -> Array:
-    """``x`` as a float array, the missing values of masked arrays and nullable pandas columns as NaN."""
+    """``x`` as a float array, the missing values of masked arrays and nullable pandas columns as NaN. Rows
+    are contiguous whatever ``x`` is: sums run in memory order, so results would differ in the last digits
+    between an array and a data frame, and random draws amplify that."""
     if isinstance(x, np.ma.MaskedArray):
         filled: Array = np.ma.filled(x.astype(np.float64), np.nan)
         return filled
     try:
-        return np.asarray(x, dtype=np.float64)
+        return np.asarray(x, dtype=np.float64, order="C")
     except TypeError:
         if not hasattr(x, "iloc"):
             raise
-        out: Array = x.to_numpy(dtype=np.float64, na_value=np.nan)
+        out: Array = np.ascontiguousarray(x.to_numpy(dtype=np.float64, na_value=np.nan))
         return out
 
 
@@ -418,6 +420,8 @@ def same_periods(r1: ArrayLike, r2: ArrayLike, n1: str, n2: str) -> tuple[Array,
         hint = ""
         if a.shape[1] == b.shape[0] or b.shape[1] == a.shape[0]:
             hint = "; periods go in rows, one column per series: was one of them transposed?"
+        elif a.shape[1] == b.shape[1] > max(a.shape[0], b.shape[0]):
+            hint = "; periods go in rows, one column per series: pass both transposed (.T)"
         raise ValueError(f"{n1} and {n2} need the same number of periods: {a.shape[0]} != {b.shape[0]}{hint}")
     return a, b
 

@@ -2,6 +2,12 @@
 
 Every method is checked against something outside aptests itself: another implementation, a closed form, a published result or a simulation where the truth is known. Fast versions of these checks run in `tests/` on every commit. The full-size simulations are in [`scripts/validation.py`](https://github.com/CustomBooch-oss/aptests/blob/main/scripts/validation.py), under the function names given below, with fixed seeds.
 
+Three kinds of tests guard every function, beside the checks listed by function below:
+
+- **Written twice.** `tests/independent.py` holds second versions of some thirty methods, written from the papers' formulas without reading aptests' code, many by another route (the delta method on sample moments with numerical derivatives). They agree with aptests to between five and nine digits on panels with normal, heteroskedastic, autocorrelated and fat-tailed errors.
+- **Random calls.** `tests/test_random_calls.py` calls every function that takes returns with random data and options: a few times on each commit, 1,000 times each week. Each call must give a finite result that is the same to the last digit for arrays and data frames and on a second call, or a clear refusal.
+- **30-digit arithmetic.** `tests/test_high_precision.py` compares the results where rounding matters most with mpmath: p-values down to 1e-99, conditional and fixed-b p-values, and nearly collinear data.
+
 The chapters follow the kinds of methods. Each gives the checks against outside references first and then the simulations: the design, the null hypothesis, the number of samples and the rejection rates. "Size" is the rejection rate of a true null and should be near 5% at the 5% level; "power" is the rejection rate of a false one. With 10,000 samples the Monte Carlo standard error of a 5% rate is 0.2 points, and of any rate at most 0.5 points.
 
 What the simulations say about use:

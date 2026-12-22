@@ -694,8 +694,9 @@ def feng_giglio_xiu(
             mean, each = _cross_validated(design, t, w, folds, repeats, gen)
             alphas, pick = np.array([mean]), each
             used.append(mean)
-        nonzero = np.abs(fit.beta(pick)) > 0
-        return [int(j) for j in np.flatnonzero(np.abs(fit.beta(alphas)[0]) > 0)], nonzero
+        up = 1 + 1e-10  # at the penalty where a control enters, rounding error would decide whether it is in
+        nonzero = np.abs(fit.beta(pick * up)) > 0
+        return [int(j) for j in np.flatnonzero(np.abs(fit.beta(alphas * up)[0]) > 0)], nonzero
 
     used: list[float] = []
     first, freq = chosen(designs[0], weights, 0)

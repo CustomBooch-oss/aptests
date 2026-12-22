@@ -13,6 +13,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import __version__
 from ._common import Lags
 from .data import check_data, match_dates, read_table
 from .evaluate import evaluate
@@ -40,6 +41,7 @@ def _add_file_options(sub: argparse.ArgumentParser) -> None:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="aptests", description="Asset-pricing tests from the command line.")
+    parser.add_argument("--version", action="version", version=f"aptests {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
     rep = sub.add_parser(
         "report",
@@ -199,7 +201,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             rng=args.seed,
         )
     except (TypeError, ValueError) as exc:
-        fail(str(exc).replace("pass dropna=True", "pass --dropna").replace("divide by 100", "pass --percent"))
+        fail(
+            str(exc)
+            .replace("pass dropna=True", "pass --dropna")
+            .replace("divide by 100", "check that column" if args.percent else "pass --percent")
+        )
     if args.output:
         try:
             result.save(args.output)

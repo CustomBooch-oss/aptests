@@ -100,7 +100,7 @@ def test_evaluate_with_choose_runs_the_advised_tests_and_says_why() -> None:
         apt.evaluate(r, f, choose=True, lags=2)
     with pytest.raises(ValueError, match="leave out lags, bootstrap, rng"):
         apt.evaluate(r, f, choose=True, rng=1)
-    with pytest.raises(ValueError, match="test_assets look like returns in percent"):
+    with pytest.raises(ValueError, match=r"test_assets column .* looks like returns in percent"):
         apt.evaluate(100 * r, 100 * f, choose=True)
     assert "assume errors i.i.d." not in text and "bootstrap=999" not in text  # robust and bootstrap tests
     assert "Shanken CSRT was not chosen by advise." in " ".join(text.split())

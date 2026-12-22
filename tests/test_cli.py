@@ -471,3 +471,9 @@ def test_factor_names_with_a_comma_and_a_lower_case_risk_free_column(tmp_path: P
     with pytest.raises(SystemExit):
         main(["report", str(a), str(named), "--percent"])
     assert "'risk_free', which looks like the risk-free rate" in capsys.readouterr().err
+
+
+def test_the_version_option_prints_the_version(capsys) -> None:
+    with pytest.raises(SystemExit) as exit_info:
+        main(["--version"])
+    assert exit_info.value.code == 0 and capsys.readouterr().out == f"aptests {apt.__version__}\n"

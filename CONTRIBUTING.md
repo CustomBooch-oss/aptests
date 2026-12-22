@@ -9,7 +9,7 @@ pip install -e ".[test]" ruff mypy scipy-stubs mkdocs-material "mkdocstrings[pyt
 ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --strict
 ```
 
-With uv, `uv sync` sets up the same environment (the `dev` group). `pre-commit install` runs the formatter and the linter before each commit, if you like. `tests/test_api.py` enforces most of the conventions below.
+With uv, `uv sync` sets up the same environment (the `dev` group). `pre-commit install` runs the formatter and the linter before each commit, if you like. `tests/test_api.py` enforces most of the conventions below, `tests/test_random_calls.py` calls a new function with random data and options without a change there, and a new method also gets a second version, written from the paper, in `tests/independent.py`.
 
 Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). [RELEASING.md](RELEASING.md) describes how a version is published.
 
