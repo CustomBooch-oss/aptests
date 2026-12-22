@@ -358,3 +358,92 @@ def test_align_matches_years_dated_at_their_start_with_years_dated_at_their_end(
     b = pd.DataFrame({"m": [0.08, 0.1, -0.2, 0.1, 0.03]}, index=years + pd.offsets.YearEnd(0))
     x, m = apt.align(a, b)
     assert len(x) == 5 and x.index.equals(m.index)
+
+
+@pytest.mark.parametrize("style", ["%b-%y", "%m/%d/%y"])
+def test_two_digit_years_are_refused_not_put_in_the_wrong_century(tmp_path: Path, style: str) -> None:
+    r, _ = _frames()
+    path = tmp_path / "r.csv"
+    r.set_axis(pd.date_range("1963-07-31", periods=240, freq=pd.offsets.MonthEnd()).strftime(style)).to_csv(
+        path
+    )
+    with pytest.raises(ValueError, match="four-digit years"):
+        apt.read_returns(path)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda line: line + ",note", "has 4 fields but the header has 3"),
+        (lambda line: line.rsplit(",", 1)[0], "has 2 fields but the header has 3"),
+        (lambda line: '"' + line.split(",")[0] + '",0.01', "has 2 fields but the header has 3"),
+        (lambda line: "Jan 2005,0.01", "has 2 fields but the header has 3"),
+        (lambda line: "# revised here\n" + line, "'# revised here' interrupts the table"),
+        (lambda line: "# revised here\n# and there\n" + line, "'# revised here' interrupts the table"),
+    ],
+)
+def test_a_broken_row_does_not_end_the_table(tmp_path: Path, change, message: str) -> None:
+    r, _ = _frames()
+    lines = r[["A", "B"]].to_csv().splitlines()
+    lines[60] = change(lines[60])
+    path = tmp_path / "r.csv"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        apt.read_returns(path)
+
+
+_STYLES = ["%d%b%Y", "%d-%b-%Y", "%d %b %Y", '"%b %d, %Y"', "%Y-%m-%dT%H:%M:%SZ", "%Y%m", "%B %Y"]
+
+
+@pytest.mark.parametrize("style", _STYLES)
+def test_dates_in_every_common_form_mark_a_missing_header_and_a_broken_row(
+    tmp_path: Path, style: str
+) -> None:
+    r, _ = _frames()
+    rows = [
+        f"{d.strftime(style)},{a:.4f},{b:.4f}"
+        for d, (a, b) in zip(MONTHS, r[["A", "B"]].to_numpy(), strict=True)
+    ]
+    path = tmp_path / "r.csv"
+
+    def read(lines: list[str]) -> pd.DataFrame:
+        path.write_text("\n".join(lines), encoding="utf-8")
+        return apt.read_returns(path)
+
+    assert len(read(["date,A,B", *rows])) == 240
+    with pytest.raises(ValueError, match="first line starts with a date"):
+        read(rows)
+    with pytest.raises(ValueError, match="has 2 fields but the header has 3"):
+        read(["date,A,B", *rows[:9], rows[9].rsplit(",", 1)[0], *rows[10:]])
+    with pytest.raises(ValueError, match="interrupts the table"):
+        read(["date,A,B", *rows[:9], "# a note", *rows[9:]])
+
+
+def test_footnotes_and_annual_tables_after_the_monthly_one_are_left_out(tmp_path: Path) -> None:
+    rows = [f"{2000 + m // 12}{m % 12 + 1:02d},0.0{m % 9 + 1},0.01" for m in range(60)]
+    path = tmp_path / "r.csv"
+    for tail in (
+        ["Copyright 2025, Kenneth R. French"],
+        ["CRSP 2024, own calculations"],
+        ["", " Annual Factors: January-December", ",A,B", "2000,0.1,0.2", "2001,0.1,0.3"],
+        ["Annual Factors", "2000,0.1,0.2", "2001,0.1,0.3"],  # without a header of its own
+    ):
+        path.write_text("\n".join(["Notes, with commas", "", ",A,B", *rows, *tail]), encoding="utf-8")
+        assert len(apt.read_returns(path)) == 60
+
+
+def test_october_written_with_a_dot_is_not_read_as_january(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text(
+        "date,x\n" + "".join(f"2000.{m:02d},0.0{m % 9}\n" for m in range(1, 13)), encoding="utf-8"
+    )
+    assert apt.read_returns(path).index.month.tolist() == list(range(1, 13))
+    path.write_text("date,x\n" + "".join(f"2000.{m},0.0{m % 9}\n" for m in range(1, 13)), encoding="utf-8")
+    with pytest.raises(ValueError, match="can be January or October"):
+        apt.read_returns(path)
+
+
+def test_a_first_header_with_a_digit_beside_numeric_names_is_a_header(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text("month1,0.1,0.9\n200001,0.01,0.02\n200002,0.03,0.01\n", encoding="utf-8")
+    assert list(apt.read_returns(path).columns) == ["0.1", "0.9"]

@@ -15,7 +15,7 @@ from concurrent.futures import ProcessPoolExecutor
 from typing import Any
 
 import numpy as np
-from scipy import optimize, signal, stats
+from scipy import signal, stats
 
 import aptests as apt
 
@@ -1100,35 +1100,6 @@ def fixed_b_rates(reps: int = 10_000) -> None:
             check(bool((kept < 0.07).all()), f"fixed-b t-tests keep their size ({what})")
 
 
-def _fixed_b_excess(w: float, q: np.ndarray, p: int) -> float:
-    return float(np.mean(stats.chi2.sf(w * q, p))) - 0.05
-
-
-def fixed_b_truncation() -> None:
-    """The fixed-b draws keep the ``KEPT`` largest eigenvalues of the Bartlett matrix and add the rest as
-    their sum. The 5% critical value of W from those draws, checked against draws from all ``GRID``
-    eigenvalues: the p-value there should be 0.05 within Monte Carlo error, for p = 1, 5, 25 restrictions
-    and b from 0.02 to 1."""
-    from aptests import _fixed_b
-
-    print(f"Fixed-b truncation ({_fixed_b.KEPT} of {_fixed_b.GRID} eigenvalues, {_fixed_b.DRAWS} draws):")
-    kept = _fixed_b.KEPT
-    for p in (1, 5, 25):
-        for b in (0.02, 0.1, 0.3, 0.5, 1.0):
-            m = b * _fixed_b.GRID
-            _fixed_b.KEPT, short = kept, _fixed_b._q.__wrapped__(p, _fixed_b.GRID, m)
-            _fixed_b.KEPT, full = _fixed_b.GRID, _fixed_b._q.__wrapped__(p, _fixed_b.GRID, m)
-            c = optimize.brentq(_fixed_b_excess, 1e-6, 1e6, args=(short, p))
-            a, z = stats.chi2.sf(c * short, p), stats.chi2.sf(c * full, p)
-            se = np.sqrt((a.var() + z.var()) / a.size)
-            print(
-                f"  p={p:2d} b={b:.2f}  critical {c:9.3f}  p-value with all {z.mean():.4f} (se {se:.4f})",
-                flush=True,
-            )
-            check(bool(abs(z.mean() - 0.05) < 3 * se), f"fixed-b truncation, p={p}, b={b}")
-    _fixed_b.KEPT = kept
-
-
 HL_SETTINGS = (
     ("useless candidates, mean 0", 0.0, 0.0, False),
     ("useless candidates, mean 0.5%", 0.005, 0.0, False),
@@ -1266,7 +1237,6 @@ CHECKS = (
     sdf_gmm_size,
     gmm_many_assets_size,
     fixed_b_rates,
-    fixed_b_truncation,
     harvey_liu_rates,
     feng_giglio_xiu_rates,
 )

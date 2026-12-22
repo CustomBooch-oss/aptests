@@ -57,30 +57,46 @@ from .two_pass import (
 __all__ = ["DataCheckResult", "align", "check_data", "read_returns"]
 
 
+# A field that is a date: 200001, 2000-01-31, 1/31/2000 00:00:00, Jan 2000, 31-Jan-2000 or 2000Q1
+_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+_DATE_FIELD = re.compile(
+    rf"\d[\d/.:TZ+ -]*|(?:\d{{1,2}}[ -]?)?{_MONTH}[ .-]*(?:\d{{1,2}},? )?\d{{2,4}}|\d{{4}}[ -]?Q[1-4]", re.I
+)
+
+
 def _first_table(lines: list[str], sep: str) -> list[str]:
     """The header and rows of the first table: the first run of two or more non-blank lines with the
     same number (at least two) of fields. Notes above it and further tables below it (such as the
     annual table in French's files) are left out."""
     block: list[str] = []
     width = 0
-    for line in lines:
-        if not line.strip(sep + " \t\r"):  # blank lines, and the empty rows spreadsheets add
-            continue
-        n = len(next(csv.reader([line], delimiter=sep)))  # a quoted name may hold the separator
+    lines = [line for line in lines if line.strip(sep + " \t\r")]  # without blank lines and empty rows
+    for i, line in enumerate(lines):
+        first, n = _first_field(line, sep)
         if block and n == width:
             block.append(line)
             continue
-        first = line.split(sep)[0].strip()
-        # A dated row shorter than the table is a broken row, not the start of another table.
-        if block and n < width and re.fullmatch(r"[\d/.-]+", first):
+        # A dated row of another length is a broken row, not the start of another table.
+        if block and n > 1 and _DATE_FIELD.fullmatch(first):
             raise ValueError(
                 f"the row for {first} has {n} fields but the header has {width}; "
-                f"write a missing value as an empty field ({sep}{sep})"
+                f"write a missing value as an empty field ({sep}{sep}) and quote text that holds a {sep!r}"
             )
-        if len(block) > 1:
+        if len(block) > 1:  # another table starts with its header, so a dated row here belongs to this one
+            rest = (_first_field(x, sep) for x in lines[i + 1 :])
+            after, m = next((x for x in rest if x[1] == width), ("", 0))
+            years = [len(x) == 4 for x in (after, _first_field(block[-1], sep)[0])]
+            if m == width and _DATE_FIELD.fullmatch(after) and years[0] == years[1]:  # not an annual table
+                raise ValueError(f"the line {line.strip()[:60]!r} interrupts the table; remove it")
             break
         block, width = ([line], n) if n >= 2 else ([], 0)
     return block if len(block) > 1 else []
+
+
+def _first_field(line: str, sep: str) -> tuple[str, int]:
+    """The first field of a line and the number of its fields (a quoted one may hold the separator)."""
+    fields = next(csv.reader([line], delimiter=sep))
+    return fields[0].strip(), len(fields)
 
 
 def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
@@ -90,6 +106,12 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
     text = pd.Index(index).astype(str).str.strip()
     if text.str.fullmatch(r"\d{4,8}\.0*").all():  # dates saved from a float column, such as 200001.0
         text = text.str.replace(r"\.0*$", "", regex=True)
+    if text.str.fullmatch(r"\d{4}\.\d{1,2}").all():  # 2000.10 read as the number 2000.1
+        if text.str.fullmatch(r"\d{4}\.[2-9]").any() and text.str.endswith(".1").any():
+            raise ValueError(
+                f"{path}: 2000.1 can be January or October in the {where}; write 200001 or 200010"
+            )
+        text = text.str.replace(r"\.1$", ".10", regex=True)
     formats = {r"\d{6}": "%Y%m", r"\d{8}": "%Y%m%d", r"\d{4}": "%Y"}
     fmt = next((f for pattern, f in formats.items() if text.str.fullmatch(pattern).all()), None)
     # day and month in either order, as 01/02/2000: a number above 12 in either place settles which
@@ -102,6 +124,8 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
     try:
         if dayfirst and monthfirst:
             raise ValueError  # neither order reads every date
+        if not text.str.contains(r"\d{4}").all():  # pandas puts the year 63 in 2063, or reads it as a day
+            raise ValueError
         if fmt is None and text.str.fullmatch(r"-?\d+").all():  # row numbers, not dates
             raise ValueError
         with warnings.catch_warnings():
@@ -110,7 +134,7 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
     except (ValueError, TypeError):
         raise ValueError(
             f"{path}: cannot read the dates in the {where} (first value {text[0]!r}); "
-            "write them as YYYYMM, YYYY-MM-DD or similar"
+            "write them as YYYYMM, YYYY-MM-DD or similar, with four-digit years"
         ) from None
     if ambiguous:
         raise ValueError(
@@ -149,7 +173,9 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
         raise ValueError(f"{path}: {exc}") from None
     if not table:
         raise ValueError(f"{path}: no table found (a header line, then one line per date)")
-    if re.search(r"\d", table[0].split(sep)[0]):
+    head = [x.strip() for x in next(csv.reader([table[0]], delimiter=sep))]
+    numbers = all(re.fullmatch(r"-?\d*[.,]\d+", x) for x in head[1:])
+    if _DATE_FIELD.fullmatch(head[0]) or (numbers and re.match(r"\d", head[0])):
         raise ValueError(f"{path}: the first line starts with a date, not column names; add a header line")
     frame = pd.read_csv(
         io.StringIO("\n".join(table)),

@@ -688,3 +688,21 @@ def test_the_finite_sample_csrt_runs_with_as_many_periods_as_assets_and_the_robu
     assert np.isfinite(apt.csrt(r, f).pvalue)
     with pytest.raises(ValueError, match="the robust csrt needs T > N; got T=6, N=6"):
         apt.csrt(r, f, robust=True)
+
+
+@pytest.mark.parametrize("lags", ["auto", "andrews", 3])
+def test_specification_tests_do_not_depend_on_the_order_of_the_assets(lags) -> None:
+    rng = np.random.default_rng(3)
+    f = 0.005 + 0.04 * rng.standard_normal((400, 2))
+    e = 0.02 * rng.standard_normal((400, 12))
+    for i in range(1, 400):
+        e[i] += 0.3 * e[i - 1]
+    r = f @ rng.uniform(0.5, 1.5, (2, 12)) + e
+    for _ in range(5):
+        q = rng.permutation(12)
+        for intercept in (True, False):
+            one = apt.csrt(r, f, robust=True, lags=lags, intercept=intercept)
+            two = apt.csrt(r[:, q], f, robust=True, lags=lags, intercept=intercept)
+            assert two.pvalue == pytest.approx(one.pvalue, rel=1e-8) and two.lags == one.lags
+        one, two = (apt.rsquared_value_test(x, f, lags=lags) for x in (r, r[:, q]))
+        assert two.pvalue == pytest.approx(one.pvalue, rel=1e-6) and two.lags == one.lags

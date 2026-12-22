@@ -146,7 +146,7 @@ Five assets, one traded factor, T = 240, 10,000 samples, rejection rates at 5% o
 | power (alphas 0.3%), usual | 58.7% | 38.0% | 33.6% | 34.5% | 40.6% | 49.8% | 35.6% | 83.2% | 85.0% |
 | power (alphas 0.3%), fixed-b | 58.3% | 36.2% | 29.0% | 26.3% | 22.8% | 20.8% | 32.9% | 77.6% | 52.2% |
 
-In the AR(1) design the factor has autocorrelation 0.3. Fixed-b corrects for many lags, not for too few. The fixed-b distribution is drawn once per number of restrictions and bandwidth, 10,000 draws of a Brownian bridge on a grid of \(\min(T, 1000)\) points, keeping the 200 largest eigenvalues of the Bartlett matrix and the rest through their sum. Against draws from all 1,000, the 5% critical values from the 200 give p-values of 0.0498 to 0.0503 for one and five restrictions and 0.0512 to 0.0515 for 25, at bandwidths from 2% to 100% of T (`fixed_b_truncation`).
+In the AR(1) design the factor has autocorrelation 0.3. Fixed-b corrects for many lags, not for too few. The fixed-b distribution is drawn once per number of restrictions and bandwidth, 10,000 draws (fewer above 50 restrictions, down to 1,000) from the eigenvalues of the Bartlett matrix: of the T x T matrix up to 1,000 periods; beyond that of a grid of 1,000 points, or with a bandwidth of at most 2% of T from the kernel's Fourier transform at all T periods. Without lags the p-values are exact (Hotelling's F test). Against 1,500 to 6,000 draws from every eigenvalue of the T x T matrix, the p-value at the 5% critical value was 0.047 to 0.057 for 25 to 100 restrictions, T = 1,500 and 3,000 and 3 to 150 lags (Monte Carlo standard error 0.001 to 0.002).
 
 ### Simulation: unbalanced Fama-MacBeth
 

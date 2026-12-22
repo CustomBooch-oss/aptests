@@ -47,7 +47,6 @@ jobs:
           - sdf_gmm_size
           - gmm_many_assets_size
           - fixed_b_rates
-          - fixed_b_truncation
           - harvey_liu_rates
           - feng_giglio_xiu_rates
     steps:

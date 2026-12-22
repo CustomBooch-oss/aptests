@@ -629,6 +629,14 @@ def _position(column: str | int, names: list[str], group: str) -> int:
     raise ValueError(f"group {group!r}: test_assets has no column {column!r}")
 
 
+def _orthogonal(x: Array, r: Array) -> Array:
+    """An orthonormal basis (N x (N - P)) of the portfolios orthogonal to the columns of ``x``. It is the
+    one in which their returns are uncorrelated, so it does not depend on the order of the assets."""
+    basis = linalg.null_space((x / np.linalg.norm(x, axis=0)).T)
+    out: Array = basis @ np.linalg.eigh(np.atleast_2d(np.cov(r @ basis, rowvar=False)))[1]
+    return out
+
+
 @with_sample
 def csrt(
     test_assets: ArrayLike,
@@ -670,13 +678,16 @@ def csrt(
     if robust and t <= n:  # its chi-square limit is no guide with fewer periods than test assets
         raise ValueError(f"the robust csrt needs T > N; got T={t}, N={n}")
     check_returns(r, "test_assets", test_assets, joint=t > n)  # T <= N: the returns are collinear anyway
-    p_perp = linalg.null_space(x.T)  # (N, N - P), orthonormal
+    p_perp = _orthogonal(x, r)
     fc = f - f.mean(axis=0)
     gamma1 = res.risk_premia[1:] if intercept else res.risk_premia
     y = 1.0 - fc @ np.linalg.solve(fc.T @ fc / t, gamma1)
     g = (r @ p_perp) * y[:, None]
     e1 = p_perp.T @ res.pricing_errors
-    q = float(e1 @ np.linalg.solve(_long_run(g - g.mean(axis=0), lags), e1))
+    g = g - g.mean(axis=0)
+    if lags == "auto":  # from the moments' sum weighted by the errors, the same in every basis
+        lags = nw_bandwidth((g @ e1)[:, None])
+    q = float(e1 @ np.linalg.solve(_long_run(g, lags), e1))
     null = "pricing errors = 0"
     if robust:
         return TestResult("Robust CSRT", t * q, float(stats.chi2.sf(t * q, df)), "chi2", (float(df),), null)
@@ -733,10 +744,13 @@ def rsquared_value_test(
     e0 = r.mean(axis=0) - r.mean()
     q0 = float(e0 @ e0)
     if null == "one":
-        p_perp = linalg.null_space(x.T)
+        p_perp = _orthogonal(x, r)
         y = 1.0 - fc @ np.linalg.solve(fc.T @ fc / t, res.risk_premia[1:])
         g = (r @ p_perp) * y[:, None]
-        mat = _long_run(g - g.mean(axis=0), lags) / q0
+        g = g - g.mean(axis=0)
+        if lags == "auto":  # as in csrt
+            lags = nw_bandwidth((g @ (p_perp.T @ res.pricing_errors))[:, None])
+        mat = _long_run(g, lags) / q0
         stat, hypothesis = t * (1.0 - res.rsquared), "R^2 = 1"
     else:
         xx_inv = np.linalg.inv(x.T @ x)
