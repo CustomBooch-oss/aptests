@@ -141,3 +141,13 @@ def test_omitted_factor_check_refuses_portfolios_it_cannot_form_in_one_half() ->
             apt.omitted_factor_check(r, same)
         with pytest.raises(ValueError, match="constant"):
             apt.omitted_factor_check(stopped, f)
+
+
+def test_latent_factors_have_the_same_signs_in_every_order_of_the_assets() -> None:
+    rng = np.random.default_rng(0)
+    v = 0.01 + 0.04 * rng.standard_normal((240, 3))
+    r = v @ rng.standard_normal((3, 60)) + 0.02 * rng.standard_normal((240, 60))
+    first = apt.supervised_pca(r, v[:, :1], n_components=3, n_selected=20)
+    for _ in range(5):
+        again = apt.supervised_pca(r[:, rng.permutation(60)], v[:, :1], n_components=3, n_selected=20)
+        np.testing.assert_allclose(again.latent_factors, first.latent_factors, rtol=1e-6, atol=1e-9)

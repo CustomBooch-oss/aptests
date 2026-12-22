@@ -86,7 +86,8 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
                 f"write a missing value as an empty field ({sep}{sep}) and quote text that holds a {sep!r}"
             )
         if len(block) > 1:  # another table starts with its header, so a dated row here belongs to this one
-            after, m = _first_field(lines[i + 1], sep) if i + 1 < len(lines) else ("", 0)
+            rest = (_first_field(x, sep) for x in lines[i + 1 :])
+            after, m = next((x for x in rest if x[1] == width), ("", 0))
             years = [len(x) == 4 for x in (after, _first_field(block[-1], sep)[0])]
             if m == width and _DATE_FIELD.fullmatch(after) and years[0] == years[1]:  # not an annual table
                 raise ValueError(f"the line {line.strip()[:60]!r} interrupts the table; remove it")
@@ -108,6 +109,12 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
     text = pd.Index(index).astype(str).str.strip()
     if text.str.fullmatch(r"\d{4,8}\.0*").all():  # dates saved from a float column, such as 200001.0
         text = text.str.replace(r"\.0*$", "", regex=True)
+    if text.str.fullmatch(r"\d{4}\.\d{1,2}").all():  # 2000.10 read as the number 2000.1
+        if text.str.fullmatch(r"\d{4}\.[2-9]").any() and text.str.endswith(".1").any():
+            raise ValueError(
+                f"{path}: 2000.1 can be January or October in the {where}; write 200001 or 200010"
+            )
+        text = text.str.replace(r"\.1$", ".10", regex=True)
     formats = {r"\d{6}": "%Y%m", r"\d{8}": "%Y%m%d", r"\d{4}": "%Y"}
     fmt = next((f for pattern, f in formats.items() if text.str.fullmatch(pattern).all()), None)
     # day and month in either order, as 01/02/2000: a number above 12 in either place settles which
@@ -171,7 +178,7 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
         raise ValueError(f"{path}: no table found (a header line, then one line per date)")
     head = [x.strip() for x in next(csv.reader([table[0]], delimiter=sep))]
     numbers = all(re.fullmatch(r"-?\d*[.,]\d+", x) for x in head[1:])
-    if _DATE_FIELD.fullmatch(head[0]) or (numbers and re.search(r"\d", head[0])):
+    if _DATE_FIELD.fullmatch(head[0]) or (numbers and re.match(r"\d", head[0])):
         raise ValueError(f"{path}: the first line starts with a date, not column names; add a header line")
     frame = pd.read_csv(
         io.StringIO("\n".join(table)),
@@ -426,7 +433,12 @@ def characteristic_portfolios(
         names = [str(n) for n in c.columns.get_level_values(0).unique()]
         if not names:
             raise ValueError("characteristics has no column besides date and asset")
-        dates = r.index.union(c.index).sort_values()
+        try:
+            dates = r.index.union(c.index).sort_values()
+        except TypeError:
+            raise TypeError(
+                f"the {date} columns of returns and characteristics are of different types: give dates"
+            ) from None
         # characteristics after the last return, or before the last date ahead of the first, price nothing
         dates = dates[dates <= r.index.max()]
         early = dates[dates < r.index.min()]

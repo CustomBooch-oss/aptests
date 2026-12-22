@@ -5,11 +5,13 @@ Issues and pull requests are welcome. Every new method needs a check against an 
 Run the checks that CI runs:
 
 ```bash
-pip install -e ".[test]" ruff mypy mkdocs-material "mkdocstrings[python]"
+pip install -e ".[test]" ruff mypy scipy-stubs mkdocs-material "mkdocstrings[python]"
 ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --strict
 ```
 
-`tests/test_api.py` enforces most of the conventions below.
+With uv, `uv sync` sets up the same environment (the `dev` group). `pre-commit install` runs the formatter and the linter before each commit, if you like. `tests/test_api.py` enforces most of the conventions below.
+
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). [RELEASING.md](RELEASING.md) describes how a version is published.
 
 ## Conventions
 

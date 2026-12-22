@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from scipy import stats
 
 import aptests as apt
-from aptests.bayes import _log_ml
+from aptests.bayes import _inverse_wishart, _log_ml
 
 
 def _zoo(t: int, seed: int = 11) -> tuple[np.ndarray, np.ndarray]:
@@ -195,3 +196,12 @@ def test_numpy_numbers_are_accepted_and_true_or_false_refused_as_psi() -> None:
     assert one == apt.bryzgalova_huang_julliard(r, f, psi=2, draws=100, rng=0)
     with pytest.raises(TypeError, match="psi must be a number"):
         apt.bryzgalova_huang_julliard(r, f, psi=True, draws=100)
+
+
+def test_the_inverse_wishart_draws_have_the_mean_and_variance_of_the_distribution() -> None:
+    root = np.linalg.cholesky(np.array([[2.0, 0.5, 0.1], [0.5, 1.0, 0.3], [0.1, 0.3, 0.7]]))
+    gen = np.random.default_rng(0)
+    draws = np.array([_inverse_wishart(20, root, gen) for _ in range(20_000)])
+    exact = stats.invwishart(df=20, scale=root @ root.T)
+    np.testing.assert_allclose(draws.mean(axis=0), exact.mean(), atol=0.002)
+    np.testing.assert_allclose(draws.var(axis=0), exact.var(), rtol=0.08)

@@ -187,7 +187,8 @@ class AlphaResult(Estimates):
     - ``unexplained_share``: \(A(\hat\alpha_i^2) / A(\hat\mu_i^2)\), the share of the
       cross-sectional variance of expected returns the model leaves unexplained, where
       \(\hat\alpha_i^2 = a_i^2 - s^2(a_i)\) and \(\hat\mu_i^2 = \bar r_i^2 - s^2(\bar r_i)\)
-      remove sampling error (with the ``"ols"`` standard errors of the alphas);
+      remove sampling error (with the ``"ols"`` standard errors of the alphas, and for \(\bar r_i\),
+      the mean return less its average over assets, the variance over time of that difference over T);
     - ``mean_rsquared``: the average R-squared.
 
     The two relative statistics are ``None`` when they cannot be estimated: with one test asset,

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import polars as pl
 import pytest
 
 import aptests as apt
@@ -183,3 +184,11 @@ def test_volatility_that_moves_in_common_does_not_hide_a_useless_factor() -> Non
         r = f @ rng.uniform(0.5, 1.5, (1, 12)) + 0.02 * vol * rng.standard_normal((240, 12))
         found += "factor_1" in apt.advise(r, np.hstack([f, g])).summary()
     assert found >= 17
+
+
+def test_results_that_hold_the_frames_given_can_be_compared() -> None:
+    r, f = _panel(n=6)
+    panels = pd.DataFrame(r, columns=[*"ABCDEF"]), pd.DataFrame(f, columns=["mkt", "smb"])
+    for x, y in (panels, tuple(map(pl.from_pandas, panels))):
+        assert apt.advise(x, y) == apt.advise(x, y)
+        assert apt.advise(x, y) != apt.advise(2 * x, y)

@@ -65,6 +65,7 @@ def _components(r: Array, g: Array, p: int, q: int) -> _Fit:
         small = xs @ xs.T if q <= t else xs.T @ xs
         vec = linalg.eigh(small, subset_by_index=[len(small) - 1] * 2)[1][:, 0]
         left = vec if q <= t else xs @ vec
+        left = left * np.sign(left[np.argmax(np.abs(left))])  # the sign of a component is arbitrary
         v = left @ xs
         scale = np.sqrt(v @ v / t)
         if scale * np.sqrt(t) <= floor[pick].max():

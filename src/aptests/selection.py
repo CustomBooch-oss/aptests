@@ -518,7 +518,8 @@ def _cross_validated(
             xa, ya = design(train)
             xb, yb = design(test)
             err += ((_Lasso.fit(xa, ya, weights).predict(xb, grid) - yb) ** 2).mean(axis=1)
-        best[i] = grid[int(np.argmin(err))]
+        # the largest of equally good penalties, such as those that keep no control, equal up to rounding
+        best[i] = grid[int(np.argmax(err <= err.min() * (1 + 1e-10)))]
     return float(np.exp(np.log(best).mean())), best
 
 
@@ -536,7 +537,8 @@ class FengGiglioXiuResult(Estimates):
     inference the paper shows is biased. ``penalties`` are the LASSO penalties of the first, second
     and variance (equation 10) selections, and ``selection_frequency`` how often each control was
     selected (in either step) at the penalties chosen by each random split of the cross-validation:
-    how stable the selection is.
+    how stable the selection is. ``folds`` and ``repeats`` are those of the cross-validation (``None`` with
+    given penalties).
     """
 
     params: Array
@@ -549,6 +551,8 @@ class FengGiglioXiuResult(Estimates):
     penalties: tuple[float, float, float]
     selection_frequency: dict[str, float]
     control_names: list[str]
+    folds: int | None = None
+    repeats: int | None = None
     nobs: int | None = None
     n_dropped: int = 0
     lags: int | str | None = None
@@ -743,4 +747,6 @@ def feng_giglio_xiu(
         penalties,
         frequency,
         control_names,
+        None if penalty is not None else int(folds),
+        None if penalty is not None else int(repeats),
     )

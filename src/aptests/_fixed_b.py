@@ -77,7 +77,11 @@ def _q(p: int, n: int, m: float) -> Array:
     lam = _eigenvalues(n, m)
     groups: list[tuple[float, float]] = []
     if n > GRID and m <= NARROW * n:  # thousands: the smaller ones by groups
-        lam, groups = lam[:KEPT], _wisharts(lam[KEPT:], p)
+        groups = _wisharts(lam[KEPT:], p)
+        if min(v for _, v in groups) >= 2 * p:  # with fewer degrees of freedom two moments are not enough
+            lam = lam[:KEPT]
+        else:
+            groups = []
     rng = np.random.default_rng(SEED)
     out = np.empty(max(1000, min(DRAWS, 500_000 // p)))  # q varies less, and costs more, with large p
     chunk = max(1, min(500, 5_000_000 // (max(len(lam), p) * p)))  # at most 40 MB of normals at a time

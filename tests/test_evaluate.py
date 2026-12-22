@@ -191,5 +191,10 @@ def test_annual_returns_in_decimals_are_not_taken_for_percent() -> None:
     r = f @ rng.uniform(0.8, 1.2, (1, 8)) + 0.2 * rng.standard_normal((60, 8))
     assert np.median(np.abs(r)) > 0.2
     assert apt.evaluate(r, f).nobs == apt.evaluate(r, f, choose=True).nobs == 60
-    with pytest.raises(ValueError, match="look like returns in percent"):
-        apt.evaluate(5 * r / 0.4, 5 * f / 0.4)
+    daily = 0.6 * rng.standard_t(4, (500, 6)) / np.sqrt(2)  # in percent, typically 0.3
+    mixed = np.hstack([0.04 * rng.standard_normal((500, 4)), 4 * rng.standard_normal((500, 2))])
+    for x in (daily, mixed):
+        assert np.median(np.abs(x)) < 0.4
+        for choose in (False, True):
+            with pytest.raises(ValueError, match="look like returns in percent"):
+                apt.evaluate(x, rng.standard_normal((500, 1)), choose=choose)

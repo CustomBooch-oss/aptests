@@ -179,8 +179,8 @@ class Evaluation(Result):
             )
         if not isinstance(rank, str) and rank.distribution == "chi2" and self.n_assets >= 25:
             ident.notes.append(
-                "The rank test's chi-square p-value over-rejects with many test assets (10% to 17% at "
-                "the 5% level in simulations with 25 assets, T = 720); use evaluate(..., bootstrap=999)."
+                "The rank test's chi-square p-value over-rejects with many test assets (12% at the "
+                "5% level in simulations with 25 assets, T = 720); use evaluate(..., bootstrap=999)."
             )
         fm = self.fama_macbeth
         traded = self.traded_premia_test
@@ -382,13 +382,15 @@ def _rate(risk_free: ArrayLike, test_assets: ArrayLike, factors: ArrayLike) -> A
 
 
 def _refuse_percent(x: Array, name: str) -> None:
-    typical = [float(np.median(np.abs(c[np.isfinite(c)]))) for c in x.T if np.isfinite(c).any()]
-    # monthly returns in percent are typically 2 to 4 and daily ones 0.5 to 1; annual decimals reach 0.3
-    if typical and np.median(typical) > (0.2 if name == "risk_free" else 0.4):
-        raise ValueError(
-            f"{name} look like returns in percent (a typical value of {np.median(typical):.2g}); evaluate "
-            "needs decimals, as it reports alphas in percent and adds 1 for gross returns: divide by 100"
-        )
+    for c in x.T:
+        c = c[np.isfinite(c)]
+        size = float(np.median(np.abs(c))) if c.size else 0.0
+        # annual returns in decimals reach 0.3, like calm daily ones in percent, but never lose 150%
+        if size > 0.4 or (size > 0.2 and (name == "risk_free" or c.min() < -1.5)):
+            raise ValueError(
+                f"{name} look like returns in percent (a typical value of {size:.2g}); evaluate needs "
+                "decimals, as it reports alphas in percent and adds 1 for gross returns: divide by 100"
+            )
 
 
 def _rows(x: Any, keep: Any) -> Any:
@@ -428,11 +430,11 @@ def evaluate(
       with a missing risk-free rate are dropped from every test.
 
     ``lags`` goes to the tests with Newey-West errors (``alphas``, ``rank_test``, ``fama_macbeth``,
-    ``hj_distance``, ``sdf_gmm``, the R-squared and traded-factor tests), and ``bootstrap`` and
-    ``rng`` to ``rank_test``, ``hj_distance`` and ``fama_macbeth``. A test
-    that cannot run on these data (for example GRS with more assets than periods) is reported with
-    the reason instead of a result. ``show()`` prints the report, ``summary()``, ``to_markdown()``
-    and ``to_html()`` return it, and ``save(path)`` writes it to a file.
+    ``hj_distance``, ``sdf_gmm``, the R-squared and traded-factor tests), and ``bootstrap`` and ``rng`` to
+    ``rank_test``, ``hj_distance`` and ``fama_macbeth`` (an integer seeds each of them anew, a Generator
+    is shared and drawn on in turn). A test that cannot run on these data (for example GRS with more
+    assets than periods) is reported with the reason instead of a result. ``show()`` prints the report,
+    ``summary()``, ``to_markdown()`` and ``to_html()`` return it, and ``save(path)`` writes it to a file.
 
     With ``choose=True`` the tests and their options come from ``advise`` instead: the report holds the
     tests it recommends (the others read "not chosen by advise"), ``advice`` holds its findings and

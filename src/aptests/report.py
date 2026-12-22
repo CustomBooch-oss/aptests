@@ -135,7 +135,10 @@ def to_markdown(title: str, tables: list[Table], *, meta: Sequence[str] = ()) ->
     for k, t in enumerate(tables, 1):
         out += ["", f"**Table {k}.** {t.title}"]
         if t.rows:
-            esc = [tuple(c.replace("|", "\\|").replace("*", "\\*") for c in r) for r in [t.headers, *t.rows]]
+            esc = [
+                tuple(" ".join(c.split()).replace("|", "\\|").replace("*", "\\*") for c in r)
+                for r in [t.headers, *t.rows]
+            ]
             out += ["", "| " + " | ".join(esc[0]) + " |"]
             out.append("|" + "|".join("---:" if _right(i) else ":---" for i in range(len(t.headers))) + "|")
             out += ["| " + " | ".join(r) + " |" for r in esc[1:]]

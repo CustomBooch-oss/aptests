@@ -528,6 +528,7 @@ def test_two_digit_years_are_refused_not_put_in_the_wrong_century(tmp_path: Path
         (lambda line: '"' + line.split(",")[0] + '",0.01', "has 2 fields but the header has 3"),
         (lambda line: "Jan 2005,0.01", "has 2 fields but the header has 3"),
         (lambda line: "# revised here\n" + line, "'# revised here' interrupts the table"),
+        (lambda line: "# revised here\n# and there\n" + line, "'# revised here' interrupts the table"),
     ],
 )
 def test_a_broken_row_does_not_end_the_table(tmp_path: Path, change, message: str) -> None:
@@ -668,3 +669,29 @@ def test_characteristic_portfolios_take_dates_of_every_type() -> None:
     gap.loc[100, "date"] = None
     with pytest.raises(ValueError, match="returns: the date is missing in row 100"):
         apt.characteristic_portfolios(gap, _long(c, text, "size"))
+
+
+def test_october_written_with_a_dot_is_not_read_as_january(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text(
+        "date,x\n" + "".join(f"2000.{m:02d},0.0{m % 9}\n" for m in range(1, 13)), encoding="utf-8"
+    )
+    assert apt.read_returns(path).index.month.tolist() == list(range(1, 13))
+    path.write_text("date,x\n" + "".join(f"2000.{m},0.0{m % 9}\n" for m in range(1, 13)), encoding="utf-8")
+    with pytest.raises(ValueError, match="can be January or October"):
+        apt.read_returns(path)
+
+
+def test_a_first_header_with_a_digit_beside_numeric_names_is_a_header(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text("month1,0.1,0.9\n200001,0.01,0.02\n200002,0.03,0.01\n", encoding="utf-8")
+    assert list(apt.read_returns(path).columns) == ["0.1", "0.9"]
+
+
+def test_text_dates_against_integer_dates_are_explained() -> None:
+    r, c, months = _stocks()
+    numbers = (months.year * 100 + months.month).astype("int64")
+    with pytest.raises(TypeError, match="date columns of returns and characteristics are of different types"):
+        apt.characteristic_portfolios(
+            _long(r, [str(m) for m in months], "ret"), _long(c, numbers, "size").astype({"date": "int64"})
+        )

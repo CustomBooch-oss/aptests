@@ -199,7 +199,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             rng=args.seed,
         )
     except (TypeError, ValueError) as exc:
-        fail(str(exc).replace("pass dropna=True", "pass --dropna"))
+        fail(str(exc).replace("pass dropna=True", "pass --dropna").replace("divide by 100", "pass --percent"))
     if args.output:
         try:
             result.save(args.output)

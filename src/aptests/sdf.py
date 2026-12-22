@@ -651,17 +651,17 @@ def kozak_nagel_santosh(
     \(\kappa\) is the root expected maximum squared Sharpe ratio per period: it shrinks most the
     coefficients of the principal components of low variance. With ``n_factors``, an L1 penalty is added
     (their eq. 28, \(\min_b (\bar\mu - \Sigma b)'\Sigma^{-1}(\bar\mu - \Sigma b) + \gamma b'b +
-    \gamma_1 \sum_j |b_j|\)) at the strength that leaves ``n_factors`` coefficients nonzero; with
+    \gamma_1 \sum_j |b_j|\)) at the weakest strength that leaves ``n_factors`` coefficients nonzero; with
     ``pcs=True`` the portfolios are first rotated into their principal components (of the whole
     sample), on which sparsity works best in the paper.
 
     ``kappa=None`` chooses \(\kappa\) among 100 values from 0.001 to 10 by ``folds``-fold
     cross-validation: the periods are cut into ``folds`` consecutive blocks, \(b\) is estimated without
-    each block in turn, and each \(\kappa\) is scored by the R-squared of the held-out means
-    \(1 - (\bar\mu_2 - \Sigma_2\hat b)'(\bar\mu_2 - \Sigma_2\hat b) / \bar\mu_2'\bar\mu_2\) (their
-    eq. 30), averaged over the blocks. An array of values is a grid to choose from, one number is used
-    as given. The paper uses three folds. The chosen penalty's cross-validated R-squared is biased
-    upwards: judge the SDF on later data.
+    each block in turn, and each \(\kappa\) is scored by the R-squared of the held-out means \(1 -
+    (\bar\mu_2 - \Sigma_2\hat b)'(\bar\mu_2 - \Sigma_2\hat b) / \bar\mu_2'\bar\mu_2\) (their eq. 30),
+    averaged over the blocks. An array of values is a grid to choose from, one number is used as given.
+    \(\Sigma\) is the sample covariance, over T - 1. The paper uses three folds. The chosen penalty's
+    cross-validated R-squared is biased upwards: judge the SDF on later data.
 
     The paper first removes from each portfolio its exposure to the market (regress each on the market
     return and keep the residual plus the mean); do so before the call to follow it. Needs more periods

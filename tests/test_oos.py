@@ -165,3 +165,12 @@ def test_the_result_holds_the_method_given_and_copies_up_to_rounding_error_are_r
     for method in ("range", "max"):
         with pytest.raises(ValueError, match="identical losses"):
             apt.out_of_sample(r, {"decimals": f, "percent": 100 * f}).model_confidence_set(method=method)
+
+
+def test_a_model_whose_factors_stand_still_out_of_sample_is_named() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.04 * rng.standard_normal((100, 1))
+    f[60:] = 0.0  # a sparse factor
+    r = f + 0.02 * rng.standard_normal((100, 4))
+    with pytest.raises(ValueError, match="model 'sparse': its factors do not vary over the 40 out-of-sample"):
+        apt.out_of_sample(r, {"sparse": f}, window=60, expanding=True)

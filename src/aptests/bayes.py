@@ -8,7 +8,6 @@ from typing import Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
-from scipy import stats
 from scipy.special import expit
 
 from ._common import (
@@ -35,7 +34,8 @@ __all__ = [
 class BayesAlphaResult(Result):
     r"""Bayes factor and posterior probability for \(\alpha = 0\) (or \(\alpha\) small, with ``k0 > 0``).
 
-    ``bayes_factor`` is \(\mathrm{ML}(\text{null}) / \mathrm{ML}(\text{alternative})\): above 1 the data
+    ``bayes_factor`` is \(\mathrm{ML}(\text{null}) / \mathrm{ML}(\text{alternative})\), ``inf`` when it
+    is above 1.8e308: above 1 the data
     favour the null. ``posterior_null`` is the posterior probability of the null given ``prior_null``.
     """
 
@@ -171,6 +171,7 @@ class BryzgalovaHuangJulliardResult(Result):
     factor, and ``risk_price_draws`` and ``inclusion_draws`` the draws they average. ``sdf`` is the
     model-averaged SDF, one value per period, with mean 1. ``prior_sharpe`` is the Sharpe ratio per period
     that the prior expects the factors to reach, given ``psi`` and the test assets' sample Sharpe ratio.
+    ``psi``, ``weighting``, ``spike``, ``prior_inclusion`` and ``intercept`` are the options used.
     """
 
     names: list[str]
@@ -182,6 +183,9 @@ class BryzgalovaHuangJulliardResult(Result):
     psi: float
     prior_sharpe: float
     weighting: str
+    spike: float
+    prior_inclusion: tuple[float, float]
+    intercept: bool
     nobs: int | None = None
     n_dropped: int = 0
 
@@ -205,6 +209,18 @@ class BryzgalovaHuangJulliardResult(Result):
         for name, p, lam, (lo, hi) in zip(self.names, self.probabilities, self.risk_prices, ci, strict=True):
             lines.append(f"{name:<{width}}  {p:11.3f}  {lam:10.4f}  [{lo:.4f}, {hi:.4f}]")
         return "\n".join(lines)
+
+
+def _inverse_wishart(df: int, root: Array, gen: np.random.Generator) -> Array:
+    """A draw of an inverse Wishart matrix with scale ``root @ root.T``, by the Bartlett decomposition.
+    scipy's own draws from the same generator differ between its versions."""
+    p = len(root)
+    a = np.zeros((p, p))
+    a[np.tril_indices(p, -1)] = gen.standard_normal(p * (p - 1) // 2)
+    a[np.diag_indices(p)] = np.sqrt(gen.chisquare(df - np.arange(p)))
+    half = np.linalg.solve(a, root.T)  # (L A^-T)(L A^-T)' with A A' a standard Wishart matrix
+    out: Array = half.T @ half
+    return out
 
 
 @with_sample
@@ -326,8 +342,9 @@ def bryzgalova_huang_julliard(
     lambda_path = np.zeros((draws, k))
     sdf = np.zeros(t)
     shape = (n + k + intercept) / 2
+    root = np.linalg.cholesky(scatter)
     for i in range(draws):
-        cov = stats.invwishart.rvs(df=t - 1, scale=scatter, random_state=gen)
+        cov = _inverse_wishart(t - 1, root, gen)
         mu = mean + np.linalg.cholesky(cov / t) @ gen.standard_normal(p)
         sd = np.sqrt(np.diag(cov))
         corr = cov / np.outer(sd, sd)
@@ -366,4 +383,7 @@ def bryzgalova_huang_julliard(
         psi=float(psi),
         prior_sharpe=prior_sharpe,
         weighting=weighting,
+        spike=float(spike),
+        prior_inclusion=(float(a_w), float(b_w)),
+        intercept=bool(intercept),
     )

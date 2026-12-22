@@ -216,9 +216,9 @@ def _andrews(h: Array) -> Array:
     if not np.isfinite(h).all():  # an undefined R-squared
         return np.full((h.shape[1],) * 2, np.nan)
     t, p = h.shape
-    if t - 1 <= p:
+    if t - 1 <= 2 * p:  # p to fit it and p residual degrees of freedom to estimate their covariance
         raise ValueError(
-            f"lags='andrews' fits a VAR(1) to the {p} moments of this test and needs more than {p + 1} "
+            f"lags='andrews' fits a VAR(1) to the {p} moments of this test and needs more than {2 * p + 1} "
             f"periods; got T={t}. Use fewer test assets, or lags='auto' or a number"
         )
     var = np.linalg.lstsq(h[:-1], h[1:], rcond=None)[0].T
@@ -674,7 +674,7 @@ def csrt(
     where \(y_t\) carries Shanken's correction for the estimated betas, as in Kan, Robotti and Shanken
     (2013). By default the test is Shanken's finite-sample approximation
     \(Q (T - N + 1)/(N - P) \sim F(N - P,\ T - N + 1)\) for i.i.d. normal returns, conservative with T
-    close to N (it rejected a true model 1.3% of the time at 5% with T = 27, N = 25). With ``robust=True``
+    close to N (it rejected a true model 1.2% of the time at 5% with T = 27, N = 25). With ``robust=True``
     it is \(TQ \sim \chi^2(N - P)\), with \(\hat S\) robust to heteroskedasticity and (with ``lags``)
     autocorrelation.
     """
@@ -736,7 +736,7 @@ def rsquared_value_test(
     (\(\gamma_1 = 0\)). \(T\hat R^2\) converges to \(\sum_i \xi_i \chi^2_{1,i}\), where \(\xi_i\)
     are the eigenvalues of \(H_{22}^{-1} \hat V_{22} / \hat Q_0\); \(H_{22}\) is the factor block of
     \((X'X)^{-1}\) and \(\hat V_{22}\) the misspecification-robust asymptotic covariance of
-    \(\hat\gamma_1\) evaluated under the null.
+    \(\hat\gamma_1\), estimated without imposing the null.
 
     Both are robust to heteroskedasticity and, with ``lags``, autocorrelation; the p-values come
     from ``weighted_chi2_sf``.
@@ -810,9 +810,9 @@ def traded_premia_test(
     (Newey-West with ``lags``). Only the results for traded factors (excess returns) are
     meaningful; Lewellen, Nagel and Shanken also recommend including the factors among the test
     assets. With GLS weights and no intercept a factor among the test assets has a premium equal to its
-    mean by construction; its statistic is then 0 and its p-value 1.
-    ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
-    Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
+    mean by construction, as has every factor with T - 1 test assets; its statistic is then 0 and its
+    p-value 1. ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang
+    (2005) for the Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
 
     Returns one result per factor, in the order of the columns of ``factors``.
     """
@@ -822,7 +822,7 @@ def traded_premia_test(
     for j, name in enumerate(column_names(factors, k, "factor")):
         i = j + int(intercept)
         h = h_mis[:, i] - (f[:, j] - f[:, j].mean())
-        if np.abs(h).max() <= 1e-10 * f[:, j].std():
+        if np.abs(h).max() <= 1e-7 * f[:, j].std():
             h = np.zeros(t)  # the factor is priced by construction: what is left is rounding error
         d = float(res.risk_premia[i] - f[:, j].mean())
         stat = d * d / (_long_run(h[:, None] - h.mean(), lags)[0, 0] / t) if h.any() else 0.0
@@ -940,7 +940,7 @@ class FourSplitResult(Estimates):
         \widehat{\mathrm{Var}}(d_k) \sim \chi^2_1\) with \(d_k\) the premium minus the factor's mean
         and its variance over the bootstrap resamples of the periods, so fit ``four_split`` with
         ``bootstrap`` draws (999 is a common choice). The paper's Wald test with the first term of
-        \(\hat\Sigma_{4S}\) is not offered: it rejected true premia 21% to 59% of the time at the 5%
+        \(\hat\Sigma_{4S}\) is not offered: it rejected true premia 24% to 62% of the time at the 5%
         level in simulations with a missing factor, this test 2% to 5% (validation page). One rotation
         in ``block_premia`` far from the others signals weak instruments for the proxy (as when
         nothing is missing): the test can then reject while the standard errors are wide, so compare
@@ -1017,8 +1017,7 @@ def four_split(
     grow. Each beta uses a quarter of the periods, so intervals are wider than those of
     ``fama_macbeth`` when nothing is missing. With ``n_missing`` equal to the number of factors
     the estimator is exactly identified (as many instruments as regressors), so its estimates
-    have heavy tails: with one factor and none missing, 1% of simulated samples gave standard
-    errors over 100 times the usual.
+    have heavy tails, and some samples give standard errors a hundred times the usual.
 
     ``bootstrap`` re-estimates the premia on that many resamples of the periods (returns and factors
     together, in circular blocks of ``lags + 1``), adds the ``"bootstrap"`` covariance and percentile

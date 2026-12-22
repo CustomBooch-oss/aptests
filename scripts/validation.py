@@ -2,12 +2,15 @@
 
 Slow (hours in all); the test suite runs smaller versions. Run: python scripts/validation.py, or name the
 checks to run, such as python scripts/validation.py spanning_size hj_size (the weekly workflow runs each
-check in its own job). Set APTESTS_WORKERS to spread the samples of a check over that many processes; each
-sample has its own random generator, so the figures do not depend on the number of processes.
+check in its own job). Every check has fixed seeds, so the same number of samples gives the same figures.
+Set APTESTS_WORKERS to spread the samples of the checks that use ``samples`` over that many processes; each
+of those samples has its own random generator, so the figures do not depend on the number of processes.
+APTESTS_REPS replaces every check's number of samples (tests/test_scripts.py runs them all with 2).
 """
 
 from __future__ import annotations
 
+import inspect
 import os
 import sys
 from collections.abc import Callable
@@ -1158,8 +1161,8 @@ def _kns_sample(rng: np.random.Generator, t: int, kappa: float) -> list[float]:
 
     res = apt.kozak_nagel_santosh(x)
     ols = np.linalg.solve(np.cov(x, rowvar=False), x.mean(axis=0))
-    fixed = apt.kozak_nagel_santosh(x, kappa=kappa).coefficients
-    return [r2(res.coefficients), r2(ols), r2(fixed), float(np.log(res.kappa / kappa))]
+    fixed = apt.kozak_nagel_santosh(x, kappa=kappa).params
+    return [r2(res.params), r2(ols), r2(fixed), float(np.log(res.kappa / kappa))]
 
 
 def kns_shrinkage_rates(reps: int = 10_000) -> None:
@@ -1438,6 +1441,168 @@ def feng_giglio_xiu_rates(reps: int = 10_000) -> None:
                 check(bool(x[:, 0].mean() < 0.1), f"feng_giglio_xiu size ({kind}, T={t}, N={n})")
 
 
+def _many_assets_beta_sample(rng: np.random.Generator, t: int) -> list[float]:
+    n = 25
+    f = np.array([0.006, 0.002, 0.003]) + np.array([0.045, 0.03, 0.03]) * rng.standard_normal((t, 3))
+    beta = rng.normal([1.0, 0.0, 0.0], [0.2, 0.5, 0.4], (n, 3))
+    r = f @ beta.T + 0.02 * (
+        np.sqrt(0.2) * rng.standard_normal((t, 1)) + np.sqrt(0.8) * rng.standard_normal((t, n))
+    )
+    useless = 0.03 * rng.standard_normal((t, 1))
+    out = []
+    for x in (useless, f[:, 1:2]):  # size, then power
+        for boot in (0, 199):
+            options = {"bootstrap": boot, "rng": rng} if boot else {}
+            out.append(apt.beta_test(r, x, robust=True, **options)[0].pvalue)
+            out.append(apt.rank_test(r, x, **options).pvalue)
+    return [float(p < 0.05) for p in out]
+
+
+def many_assets_sizes(reps: int = 10_000) -> None:
+    """The robust beta test and the rank test with 25 assets and one useless factor: chi-square p-values
+    against 199 wild bootstrap draws, and their power against a factor with betas."""
+    for t in (120, 720):
+        x = np.array(samples(_many_assets_beta_sample, reps, 93, t)).mean(axis=0)
+        for label, y in (("size", x[:4]), ("power", x[4:])):
+            print(
+                f"N=25, T={t}, {reps} samples, {label}: chi2 beta test {y[0]:.4f}, rank test {y[1]:.4f}; "
+                f"bootstrap beta test {y[2]:.4f}, rank test {y[3]:.4f}",
+                flush=True,
+            )
+        check(bool((x[2:4] < 0.07).all()), f"bootstrap beta and rank test size, N=25, T={t}")
+
+
+def _hj_bootstrap_sample(rng: np.random.Generator, error: float) -> list[float]:
+    mu, sd, lam0, lam1, t = 0.01, 0.05, 1.0, -3.0, 300  # the design of hj_size
+    e_m, e_mf = lam0 + lam1 * mu, lam0 * mu + (sd**2 + mu**2) * lam1
+    b = rng.uniform(0.5, 1.5, 8)
+    f = mu + sd * rng.standard_normal((t, 1))
+    r = (1 - e_mf * b) / e_m + f @ b[None, :] + 0.03 * rng.standard_normal((t, 8))
+    r += error * rng.standard_normal(8)
+    asymptotic = apt.hj_distance(r, f).test.pvalue
+    return [float(asymptotic < 0.05), float(apt.hj_distance(r, f, bootstrap=199, rng=rng).test.pvalue < 0.05)]
+
+
+def hj_bootstrap_size(reps: int = 10_000) -> None:
+    """The HJ-distance test at T = 300 with its weighted chi-square and with 199 bootstrap draws: a correct
+    SDF, and one with pricing errors of standard deviation 0.4% a period."""
+    for error in (0.0, 0.004):
+        a, b = np.array(samples(_hj_bootstrap_sample, reps, 94, error)).mean(axis=0)
+        print(f"HJ test, N=8, T=300, errors {error}, {reps} samples: asymptotic {a:.4f}, bootstrap {b:.4f}")
+        if not error:
+            check(bool(b < 0.065), "HJ bootstrap size")
+
+
+def _grs_far_set(f: np.ndarray, r: np.ndarray) -> np.ndarray:
+    """The 95% set of premia of ``grs_far`` with fixed factors: a quadratic inequality."""
+    t, n = r.shape
+    x = np.column_stack([np.ones(t), f])
+    y = r[:, :-1] - r[:, -1:]
+    coef = np.linalg.lstsq(x, y, rcond=None)[0]
+    e = y - x @ coef
+    s_inv = np.linalg.inv(e.T @ e / (t - 2))
+    m, b = y.mean(axis=0), coef[1]
+    q = float(f.var())
+    c = stats.f.ppf(0.95, n - 1, t - n) * (n - 1) * (t - 2) / (t * (t - n))
+    a2, a1, a0 = b @ s_inv @ b - c / q, -2 * b @ s_inv @ m, m @ s_inv @ m - c
+    if a1**2 < 4 * a2 * a0:
+        return np.array([[-np.inf, np.inf]]) if a2 < 0 else np.empty((0, 2))
+    low, high = sorted(np.roots([a2, a1, a0]))
+    return np.array([[low, high]] if a2 > 0 else [[-np.inf, low], [high, np.inf]])
+
+
+def premia_interval_shapes(reps: int = 600) -> None:
+    """premia_interval against the exact set of the GRS-FAR statistic with fixed factors, in panels where
+    it is bounded, empty, the whole line and everything outside an interval."""
+    shapes: dict[str, int] = {}
+    gap = 0.0
+    for seed in range(reps):
+        rng = np.random.default_rng([95, seed])
+        t, n = int(rng.choice([60, 600, 5000])), int(rng.integers(2, 13))
+        unit = 10.0 ** rng.uniform(-3, 2)
+        f = unit * (rng.choice([0, 0.1, 1]) + rng.standard_normal((t, 1)))
+        r = f @ (rng.choice([0, 0.05, 1]) * rng.standard_normal((1, n))) + unit * rng.standard_normal((t, n))
+        r += unit * rng.choice([0, 0.2]) * rng.standard_normal(n)
+        exact = _grs_far_set(f, r)
+        got = apt.premia_interval(r, f, method="grs_far", factor_means="fixed").intervals
+        same = got.shape == exact.shape
+        check(same, f"premia_interval shape, panel {seed}")
+        kind = "empty" if len(exact) == 0 else "outside an interval" if len(exact) == 2 else "bounded"
+        kind = "the whole line" if len(exact) == 1 and np.isinf(exact).all() else kind
+        shapes[kind] = shapes.get(kind, 0) + 1
+        ends = np.isfinite(exact)
+        if same and ends.any():
+            gap = max(gap, float(np.max(np.abs(got[ends] / exact[ends] - 1))))
+    print(f"premia_interval, {reps} panels: {dict(sorted(shapes.items()))}; largest relative gap {gap:.1e}")
+    check(gap < 1e-6, "premia_interval ends")
+
+
+def _traded_premia_sample(rng: np.random.Generator, t: int) -> list[float]:
+    f = 0.005 + 0.04 * rng.standard_normal((t, 2))
+    b = np.random.default_rng(96).uniform(0.3, 1.5, (2, 10))
+    r = f @ b + 0.02 * rng.standard_normal((t, 10))
+    out = [
+        np.mean([x.pvalue < 0.05 for x in apt.traded_premia_test(r, f, weighting=w)]) for w in ("ols", "gls")
+    ]
+    fit = apt.fama_macbeth(r, f, bootstrap=199, rng=rng)
+    ratio = fit.std_errors("bootstrap") / fit.std_errors("misspecification_robust")
+    return [*map(float, out), float(ratio.mean())]
+
+
+def traded_premia_sizes(reps: int = 10_000) -> None:
+    """Size at 5% of traded_premia_test with two traded factors that price ten assets, and the bootstrap
+    standard errors of fama_macbeth over its misspecification-robust ones."""
+    for t in (120, 600):
+        ols, gls, ratio = np.array(samples(_traded_premia_sample, reps, 97, t)).mean(axis=0)
+        print(f"T={t}, {reps} samples: traded OLS {ols:.4f}, GLS {gls:.4f}; bootstrap/robust SE {ratio:.3f}")
+        check(bool(max(ols, gls) < 0.08), f"traded_premia_test size, T={t}")
+
+
+def _ar_sample(rng: np.random.Generator, t: int, n: int) -> float:
+    f = 0.005 + 0.045 * rng.standard_normal((t, 1))
+    r = 0.001 + f @ rng.uniform(0.8, 1.3, (1, n)) + 0.02 * rng.standard_normal((t, n))
+    return float(apt.premia_test(r, f, [0.005]).pvalue < 0.05)
+
+
+def _lm_power_sample(rng: np.random.Generator) -> list[float]:
+    f = 0.005 + 0.045 * rng.standard_normal((240, 1))
+    f += 0.005 - f.mean()  # the methods that treat the factors as fixed then keep their size
+    r = 0.001 + f @ rng.uniform(0.8, 1.3, (1, 25)) + 0.02 * rng.standard_normal((240, 25))
+    options = {"factor_means": "fixed"}
+    return [
+        float(apt.premia_test(r, f, [g], method=m, **options).pvalue < 0.05)
+        for g in (0.005, 0.01)
+        for m in ("gls_lm", "clr", "grs_far")
+    ]
+
+
+def ar_size_and_lm_power(reps: int = 10_000) -> None:
+    """The robust "ar" premia test at a traded factor's true mean, with 5 and 31 assets, and the power of
+    GLS-LM and CLR against GRS-FAR with 25 assets, T = 240 and a premium 0.5% a period too high."""
+    for t, n in ((500, 31), (2000, 31), (500, 5), (2000, 5)):
+        rate = np.mean(samples(_ar_sample, reps, 98, t, n))
+        print(
+            f"premia_test ar, N={n}, T={t}, {reps} samples: rejects the true premium {rate:.4f}", flush=True
+        )
+    x = np.array(samples(_lm_power_sample, reps, 99)).mean(axis=0)
+    for label, y in (("size", x[:3]), ("power", x[3:])):
+        print(f"N=25, T=240, {reps} samples, {label}: GLS-LM {y[0]:.4f}, CLR {y[1]:.4f}, GRS-FAR {y[2]:.4f}")
+    check(bool(x[3] > x[5]), "GLS-LM has more power than GRS-FAR")
+
+
+def _csrt_sample(rng: np.random.Generator, t: int, n: int) -> float:
+    f = 0.005 + 0.04 * rng.standard_normal((t, 1))
+    r = f @ rng.uniform(0.5, 1.5, (1, n)) + 0.02 * rng.standard_normal((t, n))
+    return float(apt.csrt(r, f).pvalue < 0.05)
+
+
+def csrt_short_samples(reps: int = 10_000) -> None:
+    """The F version of csrt with almost as many assets as periods, where it rejects too rarely."""
+    for t, n in ((12, 10), (27, 25), (30, 25), (60, 25)):
+        rate = np.mean(samples(_csrt_sample, reps, 100, t, n))
+        print(f"csrt, T={t}, N={n}, {reps} samples: rejects a true model {rate:.4f}", flush=True)
+
+
 CHECKS = (
     spanning_size,
     alpha_and_beta_rates,
@@ -1472,6 +1637,12 @@ CHECKS = (
     mcs_rates,
     advise_rates,
     autocorrelated_sizes,
+    many_assets_sizes,
+    hj_bootstrap_size,
+    premia_interval_shapes,
+    traded_premia_sizes,
+    ar_size_and_lm_power,
+    csrt_short_samples,
     harvey_liu_rates,
     feng_giglio_xiu_rates,
 )
@@ -1482,6 +1653,8 @@ if __name__ == "__main__":
     if unknown:
         sys.exit(f"unknown checks {unknown}; choose from {list(by_name)}")
     for name in sys.argv[1:] or by_name:
-        by_name[name]()
+        reps = os.environ.get("APTESTS_REPS")
+        counts = [p for p in inspect.signature(by_name[name]).parameters if p.endswith("reps")]
+        by_name[name](**({p: int(reps) for p in counts} if reps else {}))
     print(f"{len(FAILED)} checks failed: {FAILED}" if FAILED else "all checks passed")
     sys.exit(1 if FAILED else 0)

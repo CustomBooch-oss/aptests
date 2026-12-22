@@ -70,18 +70,18 @@ def test_rsquared_is_nan_when_the_mean_returns_do_not_differ() -> None:
 
 def test_n_minus_one_components_would_fit_the_mean_returns_exactly_and_are_refused() -> None:
     r, g, _ = _omitted(np.random.default_rng(0), n=20, t=120)
-    with pytest.raises(ValueError, match="between 1 and 18: at most N - 2"):
+    with pytest.raises(ValueError, match="between 1 and 18: at most T - 1 and N - 2"):
         apt.giglio_xiu(r, g, n_components=19)
     assert apt.giglio_xiu(r, g, n_components=18).risk_premia.shape == (2,)
 
 
-def test_giglio_xiu_uses_no_more_components_than_the_test_assets_have() -> None:
+def test_giglio_xiu_uses_no_more_components_than_the_test_assets_allow() -> None:
     rng = np.random.default_rng(0)
     v = 0.005 + 0.04 * rng.standard_normal((200, 3))
-    r = v @ rng.standard_normal((3, 30))  # exactly three components
-    assert apt.giglio_xiu(r, v[:, :1]).n_components <= 3
-    with pytest.raises(ValueError, match="between 1 and 3"):
-        apt.giglio_xiu(r, v[:, :1], n_components=4)
+    r = v @ rng.standard_normal((3, 30))  # combinations of three assets: one component is left
+    assert apt.giglio_xiu(r, v[:, :1]).n_components == 1
+    with pytest.raises(ValueError, match="between 1 and 1"):
+        apt.giglio_xiu(r, v[:, :1], n_components=2)
 
 
 def test_giglio_xiu_counts_copied_test_assets_once() -> None:
@@ -92,5 +92,7 @@ def test_giglio_xiu_counts_copied_test_assets_once() -> None:
     assert res.n_components <= 3 and np.all(res.std_errors() > 1e-6)
     with pytest.raises(ValueError, match="between 1 and 3"):
         apt.giglio_xiu(np.tile(r, 5), f, n_components=4)
-    with pytest.raises(ValueError, match="at least 3 different test assets"):
+    funds = apt.giglio_xiu(r @ rng.dirichlet(np.ones(5), 25).T, f)  # 25 portfolios of the 5
+    assert funds.n_components <= 3 and np.all(funds.std_errors() > 1e-6)
+    with pytest.raises(ValueError, match="at least 3 test assets that are not combinations"):
         apt.giglio_xiu(np.tile(r[:, :2], 10), f)

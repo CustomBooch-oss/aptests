@@ -185,6 +185,11 @@ def out_of_sample(
             weights = np.linalg.solve(xc.T @ xc / len(x), lam)
             returns[s, m] = f[window + s] @ weights
             fitted[s], predicted[s] = f[window + s] @ beta, lam @ beta
+        if returns[:, m].std() <= 1e-12 * np.abs(returns[:, m]).max():
+            raise ValueError(
+                f"model {names[m]!r}: its factors do not vary over the {len(returns)} out-of-sample "
+                "periods, so its Sharpe ratio is not defined; use a shorter window or other factors"
+            )
         out = r[window:]
         alpha = (out - fitted).mean(axis=0)
         losses[:, m] = ((out - predicted) ** 2).mean(axis=1)

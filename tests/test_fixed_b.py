@@ -195,3 +195,16 @@ def test_long_samples_have_the_p_values_of_the_exact_distribution(t: int, p: int
         q.append(1 / np.linalg.inv(x.T @ x)[0, 0])
     w = optimize.brentq(lambda w: np.mean(stats.chi2.sf(w * np.array(q), p)) - 0.05, 1e-3, 1e6)
     assert _fixed_b.sf(w, p, lags, t) == pytest.approx(0.05, abs=0.006)  # 3 standard errors
+
+
+@pytest.mark.parametrize(("t", "p", "lags"), [(1100, 300, 5), (1250, 200, 5)])
+def test_hundreds_of_restrictions_on_daily_data_are_near_the_exact_distribution(t, p, lags) -> None:
+    # grouped eigenvalues gave a p-value of 0.09 at the second and an error at the first
+    lam = _fixed_b._eigenvalues(t, float(lags + 1))
+    rng = np.random.default_rng(0)
+    q = []
+    for _ in range(150):
+        x = np.sqrt(lam)[:, None] * rng.standard_normal((len(lam), p))
+        q.append(1 / np.linalg.inv(x.T @ x)[0, 0])
+    w = optimize.brentq(lambda w: np.mean(stats.chi2.sf(w * np.array(q), p)) - 0.05, 1e-3, 1e6)
+    assert _fixed_b.sf(w, p, lags, t) == pytest.approx(0.05, abs=0.02)

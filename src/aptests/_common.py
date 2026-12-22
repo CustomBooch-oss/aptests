@@ -571,6 +571,8 @@ def _same(a: Any, b: Any) -> bool:
         return a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
     if isinstance(a, list | tuple) and type(a) is type(b):
         return len(a) == len(b) and all(map(_same, a, b))
+    if hasattr(a, "equals"):  # a pandas or Polars object
+        return type(a) is type(b) and bool(a.equals(b))
     return bool(a == b or (a != a and b != b))
 
 

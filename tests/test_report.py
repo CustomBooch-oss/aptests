@@ -117,3 +117,8 @@ def test_stars_in_names_are_not_taken_for_significance_stars_in_html() -> None:
     table = report.Table("Alphas", ("", "Estimate"), [("Big**", "0.0050**"), ("Mkt*RF", "0.0010")])
     page = report.to_html("T", [table])
     assert "<td>Big**</td>" in page and "Mkt*RF" in page and "0.0050<sup>**</sup>" in page
+
+
+def test_markdown_keeps_a_name_with_a_line_break_on_one_row() -> None:
+    table = report.Table("T", ("", "x"), [("a\nb", "1")])
+    assert "| a b | 1 |" in report.to_markdown("t", [table]).splitlines()
