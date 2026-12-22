@@ -29,7 +29,8 @@ class AdviceResult(Result):
     ``findings`` describe the panel in words, each with the number behind it. ``recommendations`` list
     the tests to run, each a ``Recommendation`` of a function name, options and a reason; ``run()`` runs
     them on the data and returns their results by function name (a test that cannot run gives its
-    reason as a string). ``chosen_lags`` is the Newey-West choice the recommendations use.
+    reason as a string). ``chosen_lags`` is 0, or ``"auto"`` with
+    autocorrelated data, where some recommendations use ``"llsw"`` instead (see their options).
     """
 
     findings: list[str]

@@ -83,7 +83,7 @@ oos.predictive_rsquared  # how well beta times the factor means predicts the nex
 oos.sharpe_ratios  # the out-of-sample Sharpe ratio of each model's tangency portfolio
 ```
 
-The measures are the tangency portfolio's Sharpe ratio (Kozak, Nagel and Santosh 2020; Lettau and Pelger 2020), the root mean square of the out-of-sample alphas (Lettau and Pelger 2020), and the total and predictive R-squared of Kelly, Pruitt and Su (2019): the shares of the test assets' squared returns that \(\hat\beta' f_t\) and \(\hat\beta'\hat\lambda\) explain. The factors must be traded, because the premia are their means. `window` defaults to half the periods.
+The measures are the tangency portfolio's Sharpe ratio (Kozak, Nagel and Santosh 2020; Lettau and Pelger 2020), the root mean square of the out-of-sample alphas (Lettau and Pelger 2020), and the total and predictive R-squared of Kelly, Pruitt and Su (2019): the shares of the test assets' squared returns that \(\hat\beta' f_t\) and \(\hat\beta'\hat\lambda\) explain. The factors must be traded, because the premia are their means. `window` defaults to half the periods, or to the shortest window the largest model allows if that is longer.
 
 Which models are best, allowing for noise? The model confidence set of Hansen, Lunde and Nason (2011) keeps the models whose losses are not significantly worse than the best's:
 

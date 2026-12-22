@@ -125,8 +125,8 @@ def out_of_sample(
     ``losses`` holds each period's \(\tfrac1N\sum_i (r_{it} - \hat\beta_i'\hat\lambda)^2\) per model; pass
     it to ``model_confidence_set``, or call ``.model_confidence_set()`` on the result, to find the
     models that predict expected returns best. ``window``
-    defaults to half the periods. With ``dropna`` a period missing in any panel is dropped for every
-    model.
+    defaults to half the periods, or to the shortest window the largest model allows if that is longer.
+    With ``dropna`` a period missing in any panel is dropped for every model.
     """
     check_flag(expanding, "expanding")
     check_flag(dropna, "dropna")
