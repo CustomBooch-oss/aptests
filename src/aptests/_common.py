@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import warnings
 from collections.abc import Callable, Iterable
 from contextvars import ContextVar
 from dataclasses import dataclass, field, fields, replace
@@ -156,10 +157,15 @@ def _check_order(x: object, name: str) -> None:
         if not _has_dates(x):  # row numbers or other labels
             return
         if getattr(index.dtype, "kind", "O") not in "iuf":  # text sorts 02/2001 before 10/2000
+            pd = pandas_module()
             try:
-                ordered = _dates(pandas_module(), index, name, "index").is_monotonic_increasing
-            except ValueError:  # not dates after all
-                return
+                ordered = _dates(pd, index, name, "index").is_monotonic_increasing
+            except ValueError:  # not dates after all, or the day and the month cannot be told apart
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore")
+                    text = index.astype(str)
+                    ways = [pd.to_datetime(text, dayfirst=d, errors="coerce") for d in (False, True)]
+                ordered = any(x.isna().any() or x.is_monotonic_increasing for x in ways)
     if not ordered:
         raise ValueError(f"{name}: the periods are not in order of time; sort them, as aptests.align does")
 

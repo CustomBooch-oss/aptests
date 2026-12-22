@@ -120,7 +120,8 @@ class Evaluation(Result):
             [
                 "Alphas in percent per period, t-statistics in parentheses. "
                 f"{stats_note}; average R^2 = {a.mean_rsquared:.3f} (Fama and French 2015; r_i is asset i's "
-                "mean return minus the average over assets)."
+                "mean return minus the average over assets). The intercepts and their joint tests (GRS, "
+                "Pesaran-Yamagata) test the model only if every factor is a traded excess return."
             ],
             group=("t-statistic", 2, 2),
         )

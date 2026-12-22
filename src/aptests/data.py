@@ -126,10 +126,10 @@ def _separator(lines: list[str]) -> str:
     return max((";", "\t", ","), key=rows)
 
 
-def _first_table(lines: list[str], sep: str) -> list[str]:
+def _first_table(lines: list[str], sep: str) -> tuple[list[str], str]:
     """The header and rows of the first table: the first run of two or more non-blank lines with the
-    same number (at least two) of fields. Notes above it and further tables below it (such as the
-    annual table in French's files) are left out."""
+    same number (at least two) of fields, and the first date written alike below it. Notes above it and
+    further tables below it (such as the annual table in French's files) are left out."""
     block: list[str] = []
     width = 0
     lines = [line for line in lines if line.strip(sep + " \t\r")]  # without blank lines and empty rows
@@ -156,14 +156,15 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
                 f"write a missing value as an empty field ({sep}{sep}) and quote text that holds a {sep!r}"
             )
         if table:  # another table starts with its header, so a dated row here belongs to this one
-            rest = (_first_field(x, sep) for x in lines[i + 1 :])
+            rest = [_first_field(x, sep) for x in lines[i + 1 :]]
             after, m = next((x for x in rest if x[1] == width), ("", 0))
             years = [len(x) == 4 for x in (after, last)]
             if m == width and _dated(after, last) and years[0] == years[1]:  # not an annual table
                 raise ValueError(f"the line {line.strip()[:60]!r} interrupts the table; remove it")
-            break
+            dates = (x for x, _ in rest if _is_date(x) and _shape(x) == _shape(last))
+            return block, next(dates, "")
         block, width = ([line], n) if n >= 2 else ([], 0)
-    return block if len(block) > 1 else []
+    return (block if len(block) > 1 else []), ""
 
 
 def _first_field(line: str, sep: str) -> tuple[str, int]:
@@ -175,6 +176,7 @@ def _first_field(line: str, sep: str) -> tuple[str, int]:
 
 def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
     """Parse dates: YYYYMM, YYYYMMDD and YYYY as French writes them, else any date pandas reads."""
+    index = pd.Index(index)
     if index.isna().any():
         raise ValueError(f"{path}: the date is missing in data row {int(index.isna().argmax()) + 1}")
     text = pd.Index(index).astype(str).str.strip()
@@ -189,6 +191,9 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
                 f"{path}: 2000.1 can be January or October in the {where}; write 200001 or 200010"
             )
         text = text if clear else text.str.replace(r"\.1$", ".10", regex=True)
+        parts = set(text.str.split(".").str[1])
+        if parts == {"5"} or not all(1 <= int(x) <= 12 for x in parts):  # 1995.25 is a quarter of a year on
+            raise ValueError(f"{path}: the {where} holds decimal years such as {text[0]!r}; write YYYY-MM-DD")
     shapes = text.map(_shape)
     if shapes.nunique() > 1:  # pandas would guess, date by date
         other = text[int((shapes != shapes[0]).argmax())]
@@ -239,6 +244,14 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
     return dates
 
 
+def _later(pd: Any, field: str, end: Any) -> bool:
+    """Whether a date as written is after ``end`` (False if it can be read in two ways)."""
+    try:
+        return bool(_dates(pd, [field], "").tz_localize(None)[0] > end)
+    except ValueError:
+        return False
+
+
 def read_table(pd: Any, path: str) -> tuple[Any, int]:
     """The first table of a CSV file as numbers indexed by date, and how many missing codes it held.
 
@@ -261,7 +274,7 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
     lines = content.splitlines()
     sep = _separator(lines)
     try:
-        table = _first_table(lines, sep)
+        table, later = _first_table(lines, sep)
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from None
     if sep == "," and any(re.search("[;\t]", line) for line in table[1:]):
@@ -295,6 +308,11 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
             "must hold the dates and every other column one return series"
         )
     frame.index = _dates(pd, frame.index, path).tz_localize(None)
+    if later and _later(pd, later, frame.index.max()):
+        raise ValueError(
+            f"{path}: a second table goes on from {later}, after the end of the first; remove the lines "
+            "between them"
+        )
     codes = frame.isin(MISSING_CODES)
     return frame.mask(codes), int(codes.to_numpy().sum())
 

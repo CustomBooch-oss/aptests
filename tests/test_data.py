@@ -1007,3 +1007,27 @@ def test_prices_labelled_by_numbers_in_the_order_of_the_assets_are_accepted() ->
     r = 1 + r.set_axis([10112, 10111, 10110, 10109, 10108, 10107], axis=1)
     prices = pd.Series(1.0, index=r.columns)
     assert apt.hj_distance(r, f, prices=prices).distance == apt.hj_distance(r, f).distance
+
+
+def test_decimal_years_are_refused_not_read_as_january() -> None:
+    for years in (["1995.00", "1995.25", "1995.50"], ["1995.08", "1995.17"], ["1995.5", "1996.5", "1997.5"]):
+        with pytest.raises(ValueError, match="decimal years"):
+            data._dates(pd, pd.Index(years), "r.csv")
+
+
+def test_a_second_table_that_goes_on_where_the_first_ends_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    rows = [[f"{y}{m:02d},0.0{m % 9}" for m in range(1, 13)] for y in (2001, 2002)]
+    path.write_text("\n".join(["date,a", *rows[0], "", "Second part", "date,a", *rows[1]]))
+    with pytest.raises(ValueError, match="goes on from 200201"):
+        apt.read_returns(path)
+    path.write_text("\n".join(["date,a", *rows[1], "", "Equal weights", "date,a", *rows[0], *rows[1]]))
+    assert len(apt.read_returns(path)) == 12  # another table of the same months, as in French's files
+
+
+def test_shuffled_dates_are_refused_when_day_and_month_cannot_be_told_apart() -> None:
+    r, _ = _frames()
+    text = _month_start(r).index.strftime("%d/%m/%Y")
+    apt.sharpe_ratio(r.set_axis(text, axis=0))
+    with pytest.raises(ValueError, match="not in order of time"):
+        apt.sharpe_ratio(r.set_axis(text, axis=0).iloc[np.random.default_rng(0).permutation(240)])

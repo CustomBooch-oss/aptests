@@ -564,3 +564,14 @@ def test_an_asset_enters_harvey_liu_with_four_periods_more_than_coefficients() -
             np.hstack([r, extra]), f, bootstrap=99, rng=0, unbalanced=True, confidence_level=0.999
         )
         assert (res.steps[0] == pytest.approx(alone, rel=1e-12)) == same
+
+
+def test_a_baseline_number_is_a_name_when_the_factors_are_named_by_numbers() -> None:
+    rng = np.random.default_rng(0)
+    f = pd.DataFrame(0.005 + 0.04 * rng.standard_normal((120, 3)), columns=[1, 2, 3])
+    r = f.to_numpy() @ rng.uniform(0.5, 1.5, (3, 8)) + 0.02 * rng.standard_normal((120, 8))
+    for b in (1, "1"):
+        assert apt.harvey_liu(r, f, baseline=[b], bootstrap=99, rng=0).baseline == ["1"]
+    with pytest.raises(ValueError, match="baseline factor 0 is not a column"):
+        apt.harvey_liu(r, f, baseline=[0], bootstrap=99, rng=0)
+    assert apt.harvey_liu(r, f.to_numpy(), baseline=[0], bootstrap=99, rng=0).baseline == ["factor_0"]

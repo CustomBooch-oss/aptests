@@ -289,10 +289,10 @@ def harvey_liu(
 
 
 def _position(b: str | int, names: list[str]) -> int:
-    if isinstance(b, str):
-        if b not in names:
+    if isinstance(b, str) or all(n.isdigit() for n in names):  # a number is then a name, not a position
+        if str(b) not in names:
             raise ValueError(f"baseline factor {b!r} is not a column of factors ({', '.join(names)})")
-        return names.index(b)
+        return names.index(str(b))
     if isinstance(b, bool) or not isinstance(b, int | np.integer) or not 0 <= b < len(names):
         raise ValueError(f"baseline holds factor names or column numbers 0 to {len(names) - 1}; got {b!r}")
     return int(b)
