@@ -146,7 +146,8 @@ def check_flag(value: object, name: str) -> None:
 
 
 def _check_order(x: object, name: str) -> None:
-    """Refuse rows whose dates are not in order: lags, blocks of periods and windows would be wrong."""
+    """Refuse rows whose dates repeat, which count a period twice, or are not in order: lags, blocks of
+    periods and windows would be wrong."""
     index: Any = getattr(x, "index", None)
     if not hasattr(index, "is_monotonic_increasing"):
         return
@@ -166,8 +167,17 @@ def _check_order(x: object, name: str) -> None:
                     text = index.astype(str)
                     ways = [pd.to_datetime(text, dayfirst=d, errors="coerce") for d in (False, True)]
                 ordered = any(x.isna().any() or x.is_monotonic_increasing for x in ways)
+    if index.has_duplicates:
+        again = str(index[index.duplicated()][0]).removesuffix(" 00:00:00")
+        raise ValueError(
+            f"{name}: the date {again} appears more than once; keep one row per period "
+            "(for a resample of the periods, use reset_index(drop=True))"
+        )
     if not ordered:
-        raise ValueError(f"{name}: the periods are not in order of time; sort them, as aptests.align does")
+        raise ValueError(
+            f"{name}: the periods are not in order of time; sort them, as aptests.align does (for a resample "
+            "of the periods, use reset_index(drop=True))"
+        )
 
 
 def as_panel(x: ArrayLike, name: str) -> Array:

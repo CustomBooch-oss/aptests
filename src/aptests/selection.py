@@ -181,10 +181,11 @@ def harvey_liu(
 
     \[ SI = \frac{\tfrac1N \sum_i (|a_i^+| - |a_i|)/s_i}{\tfrac1N \sum_i |a_i|/s_i}, \]
 
-    (``method="mean"``) or the same with medians (``method="median"``, robust to outliers with
-    individual stocks). With ``market_values`` (periods by assets) the sums are weighted
-    by each asset's share of the total market value, averaged over the periods (their value-weighted
-    statistic). Both models' intercepts are scaled by the baseline model's \(s_i\).
+    (``method="mean"``) or, with ``method="median"``, robust to outliers with individual stocks, the
+    median of \(|a_i^+|/s_i\) less that of \(|a_i|/s_i\), over the latter. With ``market_values`` (periods
+    by assets) the sums are weighted by each asset's share of the total market value, averaged over the
+    periods (their value-weighted statistic). Both models' intercepts are scaled by the baseline model's
+    \(s_i\).
 
     Under the null that a candidate adds nothing, it is replaced by itself less the intercept of its
     regression on the selected factors (with no factor selected yet, the candidate demeaned), so that

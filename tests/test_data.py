@@ -1031,3 +1031,31 @@ def test_shuffled_dates_are_refused_when_day_and_month_cannot_be_told_apart() ->
     apt.sharpe_ratio(r.set_axis(text, axis=0))
     with pytest.raises(ValueError, match="not in order of time"):
         apt.sharpe_ratio(r.set_axis(text, axis=0).iloc[np.random.default_rng(0).permutation(240)])
+
+
+def test_repeated_dates_are_refused_by_the_tests_and_quarters_are_not_read_as_months(tmp_path: Path) -> None:
+    r, f = _frames()
+    both = [
+        pd.concat([x.iloc[:60], x.iloc[48:].round(3)]).sort_index() for x in (r, f)
+    ]  # overlapping downloads
+    with pytest.raises(ValueError, match="the date 2004-01-31 appears more than once"):
+        apt.grs(*both)
+    codes = [x.set_axis(x.index.strftime("%Y%m").astype(int), axis=0) for x in both]
+    with pytest.raises(ValueError, match="the date 200401 appears more than once"):
+        apt.grs(*codes)
+    assert any("appears more than once" in x for x in apt.check_data(*both).issues)
+    apt.grs(*(x.reset_index(drop=True) for x in both))
+    quarters = [f"{y}-{q}" for y in range(1980, 1990) for q in (1, 2, 3, 4)]
+    with pytest.raises(ValueError, match="quarters or months"):
+        data._dates(pd, pd.Index(quarters), "r.csv")
+    for form in ("{}m{}", "{}M{:02d}", "{}-M{:02d}"):  # Stata, EViews and SDMX
+        months = pd.Index([form.format(y, m) for y in (1980, 1981) for m in range(1, 13)])
+        assert data._dates(pd, months, "r.csv").month.tolist() == [*range(1, 13)] * 2
+
+
+def test_a_quote_that_is_not_closed_does_not_take_in_the_rows_after_it(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    for rows in ('1999-12-31,"0.1\n2000-12-31,0.2\n', '1999-12-31,"\n2000-12-31,"0.2"\n2001-12-31,0.3\n'):
+        path.write_text("date,a\n" + rows)
+        with pytest.raises(ValueError):
+            apt.read_returns(path)

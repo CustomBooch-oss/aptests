@@ -69,28 +69,29 @@ def _ruben_cdf(x: float, w: Array, terms: int = 400) -> float | None:
 
 
 def _far_tail(x: float, w: Array) -> float:
-    """P(sum of w_i chi2(1) > x) for a small probability, to about ten digits (the largest weight is 1).
+    """P(sum of w_i chi2(1) > x) for x above the mean, or P(sum < x) for x below it, to about ten digits
+    where it is small (the largest weight is 1).
 
     The inversion integral of the moment generating function is taken along a parabola through its saddle
     point, on which the integrand falls like a normal density, so an even sum converges to the last digits;
     Imhof's integral along the imaginary axis has an absolute error of about 1e-15 instead."""
-    half = 0.5 * (1.0 - 1e-15)
-    c = optimize.brentq(lambda s: float((w / (1.0 - 2.0 * w * s)).sum()) - 1.0 / s - x, 1e-9 / x, half)
+    ends = (1e-9 / x, 0.5 * (1.0 - 1e-15)) if x > w.sum() else (-(0.5 * w.size + 2.0) / x, -1e-9 / x)
+    c = optimize.brentq(lambda s: float((w / (1.0 - 2.0 * w * s)).sum()) - 1.0 / s - x, *ends)
     scale = 1.0 / np.sqrt(np.sum(2.0 * w**2 / (1.0 - 2.0 * w * c) ** 2) + 1.0 / c**2)
     step = 0.05
     t = step * np.arange(180)
     s = c + 1j * scale * t + t**2 / x
     y = np.exp(-s * x - 0.5 * np.log(1.0 - 2.0 * w[:, None] * s).sum(axis=0)) / s * (1j * scale + 2.0 * t / x)
-    return float(step * (y.imag.sum() - 0.5 * y.imag[0]) / np.pi)
+    return abs(float(step * (y.imag.sum() - 0.5 * y.imag[0]) / np.pi))
 
 
 def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
     r"""Survival function of a weighted sum of independent \(\chi^2_1\) variables (Imhof 1961).
 
     Returns \(P\left(\sum_i w_i Z_i^2 > x\right)\) for independent standard normal \(Z_i\) and
-    weights \(w_i \ge 0\): exactly for equal weights, by Ruben's (1962) series in the lower tail, by
-    Imhof's (1961) inversion in the middle, and below 1% by a sum along a contour through the saddle
-    point, which keeps its relative accuracy however small the probability is.
+    weights \(w_i \ge 0\): exactly for equal weights, by Ruben's (1962) series or Imhof's (1961) inversion
+    in the middle, and where the probability on either side is below 1% by a sum along a contour through
+    the saddle point, which keeps its relative accuracy however small that probability is.
     """
     w = as_numbers(weights, "weights").ravel()
     if w.size == 0 or not np.all(np.isfinite(w)) or np.any(w < 0.0):
@@ -110,10 +111,10 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
         return 1.0 - lower
     if stats.chi2.sf(x, w.size) == 0.0:  # an upper bound, as no weight is above 1
         return 0.0
-    if x > w.sum():  # above the mean
+    if x != w.sum():
         tail = _far_tail(x, w)
         if tail < 0.01:  # where its error is below 1e-8 of the probability
-            return tail
+            return tail if x > w.sum() else 1.0 - tail
 
     # sin(theta(u)) with theta = a(u) - x u / 2 and a(u) = sum(arctan(w u)) / 2, which is smooth.
     def a(u: float) -> float:

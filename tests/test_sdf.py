@@ -487,3 +487,13 @@ def test_kns_takes_one_factor_two_kappas_and_blocks_of_two_periods() -> None:
     apt.kozak_nagel_santosh(r, kappa=[0.1, 1.0], folds=30)
     with pytest.raises(ValueError, match="at least 2 periods in each block"):
         apt.kozak_nagel_santosh(r, kappa=[0.1, 1.0], folds=31)
+
+
+def test_weighted_chi2_sf_is_one_far_below_the_mean_however_unequal_the_weights() -> None:
+    rng = np.random.default_rng(0)
+    for _ in range(40):
+        w = np.sort(np.exp(rng.uniform(-17, 0, int(rng.integers(5, 40)))))[::-1]
+        p = np.array([apt.weighted_chi2_sf(x, w) for x in w[0] * np.logspace(-6, 2, 40)])
+        assert (np.diff(p) <= 0).all()
+        for x in w[0] * np.logspace(-6, -2, 9):  # each weighted square alone must be below x
+            assert 1 - apt.weighted_chi2_sf(x, w) <= np.prod(stats.chi2.cdf(x / w, 1)) + 1e-12

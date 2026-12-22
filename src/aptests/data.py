@@ -194,6 +194,12 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
         parts = set(text.str.split(".").str[1])
         if parts == {"5"} or not all(1 <= int(x) <= 12 for x in parts):  # 1995.25 is a quarter of a year on
             raise ValueError(f"{path}: the {where} holds decimal years such as {text[0]!r}; write YYYY-MM-DD")
+    text = text.str.replace(r"^(\d{4})-?[mM](\d{1,2})$", r"\1-\2", regex=True)  # 2000m1, 2000M01 or 2000-M01
+    if text.str.fullmatch(r"\d{4}\D[1-4]").all() and text.str[:4].nunique() > 1:
+        raise ValueError(
+            f"{path}: the {where} holds {text[0]!r} and so on to 4 in every year, which can be quarters or "
+            "months; write 1980Q1 or 1980-01"
+        )
     shapes = text.map(_shape)
     if shapes.nunique() > 1:  # pandas would guess, date by date
         other = text[int((shapes != shapes[0]).argmax())]
@@ -294,8 +300,11 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
             skipinitialspace=True,
             na_values=["", "NA", "NaN", "nan", ".", "-"],
         )
-    except IndexError:  # pandas 1.5, where a quote is not closed
-        raise ValueError(f"{path}: a row cannot be read; is a quote not closed?") from None
+        rows = len(frame)
+    except IndexError:  # pandas 1.5
+        rows = 0
+    if rows != len(table) - 1:  # a quote that is not closed takes in the rows after it
+        raise ValueError(f"{path}: {len(table) - 1} rows were read as {rows}; is a quote not closed?")
     dates = pd.Index(frame.iloc[:, 0], name=str(frame.columns[0])).str.strip()
     frame = frame.iloc[:, 1:].set_axis(dates.where(~dates.str.lower().isin(["", *_MISSING])), axis=0)
     unnamed = [c for c in frame.columns if str(c).startswith("Unnamed: ") and frame[c].isna().all()]
@@ -804,6 +813,7 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
             index = r_in.index
             issues += _date_issues(index.to_timestamp() if hasattr(index, "to_timestamp") else index)
         start, end = _day(min(r_in.index)), _day(max(r_in.index))
+        r_in, f_in = (x.reset_index(drop=True) for x in (r_in, f_in))  # repeated dates are an issue, no error
     r, f = same_periods(r_in, f_in, "test_assets", "factors")
     (t, n), k = r.shape, f.shape[1]
     # Frames keep their column names for the messages; anything else is tried as an array.
