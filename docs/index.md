@@ -33,7 +33,7 @@ New here? Start with [Getting started](getting-started.md), then [From raw files
 
 ## Why use it
 
-- **Checked against outside references**, not only its own tests: the R packages spantest, sandwich and plm, linearmodels, the jackknife, exact-size simulations and published examples. See [How it is validated](validation.md).
+- **Checked against outside implementations** (the R packages spantest, sandwich, plm and PeerPerformance; statsmodels; linearmodels; replication code by other researchers) and published examples, and by size simulations and the jackknife. See [How it is validated](validation.md).
 - **Honest standard errors.** `fama_macbeth` reports the classic, Shanken, robust and misspecification-robust errors side by side, so you can see when a conclusion depends on assuming the model is right.
 - **Small.** It depends only on NumPy and SciPy, and accepts NumPy arrays, pandas and Polars.
 

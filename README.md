@@ -56,13 +56,13 @@ aptests report portfolios.csv factors.csv --percent --risk-free RF --total-retur
 
 | Question | Start with |
 | :--- | :--- |
-| Do the factors price the assets (all alphas zero)? | `grs`, `alphas`; with more assets than periods `pesaran_yamagata`, `fan_liao_yao` |
+| Do the factors price the assets (all alphas zero)? | `grs`, `alphas`; with more assets than periods `pesaran_yamagata`, `fan_liao_yao`; Bayesian `bayes_alpha_test` |
 | What are the risk premia, if the model may be wrong? | `fama_macbeth`, `sdf_gmm` |
 | Is a factor useless, or are the premia not identified? | `beta_test`, `rank_test`, `premia_test`, `premia_interval` |
 | What if the model omits factors or some are weak? | `four_split`, `supervised_pca`, `giglio_xiu`, `omitted_factor_check` |
 | Which of two models prices the assets better? | `rsquared_test`, `hj_distance_test`, `sharpe_model_test`, `compare_models` |
 | Which of many candidate factors matter? | `harvey_liu`, `feng_giglio_xiu`, `adjust_pvalues` |
-| Do some assets improve on others, or one Sharpe ratio on another? | `huberman_kandel`, `step_down`, `sharpe_test` |
+| Do some assets improve on others, or one Sharpe ratio on another? | `huberman_kandel`, `step_down`, `kempf_memmel`, `sharpe_test` |
 
 [Which test do I need?](https://custombooch-oss.github.io/aptests/choosing-a-test/) covers every function, and the guides explain each family with examples.
 
