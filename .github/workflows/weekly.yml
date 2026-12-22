@@ -56,6 +56,7 @@ jobs:
           - autocorrelated_sizes
           - nested_rsquared_size
           - hard_threshold_size
+          - feng_giglio_xiu_few_assets
           - many_assets_sizes
           - hj_bootstrap_size
           - premia_interval_shapes

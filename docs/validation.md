@@ -173,7 +173,7 @@ One traded factor (autocorrelation 0.3) prices the assets exactly, and the resid
 | AR(1) | T | N | alphas: `0` | `4` | `"auto"` | `"andrews"` | GRS: `0` | `4` | `"auto"` | `"andrews"` |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 0.0 | 120 | 10 | 5.3% | 6.4% | 6.8% | 6.1% | 10.1% | 27.1% | 31.5% | 23.6% |
-| 0.5 | 120 | 10 | 26.4% | 11.3% | 11.7% | 7.3% | 86.3% | 59.6% | 63.8% | 49.0% |
+| 0.5 | 120 | 10 | 26.4% | 11.3% | 11.7% | 7.3% | 86.3% | 59.6% | 63.7% | 48.9% |
 | 0.5 | 600 | 10 | 25.8% | 9.6% | 7.5% | 5.5% | 81.6% | 26.7% | 22.4% | 11.7% |
 | 0.5 | 600 | 25 | 25.9% | 9.7% | 7.6% | 5.6% | 98.6% | 61.0% | 65.9% | 35.8% |
 | 0.8 | 600 | 10 | 51.3% | 22.2% | 10.8% | 6.7% | 99.7% | 77.2% | 46.4% | 27.1% |
@@ -372,7 +372,7 @@ The test assumes that the errors are only weakly correlated. A correlation commo
 
     The test is conservative when the useless candidates have mean 0, as in the paper's own size checks, and rejects too often when their means are far from 0: the null replaces each candidate by its demeaned part, which leaves out how the noise in each asset's loading on the candidate, times the candidate's mean, spreads the intercepts. Factors such as long-short portfolios with a positive mean that price nothing are therefore selected more often than the nominal level.
 
-- **Feng-Giglio-Xiu.** The LASSO path of `feng_giglio_xiu` (least angle regression) equals scikit-learn's `lars_path` to `1e-9` at every penalty on a grid, on four panels from 30 x 30 to 200 x 150, one with more controls than rows. With negligible penalties every control is kept and the estimate equals the full OLS regression; with large ones none is kept, and the standard error equals Theorem 2's formula computed by hand. Cross-validated selections are reproducible with `rng`. No code from the authors is available.
+- **Feng-Giglio-Xiu.** The LASSO path of `feng_giglio_xiu` (least angle regression) equals scikit-learn's `lars_path` to `1e-9` at every penalty on a grid, on four panels from 30 x 30 to 200 x 150, one with more controls than rows. With negligible penalties every control is kept and the estimate equals the full OLS regression; with large ones none is kept, and the standard error equals Theorem 2's formula computed by hand. Cross-validated selections are reproducible with `rng`. No code from the authors is available. Theorem 2 lets the number of test assets grow; its standard error is too small with few of them when their betas differ little: a true loading of zero was rejected 7.2%, 5.1% and 5.0% of the time with 25, 100 and 200 assets and betas with a standard deviation of 0.3 across assets, and 20.0%, 7.4% and 5.3% with one of 0.1 (`feng_giglio_xiu_few_assets`, 5,000 samples, T = 480, 5 controls).
 
     ### Simulation: `feng_giglio_xiu`
 

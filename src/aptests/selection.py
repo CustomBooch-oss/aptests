@@ -622,6 +622,12 @@ def feng_giglio_xiu(
     The t-test needs many fewer controls than test assets. In the validation design with T = 480 it
     rejected a true loading 5% to 6% of the time at the 5% level with 50 controls and 200 assets, but
     13% with 100 controls and 100 assets, where its standard error was about a quarter too small.
+
+    It also needs many test assets, or betas that differ a lot: Theorem 2 lets their number grow, and the
+    standard error leaves out the noise of the assets' own returns in the mean returns. With 5 controls,
+    factors of 4% and residuals of 2% a month, it rejected a true loading of zero 7% of the time with 25
+    assets whose betas have a standard deviation of 0.3 across assets, 20% with one of 0.1, and 5% with
+    200 assets in both cases.
     """
     if penalty is None:
         _integer(folds, "folds", 2, 100)

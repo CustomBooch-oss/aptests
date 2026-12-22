@@ -1463,6 +1463,29 @@ def feng_giglio_xiu_rates(reps: int = 10_000) -> None:
                 check(bool(x[:, 0].mean() < 0.1), f"feng_giglio_xiu size ({kind}, T={t}, N={n})")
 
 
+def _fgx_few_assets_sample(rng: np.random.Generator, n: int, spread: float) -> list[float]:
+    t, lam = 480, np.array([0.0, 4.0, 4.0, 0.0, 0.0, 0.0])
+    v, b = 0.04 * rng.standard_normal((t, 6)), spread * rng.standard_normal((n, 6))
+    r = 0.004 + 0.04**2 * b @ lam + v @ b.T + 0.02 * rng.standard_normal((t, n))
+    res = apt.feng_giglio_xiu(r, v[:, :1], v[:, 1:], penalty=(1e-9, 1e-9, 1e-9))
+    est, se = float(res.params[0]), float(res.std_errors()[0])
+    return [abs(est) > 1.96 * se, est, se]
+
+
+def feng_giglio_xiu_few_assets(reps: int = 5_000) -> None:
+    """feng_giglio_xiu with 5 controls, all kept, and few test assets, T = 480, factors with 4% and residuals
+    with 2% a month: rejection at 5% of a true loading of zero. Theorem 2's standard error leaves out the
+    assets' own noise in the mean returns, which vanishes as their number and the spread of betas grow."""
+    for spread in (0.3, 0.1):
+        for n in (25, 100, 200):
+            x = np.array(samples(_fgx_few_assets_sample, reps, 102, n, spread))
+            print(
+                f"feng_giglio_xiu, betas with sd {spread}, N={n}, {reps} samples: rejects "
+                f"{x[:, 0].mean():.4f}, sd {x[:, 1].std():.3f}, mean se {x[:, 2].mean():.3f}",
+                flush=True,
+            )
+
+
 def _many_assets_beta_sample(rng: np.random.Generator, t: int) -> list[float]:
     n = 25
     f = np.array([0.006, 0.002, 0.003]) + np.array([0.045, 0.03, 0.03]) * rng.standard_normal((t, 3))
@@ -1776,6 +1799,7 @@ CHECKS = (
     unstated_assumptions,
     harvey_liu_rates,
     feng_giglio_xiu_rates,
+    feng_giglio_xiu_few_assets,
 )
 
 if __name__ == "__main__":
