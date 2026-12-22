@@ -1,0 +1,21 @@
+name: Method request
+description: A test or estimator that aptests should have
+labels: [enhancement]
+body:
+  - type: textarea
+    id: method
+    attributes:
+      label: The method and the paper it comes from
+    validations:
+      required: true
+  - type: textarea
+    id: use
+    attributes:
+      label: What question it answers that the existing functions do not
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: What it could be checked against
+      description: Every method needs an outside reference, such as another package, the authors' code, a published example or a simulation of its size.

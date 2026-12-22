@@ -159,7 +159,7 @@ A traded factor is itself a portfolio, so its premium should equal its mean exce
 
 ## Are the pricing errors zero? `csrt`
 
-`csrt(test_assets, factors)` is Shanken's (1985) cross-sectional regression test of the null that the model prices the test assets exactly. It uses the OLS pricing errors in the \(N - P\) dimensions orthogonal to \([\mathbf 1, \hat B]\), with Shanken's correction for estimated betas, and by default his finite-sample \(F(N - P, T - N + 1)\) approximation for normal returns. `csrt(..., robust=True, lags=...)` is the \(\chi^2(N - P)\) version of Kan, Robotti and Shanken (2013), robust to heteroskedasticity and autocorrelation; it over-rejects in short samples (9.5% at the 5% level with \(T = 120\), \(N = 10\); 6.6% at \(T = 600\)), where the F version rejected 5.1% and 6.2%. Unlike GRS it also applies to non-traded factors. On French's 25 portfolios it rejects the CAPM, the three-factor and the five-factor models (p = 6e-7, 1e-5 and 0.002).
+`csrt(test_assets, factors)` is Shanken's (1985) cross-sectional regression test of the null that the model prices the test assets exactly. It uses the OLS pricing errors in the \(N - P\) dimensions orthogonal to \([\mathbf 1, \hat B]\), with Shanken's correction for estimated betas, and by default his finite-sample \(F(N - P, T - N + 1)\) approximation for normal returns. `csrt(..., robust=True, lags=...)` is the \(\chi^2(N - P)\) version of Kan, Robotti and Shanken (2013), robust to heteroskedasticity and autocorrelation; it over-rejects in short samples and with many assets (at the 5% level, 7.7% with \(T = 120\), \(N = 10\), 24.8% with \(T = 120\), \(N = 25\) and 7.2% with \(T = 600\), \(N = 25\)), where the F version rejected 4.9%, 5.7% and 4.8% (`alpha_and_beta_rates`). Unlike GRS it also applies to non-traded factors. On French's 25 portfolios it rejects the CAPM, the three-factor and the five-factor models (p = 6e-7, 1e-5 and 0.002).
 
 ## Omitted factors: `giglio_xiu`
 
@@ -220,7 +220,7 @@ print(apt.omitted_factor_check(portfolios, factors, lags=3))
 
 The authors compare the ratios by eye. aptests adds the Ledoit-Wolf `sharpe_test` of the difference as `res.test` (two-sided, positive statistic when the latent factors' ratio is higher), because half a sample gives noisy ratios. Use `lags` if the returns may be autocorrelated.
 
-In 1,000 simulations with 300 assets and 480 periods, the latent factors' ratio was significantly higher (one-sided, 5%) in 0.8% of the samples when the model was right and in 45% when it missed the weak factor. The model's ratio was significantly higher in 25% of the samples although the model was right. With errors of autocorrelation 0.8 a right model was reported as missing a factor 15% of the time with `lags=0` and 5% with `lags=12`. A model with few factors guides the extraction little: with the market alone, missing three factors, the check found it 24% of the time.
+In 10,000 simulations with 300 assets and 480 periods (`omitted_factor_rates`), the latent factors' ratio was significantly higher (one-sided, 5%) in 0.9% of the samples when the model was right and in 42% when it missed the weak factor. The model's ratio was significantly higher in 27% of the samples although the model was right. With errors of autocorrelation 0.8 a right model was reported as missing a factor 14% of the time with `lags=0` and 5% with `lags=12`. A model with few factors guides the extraction little: with the market alone, missing three factors, the check found it 25% of the time.
 
 ## The Shanken correction, exactly
 

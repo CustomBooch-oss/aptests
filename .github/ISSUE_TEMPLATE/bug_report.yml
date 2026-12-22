@@ -1,0 +1,27 @@
+name: Bug report
+description: A wrong number, an error on valid data, or a message that does not help
+labels: [bug]
+body:
+  - type: textarea
+    id: code
+    attributes:
+      label: Code that shows the problem
+      description: The shortest example that runs, on simulated data if you can (`np.random.default_rng(0)`). Please do not post licensed data.
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what you expected
+      description: The output or the full error. For a wrong number, say what it should be and where that comes from (a paper, another package, a formula).
+    validations:
+      required: true
+  - type: textarea
+    id: versions
+    attributes:
+      label: Versions
+      description: Output of `python -c "import sys, numpy, scipy, aptests; print(sys.version, numpy.__version__, scipy.__version__, aptests.__version__)"`
+      render: text
+    validations:
+      required: true

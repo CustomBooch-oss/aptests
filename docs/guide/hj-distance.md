@@ -50,7 +50,7 @@ Why the misspecification-robust t-statistics matter: in 10,000 simulations like 
 Under the null \(\delta = 0\), \(T\hat\delta^2\) converges to a weighted sum of \(N - K - 1\) independent \(\chi^2_1\) variables (Jagannathan and Wang 1996), not to a \(\chi^2\). The weights are in `res.weights`, and the p-value comes from Imhof's (1961) exact inversion, also available as `weighted_chi2_sf`.
 
 - `lags` sets Newey-West lags for the covariance of the pricing errors.
-- The test over-rejects in small samples, a known property of the asymptotic distribution, and badly when \(N\) is not small relative to \(T\): with 25 test assets priced exactly by one factor it rejected 25% of the time at the 5% level with \(T = 120\), 13% with \(T = 240\) and 7.5% with \(T = 600\) (`gmm_many_assets_size`). With \(N = 8\) and \(T = 3000\) its size is 5.2%. The `bootstrap` option corrects much of it.
+- The test over-rejects in small samples, a known property of the asymptotic distribution, and badly when \(N\) is not small relative to \(T\): with 25 test assets priced exactly by one factor it rejected 25% of the time at the 5% level with \(T = 120\), 13% with \(T = 240\) and 7.5% with \(T = 600\) (`gmm_many_assets_size`). With \(N = 8\) and \(T = 3000\) its size is 5.1%. The `bootstrap` option corrects much of it.
 - `bootstrap=999` (with a `seed`) replaces the p-value with a bootstrap one: the periods are resampled (in blocks of `lags + 1`) and the pricing errors recentred so that the model holds in every resample (Hall and Horowitz 1996). In simulations with \(T = 300\) it rejected a correct SDF 3.6% of the time at the 5% level, against 5.6% for the asymptotic test, with the same power against a wrong one.
 
 It needs more assets than SDF parameters: \(N > K + 1\).

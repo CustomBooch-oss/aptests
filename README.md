@@ -1,22 +1,24 @@
 # aptests
 
-[![PyPI](https://img.shields.io/pypi/v/aptests?cacheSeconds=3600)](https://pypi.org/project/aptests/) [![CI](https://github.com/CustomBooch-oss/aptests/actions/workflows/ci.yml/badge.svg)](https://github.com/CustomBooch-oss/aptests/actions/workflows/ci.yml) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24988722.svg)](https://doi.org/10.5281/zenodo.24988722)
+[![PyPI](https://img.shields.io/pypi/v/aptests?cacheSeconds=3600)](https://pypi.org/project/aptests/) [![Python versions](https://img.shields.io/pypi/pyversions/aptests?cacheSeconds=3600)](https://pypi.org/project/aptests/) [![CI](https://github.com/CustomBooch-oss/aptests/actions/workflows/ci.yml/badge.svg)](https://github.com/CustomBooch-oss/aptests/actions/workflows/ci.yml) [![Docs](https://github.com/CustomBooch-oss/aptests/actions/workflows/docs.yml/badge.svg)](https://custombooch-oss.github.io/aptests/) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24988722.svg)](https://doi.org/10.5281/zenodo.24988722)
 
-Asset-pricing tests in Python: does a factor model price the test assets, what are its risk premia with standard errors that survive misspecification and weak factors, and which of two models is better. Every function is checked against R packages, the authors' code, published results or simulation, and the [validation page](https://custombooch-oss.github.io/aptests/validation/) grades the evidence for each one.
+**Asset-pricing tests in Python.** Does a factor model price these portfolios? What are the factors' risk premia, and how sure are we? Is a factor useless? Which of two models is better?
+
+aptests is for researchers and students in empirical asset pricing. It has the classic tests (GRS, Fama-MacBeth, spanning, the Hansen-Jagannathan distance) beside the versions that hold up when the model is wrong, a factor is weak, or there are many test assets, and it reports how often each one rejects a true null in realistic samples.
+
+[Documentation](https://custombooch-oss.github.io/aptests/) · [Which test do I need?](https://custombooch-oss.github.io/aptests/choosing-a-test/) · [Overview in one page (gist)](https://gist.github.com/CustomBooch/6222b8adccfe5eedfc9d7473191753aa) · [Changelog](https://github.com/CustomBooch-oss/aptests/blob/main/CHANGELOG.md)
+
+## Install
 
 ```bash
 pip install aptests
 ```
 
-## What it offers that is hard to find elsewhere
-
-- **The standard errors referees ask for, in one place.** Fama-MacBeth with Shanken, robust and misspecification-robust (Kan-Robotti-Shanken) errors; GMM SDF estimates with Gospodinov-Kan-Robotti errors; fixed-b p-values when many Newey-West lags are used.
-- **Tests that stay valid when a factor is weak or useless.** Kleibergen's identification-robust premia tests with exact small-sample versions and confidence sets, rank tests, and the four-split and supervised-PCA estimators for omitted and weak factors.
-- **Measured behaviour, not only formulas.** The guides report how often each test rejects a true null in realistic samples, and where the large-sample versions fail (for example robust Wald tests with many assets).
+Python 3.11 or later. It needs NumPy and SciPy only; pandas and Polars frames work if you have them, and the command line and the CSV reader need pandas. For the development version: `pip install git+https://github.com/CustomBooch-oss/aptests`.
 
 ## Quick start
 
-Returns are arrays or data frames with periods in rows: test assets (T x N) and factors (T x K), as excess returns.
+Returns are excess returns in decimals, one row per period: test assets (T x N) and factors (T x K).
 
 ```python
 import numpy as np
@@ -25,78 +27,75 @@ import aptests as apt
 rng = np.random.default_rng(0)
 factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
 portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+portfolios[:, 0] += 0.01  # one portfolio is mispriced by 1% a month
 
-apt.evaluate(portfolios, factors).show()  # every standard check in one report
-
-apt.grs(portfolios, factors)  # are all alphas zero?
-res = apt.fama_macbeth(portfolios, factors)  # risk premia
-res.risk_premia, res.std_errors("misspecification_robust")
+print(apt.grs(portfolios, factors))  # are all alphas zero?
+print(apt.fama_macbeth(portfolios, factors))  # risk premia
 ```
 
-With your own files, `read_returns`, `align` and `check_data` read, match and check them first ([from raw files to a checked result](https://custombooch-oss.github.io/aptests/from-raw-files/)). From the terminal, on CSV files (Kenneth French's are in percent):
+```
+GRS: 5.176 ~ F(10, 227), p = 7.88e-07 (null: alpha = 0)
+Two-pass cross-sectional regression (OLS weights), T = 240, N = 10, cross-sectional R^2 = 0.574 (se 0.193)
+t-statistics by standard-error type:
+              estimate  fama_macbeth  shanken  robust  misspecification_robust
+const         0.002218          1.05     1.02    1.02                     1.02
+factor_0      0.006399          2.15     2.14    2.13                     2.11
+factor_1      -0.00144         -0.46    -0.46   -0.45                    -0.45
+factor_2      0.005907          2.11     2.10    2.11                     2.08
+```
+
+`apt.evaluate(portfolios, factors).show()` runs every standard check and prints one report. The same report from the terminal, on Kenneth French's files as downloaded (in percent, with the risk-free rate in the factor file):
 
 ```bash
 aptests report portfolios.csv factors.csv --percent --risk-free RF --total-returns -o report.html
 ```
 
-## Which function do I need?
+`read_returns`, `align` and `check_data` read your own files, match them by date and look for problems first: see [from raw files to a checked result](https://custombooch-oss.github.io/aptests/from-raw-files/).
+
+## What it covers
 
 | Question | Start with |
 | :--- | :--- |
-| Do the factors price the assets (all alphas zero)? | `grs`, `pesaran_yamagata` (N can exceed T), `fan_liao_yao` (a few mispriced among many) |
-| What are the risk premia, with honest standard errors? | `fama_macbeth`, `sdf_gmm` |
-| Is a factor useless, or are the premia not identified? | `beta_test`, `rank_test`, `premia_test`, `premia_confidence_set` |
-| Which of two models prices the assets better? | `rsquared_test`, `hj_distance_test`, `sharpe_model_test`, `compare_models` |
+| Do the factors price the assets (all alphas zero)? | `grs`, `alphas`; with more assets than periods `pesaran_yamagata`, `fan_liao_yao` |
+| What are the risk premia, if the model may be wrong? | `fama_macbeth`, `sdf_gmm` |
+| Is a factor useless, or are the premia not identified? | `beta_test`, `rank_test`, `premia_test`, `premia_interval` |
 | What if the model omits factors or some are weak? | `four_split`, `supervised_pca`, `giglio_xiu`, `omitted_factor_check` |
-| Do some assets add to others' frontier? | `huberman_kandel`, `step_down` |
-| Which of many candidate factors does a model need, or does a new one add to the zoo? | `harvey_liu`, `feng_giglio_xiu`, `adjust_pvalues` |
-| Is one Sharpe ratio higher than another? | `sharpe_ratio`, `sharpe_test` |
+| Which of two models prices the assets better? | `rsquared_test`, `hj_distance_test`, `sharpe_model_test`, `compare_models` |
+| Which of many candidate factors matter? | `harvey_liu`, `feng_giglio_xiu`, `adjust_pvalues` |
+| Do some assets improve on others, or one Sharpe ratio on another? | `huberman_kandel`, `step_down`, `sharpe_test` |
 
-[Which test do I need?](https://custombooch-oss.github.io/aptests/choosing-a-test/) covers every function, and the [guides](https://custombooch-oss.github.io/aptests/) explain each family with examples. Depends on NumPy and SciPy only.
+[Which test do I need?](https://custombooch-oss.github.io/aptests/choosing-a-test/) covers every function, and the guides explain each family with examples.
 
-## How do I know the results are right?
+## How the results are checked
 
-Fast versions of every check run on each commit, and the full simulations run weekly. Each function is graded on the [validation page](https://custombooch-oss.github.io/aptests/validation/): **A** where it equals an independent implementation that was run (spantest, plm, sandwich and PeerPerformance in R; statsmodels and linearmodels; Julian Thimme's code for Lewellen, Nagel and Shanken), **B** where it reproduces published results or the authors' code, **C** where it rests on identities, numerical derivatives and simulation. Reference values record the versions and file hashes that produced them.
+The [validation page](https://custombooch-oss.github.io/aptests/validation/) grades the evidence for each function:
 
-## Known limitations
+- **A**: equals an independent implementation that was run (spantest, plm, sandwich and PeerPerformance in R; statsmodels and linearmodels; Julian Thimme's replication code).
+- **B**: reproduces published results or the authors' code.
+- **C**: rests on exact identities, numerical derivatives and simulation.
 
-- Rows are paired by position: row t of the test assets goes with row t of the factors. pandas inputs must have equal indexes, or aptests raises an error; NumPy arrays and Polars frames have no index, so they must already be in the same order. `align` matches panels by date, and `check_data` looks for problems before any test is run. Date and text columns are refused, not read as returns.
-- Asymptotic versions of some tests over-reject in short samples or with many test assets (for example the rank test's chi-square p-values: 10% to 17% at the 5% level with 25 assets and T = 720, and 68% at T = 120). The guides give the figures, and the affected tests offer exact or bootstrap p-values.
-- By default the i.i.d. methods of `premia_test` (all but `"ar"`) treat the factors as fixed, as the papers behind them do; for traded factors they then over-reject a true premium (up to 25% at the 5% level in simulations). `factor_means="estimated"` corrects GRS-FAR, GLS-LM, JGLS and FM-LM (sizes 4.3% to 5.6% in simulations); JFM and CLR have no correction. The identification guide gives the figures.
-- Some results are checked against one outside implementation only, or (the CLR test, `rsquared_test`) against an independent calculation in the tests rather than another package; the [validation page](https://custombooch-oss.github.io/aptests/validation/) lists every check.
+Fast versions of the checks run on every commit and the full simulations every week. The [scripts](https://github.com/CustomBooch-oss/aptests/blob/main/scripts/validation.py) have fixed seeds, and random procedures take an `rng`, so results can be repeated.
 
-## The classic test, on real data
+## Related packages
 
-[`examples/fama_french_25.py`](examples/fama_french_25.py) asks whether the Fama-French three-factor model prices the 25 size/book-to-market portfolios. It downloads the data from Kenneth French's data library when run; none of it is stored here. On the library's data for July 1963 to December 2023 (726 months):
+[linearmodels](https://bashtage.github.io/linearmodels/) estimates linear factor models by time-series regression, two-step regression and GMM (two-step and continuously updated), beside panel and instrumental-variable models. aptests agrees with it where they overlap, and adds misspecification-robust standard errors, tests for useless and weak factors, model comparison, spanning tests and factor selection. In R, [spantest](https://cran.r-project.org/package=spantest) covers spanning and alpha tests.
 
-```
-GRS, CAPM: F =  4.343  p = 2.31e-11  df = (25, 700)
-GRS, FF3 : F =  3.790  p = 2.57e-09  df = (25, 698)
-Pesaran-Yamagata, FF3: J = 7.683  p = 7.78e-15
+## Know before you use it
 
-Fama-MacBeth risk premia, FF3 (monthly %); t-statistics by standard-error type
-         risk_premia            fama_macbeth                 shanken                  robust misspecification_robust
-const    1.231                    4.73                    4.64                    4.70                    4.38
-Mkt-RF  -0.641                   -2.07                   -2.05                   -2.04                   -1.92
-SMB      0.124                    1.08                    1.07                    1.08                    1.08
-HML      0.329                    2.91                    2.91                    2.92                    2.92
-cross-sectional R^2 = 0.63
+- **Rows are paired by position.** Frames from pandas must have equal indexes, or aptests raises an error; arrays and Polars frames must already be in the same order. `align` matches panels by date.
+- **Large-sample tests over-reject with many assets.** The rank test's chi-square p-values, for example, reject a true null 68% of the time at the 5% level with 25 assets and T = 120. The docstrings and guides give the rates and the exact or bootstrap version to use instead.
+- **Traded factors in `premia_test`.** Its methods other than `"ar"` treat the factors as fixed by default and then reject a true premium up to 25% of the time at the 5% level. Pass `factor_means="estimated"`, available for all of them but JFM and CLR.
 
-Are the premia identified? (useless factors and reduced-rank betas)
-beta test, Mkt-RF: F =    3174.2  p = 0.00e+00
-beta test, SMB   : F =    3154.2  p = 0.00e+00
-beta test, HML   : F =    1615.4  p = 0.00e+00
-rank test, null [1, B] reduced rank: KP = 275.2  p = 1.24e-45  df = (22,)
+## On real data
 
-HJ distance, FF3 linear SDF: 0.2941  (Jagannathan-Wang p = 6.81e-06)
-```
+[`examples/fama_french_25.py`](https://github.com/CustomBooch-oss/aptests/blob/main/examples/fama_french_25.py) asks whether the Fama-French three-factor model prices the 25 size and book-to-market portfolios, July 1963 to December 2023. It downloads the data from Kenneth French's library when run. GRS rejects the model (F = 3.79, p = 2.6e-09), the premia are identified, and the market premium is negative and no longer significant once the model may be wrong (t = -1.92 against -2.07 with Fama-MacBeth errors). The [example page](https://custombooch-oss.github.io/aptests/fama-french/) shows the full output.
 
-These are the familiar results: GRS rejects both models, and the cross-section gives a large intercept and a negative market premium. Once the model is allowed to be wrong, the market premium is no longer significant at 5% (t = -1.92). French revises the data from time to time, so later downloads give slightly different numbers.
+## Help and contributing
+
+Questions, bug reports and pull requests are welcome on the [issue tracker](https://github.com/CustomBooch-oss/aptests/issues). [CONTRIBUTING.md](https://github.com/CustomBooch-oss/aptests/blob/main/CONTRIBUTING.md) explains the conventions and how to run the checks. Please report security problems privately, as [SECURITY.md](https://github.com/CustomBooch-oss/aptests/blob/main/SECURITY.md) describes.
 
 ## Citing
 
-If you use aptests in research, please cite it: DOI [10.5281/zenodo.24988722](https://doi.org/10.5281/zenodo.24988722) (all versions; each release also has its own DOI on Zenodo). GitHub's "Cite this repository" button gives the full reference from [`CITATION.cff`](CITATION.cff). The papers behind each method are listed in the [references](https://custombooch-oss.github.io/aptests/references/).
+If you use aptests in research, please cite it: DOI [10.5281/zenodo.24988722](https://doi.org/10.5281/zenodo.24988722) covers all versions, and GitHub's "Cite this repository" button gives the full reference. Please cite the papers behind the methods too; the [references](https://custombooch-oss.github.io/aptests/references/) list them.
 
-## Status
-
-Stable: from 1.0 the public API follows semantic versioning, and anything public is deprecated for at least one minor release before it is removed ([Stability](https://custombooch-oss.github.io/aptests/stability/)). Changes are in the [changelog](CHANGELOG.md). MIT licensed.
+MIT licensed. The public API follows semantic versioning ([stability](https://custombooch-oss.github.io/aptests/stability/)).

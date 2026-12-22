@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Which test do I need?
+    url: https://custombooch-oss.github.io/aptests/choosing-a-test/
+    about: A guide to every function, by question
+  - name: Report a security problem privately
+    url: https://github.com/CustomBooch-oss/aptests/security/advisories/new
+    about: Please do not open a public issue for it
