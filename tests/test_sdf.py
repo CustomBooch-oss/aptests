@@ -474,3 +474,16 @@ def test_principal_components_have_loadings_with_a_positive_sum() -> None:
     _, q = np.linalg.eigh(np.cov(r, rowvar=False))
     q = q[:, ::-1] * np.sign(q[:, ::-1].sum(axis=0))
     np.testing.assert_allclose(res.params, apt.kozak_nagel_santosh(r @ q, kappa=1.0).params, rtol=1e-8)
+
+
+def test_kns_takes_one_factor_two_kappas_and_blocks_of_two_periods() -> None:
+    r = 0.005 + 0.04 * np.random.default_rng(0).standard_normal((60, 4))
+    one = apt.kozak_nagel_santosh(r, n_factors=1, kappa=0.5)
+    assert (one.params != 0).sum() == 1
+    zeros = [n for n, b in zip(one.names, one.params, strict=True) if b == 0]
+    assert len(zeros) == 3 and not any(name in one.summary() for name in zeros)
+    two = apt.kozak_nagel_santosh(r, kappa=[0.1, 1.0])
+    assert len(two.cross_validated_rsquared) == 2
+    apt.kozak_nagel_santosh(r, kappa=[0.1, 1.0], folds=30)
+    with pytest.raises(ValueError, match="at least 2 periods in each block"):
+        apt.kozak_nagel_santosh(r, kappa=[0.1, 1.0], folds=31)

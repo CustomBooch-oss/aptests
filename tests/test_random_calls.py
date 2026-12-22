@@ -72,6 +72,7 @@ VALUES: dict[str, list[Any]] = {
     "repeats": [1],
     "draws": [200],
     "threshold_p": [0.05, None],
+    "spike": [0.001, 0.2],
 }
 BOOTSTRAPS = {"harvey_liu", "model_confidence_set"}  # always
 # Statistics that depend on which asset comes last or first, as their docstrings say, or on random draws.
@@ -263,10 +264,10 @@ def _digest(result: Any) -> dict[str, tuple[float, float]]:
 
 
 def _kept_calls(name: str) -> Iterator[tuple[str, Any, Any, dict[str, Any]]]:
-    """Each option on its own in three ordinary panels, then random calls."""
+    """Each option on its own in five ordinary panels, then random calls."""
     fixed = {k: v[0] for k, v in _choices(name).items() if k in ("rng", "draws", "repeats", "folds")}
     fixed |= {"bootstrap": 99} if name in BOOTSTRAPS else {}
-    for t, n, k in ((120, 7, 2), (90, 30, 3), (240, 25, 2)):
+    for t, n, k in ((120, 7, 2), (90, 30, 3), (240, 25, 2), (60, 20, 2), (120, 2, 2)):
         rng = np.random.default_rng([t, n, k])
         f = 0.005 + 0.04 * rng.standard_normal((t, k))
         r = 0.001 + f @ rng.uniform(0.5, 1.5, (k, n)) + 0.02 * rng.standard_normal((t, n))

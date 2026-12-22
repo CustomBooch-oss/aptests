@@ -208,3 +208,34 @@ def test_grs_is_recommended_from_one_period_more_than_assets_and_factors_togethe
         f = 0.005 + 0.04 * rng.standard_normal((t, 2))
         r = f @ rng.uniform(0.5, 1.5, (2, 30)) + 0.02 * rng.standard_normal((t, 30))
         assert ("grs" in _functions(apt.advise(r, f))) == expected
+
+
+def test_every_recommended_test_runs_in_the_smallest_panels() -> None:
+    for t in range(6, 34, 3):
+        for n in (1, 2, 3, 4, 6, 12, 30):
+            for k in (1, 2, 3):
+                rng = np.random.default_rng([t, n, k])
+                f = 0.005 + 0.04 * rng.standard_normal((t, k))
+                r = f @ rng.uniform(0.5, 1.5, (k, n)) + 0.02 * rng.standard_normal((t, n))
+                try:
+                    advice = apt.advise(r, f)
+                except ValueError:
+                    continue
+                refused = {name: res for name, res in advice.run().items() if isinstance(res, str)}
+                assert not refused, (t, n, k, refused)
+
+
+def test_pesaran_yamagata_is_recommended_from_five_residual_degrees_of_freedom() -> None:
+    rng = np.random.default_rng(0)
+    for t, expected in ((7, True), (6, False)):
+        f = 0.005 + 0.04 * rng.standard_normal((t, 1))
+        r = f @ rng.uniform(0.5, 1.5, (1, 12)) + 0.02 * rng.standard_normal((t, 12))
+        assert ("pesaran_yamagata" in _functions(apt.advise(r, f))) == expected
+
+
+def test_the_betas_are_checked_from_the_first_sample_beta_test_takes() -> None:
+    rng = np.random.default_rng(0)
+    for t, checked in ((14, True), (13, False)):
+        f = 0.005 + 0.04 * rng.standard_normal((t, 2))
+        r = f @ rng.uniform(0.5, 1.5, (2, 10)) + 0.02 * rng.standard_normal((t, 10))
+        assert any("without significant betas" in x for x in apt.advise(r, f).findings) == checked

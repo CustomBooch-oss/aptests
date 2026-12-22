@@ -112,3 +112,10 @@ def test_a_constant_series_is_refused_whatever_its_value() -> None:
             apt.sharpe_ratio(constant)
         with pytest.raises(ValueError, match="constant"):
             apt.sharpe_test(constant, other)
+
+
+def test_one_kind_alone_gives_the_frame_with_t_statistics() -> None:
+    res = apt.sharpe_ratio(0.005 + 0.04 * np.random.default_rng(0).standard_normal((120, 3)))
+    assert {"tstats", "pvalues"} <= set(res.to_frame("robust").columns) & set(
+        res.to_frame(confidence_level=0.9).columns
+    )

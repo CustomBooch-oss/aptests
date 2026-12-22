@@ -1785,7 +1785,12 @@ if __name__ == "__main__":
         sys.exit(f"unknown checks {unknown}; choose from {list(by_name)}")
     for name in sys.argv[1:] or by_name:
         reps = os.environ.get("APTESTS_REPS")
-        counts = [p for p in inspect.signature(by_name[name]).parameters if p.endswith("reps")]
-        by_name[name](**({p: int(reps) for p in counts} if reps else {}))
+        options = {}
+        for p in inspect.signature(by_name[name]).parameters if reps else ():
+            if p.endswith("reps"):
+                options[p] = int(reps)
+            elif p.endswith("_draws"):  # the samples are time_draws x section_draws
+                options[p] = max(2, round(int(reps) ** 0.5))
+        by_name[name](**options)
     print(f"{len(FAILED)} checks failed: {FAILED}" if FAILED else "all checks passed")
     sys.exit(1 if FAILED else 0)

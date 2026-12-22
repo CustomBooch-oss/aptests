@@ -217,3 +217,17 @@ def test_the_critical_value_is_where_the_p_value_is_one_minus_the_level(lags: in
 
     if lags < nobs:
         assert sf(t_critical(0.9, lags, nobs) ** 2, 1, lags, nobs) == pytest.approx(0.1, abs=1e-8)
+
+
+def test_long_samples_with_few_lags_agree_with_every_eigenvalue_drawn() -> None:
+    from aptests._fixed_b import _eigenvalues, sf
+
+    for p, lags in ((1, 10), (4, 10), (4, 30)):  # 2,000 periods: groups of eigenvalues are Wishart draws
+        lam = _eigenvalues(2000, float(lags + 1))
+        rng = np.random.default_rng(1)
+        q = np.empty(1500)
+        for i in range(len(q)):
+            x = np.sqrt(lam)[:, None] * rng.standard_normal((len(lam), p))
+            q[i] = 1 / np.linalg.inv(x.T @ x)[0, 0]
+        w = stats.chi2.isf(0.05, p)
+        assert sf(w, p, lags, 2000) == pytest.approx(np.mean(stats.chi2.sf(w * q, p)), abs=0.002)

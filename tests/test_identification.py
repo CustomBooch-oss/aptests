@@ -647,3 +647,12 @@ def test_premia_interval_finds_the_narrow_part_of_a_set_around_the_worst_premium
             step = (1 if (x == low) == inside else -1) * 1e-3 * (high - low)
             p = apt.premia_test(r, f, [x + step], method="gls_lm", factor_means=means).pvalue
             assert (p > 0.05) == inside
+
+
+def test_the_lm_tests_run_with_as_many_assets_as_factors_after_the_intercept() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((120, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 3)) + 0.02 * rng.standard_normal((120, 3))
+    for method in ("gls_lm", "fm_lm"):
+        res = apt.premia_test(r, f, [0.004, 0.004], method=method)
+        assert np.isfinite(res.statistic) and res.df[0] == 2

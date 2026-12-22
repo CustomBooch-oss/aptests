@@ -71,3 +71,9 @@ def test_tests_frame_stacks_results_and_tuples_and_adjusts_their_pvalues() -> No
 def test_text_that_is_not_a_number_is_a_type_error() -> None:
     with pytest.raises(TypeError, match="pvalues must be numbers"):
         apt.adjust_pvalues(["0.1", "x"])
+
+
+def test_the_adjusted_p_values_stand_beside_the_p_values() -> None:
+    x = np.random.default_rng(0).standard_normal((60, 2))
+    frame = apt.tests_frame(apt.sharpe_test(x[:, 0], x[:, 1]), method="holm")
+    assert list(frame.columns[2:4]) == ["pvalue", "adjusted_pvalues"]

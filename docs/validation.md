@@ -1,6 +1,6 @@
 # How it is validated
 
-Every method is checked against something outside aptests itself: another implementation, a closed form, a published result or a simulation where the truth is known. Fast versions of these checks run in `tests/` on every commit. The full-size simulations are in [`scripts/validation.py`](https://github.com/CustomBooch-oss/aptests/blob/main/scripts/validation.py), under the function names given below, with fixed seeds.
+Every method is checked against something outside aptests itself: another implementation, a closed form, a published result or a simulation where the truth is known. Fast versions of these checks run in `tests/` on every commit. A planted-mistake check backs these tests: changing one operator, comparison or constant at a time (3,023 changes) in the statistical modules, every change that moved a result on fresh random calls is caught by a test, apart from ties. The full-size simulations are in [`scripts/validation.py`](https://github.com/CustomBooch-oss/aptests/blob/main/scripts/validation.py), under the function names given below, with fixed seeds.
 
 Three kinds of tests guard every function, beside the checks listed by function below:
 

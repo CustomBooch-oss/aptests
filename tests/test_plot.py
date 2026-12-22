@@ -59,3 +59,9 @@ def test_figures_have_no_top_or_right_spines_even_on_a_given_axes() -> None:
     apt.fama_macbeth(R, F).plot(ax=ax)
     assert not ax.spines["top"].get_visible() and not ax.spines["right"].get_visible()
     plt.close("all")
+
+
+def test_the_bars_of_the_alpha_plot_are_the_confidence_intervals() -> None:
+    res = apt.alphas(R, F)
+    bars = np.array([s[:, 0] for s in res.plot().collections[0].get_segments()])
+    np.testing.assert_allclose(bars, res.conf_int(), rtol=1e-10)

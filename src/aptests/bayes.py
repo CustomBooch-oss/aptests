@@ -333,7 +333,7 @@ def bryzgalova_huang_julliard(
     beta = np.hstack([ones, c[k:, :k]]) if intercept else c[k:, :k]
     a = mean[k:] / sd[k:]
     lam = np.linalg.lstsq(beta, a, rcond=None)[0]
-    sigma2 = float(np.mean((a - beta @ lam) ** 2)) or 1e-8
+    sigma2 = max(float(np.mean((a - beta @ lam) ** 2)), 1e-8)  # an exact fit leaves rounding error
     omega = np.full(k, 0.5)
     gamma = gen.random(k) < 0.5
     sd_f = f.std(axis=0, ddof=1)

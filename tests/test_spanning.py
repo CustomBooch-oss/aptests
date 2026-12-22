@@ -397,3 +397,21 @@ def test_frames_refuse_repeated_factor_names_instead_of_losing_a_column() -> Non
     for result in (apt.alphas(r, f), apt.leave_out(r, f)):
         with pytest.raises(ValueError, match="more than one 'Mkt'"):
             result.to_frame()
+
+
+@pytest.mark.parametrize("n", [1, 5])
+@pytest.mark.parametrize("robust", [False, True])
+def test_huberman_kandel_when_the_benchmarks_do_span(n: int, robust: bool) -> None:
+    rng = np.random.default_rng(3)
+    x = 0.005 + 0.04 * rng.standard_normal((150, 3))
+    b = rng.uniform(-0.5, 1.0, (3, n))
+    b[2] = 1 - b[0] - b[1]
+    r = x @ b + 0.02 * rng.standard_normal((150, n))
+    res = apt.huberman_kandel(r, x, robust=robust)
+    assert 0.001 < res.pvalue < 0.999
+    if robust:
+        assert res.df == (2.0 * n,)
+        assert res.pvalue == pytest.approx(stats.chi2.sf(res.statistic, 2 * n), rel=1e-12)
+    else:
+        assert res.df == ((2, 146) if n == 1 else (2 * n, 2 * (150 - 3 - n)))
+        assert res.pvalue == pytest.approx(stats.f.sf(res.statistic, *res.df), rel=1e-12)

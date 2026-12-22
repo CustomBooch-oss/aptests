@@ -498,3 +498,68 @@ def test_controls_that_are_combinations_of_others_are_refused_where_the_path_sto
     with pytest.raises(ValueError, match="controls are exact combinations of others"):
         apt.feng_giglio_xiu(r, g, h, penalty=(1e-9, 1e-9, 1e-9))
     apt.feng_giglio_xiu(r, g, h[:, :11], penalty=(1e-9, 1e-9, 1e-9))
+
+
+@pytest.mark.parametrize("size", [0.01, 1.0, 100.0])
+def test_the_lasso_path_is_that_of_scikit_learn_when_columns_leave_it(size: float) -> None:
+    from sklearn.linear_model import lars_path
+
+    from aptests.selection import _lars_path
+
+    left = 0
+    for seed in range(60):
+        rng = np.random.default_rng(seed)
+        n, p = int(rng.integers(8, 40)), int(rng.integers(2, 15))
+        x = rng.standard_normal((n, p)) @ rng.standard_normal((p, p))  # correlated, so that columns leave
+        x = size * (x - x.mean(axis=0)) * rng.uniform(0.5, 2, p)
+        y = x @ (rng.standard_normal(p) * (rng.random(p) < 0.5)) / size + rng.standard_normal(n)
+        y -= y.mean()
+        alphas, coefs = _lars_path(x, y)
+        expected, _, b = lars_path(x, y, method="lasso")
+        left += any((np.abs(b[:, :-1]) > 0).sum(axis=0) > (np.abs(b[:, 1:]) > 0).sum(axis=0))
+        for a in expected[0] * np.array([0.7, 0.3, 0.1, 0.01, 0.001]):
+            ours = [np.interp(a, alphas[::-1], coefs[::-1, j]) for j in range(p)]
+            theirs = [np.interp(a, expected[::-1], b[j, ::-1]) for j in range(p)]
+            np.testing.assert_allclose(ours, theirs, atol=1e-7 * np.abs(b).max(), err_msg=str(seed))
+    assert left > 10
+
+
+def test_each_penalty_of_feng_giglio_xiu_goes_to_its_own_selection() -> None:
+    from sklearn.linear_model import Lasso
+
+    rng = np.random.default_rng(0)
+    g, h = 0.04 * rng.standard_normal((240, 1)), 0.04 * rng.standard_normal((240, 12))
+    b = rng.uniform(-1, 1, (13, 80))
+    r = 0.01 * b[1] + 0.004 * b[3] + np.hstack([g, h]) @ b + 0.02 * rng.standard_normal((240, 80))
+    c = np.array([[np.cov(r[:, i], h[:, j], ddof=0)[0, 1] for j in range(12)] for i in range(80)])
+    cg = np.array([np.cov(r[:, i], g[:, 0], ddof=0)[0, 1] for i in range(80)])
+    w = 1 / np.linalg.norm(c / h.var(axis=0), axis=0)
+    w /= w.mean()
+    x = (c - c.mean(axis=0)) / c.std(axis=0) / w
+
+    def picks(y: np.ndarray, share: float) -> tuple[float, list[int]]:
+        y = y - y.mean()
+        penalty = share * np.abs(x.T @ y).max() / 80
+        fit = Lasso(alpha=penalty, fit_intercept=False, tol=1e-12, max_iter=100_000).fit(x, y)
+        return penalty, [int(j) for j in np.flatnonzero(np.abs(fit.coef_) > 1e-10)]
+
+    p1, first = picks(r.mean(axis=0), 0.4)
+    p2, second = picks(cg, 0.7)
+    res = apt.feng_giglio_xiu(r, g, h, penalty=(p1, p2, 1e-3))
+    assert 0 < len(first) < 12 and 0 < len(second) < 12 and first != second
+    assert res.selected_first == [f"control_{j}" for j in first]
+    assert res.selected_second == [f"control_{j}" for j in second]
+
+
+def test_an_asset_enters_harvey_liu_with_four_periods_more_than_coefficients() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.004 + 0.04 * rng.standard_normal((120, 3))
+    r = f @ rng.uniform(0.5, 1.5, (3, 8)) + 0.02 * rng.standard_normal((120, 8))
+    alone = apt.harvey_liu(r, f, bootstrap=99, rng=0, unbalanced=True, confidence_level=0.999).steps[0]
+    for periods, same in ((5, True), (6, False)):  # the first step fits an intercept and one candidate
+        extra = np.full((120, 1), np.nan)
+        extra[10 : 10 + periods] = 0.05 * rng.standard_normal((periods, 1))
+        res = apt.harvey_liu(
+            np.hstack([r, extra]), f, bootstrap=99, rng=0, unbalanced=True, confidence_level=0.999
+        )
+        assert (res.steps[0] == pytest.approx(alone, rel=1e-12)) == same

@@ -830,3 +830,12 @@ def test_the_result_explains_fixed_b_with_andrews_lags_and_repeated_factor_names
         apt.fama_macbeth(r, pd.DataFrame(f, columns=["a", "a"])).asset_frame()
     with pytest.raises(ValueError, match="no residuals to check"):
         apt.residual_factor_check(f @ rng.uniform(0.5, 1.5, (2, 5)), f)
+
+
+def test_an_unbalanced_period_counts_with_as_many_returns_as_coefficients() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((60, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((60, 8))
+    r[5, 3:] = np.nan  # three returns for the constant and two premia
+    r[9, 2:] = np.nan
+    assert apt.fama_macbeth(r, f, unbalanced=True).nobs == 59

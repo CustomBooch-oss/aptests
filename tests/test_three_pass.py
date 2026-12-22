@@ -99,3 +99,10 @@ def test_giglio_xiu_counts_copied_test_assets_once() -> None:
         apt.giglio_xiu(np.tile(twenty, 2), rng.standard_normal((21, 1)), n_components=20)
     with pytest.raises(ValueError, match="at least 3 test assets that are not combinations"):
         apt.giglio_xiu(np.tile(r[:, :2], 10), f)
+
+
+def test_one_strong_component_is_counted_as_one() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 1))
+    r = f @ rng.uniform(0.5, 1.5, (1, 60)) + 0.02 * rng.standard_normal((240, 60))
+    assert apt.giglio_xiu(r, f).n_components == 1

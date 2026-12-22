@@ -228,3 +228,15 @@ def test_credible_intervals_are_quantiles_of_the_draws() -> None:
         np.quantile(res.risk_price_draws, [0.1, 0.9], axis=0).T,
         rtol=1e-12,
     )
+
+
+def test_the_prior_sharpe_ratio_uses_the_prior_share_of_factors_included() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((120, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((120, 8))
+    res = apt.bryzgalova_huang_julliard(r, f, draws=100, rng=0, psi=2.0, prior_inclusion=(1.0, 9.0))
+    rho = np.corrcoef(np.hstack([f, r]), rowvar=False)[2:, :2]
+    rho = rho - rho.mean(axis=0)
+    ratio = 2.0 * 0.1 * (rho**2).sum() / 8  # prior squared Sharpe ratio of the factors over the errors'
+    top = r.mean(axis=0) @ np.linalg.solve(np.cov(r, rowvar=False), r.mean(axis=0))
+    assert res.prior_sharpe == pytest.approx(np.sqrt(top * ratio / (1 + ratio)), rel=1e-10)
