@@ -371,3 +371,40 @@ def test_a_missing_asset_name_is_refused_not_dropped(library) -> None:
     for r, c in ((long, clean), (clean, long)):
         with pytest.raises(ValueError, match="the asset is missing in row 7"):
             apt.characteristic_portfolios(library.DataFrame(r), library.DataFrame(c))
+
+
+def test_a_stock_with_a_market_value_of_zero_is_not_held() -> None:
+    r = np.array([[0.0] * 4, [0.01, 0.02, 0.03, np.nan]])
+    c = np.tile([1.0, 2.0, 3.0, 4.0], (2, 1))
+    value = np.array([[1.0, 1.0, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0]])
+    np.testing.assert_allclose(
+        apt.sort_portfolios(r, c, n_portfolios=2, market_values=value), [[0.015, 0.03]]
+    )
+    value[0, 0] = 0.0
+    np.testing.assert_allclose(apt.sort_portfolios(r, c, n_portfolios=2, market_values=value), [[0.02, 0.03]])
+    value[0, 2] = 0.0  # the only stock of the second portfolio with a return
+    with pytest.raises(ValueError, match="portfolio 2 of 2 has no stock"):
+        apt.sort_portfolios(r, c, n_portfolios=2, market_values=value)
+
+
+def test_characteristic_premia_take_the_fewest_stocks_and_equal_returns() -> None:
+    r = np.array([[0.0] * 3, [0.01, 0.03, 0.04], [0.02] * 3, [0.05, 0.01, 0.03]])
+    c = np.tile([1.0, 2.0, 4.0], (4, 1))[:, :, None]
+    got = apt.characteristic_premia(r, c)
+    assert got.names == ["const", "characteristic_0"] and list(got.n_stocks) == [3, 3, 3]
+    np.testing.assert_allclose(got.slopes[1], [0.02, 0.0], atol=1e-15)
+    fits = [np.corrcoef(row, c[0, :, 0])[0, 1] ** 2 for row in (r[1], r[3])]
+    assert got.mean_rsquared == pytest.approx(sum(fits) / 3)  # nothing to explain in the second
+
+
+def test_stock_panels_of_other_shapes_are_refused() -> None:
+    r, c, _ = _stocks()
+    with pytest.raises(ValueError, match="at least two periods"):
+        apt.sort_portfolios(r[:1], c[:1, :, 0])
+    with pytest.raises(ValueError, match="periods x stocks x characteristics"):
+        apt.characteristic_premia(r, c[:, :, 0])
+    with pytest.raises(ValueError, match="periods x stocks x characteristics"):
+        apt.characteristic_premia(r, c[:, :, :0])
+    dates = pd.date_range("2001-01-31", periods=len(r), freq=pd.offsets.MonthEnd())
+    with pytest.raises(TypeError, match="both as long frames"):
+        apt.characteristic_premia(r, _long(c[:, :, 0], "size", dates))

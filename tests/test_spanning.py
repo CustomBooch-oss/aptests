@@ -450,3 +450,21 @@ def test_grs_power_rises_with_the_sample_and_is_the_level_under_the_null() -> No
         apt.grs_power(12, 10, 3, 0.1)
     with pytest.raises(ValueError, match="broadcast"):
         apt.grs_power([60, 120], [1, 2, 3], 3, 0.1)
+
+
+@pytest.mark.parametrize("size", [(60, 5, 1), (40, 25, 3), (12, 1, 1), (7, 5, 1)])
+def test_grs_power_is_the_integral_of_a_noncentral_chi_square_over_the_other(
+    size: tuple[int, int, int],
+) -> None:
+    from scipy import integrate
+
+    (t, n, k), total, own = size, 0.45, 0.3
+    d2 = t - n - k
+    share = stats.f.ppf(0.95, n, d2) * n / d2
+    noncentrality = t * (total**2 - own**2) / (1 + own**2)
+    expected = integrate.quad(
+        lambda u: stats.ncx2.sf(share * u, n, noncentrality) * stats.chi2.pdf(u, d2), 0, np.inf, epsabs=1e-12
+    )[0]
+    assert apt.grs_power(t, n, k, total, factor_sharpe_ratio=own) == pytest.approx(expected, abs=1e-8)
+    assert apt.grs_power(t, n, k, total) > apt.grs_power(t, n, k, total, factor_sharpe_ratio=own)
+    assert apt.grs_power(t, n, k, 0.0) == pytest.approx(0.05)

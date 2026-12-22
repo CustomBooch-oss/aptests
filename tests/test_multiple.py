@@ -140,3 +140,16 @@ def test_tests_frame_labels_its_rows() -> None:
     assert list(frame.index) == ["one", "two"]
     with pytest.raises(ValueError, match="one label for each of the 1 tests"):
         apt.tests_frame(apt.grs(r, f), names=["one", "two"])
+
+
+def test_romano_wolf_rejects_at_a_pvalue_of_exactly_the_level() -> None:
+    res = apt.RomanoWolfResult(
+        ["a", "b"], *np.array([[1.0, 1.0], [2.0, 2.0], [0.05, 0.051], [0.05, 0.05]]), "greater", 999
+    )
+    assert res.rejected() == ["a"] and res.rejected(0.9) == ["a", "b"]
+
+
+def test_n_tests_can_be_the_number_of_pvalues_given() -> None:
+    p = [0.01, 0.04]
+    np.testing.assert_array_equal(apt.adjust_pvalues(p, n_tests=2), apt.adjust_pvalues(p))
+    assert apt.adjust_pvalues([0.01], n_tests=1)[0] == 0.01
