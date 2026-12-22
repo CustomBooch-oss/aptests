@@ -82,15 +82,14 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
     lines = [line for line in lines if line.strip(sep + " \t\r")]  # without blank lines and empty rows
     for i, line in enumerate(lines):
         first, n = _first_field(line, sep)
-        if len(block) == 1 and n == width and not re.search(r"\d", first):
-            block = [line]  # no date below it, so it was a note, not the header
-            continue
         if block and n == width:
             block.append(line)
             continue
         # A dated row of another length is a broken row, not the start of another table.
         last = _first_field(block[-1], sep)[0] if block else ""
-        if block and n > 1 and _dated(first, last):
+        numbers = re.search(rf"(?:^|{sep})\s*-?\d*\.\d", line)  # a row without its date
+        broken = _dated(first, last)
+        if (block and n > 1 and broken) or (len(block) > 1 and (numbers or broken)):
             raise ValueError(
                 f"the row for {first} has {n} fields but the header has {width}; "
                 f"write a missing value as an empty field ({sep}{sep}) and quote text that holds a {sep!r}"
@@ -134,6 +133,12 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
     parts = text.str.extract(r"^(\d{1,2})[-/. ](\d{1,2})[-/. ]\d{2,4}\b")
     numeric = fmt is None and bool(parts[0].notna().any())  # other rows count as 0/0
     first, second = (parts[i].fillna("0").astype(int) for i in (0, 1))
+    if numeric and parts[0].isna().any():  # pandas would read the others in that order too, as 2000-31-12
+        other = text[int((parts[0].isna() != parts[0].isna().iloc[0]).argmax())]
+        raise ValueError(
+            f"{path}: the dates in the {where} are written in several ways, such as {text[0]!r} and "
+            f"{other!r}; write them all as YYYY-MM-DD"
+        )
     dayfirst = numeric and bool((first > 12).any())
     monthfirst = numeric and bool((second > 12).any())
     ambiguous = numeric and not dayfirst and not monthfirst and bool((first != second).any())

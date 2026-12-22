@@ -449,7 +449,7 @@ def test_read_returns_reads_daily_dates_month_first_or_day_first_as_a_later_day_
     assert [(d.month, d.day) for d in apt.read_returns(uk).index] == [(2, 1), (2, 13), (3, 1)]
     mixed = tmp_path / "mixed.csv"  # one row in another format does not switch the check off
     mixed.write_text("date,a\nJan 2000,1\n05/02/2000,2\n06/02/2000,3\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="read differently day-first and month-first"):
+    with pytest.raises(ValueError, match="written in several ways"):
         apt.read_returns(mixed)
 
 
@@ -823,8 +823,35 @@ def test_dates_with_the_month_first_and_no_separator_are_not_years(tmp_path: Pat
         apt.read_returns(path)
 
 
-def test_notes_with_commas_above_the_table_are_left_out(tmp_path: Path) -> None:
+def test_a_second_line_of_names_or_notes_with_commas_are_refused_not_guessed(tmp_path: Path) -> None:
     path = tmp_path / "r.csv"
-    table = "date,a\n201010,0.01\n201011,0.02\n201012,0.03\n"
-    path.write_text("Returns in percent, monthly\nSource: CRSP, 2020\n" + table)
-    assert apt.read_returns(path)["a"].tolist() == [0.01, 0.02, 0.03]
+    table = "2000-01-31,1.5,2.5\n2000-02-29,1.0,2.0\n"
+    for top in (",SPX Index,NDX Index\n,PX_LAST,PX_LAST\n", "Returns, monthly, all\ndate,a,b\n"):
+        path.write_text(top + table)
+        with pytest.raises(ValueError):
+            apt.read_returns(path)
+
+
+@pytest.mark.parametrize("last", ["200004", "2.5", "-0.5", "NA,-0.638,1.2", "200004,1.5,2,3"])
+def test_a_broken_last_row_is_refused_not_dropped(tmp_path: Path, last: str) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text(f"date,a\n200001,1.5\n200002,2.5\n200003,3.5\n{last}\n")
+    with pytest.raises(ValueError, match="fields but the header has 2"):
+        apt.read_returns(path)
+
+
+@pytest.mark.parametrize(
+    "dates",
+    [["20150709", "31.12.2015"], ["31/12/2015", "2015-07-09"], ["May 2015", "2015-07-09", "12/31/2015"]],
+)
+def test_dates_written_in_several_ways_are_refused_not_swapped(dates: list[str]) -> None:
+    with pytest.raises(ValueError, match="written in several ways"):
+        data._dates(pd, pd.Index(dates), "r.csv")
+
+
+def test_thinly_traded_assets_that_agree_by_chance_are_not_a_repeat() -> None:
+    rng = np.random.default_rng(0)
+    r = np.where(rng.random((1500, 15)) < 0.8, 0.0, rng.normal(0, 0.01, (1500, 15)).round(3))
+    f = rng.normal(0, 0.01, (1500, 1)).round(3)
+    r[900], f[900] = r[100], f[100]
+    assert apt.alphas(r, f).nobs == 1500

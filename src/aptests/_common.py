@@ -339,14 +339,13 @@ def _repeated_periods(a: Array, b: Array, n1: str, n2: str) -> None:
     stacked twice, or copied rows."""
     rows = np.hstack([a, b])
     t, width = rows.shape
-    if width < 12:
-        # In a long sample of rounded returns two periods can agree in every column by chance.
-        columns = np.nan_to_num(rows, nan=np.pi).T
-        times = [np.unique(x, return_counts=True)[1] for x in columns]
-        agree = np.prod([(c * (c - 1.0)).sum() / max(t * (t - 1), 1) for c in times])
-        if width < 4 or t * t * agree > 1e-3:
-            _repeated_runs(rows, n1, n2)
-            return
+    # In a long sample of rounded returns two periods can agree in every column by chance.
+    columns = np.nan_to_num(rows, nan=np.pi).T
+    times = [np.unique(x, return_counts=True)[1] for x in columns]
+    agree = np.prod([(c * (c - 1.0)).sum() / max(t * (t - 1), 1) for c in times])
+    if width < 4 or t * t * agree > 1e-3:
+        _repeated_runs(rows, n1, n2)
+        return
     keep = np.flatnonzero(np.nan_to_num(rows, nan=0.0).any(axis=1))
     _, group, counts = np.unique(
         np.nan_to_num(rows[keep], nan=np.pi), axis=0, return_inverse=True, return_counts=True
