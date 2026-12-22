@@ -35,11 +35,11 @@ FIRST = int(os.environ.get("APTESTS_RANDOM_FIRST", "0"))
 DATA: dict[str, Callable[[Any, Any], tuple[Any, ...]]] = {
     "hj_distance": lambda r, f: (1 + r, f),
     "hj_factor_selection": lambda r, f: (1 + r, f),
-    "hj_distance_test": lambda r, f: (1 + r, _some(f, 0, 1), f),
-    "rsquared_test": lambda r, f: (r, _some(f, 0, 1), f),
+    "hj_distance_test": lambda r, f: (1 + r, _some(f, 0, 1), _larger(r, f)),
+    "rsquared_test": lambda r, f: (r, _some(f, 0, 1), _larger(r, f)),
     "compare_models": lambda r, f: (r, {"one": _some(f, 0, 1), "all": f}),
     "out_of_sample": lambda r, f: (r, {"one": _some(f, 0, 1), "all": f}),
-    "sharpe_model_test": lambda r, f: (_some(f, 0, 1), f),
+    "sharpe_model_test": lambda r, f: (_some(f, 0, 1), _larger(r, f)),
     "sharpe_test": lambda r, f: (_some(r, 0, 1), _some(f, 0, 1)),
     "sharpe_ratio": lambda r, f: (r,),
     "kozak_nagel_santosh": lambda r, f: (r,),
@@ -87,6 +87,11 @@ RANDOM = {
 ONE_BY_ONE = {"sharpe_test", "sharpe_ratio"}  # results per series, not of the whole panel
 MAY_BE_INFINITE = {"bayes_factor", "intervals"}
 MAY_BE_NAN = {"rsquared_std_error", "rsquared"}  # undefined with one asset or without the covariance
+
+
+def _larger(r: Any, f: Any) -> Any:
+    """The second model: with an even number of assets every factor, otherwise all but the first model's."""
+    return _some(f, r.shape[1] % 2, f.shape[1])
 
 
 def _some(x: Any, first: int, last: int) -> Any:
@@ -239,8 +244,18 @@ KEPT = pathlib.Path(__file__).parent / "data" / "numbers.json"
 
 def _digest(result: Any) -> dict[str, tuple[float, float]]:
     """A weighted sum of the values in each field of a result, and the size of its terms."""
-    out = {}
-    for i, (field, values) in enumerate(_numbers(result)):
+    out: dict[str, tuple[float, float]] = {}
+    numbers = _numbers(result)
+    if hasattr(result, "to_frame"):
+        frame = result.to_frame()
+        numbers += [
+            (f"to_frame {c}", frame[c].to_numpy(dtype=float)) for c in frame if frame[c].dtype.kind in "fiub"
+        ]
+    if getattr(result, "cov", None):
+        numbers += [("conf_int", result.conf_int()), ("std_errors", result.std_errors())]
+    if isinstance(result, apt.AdviceResult):
+        out["recommends " + ", ".join(rec.function for rec in result.recommendations)] = (0.0, 0.0)
+    for i, (field, values) in enumerate(numbers):
         v = np.nan_to_num(values.ravel(), nan=7.0, posinf=8.0, neginf=9.0)
         terms = v * np.cos(np.arange(v.size))
         out[f"{i} {field}"] = (float(terms.sum()), float(np.abs(terms).sum()))
@@ -285,7 +300,7 @@ def test_the_numbers_of_a_function_are_the_ones_kept(name: str) -> None:
 
 
 # The fewest periods each function takes with 25 test assets and 2 factors, and the fewest test assets with
-# 120 periods (premia_test and the two premia sets here have one factor when the assets are odd in number, and
+# 120 periods (the premia tests and the comparisons have one factor when the assets are odd in number, and
 # sharpe_model_test takes no assets).
 FEWEST = {
     "advise": (5, 1),
@@ -304,7 +319,7 @@ FEWEST = {
     "grs": (28, 1),
     "harvey_liu": (15, 2),
     "hj_distance": (25, 4),
-    "hj_distance_test": (25, 4),
+    "hj_distance_test": (25, 3),
     "hj_factor_selection": (25, 4),
     "huberman_kandel": (28, 1),
     "kan_zhou_f1": (28, 1),
@@ -322,7 +337,7 @@ FEWEST = {
     "premia_test": (27, 2),
     "rank_test": (28, 3),
     "residual_factor_check": (4, 4),
-    "rsquared_test": (4, 3),
+    "rsquared_test": (3, 3),
     "rsquared_value_test": (4, 4),
     "sdf_gmm": (23, 4),
     "sharpe_model_test": (3, 0),

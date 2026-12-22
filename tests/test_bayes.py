@@ -216,3 +216,15 @@ def test_the_prior_variance_and_the_sharpe_multiple_are_two_ways_to_say_the_same
     assert b.max_sharpe == pytest.approx(a.max_sharpe) == pytest.approx(1.7 * a.factor_sharpe)
     odds = a.bayes_factor * 0.3 / 0.7
     assert a.posterior_null == pytest.approx(odds / (1 + odds)) == pytest.approx(b.posterior_null)
+
+
+def test_credible_intervals_are_quantiles_of_the_draws() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((120, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((120, 8))
+    res = apt.bryzgalova_huang_julliard(r, f, draws=400, rng=0)
+    np.testing.assert_allclose(
+        res.conf_int(confidence_level=0.8),
+        np.quantile(res.risk_price_draws, [0.1, 0.9], axis=0).T,
+        rtol=1e-12,
+    )

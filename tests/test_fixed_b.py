@@ -208,3 +208,12 @@ def test_hundreds_of_restrictions_on_daily_data_are_near_the_exact_distribution(
         q.append(1 / np.linalg.inv(x.T @ x)[0, 0])
     w = optimize.brentq(lambda w: np.mean(stats.chi2.sf(w * np.array(q), p)) - 0.05, 1e-3, 1e6)
     assert _fixed_b.sf(w, p, lags, t) == pytest.approx(0.05, abs=0.02)
+
+
+@pytest.mark.parametrize("lags", [0, 3, 20])
+@pytest.mark.parametrize("nobs", [12, 60, 240])
+def test_the_critical_value_is_where_the_p_value_is_one_minus_the_level(lags: int, nobs: int) -> None:
+    from aptests._fixed_b import sf, t_critical
+
+    if lags < nobs:
+        assert sf(t_critical(0.9, lags, nobs) ** 2, 1, lags, nobs) == pytest.approx(0.1, abs=1e-8)

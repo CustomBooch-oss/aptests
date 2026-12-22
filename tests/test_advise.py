@@ -200,3 +200,11 @@ def test_fan_liao_yao_is_recommended_only_in_long_samples_with_at_least_as_many_
         f = 0.005 + 0.04 * rng.standard_normal((t, 1))
         r = f @ rng.uniform(0.5, 1.5, (1, n)) + 0.02 * rng.standard_normal((t, n))
         assert ("fan_liao_yao" in _functions(apt.advise(r, f))) == expected
+
+
+def test_grs_is_recommended_from_one_period_more_than_assets_and_factors_together() -> None:
+    rng = np.random.default_rng(0)
+    for t, expected in ((33, True), (32, False)):
+        f = 0.005 + 0.04 * rng.standard_normal((t, 2))
+        r = f @ rng.uniform(0.5, 1.5, (2, 30)) + 0.02 * rng.standard_normal((t, 30))
+        assert ("grs" in _functions(apt.advise(r, f))) == expected

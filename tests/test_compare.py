@@ -348,3 +348,35 @@ def test_nested_test_keeps_its_size_when_the_extra_factor_is_correlated_with_the
         r = 0.01 * alpha + f @ b + 0.04 * rng.standard_normal((250, 20))
         p.append(apt.rsquared_test(r, f[:, :1], f).pvalue)
     assert 0.02 < np.mean(np.asarray(p) < 0.05) < 0.09
+
+
+@pytest.mark.parametrize("which", ["sharpe", "hj"])
+def test_influence_functions_are_the_derivatives_in_the_weight_of_each_period(which: str) -> None:
+    from aptests.compare import _hj_influence, _sharpe_influence
+
+    f, r = _panel(7, 60)
+    f = f + 0.02  # a large Sharpe ratio, so that every term of the influence function counts
+    r = 1 + r
+    q = np.ones(r.shape[1])
+    y = np.hstack([np.ones((60, 1)), f])
+
+    def value(w: np.ndarray) -> float:
+        w = w / w.sum()
+        if which == "sharpe":
+            mu = w @ f
+            return float(mu @ np.linalg.solve((f - mu).T @ (w[:, None] * (f - mu)), mu))
+        d, g = r.T @ (w[:, None] * y), r.T @ (w[:, None] * r)
+        lam = np.linalg.solve(d.T @ np.linalg.solve(g, d), d.T @ np.linalg.solve(g, q))
+        e = d @ lam - q
+        return float(e @ np.linalg.solve(g, e))
+
+    if which == "sharpe":
+        v, h = _sharpe_influence(f)
+    else:
+        d, g = r.T @ y / 60, r.T @ r / 60
+        lam = np.linalg.solve(d.T @ np.linalg.solve(g, d), d.T @ np.linalg.solve(g, q))
+        v, h = _hj_influence(r, f, q, lam)
+    assert v == pytest.approx(value(np.ones(60)), rel=1e-9)
+    step = 1e-5 * np.eye(60)
+    slope = np.array([(value(1 + s) - value(1 - s)) / 2e-5 for s in step])
+    np.testing.assert_allclose(h / 60, slope, rtol=1e-5, atol=1e-7 * np.abs(slope).max())
