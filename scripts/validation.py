@@ -1603,6 +1603,89 @@ def csrt_short_samples(reps: int = 10_000) -> None:
         print(f"csrt, T={t}, N={n}, {reps} samples: rejects a true model {rate:.4f}", flush=True)
 
 
+def _volatility(rng: np.random.Generator, t: int, strength: float) -> np.ndarray:
+    h = rng.standard_normal((t, 1))
+    for i in range(1, t):
+        h[i] = 0.95 * h[i - 1] + np.sqrt(1 - 0.95**2) * h[i]
+    return np.exp(strength * h - strength**2)
+
+
+def _common_volatility_sample(rng: np.random.Generator, n: int, strength: float) -> list[float]:
+    h = _volatility(rng, 240, strength)
+    f = 0.005 + 0.04 * h * rng.standard_normal((240, 1))
+    r = f @ rng.uniform(0.5, 1.5, (1, n)) + 0.02 * h * rng.standard_normal((240, n))
+    return [float(apt.pesaran_cd(r, f, robust=robust).pvalue < 0.05) for robust in (False, True)]
+
+
+def _priced_missing_sample(rng: np.random.Generator, t: int, sharpe: float, noise: float) -> list[float]:
+    f, v = 0.005 + 0.04 * rng.standard_normal((t, 1)), 0.04 * (sharpe + rng.standard_normal((t, 1)))
+    r = f @ rng.uniform(0.5, 1.5, (1, 100)) + v @ (1 + 0.5 * rng.standard_normal((1, 100)))
+    r += noise * rng.standard_normal((t, 100))
+    out = []
+    for res in (apt.four_split(r, f), apt.giglio_xiu(r, f)):
+        out.append(float(abs(res.risk_premia[-1] - 0.005) < 1.96 * res.std_errors()[-1]))
+    return out
+
+
+def _missing_factor_sample(rng: np.random.Generator, strength: float) -> float:
+    f = 0.005 + 0.04 * rng.standard_normal((480, 1))
+    r = f @ rng.uniform(0.5, 1.5, (1, 100)) + 0.02 * rng.standard_normal((480, 100))
+    r += strength * rng.standard_normal((480, 1)) @ rng.uniform(0.3, 1.0, (1, 100))
+    try:
+        return float(apt.fan_liao_yao(r, f).test.pvalue < 0.05)
+    except ValueError:  # the thresholded covariance is not positive definite: a factor is missing, it says
+        return np.nan
+
+
+def _noisy_factor_sample(rng: np.random.Generator, noise: float) -> list[float]:
+    f = 0.005 + 0.04 * rng.standard_normal((480, 1))
+    r = f @ rng.uniform(0.5, 1.5, (1, 25)) + 0.02 * rng.standard_normal((480, 25))
+    x = f + noise * 0.04 * rng.standard_normal((480, 1))
+    return [
+        apt.fama_macbeth(r, x).risk_premia[-1],
+        apt.giglio_xiu(r, x).risk_premia[-1],
+        float(apt.traded_premia_test(r, x)[0].pvalue < 0.05),
+    ]
+
+
+def unstated_assumptions(reps: int = 2_000) -> None:
+    """What the docstrings say about assumptions that real returns often break: volatility that moves in
+    common in pesaran_cd, a missing factor with a premium in four_split, any missing factor in fan_liao_yao,
+    and a factor measured with noise in fama_macbeth and traded_premia_test."""
+    for n in (10, 50):
+        for strength in (0.0, 0.5, 0.8):
+            a, b = np.array(samples(_common_volatility_sample, reps, 101, n, strength)).mean(axis=0)
+            print(
+                f"pesaran_cd, N={n}, T=240, log-volatility sd {strength}: rejects {a:.4f}, robust {b:.4f}",
+                flush=True,
+            )
+            check(bool(b < 0.12), f"robust pesaran_cd, N={n}, volatility {strength}")
+    for noise in (0.03, 0.06):
+        for t, sharpe in ((240, 0.0), (600, 0.0), (600, 0.1), (600, 0.2), (600, 0.45)):
+            a, b = np.array(samples(_priced_missing_sample, reps, 102, t, sharpe, noise)).mean(axis=0)
+            print(
+                f"missing factor, errors sd {noise}, T={t}, its t-statistic {sharpe * np.sqrt(t):.1f}: "
+                f"95% intervals cover, four_split {a:.4f}, giglio_xiu {b:.4f}",
+                flush=True,
+            )
+            check(bool(b > 0.92), f"giglio_xiu with a priced missing factor, T={t}")
+    for strength in (0.0, 0.005, 0.01, 0.02):
+        x = np.array(samples(_missing_factor_sample, reps, 103, strength))
+        ran = x[~np.isnan(x)]
+        print(
+            f"fan_liao_yao, N=100, T=480, errors sd 0.02, unpriced missing factor sd {strength}: refuses "
+            f"{np.isnan(x).mean():.4f}, rejects {ran.mean():.4f} of the {len(ran)} others",
+            flush=True,
+        )
+    for noise in (0.0, 0.3, 0.7):
+        x = np.array(samples(_noisy_factor_sample, reps, 104, noise)).mean(axis=0)
+        print(
+            f"factor with noise {noise} of its sd, true premium 0.50%: fama_macbeth {100 * x[0]:.2f}%, "
+            f"giglio_xiu {100 * x[1]:.2f}%, traded_premia_test rejects {x[2]:.4f}",
+            flush=True,
+        )
+
+
 CHECKS = (
     spanning_size,
     alpha_and_beta_rates,
@@ -1643,6 +1726,7 @@ CHECKS = (
     traded_premia_sizes,
     ar_size_and_lm_power,
     csrt_short_samples,
+    unstated_assumptions,
     harvey_liu_rates,
     feng_giglio_xiu_rates,
 )

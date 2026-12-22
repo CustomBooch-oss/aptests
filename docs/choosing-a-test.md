@@ -12,7 +12,7 @@ The null is that every test asset's alpha (intercept on the factors) is zero.
 | Traded factors, more periods than assets (the usual case) | [`grs`](guide/alpha-tests.md) |
 | Many assets, possibly more than periods (individual stocks) | [`pesaran_yamagata`](guide/alpha-tests.md#many-assets-pesaran-yamagata) |
 | Many assets, of which only a few may be mispriced | [`fan_liao_yao`](guide/alpha-tests.md#a-few-mispriced-assets-among-many-fan_liao_yao) |
-| Do the residuals still move together, as if a factor were missing? | [`pesaran_cd`](guide/alpha-tests.md#are-the-residuals-correlated-across-assets-pesaran_cd) |
+| Do the residuals still move together, as if a factor were missing? | [`pesaran_cd(robust=True)`](guide/alpha-tests.md#are-the-residuals-correlated-across-assets-pesaran_cd) |
 | You want the strength of evidence for the model, not a p-value | [`bayes_alpha_test`](guide/bayesian.md) |
 | Non-traded factors (macro, consumption), or the pricing errors of a cross-sectional regression | [`csrt`](guide/fama-macbeth.md#are-the-pricing-errors-zero-csrt) |
 | The GRS statistic reached through the spanning framework | [`kan_zhou_f1`](guide/alpha-tests.md) |
@@ -43,7 +43,7 @@ First check that the premia are identified: a factor with no betas, or betas tha
 | Does a traded factor's premium equal its mean return? | [`traded_premia_test`](guide/fama-macbeth.md#does-a-traded-factor-price-itself-traded_premia_test) |
 | The model may omit factors, or the factor is measured with noise? | [`giglio_xiu`](guide/fama-macbeth.md#omitted-factors-giglio_xiu), with many test assets |
 | The model may omit factors, and few test assets load on the factor? | [`supervised_pca`](guide/fama-macbeth.md#weak-factors-supervised_pca), with many test assets |
-| A weak factor, and the errors share a factor the model leaves out? | [`four_split`](guide/fama-macbeth.md#weak-and-missing-factors-together-four_split) |
+| A weak factor, and the errors share a factor the model leaves out that earns little premium itself? | [`four_split`](guide/fama-macbeth.md#weak-and-missing-factors-together-four_split) |
 | Does a model of traded factors miss a priced factor? | [`omitted_factor_check`](guide/fama-macbeth.md#does-the-model-miss-a-factor-omitted_factor_check) |
 | Test assets that start late, end early or have gaps? | [`fama_macbeth(unbalanced=True)`](guide/fama-macbeth.md#assets-with-missing-returns-unbalancedtrue) |
 | Do the premia or the R-squared rest on a few test assets? | [`leave_out`](guide/fama-macbeth.md#do-a-few-assets-drive-the-result-leave_out) |

@@ -336,6 +336,10 @@ def fama_macbeth(
     the moments of the misspecification-robust covariance and uses it for all three. Without an
     intercept the returns should be excess returns.
 
+    The factors are taken as measured without error. Noise in a factor shrinks its betas, so its premium
+    comes out too far from zero (by half with noise of 0.7 times the factor's standard deviation), and
+    ``traded_premia_test`` then rejects; ``giglio_xiu`` allows for such noise.
+
     The misspecification-robust covariance is the variance of the influence function of
     \(\hat\gamma\) as a smooth function of sample moments (estimated betas, pricing errors and, for
     GLS, the estimated weight matrix), which is the asymptotic variance of Kan, Robotti and Shanken
@@ -1006,6 +1010,12 @@ def four_split(
     for the loadings on the missing factors, by two-stage least squares across assets with the
     instruments \(\hat\beta_i^{(3)}\) and \(\hat\beta_i^{(3)} - \hat\beta_i^{(4)}\); it repeats
     this with the blocks rotated and averages the four estimates of the premia.
+
+    The proxy removes the missing factor's movements but not a large premium of its own. In simulations the
+    95% intervals covered the true premium 96% to 97% of the time when the missing factor earned no premium,
+    88% to 93% when the t-statistic of its premium (Sharpe ratio times \(\sqrt T\)) was 2.4, 79% to 89% at
+    4.9 and 73% to 85% at 11, with a bias; ``giglio_xiu`` covered 95% to 96% throughout. Use it when a
+    missing factor may be priced.
 
     ``n_missing`` is the number \(k_v\) of missing factors, at most the number of factors (0: no
     proxy); the paper takes it as known. ``proxy_weights`` is \(A\), \(k_v \times k_F\) of full

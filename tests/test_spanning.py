@@ -371,3 +371,19 @@ def test_fan_liao_yao_refuses_repeated_test_asset_names() -> None:
     r = pd.DataFrame(f @ rng.standard_normal((1, 6)) + rng.standard_normal((200, 6)), columns=list("abcdea"))
     with pytest.raises(ValueError, match="test_assets has more than one 'a'"):
         apt.fan_liao_yao(r, f)
+
+
+def test_the_robust_cd_test_keeps_its_size_when_volatility_moves_in_common_and_finds_a_factor() -> None:
+    plain, robust = [], []
+    for seed in range(300):
+        rng = np.random.default_rng(seed)
+        h = rng.standard_normal((240, 1))
+        for i in range(1, 240):
+            h[i] = 0.95 * h[i - 1] + 0.312 * h[i]
+        f, e = 0.04 * rng.standard_normal((240, 1)), np.exp(0.8 * h) * rng.standard_normal((240, 20))
+        r = f @ rng.uniform(0.5, 1.5, (1, 20)) + 0.02 * e
+        plain.append(apt.pesaran_cd(r, f).pvalue < 0.05)
+        robust.append(apt.pesaran_cd(r, f, robust=True).pvalue < 0.05)
+    assert np.mean(plain) > 0.2 and np.mean(robust) < 0.12
+    r += 0.02 * rng.standard_normal((240, 1))
+    assert apt.pesaran_cd(r, f, robust=True).pvalue < 1e-4

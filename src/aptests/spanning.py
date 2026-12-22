@@ -616,17 +616,18 @@ def fan_liao_yao(
     smallest \(c\) that keeps \(\hat\Sigma_u\) positive definite, the POET rule, rejected a true
     null almost always when \(N > T\).
 
-    \(J_0\) is zero under the null with probability tending to one, so \(J\) has the standard normal
-    limit of \(J_{wald}\), one-sided; under sparse alternatives, a few large alphas, \(J_0\) adds the
-    power the quadratic test lacks. The test assumes residuals that are not autocorrelated and a
-    sparse residual covariance. It needs \(T\) of several hundred: the residual variances are divided
-    by \(T\), as in the paper. In simulations with independent errors and three factors, a 5% test
-    rejected a true null 48% of the time with \(T = 60\) and 100 test assets, 22% with \(T = 120\),
-    27% with \(T = 120\) and 300 test assets, 15% with \(T = 200\) and 11% with \(T = 300\)
-    (10,000 samples); ``pesaran_yamagata`` rejected 5.2% to 5.8% of the same samples. At \(T = 500\)
-    the default is conservative (size about 2.5%). The formulas are the paper's; the authors'
-    replication code differs (finite-sample corrections and another threshold), as the validation
-    page sets out.
+    \(J_0\) is zero under the null with probability tending to one, so \(J\) has the standard normal limit
+    of \(J_{wald}\), one-sided; under sparse alternatives, a few large alphas, \(J_0\) adds the power the
+    quadratic test lacks. The test assumes residuals that are not autocorrelated and a sparse residual
+    covariance: with a factor as volatile as the residuals missing from the model, even one without a
+    premium, it rejected a true null 27% of the time (N = 100, T = 480). It needs \(T\) of several
+    hundred: the residual variances are divided by \(T\), as in the paper. In simulations with independent
+    errors and three factors, a 5% test rejected a true null 48% of the time with \(T = 60\) and 100 test
+    assets, 22% with \(T = 120\), 27% with \(T = 120\) and 300 test assets, 15% with \(T = 200\) and 11%
+    with \(T = 300\) (10,000 samples); ``pesaran_yamagata`` rejected 5.2% to 5.8% of the same samples. At
+    \(T = 500\) the default is conservative (size about 2.5%). The formulas are the paper's; the authors'
+    replication code differs (finite-sample corrections and another threshold), as the validation page
+    sets out.
     """
     if thresholding not in ("soft", "hard"):
         raise ValueError(f'thresholding must be "soft" or "hard"; got {thresholding!r}')
@@ -682,7 +683,9 @@ def fan_liao_yao(
 
 
 @with_sample
-def pesaran_cd(test_assets: ArrayLike, factors: ArrayLike, *, dropna: bool = False) -> TestResult:
+def pesaran_cd(
+    test_assets: ArrayLike, factors: ArrayLike, *, robust: bool = False, dropna: bool = False
+) -> TestResult:
     r"""Pesaran's (2021) test that the residuals of the factor model are not correlated across assets.
 
     \[ CD = \sqrt{\frac{2T}{N(N-1)}} \sum_{i<j} \hat\rho_{ij}, \]
@@ -696,6 +699,14 @@ def pesaran_cd(test_assets: ArrayLike, factors: ArrayLike, *, dropna: bool = Fal
     correlations are summed with their signs: positive and negative ones can cancel, so a value near zero
     does not show that the residuals are uncorrelated. ``residual_factor_check`` measures what is left
     in either direction.
+
+    The limit assumes that the residuals' variances are constant. When volatility moves in common, as in
+    stock returns, a true null is rejected too often: 15% to 17% of the time at the 5% level with moderate
+    and 28% with strong volatility clustering (T = 240). ``robust=True`` divides the sum instead by the
+    root of the sum over the periods of its squared terms, which are uncorrelated under the null: 6% to 9%
+    in the same simulations, 5% with constant variances, with less power on few assets. This version is
+    not in Pesaran's paper. Betas that drift over time also leave common movements in the residuals, which
+    both versions report.
     """
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
@@ -709,7 +720,9 @@ def pesaran_cd(test_assets: ArrayLike, factors: ArrayLike, *, dropna: bool = Fal
     coef, *_ = np.linalg.lstsq(x, r, rcond=None)
     e = r - x @ coef
     z = e / np.sqrt((e * e).sum(axis=0))
-    pairs = (float((z.sum(axis=1) ** 2).sum()) - n) / 2  # the sum of the correlations over i < j
-    stat = float(np.sqrt(2 * t / (n * (n - 1))) * pairs)
+    each = (z.sum(axis=1) ** 2 - (z * z).sum(axis=1)) / 2  # each period's part of the sum over i < j
+    scale = 1 / np.sqrt((each * each).sum()) if robust else np.sqrt(2 * t / (n * (n - 1)))
+    stat = float(scale * each.sum())
     p = float(2 * stats.norm.sf(abs(stat)))
-    return TestResult("Pesaran CD", stat, p, "normal", (), "residuals not correlated across assets")
+    name = "Robust Pesaran CD" if robust else "Pesaran CD"
+    return TestResult(name, stat, p, "normal", (), "residuals not correlated across assets")

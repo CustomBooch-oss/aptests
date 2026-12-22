@@ -98,8 +98,8 @@ def advise(
       many assets. A factor without significant betas has no identified premium (Kan and Zhang 1999):
       ``rank_test`` is added, also bootstrapped, and with one factor and no autocorrelation
       ``premia_interval``, which stays valid when betas are weak.
-    - **Correlated residuals**: ``pesaran_cd``. If significant, a factor is likely missing: ``giglio_xiu``
-      and, with traded factors, ``omitted_factor_check``.
+    - **Correlated residuals**: ``pesaran_cd``, robust to volatility that moves in common. If significant, a
+      factor is likely missing: ``giglio_xiu`` and, with traded factors, ``omitted_factor_check``.
     - With more assets than factors ``fama_macbeth`` (report its misspecification-robust standard errors:
       Kan, Robotti and Shanken 2013) and, with traded factors, ``traded_premia_test`` (Lewellen, Nagel and
       Shanken 2010: a traded factor's premium must equal its mean).
@@ -159,7 +159,7 @@ def advise(
                 "joint test of zero alphas, T > N + K"
                 + (
                     "; robust with fixed-b p-values, as the errors are autocorrelated. It still rejects too "
-                    "often unless T is many times N (at 5%, 15% with N = 12, T = 240 and 27% with N = 25, "
+                    "often unless T is many times N (at 5%, 16% with N = 12, T = 240 and 27% with N = 25, "
                     "T = 400): confirm a rejection with adjust_pvalues on the p-values of alphas"
                     if auto
                     else "; exact F with normal i.i.d. errors"
@@ -202,7 +202,7 @@ def advise(
     if n < 2:
         findings.append("cross-sectional dependence of the residuals: not checked, it needs 2 test assets")
     else:
-        cd = pesaran_cd(r, f)
+        cd = pesaran_cd(r, f, robust=True)
         doubt = " (too small, as the residuals are autocorrelated)" if auto_e else ""
         findings.append(f"cross-sectional dependence of the residuals: Pesaran CD p = {cd.pvalue:.3g}{doubt}")
         if cd.pvalue < 0.05:

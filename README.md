@@ -59,7 +59,7 @@ aptests report portfolios.csv factors.csv --percent --risk-free RF --total-retur
 | Do the factors price the assets (all alphas zero)? | `grs`, `alphas`; with more assets than periods `pesaran_yamagata`, `fan_liao_yao`; Bayesian `bayes_alpha_test` |
 | What are the risk premia, if the model may be wrong? | `fama_macbeth`, `sdf_gmm` |
 | Is a factor useless, or are the premia not identified? | `beta_test`, `rank_test`, `premia_test`, `premia_interval` |
-| What if the model omits factors or some are weak? | `four_split`, `supervised_pca`, `giglio_xiu`, `omitted_factor_check` |
+| What if the model omits factors or some are weak? | `giglio_xiu`, `supervised_pca`, `four_split`, `omitted_factor_check` |
 | Which of two models prices the assets better? | `rsquared_test`, `hj_distance_test`, `sharpe_model_test`, `compare_models` |
 | Which of many candidate factors matter? | `harvey_liu`, `feng_giglio_xiu`, `bryzgalova_huang_julliard`, `adjust_pvalues` |
 | Which models do best out of sample, allowing for noise? | `out_of_sample`, `model_confidence_set` |

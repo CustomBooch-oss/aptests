@@ -60,6 +60,7 @@ jobs:
           - traded_premia_sizes
           - ar_size_and_lm_power
           - csrt_short_samples
+          - unstated_assumptions
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
