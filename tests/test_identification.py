@@ -593,3 +593,16 @@ def test_equal_beta_and_premia_errors_name_the_test_assets_as_given() -> None:
         apt.beta_test(r, f, null="equal")
     with pytest.raises(ValueError, match=r"premia_test needs T > N \+ K; got T=4, K=1, N=3"):
         apt.premia_test(r.iloc[:4, :3], f[:4], [0.005], intercept=True)
+
+
+def test_andrews_lags_with_almost_as_many_assets_as_periods_are_refused_not_negative() -> None:
+    refused = 0
+    for seed in range(20):  # the statistic could be -1e17 with p = 1
+        rng = np.random.default_rng(seed)
+        r, f = 0.03 * rng.standard_normal((35, 33)), 0.04 * rng.standard_normal((35, 1))
+        try:
+            assert apt.rank_test(r, f, lags="andrews").statistic >= 0
+        except ValueError as err:
+            assert "lags='andrews'" in str(err)
+            refused += 1
+    assert refused > 0

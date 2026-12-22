@@ -86,16 +86,18 @@ def _non_numeric_columns(x: object) -> list[str]:
 
 
 def _floats(x: Any) -> Array:
-    """``x`` as a float array, the missing values of masked arrays and nullable pandas columns as NaN."""
+    """``x`` as a float array, the missing values of masked arrays and nullable pandas columns as NaN. Rows
+    are contiguous whatever ``x`` is: sums run in memory order, so results would differ in the last digits
+    between an array and a data frame, and random draws amplify that."""
     if isinstance(x, np.ma.MaskedArray):
         filled: Array = np.ma.filled(x.astype(np.float64), np.nan)
         return filled
     try:
-        return np.asarray(x, dtype=np.float64)
+        return np.asarray(x, dtype=np.float64, order="C")
     except TypeError:
         if not hasattr(x, "iloc"):
             raise
-        out: Array = x.to_numpy(dtype=np.float64, na_value=np.nan)
+        out: Array = np.ascontiguousarray(x.to_numpy(dtype=np.float64, na_value=np.nan))
         return out
 
 

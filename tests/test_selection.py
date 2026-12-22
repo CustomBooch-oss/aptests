@@ -323,3 +323,16 @@ def test_numpy_numbers_are_accepted_as_penalties() -> None:
     assert apt.feng_giglio_xiu(r, g, h, penalty=(np.float32(1.0),) * 3) == apt.feng_giglio_xiu(
         r, g, h, penalty=(1.0, 1.0, 1.0)
     )
+
+
+def test_the_same_data_as_an_array_and_as_a_frame_give_the_same_selection_and_estimates() -> None:
+    for seed in range(40):  # rounding error in the order of memory could let another control in
+        rng = np.random.default_rng(seed)
+        f = 0.005 + 0.04 * rng.standard_normal((60, 4))
+        r = f @ rng.uniform(0.5, 1.5, (4, 10)) + 0.02 * rng.standard_normal((60, 10))
+        one = apt.feng_giglio_xiu(r, f[:, :1], f[:, 1:], folds=3, repeats=1, rng=0)
+        frames = pd.DataFrame(r), pd.DataFrame(f[:, :1]), pd.DataFrame(f[:, 1:])
+        two = apt.feng_giglio_xiu(*frames, folds=3, repeats=1, rng=0)
+        np.testing.assert_array_equal(two.params, one.params)
+        np.testing.assert_array_equal(two.cov["robust"], one.cov["robust"])
+        assert len(two.selected) == len(one.selected)

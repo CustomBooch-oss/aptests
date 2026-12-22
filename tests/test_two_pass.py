@@ -165,8 +165,8 @@ def test_andrews_long_run_covariance_matches_r_sandwich(case: str) -> None:
 
 def test_andrews_needs_more_periods_than_moments_and_a_stationary_var() -> None:
     rng = np.random.default_rng(3)
-    with pytest.raises(ValueError, match="needs more than 11 periods; got T=11"):
-        _long_run(rng.standard_normal((11, 10)), "andrews")
+    with pytest.raises(ValueError, match="needs more than 21 periods; got T=21"):
+        _long_run(rng.standard_normal((21, 10)), "andrews")
     walk = 1.02 ** np.arange(100.0)[:, None]
     with pytest.raises(ValueError, match="not stationary"):
         _long_run(walk, "andrews")

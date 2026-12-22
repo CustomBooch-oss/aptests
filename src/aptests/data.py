@@ -107,11 +107,12 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
     if text.str.fullmatch(r"\d{4,8}\.0*").all():  # dates saved from a float column, such as 200001.0
         text = text.str.replace(r"\.0*$", "", regex=True)
     if text.str.fullmatch(r"\d{4}\.\d{1,2}").all():  # 2000.10 read as the number 2000.1
-        if text.str.fullmatch(r"\d{4}\.[2-9]").any() and text.str.endswith(".1").any():
+        clear = text.str.endswith(".10").any()  # beside 2000.10, 2000.1 is January
+        if not clear and text.str.fullmatch(r"\d{4}\.[2-9]").any() and text.str.endswith(".1").any():
             raise ValueError(
                 f"{path}: 2000.1 can be January or October in the {where}; write 200001 or 200010"
             )
-        text = text.str.replace(r"\.1$", ".10", regex=True)
+        text = text if clear else text.str.replace(r"\.1$", ".10", regex=True)
     formats = {r"\d{6}": "%Y%m", r"\d{8}": "%Y%m%d", r"\d{4}": "%Y"}
     fmt = next((f for pattern, f in formats.items() if text.str.fullmatch(pattern).all()), None)
     # day and month in either order, as 01/02/2000: a number above 12 in either place settles which
@@ -175,7 +176,10 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
         raise ValueError(f"{path}: no table found (a header line, then one line per date)")
     head = [x.strip() for x in next(csv.reader([table[0]], delimiter=sep))]
     numbers = all(re.fullmatch(r"-?\d*[.,]\d+", x) for x in head[1:])
-    if _DATE_FIELD.fullmatch(head[0]) or (numbers and re.match(r"\d", head[0])):
+    # a first field in the pattern of the ones below it, such as Fri 31 Dec 1999, is a date too
+    pattern = [re.sub("[A-Za-z]+", "a", re.sub(r"\d+", "0", _first_field(x, sep)[0])) for x in table[:2]]
+    alike = "0" in pattern[0] and pattern[0] == pattern[1]
+    if _DATE_FIELD.fullmatch(head[0]) or (numbers and alike):
         raise ValueError(f"{path}: the first line starts with a date, not column names; add a header line")
     frame = pd.read_csv(
         io.StringIO("\n".join(table)),

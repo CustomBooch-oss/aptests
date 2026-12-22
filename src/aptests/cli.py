@@ -161,7 +161,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     assets = assets * scale
     values = np.abs(assets.to_numpy())
     typical = float(np.nanmedian(values)) if np.isfinite(values).any() else 0.0
-    if typical > 0.2 and args.command == "report":  # the report gives alphas in percent of decimals
+    if typical > 0.4 and args.command == "report":  # the report gives alphas in percent of decimals
         fail(
             f"the median absolute test-asset return is {typical:.3g} per period, so the files look like "
             "percent: pass --percent"
@@ -195,7 +195,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             rng=args.seed,
         )
     except (TypeError, ValueError) as exc:
-        fail(str(exc).replace("pass dropna=True", "pass --dropna"))
+        fail(
+            str(exc)
+            .replace("pass dropna=True", "pass --dropna")
+            .replace("divide by 100", "check that column" if args.percent else "pass --percent")
+        )
     if args.output:
         try:
             result.save(args.output)

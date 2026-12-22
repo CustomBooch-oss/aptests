@@ -68,7 +68,7 @@ Newey-West standard errors are too small when the autocorrelation is strong. In 
 |---|---|---|---|
 | 25.8% | 9.6% | 7.5% | 5.5% |
 
-`"andrews"` fits an autoregression to all the moments of a test, so it needs more periods than moments and raises an error otherwise. No choice of lags repairs a joint test of many assets in a short sample: the robust `grs` still rejected 12% of the time in this design, and 49% with 120 months. Neither `"auto"` nor `"andrews"` works with `bootstrap`, which needs a number: its blocks are `lags + 1` periods long.
+`"andrews"` fits an autoregression to all the moments of a test, so it needs more than twice as many periods as moments and raises an error otherwise. No choice of lags repairs a joint test of many assets in a short sample: the robust `grs` still rejected 12% of the time in this design, and 49% with 120 months. Neither `"auto"` nor `"andrews"` works with `bootstrap`, which needs a number: its blocks are `lags + 1` periods long.
 
 Too many lags make p-values too small even without autocorrelation, because the p-values assume that the number of lags is small relative to T (Kiefer and Vogelsang 2005 give critical values for when it is not). With independent residuals and 240 months, a 5% t-test of a true zero alpha rejected this often (10,000 samples, `lag_size`):
 

@@ -176,7 +176,24 @@ def test_returns_in_percent_are_refused_as_the_report_assumes_decimals() -> None
     rng = np.random.default_rng(0)
     f = 0.04 * rng.standard_normal((180, 2))
     r = f @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((180, 8))
-    with pytest.raises(ValueError, match="test_assets look like returns in percent"):
+    with pytest.raises(ValueError, match=r"test_assets column .* looks like returns in percent"):
         apt.evaluate(100 * r, 100 * f)
-    with pytest.raises(ValueError, match="risk_free look like returns in percent"):
+    with pytest.raises(ValueError, match="risk_free column 0 looks like returns in percent"):
         apt.evaluate(r, f, risk_free=np.full(180, 0.3))
+
+
+def test_annual_returns_in_decimals_are_not_taken_for_percent() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.08 + 0.3 * rng.standard_normal((60, 1))
+    r = f @ rng.uniform(0.8, 1.2, (1, 8)) + 0.2 * rng.standard_normal((60, 8))
+    assert np.median(np.abs(r)) > 0.2
+    assert apt.evaluate(r, f).nobs == 60
+    volatile = np.clip(0.1 + 0.6 * rng.standard_normal((50, 20)), -0.99, None)  # single stocks
+    assert np.median(np.abs(volatile), axis=0).max() > 0.4
+    assert apt.evaluate(volatile, f[:50]).nobs == 50
+    daily = 0.6 * rng.standard_t(4, (500, 6)) / np.sqrt(2)  # in percent, typically 0.3
+    mixed = np.hstack([0.04 * rng.standard_normal((500, 4)), 4 * rng.standard_normal((500, 2))])
+    for x in (daily, mixed):
+        assert np.median(np.abs(x)) < 0.4
+        with pytest.raises(ValueError, match="looks like returns in percent"):
+            apt.evaluate(x, rng.standard_normal((500, 1)))

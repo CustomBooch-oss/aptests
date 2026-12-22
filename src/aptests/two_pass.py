@@ -208,9 +208,9 @@ def _andrews(h: Array) -> Array:
     if not np.isfinite(h).all():  # an undefined R-squared
         return np.full((h.shape[1],) * 2, np.nan)
     t, p = h.shape
-    if t - 1 <= p:
+    if t - 1 <= 2 * p:  # p to fit it and p residual degrees of freedom to estimate their covariance
         raise ValueError(
-            f"lags='andrews' fits a VAR(1) to the {p} moments of this test and needs more than {p + 1} "
+            f"lags='andrews' fits a VAR(1) to the {p} moments of this test and needs more than {2 * p + 1} "
             f"periods; got T={t}. Use fewer test assets, or lags='auto' or a number"
         )
     var = np.linalg.lstsq(h[:-1], h[1:], rcond=None)[0].T

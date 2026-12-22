@@ -19,6 +19,7 @@ from ._common import (
     Lags,
     Result,
     TestResult,
+    _columns,
     as_panel,
     check_lags,
     check_lags_below,
@@ -341,6 +342,19 @@ def _rate(risk_free: ArrayLike, test_assets: ArrayLike, factors: ArrayLike) -> A
     return rf.reshape(-1, 1)
 
 
+def _refuse_percent(x: Array, name: str, source: object = None) -> None:
+    for c, label in zip(x.T, _columns(source, x.shape[1], range(x.shape[1])), strict=True):
+        c = c[np.isfinite(c)]
+        size = float(np.median(np.abs(c))) if c.size else 0.0
+        # annual returns of stocks in decimals can be as large, but no return in decimals is below -1
+        if size > 0.2 and (name == "risk_free" or c.min() < -1.5):
+            raise ValueError(
+                f"{name} column {label} looks like returns in percent (a typical value of {size:.2g}); "
+                "evaluate needs decimals, as it reports alphas in percent and adds 1 for gross returns: "
+                "divide by 100"
+            )
+
+
 def _rows(x: Any, keep: Any) -> Any:
     """The rows of ``x`` where ``keep``, in its own type, so that column names survive."""
     if hasattr(x, "iloc"):
@@ -397,13 +411,9 @@ def evaluate(
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors", factors)
     check_lags_below(lags, f.shape[0])
-    for x, name in ((r, "test_assets"), (rf, "risk_free")):
-        columns = [] if x is None else [c[np.isfinite(c)] for c in x.T]
-        if any(c.size and np.median(np.abs(c)) > 0.2 for c in columns):  # column_kinds' percent rule
-            raise ValueError(
-                f"{name} look like returns in percent (a typical value above 0.2); evaluate needs decimals, "
-                "as it reports alphas in percent and adds 1 for gross returns: divide by 100"
-            )
+    _refuse_percent(r, "test_assets", test_assets)
+    if rf is not None:
+        _refuse_percent(rf, "risk_free")
     if rf is None:
         hj: HJResult | str = "pass risk_free, as it needs gross returns"
     else:

@@ -447,3 +447,17 @@ def test_a_first_header_with_a_digit_beside_numeric_names_is_a_header(tmp_path: 
     path = tmp_path / "r.csv"
     path.write_text("month1,0.1,0.9\n200001,0.01,0.02\n200002,0.03,0.01\n", encoding="utf-8")
     assert list(apt.read_returns(path).columns) == ["0.1", "0.9"]
+
+
+@pytest.mark.parametrize("style", ["%a %d %b %Y", "%b-%d-%Y"])
+def test_a_file_without_a_header_is_refused_in_unusual_date_styles_too(tmp_path: Path, style: str) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text("\n".join(f"{d.strftime(style)},0.011,0.022" for d in MONTHS[:5]), encoding="utf-8")
+    with pytest.raises(ValueError, match="first line starts with a date"):
+        apt.read_returns(path)
+
+
+def test_january_beside_october_in_text_dates_is_read() -> None:
+    text = [f"{2000 + m // 12}.{m % 12 + 1}" for m in range(24)]
+    frame = pd.DataFrame({"x": np.arange(24.0)}, index=text)
+    assert apt.align(frame, frame)[0].index.month.tolist() == [*range(1, 13)] * 2

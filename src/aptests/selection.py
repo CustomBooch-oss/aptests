@@ -480,7 +480,8 @@ def _cross_validated(
             xa, ya = design(train)
             xb, yb = design(test)
             err += ((_Lasso.fit(xa, ya, weights).predict(xb, grid) - yb) ** 2).mean(axis=1)
-        best[i] = grid[int(np.argmin(err))]
+        # the largest of equally good penalties, such as those that keep no control, equal up to rounding
+        best[i] = grid[int(np.argmax(err <= err.min() * (1 + 1e-10)))]
     return float(np.exp(np.log(best).mean())), best
 
 
@@ -641,8 +642,9 @@ def feng_giglio_xiu(
             mean, each = _cross_validated(design, t, w, folds, repeats, gen)
             alphas, pick = np.array([mean]), each
             used.append(mean)
-        nonzero = np.abs(fit.beta(pick)) > 0
-        return [int(j) for j in np.flatnonzero(np.abs(fit.beta(alphas)[0]) > 0)], nonzero
+        up = 1 + 1e-10  # at the penalty where a control enters, rounding error would decide whether it is in
+        nonzero = np.abs(fit.beta(pick * up)) > 0
+        return [int(j) for j in np.flatnonzero(np.abs(fit.beta(alphas * up)[0]) > 0)], nonzero
 
     used: list[float] = []
     first, freq = chosen(designs[0], weights, 0)
