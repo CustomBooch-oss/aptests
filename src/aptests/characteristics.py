@@ -1,7 +1,8 @@
-"""Portfolio sorts and cross-sectional regressions on stock characteristics."""
+"""Portfolio sorts, characteristic portfolios and regressions on stock characteristics."""
 
 from __future__ import annotations
 
+import datetime
 from dataclasses import dataclass
 from typing import Any, ClassVar, Literal
 
@@ -9,25 +10,166 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from . import _bootstrap
-from ._common import (
-    Array,
-    Estimates,
-    Lags,
-    TestResult,
+from ._base import Array, Lags, check_integer, check_lags, check_lags_below, pandas_module
+from ._dates import parse_dates, polars_values
+from ._hac import llsw_lags, long_run, nw_bandwidth
+from ._inputs import (
+    _floats,
     as_numbers,
-    check_lags,
-    check_lags_below,
     check_regressors,
     check_returns,
     column_kinds,
+    listed,
     paired,
-    pandas_module,
-    with_sample,
+    refuse_lazy,
 )
-from .data import _long_values, _stock_frames, _wide
-from .two_pass import _long_run, llsw_lags, nw_bandwidth
+from ._results import Estimates, TestResult
+from ._sample import with_sample
 
-__all__ = ["CharacteristicPremiaResult", "characteristic_premia", "monotonicity_test", "sort_portfolios"]
+__all__ = [
+    "CharacteristicPremiaResult",
+    "characteristic_portfolios",
+    "characteristic_premia",
+    "monotonicity_test",
+    "sort_portfolios",
+]
+
+
+def _rank_weights(c: Array, held: Array) -> Array:
+    """Weights of Kozak, Nagel and Santosh (2020), eqs. 31-32: in each row, the ranks of the values
+    present among the held assets (ties averaged), over their count plus one, centred and divided by
+    the sum of absolute deviations; missing values and assets not held weigh zero."""
+    from scipy.stats import rankdata
+
+    ok = held & np.isfinite(c)
+    n = ok.sum(axis=1, keepdims=True)
+    rc = rankdata(np.where(ok, c, np.inf), axis=1) / (n + 1)  # the missing rank last, apart
+    dev = np.where(ok, rc - np.sum(np.where(ok, rc, 0.0), axis=1, keepdims=True) / np.maximum(n, 1), 0.0)
+    scale = np.abs(dev).sum(axis=1, keepdims=True)
+    return np.divide(dev, scale, out=np.zeros_like(dev), where=scale > 0)
+
+
+def _wide(pd: Any, x: Any, name: str, date: str, asset: str) -> Any:
+    """A long pandas or Polars frame as a pandas frame with columns (value column, asset) by date."""
+    refuse_lazy(x, name)
+    frame = x if hasattr(x, "iloc") else pd.DataFrame({c: polars_values(x[c]) for c in x.columns})
+    missing = [c for c in (date, asset) if c not in frame.columns]
+    if missing:
+        raise ValueError(f"{name} has no column {listed(missing)}; name the columns with date and asset")
+    for column in (date, asset):
+        if frame[column].isna().any():
+            row = int(frame[column].isna().argmax())
+            raise ValueError(f"{name}: the {column} is missing in row {row}")
+    text = len(frame) > 0 and isinstance(frame[date].iloc[0], str | datetime.date)  # a Timestamp is a date
+    if text and frame[date].dtype.kind != "M":  # text sorts 02/2001 before 10/2000
+        days = pd.Index(list(frame[date].unique()), dtype=object)
+        parsed = dict(zip(days, parse_dates(pd, days, name, f"column {date}"), strict=True))
+        frame = frame.assign(**{date: frame[date].astype(object).map(parsed)})
+    repeated = frame.duplicated([date, asset])
+    if repeated.any():
+        first = frame[repeated]  # by column, as a row would turn the asset into a float
+        raise ValueError(f"{name}: asset {first[asset].iloc[0]} appears twice on {first[date].iloc[0]}")
+    return frame.set_index([date, asset]).unstack(asset)
+
+
+def _long_values(x: Any, name: str) -> Array:
+    """The values of a frame as floats, those of nullable columns included; dates and text are refused."""
+    try:
+        return as_numbers(x.to_numpy(), name)
+    except TypeError:
+        if not all(getattr(t, "kind", "O") in "iuf" for t in x.dtypes):
+            raise
+        return _floats(x)
+
+
+def _stock_frames(
+    pd: Any, returns: Any, characteristics: Any, date: str, asset: str, label: str
+) -> tuple[Array, Array, Any, Any, list[str]]:
+    """Long frames of returns and characteristics as arrays, periods x stocks (x characteristics), with
+    their dates, stocks and names of the characteristics. ``label`` is the caller's word for the second."""
+    if not (hasattr(returns, "columns") and hasattr(characteristics, "columns")):
+        raise TypeError(f"give returns and {label} both as long frames or both as arrays")
+    r = _wide(pd, returns, "returns", date, asset)
+    c = _wide(pd, characteristics, label, date, asset)
+    values = r.columns.get_level_values(0).unique()
+    if len(values) != 1:
+        raise ValueError(f"returns must have one column besides {date} and {asset}, got {len(values)}")
+    names = [str(n) for n in c.columns.get_level_values(0).unique()]
+    if not names:
+        raise ValueError(f"{label} has no column besides {date} and {asset}")
+    try:
+        dates = r.index.union(c.index).sort_values()
+    except TypeError:
+        raise TypeError(
+            f"the {date} columns of returns and {label} are of different types: give dates"
+        ) from None
+    # characteristics after the last return, or before the last date ahead of the first, price nothing
+    dates = dates[dates <= r.index.max()]
+    early = dates[dates < r.index.min()]
+    dates = dates[dates >= early[-1]] if len(early) else dates
+    given, known = (x.columns.get_level_values(1).unique() for x in (r, c))
+    if not given.isin(known).any():
+        raise ValueError(f"returns and {label} share no {asset}, such as {given[0]!r} and {known[0]!r}")
+    stocks = given.union(known)
+    r = r[values[0]].reindex(index=dates, columns=stocks)
+    cube = np.stack([_long_values(c[n].reindex(index=dates, columns=stocks), n) for n in names], axis=-1)
+    return _long_values(r, "returns"), cube, dates, stocks, names
+
+
+def characteristic_portfolios(
+    returns: Any, characteristics: Any, *, date: str = "date", asset: str = "asset"
+) -> Any:
+    """Returns of long-short portfolios that weight stocks by characteristic ranks, as in KNS (2020).
+
+    The portfolios of Kozak, Nagel and Santosh (2020), one per characteristic: test assets or
+    candidate factors for characteristic-based models.
+
+    In each period the stocks are ranked on each characteristic of the period before; the weights are
+    the ranks centred and divided by the sum of their absolute deviations, so each portfolio is long
+    half a unit and short half a unit whatever the number of stocks, and the risk-free rate cancels.
+    A stock's weight in a period needs its return in that period; a missing characteristic weighs
+    zero. A period in which no stock has a characteristic gives that portfolio a return of zero.
+
+    Two forms of input:
+
+    - Arrays: ``returns`` periods x stocks and ``characteristics`` periods x stocks x
+      characteristics, with NaN for missing values. Row t of the characteristics must be known at
+      the end of period t. Returns an array of periods - 1 rows (the periods from the second) and
+      one column per characteristic.
+    - Long pandas or Polars frames, one row per stock and date, with the columns named by ``date``
+      and ``asset``: ``returns`` with one more column, the return, and ``characteristics`` with one
+      column per characteristic, each known at the end of its date (needs pandas). Rows are matched
+      by date and asset. Returns a pandas DataFrame indexed by date, from the second date, with one
+      column per characteristic. Periods follow the sorted dates of both frames, so a date missing
+      from the data is skipped, not a gap.
+    """
+    if hasattr(returns, "columns") or hasattr(characteristics, "columns"):
+        pd = pandas_module("characteristic_portfolios with frames")
+        r, cube, dates, _, names = _stock_frames(pd, returns, characteristics, date, asset, "characteristics")
+        return pd.DataFrame(characteristic_portfolios(r, cube), index=dates[1:], columns=names)
+    r, c = as_numbers(returns, "returns"), as_numbers(characteristics, "characteristics")
+    if r.ndim != 2 or c.ndim != 3 or c.shape[:2] != r.shape:
+        raise ValueError(
+            f"returns must be periods x stocks and characteristics periods x stocks x characteristics, "
+            f"got shapes {r.shape} and {c.shape}"
+        )
+    if r.shape[0] < 2:
+        raise ValueError("characteristic portfolios need at least two periods")
+    if np.isinf(r).any() or np.isinf(c).any():
+        raise ValueError("returns and characteristics must be finite numbers or NaN")
+    if coded := column_kinds(r)["coded"]:
+        raise ValueError(
+            f"returns of stock {coded[0]} (counted from 0) hold a code for a missing value, such as -99.99, "
+            "-999 or -99: replace it with NaN"
+        )
+    held = np.isfinite(r[1:])
+    empty = np.flatnonzero(~held.any(axis=1))
+    if empty.size:
+        raise ValueError(f"no stock has a return in period {empty[0] + 1} (counted from 0)")
+    rets = np.where(held, r[1:], 0.0)
+    return np.stack(
+        [np.sum(_rank_weights(c[:-1, :, k], held) * rets, axis=1) for k in range(c.shape[2])], axis=1
+    )
 
 
 def _stock_panel(x: Any, name: str, shape: tuple[int, ...] | None = None) -> Array:
@@ -85,8 +227,7 @@ def sort_portfolios(
     The last column minus the first is the return of the long-short portfolio. ``monotonicity_test`` tests
     whether mean returns rise from portfolio to portfolio.
     """
-    if isinstance(n_portfolios, bool) or not isinstance(n_portfolios, int | np.integer) or n_portfolios < 2:
-        raise ValueError(f"n_portfolios must be a whole number of at least 2; got {n_portfolios!r}")
+    n_portfolios = check_integer(n_portfolios, "n_portfolios", 2)
     extras = {"market_values": market_values, "breakpoint_stocks": breakpoint_stocks}
     if hasattr(returns, "columns") or hasattr(characteristic, "columns"):
         pd = pandas_module("sort_portfolios with frames")
@@ -326,7 +467,7 @@ def characteristic_premia(
     return CharacteristicPremiaResult(
         ["const", *names],
         premia,
-        {"fama_macbeth": _long_run(h, lags) / len(h)},
+        {"fama_macbeth": long_run(h, lags) / len(h)},
         slopes,
         count,
         float(rsq.mean()),

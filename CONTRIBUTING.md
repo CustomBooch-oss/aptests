@@ -5,7 +5,7 @@ Issues and pull requests are welcome. Every new method needs a check against an 
 Run the checks that CI runs:
 
 ```bash
-pip install -e ".[test]" ruff mypy scipy-stubs mkdocs-material "mkdocstrings[python]"
+pip install -e ".[test]" --group lint --group docs
 ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --strict
 ```
 
@@ -55,7 +55,7 @@ Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). [RELEASI
 ### Results
 
 - A single hypothesis test returns a `TestResult`, and a test run once per factor returns a tuple of them. Anything richer returns a frozen dataclass named `<Thing>Result` with a `summary()` method. Result classes derive from `Result` (`print` shows the summary) or, with estimates and standard errors, from `Estimates` (`std_errors()`, `conf_int()`, `to_frame()`).
-- **Sample information.** The decorator `with_sample` (in `_common.py`) goes on every public function that returns results. It fills in `nobs`, `n_dropped` and `lags` from what `paired` and the automatic lag selection saw, so a `return` does not pass them on.
+- **Sample information.** The decorator `with_sample` (in `_sample.py`) goes on every public function that returns results. It fills in `nobs`, `n_dropped` and `lags` from what `paired` and the automatic lag selection saw, so a `return` does not pass them on.
 - **Field names** are full words in snake_case and follow linearmodels and statsmodels where they have one: `risk_premia`, `params`, `std_errors`, `tstats`, `pvalues`, `rsquared`, `conf_int()`, `nobs`. The only abbreviations are `df`, `cov`, `nobs` and `pvalue`. Labels for rows are `names` (and `asset_names`), and counts are `n_<things>` or `nobs`. A field that holds another function's result is named after that function, as in `Evaluation.hj_distance`.
 - **`TestResult.name`**: the authors' names and the test for a test known by its authors (`"Kleibergen-Paap rank test"`, `"Ledoit-Wolf Sharpe ratio test"`). Otherwise use a sentence-case description, with the factor after a comma when there is one per factor (`"Beta test, mkt"`).
 - **`TestResult.distribution`** is one of `"F"`, `"chi2"`, `"normal"`, `"weighted chi2"`, `"fixed-b"`, `"conditional"` (a p-value conditional on another statistic, as for the CLR test) or `"<kind> bootstrap, <B> draws"`. `df` holds its degrees of freedom: `()` when there are none.
@@ -63,7 +63,7 @@ Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). [RELEASI
 
 ### Errors
 
-- Raise `ValueError` for bad values or degenerate data and `TypeError` for a wrong type. The message names the argument (`"lags must be non-negative"`), the column where one is at fault (pass the caller's panel to the checks in `_common.py`), or the function (`"grs needs T - K - N >= 1; got ..."`) and, where it can, says what to do.
+- Raise `ValueError` for bad values or degenerate data and `TypeError` for a wrong type. The message names the argument (`"lags must be non-negative"`), the column where one is at fault (pass the caller's panel to the checks in `_inputs.py`), or the function (`"grs needs T - K - N >= 1; got ..."`) and, where it can, says what to do.
 - Bad input never escapes as `LinAlgError`, `FloatingPointError` or `KeyError`. Valid input never returns NaN or emits a warning.
 - Every function checks its data before using it:
   - shapes, and the same number of periods (and index) in every panel;

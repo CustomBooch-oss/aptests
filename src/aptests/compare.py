@@ -11,29 +11,26 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from scipy import stats
 
-from ._common import (
-    Array,
-    Lags,
-    Result,
-    TestResult,
+from ._base import Array, Lags, check_lags, check_lags_below, pandas_module
+from ._hac import long_run
+from ._inputs import (
     as_matrix,
     as_panel,
-    check_lags,
-    check_lags_below,
     check_regressors,
     check_same_index,
     check_unique,
-    ols,
     paired,
-    pandas_module,
+    risk_free_column,
     same_periods,
+    select_rows,
     takes_gross,
-    with_sample,
 )
-from .evaluate import _rate, _rows, _run
+from ._regression import ols
+from ._results import Result, TestResult, value_or_reason
+from ._sample import with_sample
 from .sdf import HJResult, hj_distance
 from .spanning import AlphaResult, alphas, grs
-from .two_pass import FLAT_MEANS, TwoPassResult, _long_run, _rsquared_influence, _two_pass, fama_macbeth
+from .two_pass import FLAT_MEANS, TwoPassResult, fama_macbeth, rsquared_influence, two_pass_estimates
 
 __all__ = [
     "ModelComparisonResult",
@@ -80,7 +77,7 @@ def _common_periods(test_assets: Any, factors1: Any, factors2: Any, dropna: bool
     )
     paired(both, test_assets, "factors1 and factors2", "test_assets", dropna)  # counts the periods dropped
     keep = np.isfinite(np.hstack([both, as_panel(test_assets, "test_assets")])).all(axis=1)
-    return _rows(test_assets, keep), _rows(factors1, keep), _rows(factors2, keep)
+    return select_rows(test_assets, keep), select_rows(factors1, keep), select_rows(factors2, keep)
 
 
 def _pair_models(
@@ -126,7 +123,7 @@ def _wald(est: Array, cov: Array, name: str, null: str) -> TestResult:
 
 
 def _z(v1: float, v2: float, h1: Array, h2: Array, lags: Lags, name: str, null: str, flat: str) -> TestResult:
-    se = float(np.sqrt(_long_run((h1 - h2)[:, None], lags)[0, 0] / len(h1)))
+    se = float(np.sqrt(long_run((h1 - h2)[:, None], lags)[0, 0] / len(h1)))
     if se <= 1e-12 * max(1.0, abs(v1), abs(v2)):
         raise ValueError(f"the difference has no sampling variation: {flat}")
     z = (v1 - v2) / se
@@ -174,7 +171,7 @@ def rsquared_test(
     larger, extra = _nesting(f1, f2, "R-squared")
     if larger:
         big = (factors1, factors2)[larger - 1]
-        res, f, _, _, h = _two_pass(test_assets, big, weighting, intercept, 0, dropna)
+        res, f, _, _, h = two_pass_estimates(test_assets, big, weighting, intercept, 0, dropna)
         fc = f - f.mean(axis=0)
         v = fc.T @ fc / len(f)
         prices = np.linalg.solve(v, res.risk_premia[int(intercept) :])
@@ -182,14 +179,14 @@ def rsquared_test(
         h = np.linalg.solve(v, (h[:, int(intercept) :] - fc * (fc @ prices)[:, None] + v @ prices).T).T
         return _wald(
             prices[extra],
-            _long_run(h[:, extra], lags) / len(f),
+            long_run(h[:, extra], lags) / len(f),
             "Nested R-squared test",
             "the extra factors have zero prices of covariance risk: the models have the same "
             "cross-sectional R-squared",
         )
     for factors in (factors1, factors2):  # fama_macbeth's input checks (identification, GLS needs T > N)
         fama_macbeth(test_assets, factors, weighting=weighting, intercept=intercept, dropna=dropna)
-    (v1, h1), (v2, h2) = (_rsquared_influence(f, r, weighting, intercept) for f in (f1, f2))
+    (v1, h1), (v2, h2) = (rsquared_influence(f, r, weighting, intercept) for f in (f1, f2))
     if np.isnan(v1):
         raise ValueError(FLAT_MEANS)
     return _z(
@@ -243,7 +240,7 @@ def sharpe_model_test(
         h = eps * w[:, None]
         return _wald(
             alpha,
-            _long_run(h, lags) / t,
+            long_run(h, lags) / t,
             "Nested Sharpe ratio test",
             "the extra factors have zero alpha: the models have the same maximum squared Sharpe ratio",
         )
@@ -382,6 +379,11 @@ class ModelComparisonResult(Result):
         for i, (name, k) in enumerate(zip(self.names, self.n_factors, strict=True)):
             cells = ("n/a" if np.isnan(c[i]) else f"{c[i]:.4g}" for c in columns)
             lines.append(f"{name:{width}s}{k:3d}" + "".join(f"{c:>11s}" for c in cells))
+        lines.append(
+            "A|a|: mean absolute alpha; A|r|: that of the mean returns less their average;\n"
+            "unexpl.: share of their variance unexplained, less sampling error (can be outside 0 to 1);\n"
+            "Sharpe: the highest of the factors, per period"
+        )
         return "\n".join(lines)
 
 
@@ -421,13 +423,13 @@ def compare_models(
     panels: list[Any] = list(models.values())
     labels = [f"factors of {n!r}" for n in names]
     arrays = [same_periods(f, test_assets, n, "test_assets")[0] for f, n in zip(panels, labels, strict=True)]
-    rf = None if risk_free is None else _rate(risk_free, test_assets, panels[0])
+    rf = None if risk_free is None else risk_free_column(risk_free, test_assets, panels[0])
     every = np.hstack([*arrays, *([] if rf is None else [rf])])
     assets: Any = test_assets
     if dropna:
         paired(every, test_assets, "the factors (and risk_free)", "test_assets", dropna)
         keep = np.isfinite(np.hstack([every, as_panel(test_assets, "test_assets")])).all(axis=1)
-        assets, panels = _rows(assets, keep), [_rows(f, keep) for f in panels]
+        assets, panels = select_rows(assets, keep), [select_rows(f, keep) for f in panels]
         rf = None if rf is None else rf[keep]
     elif rf is not None:
         as_matrix(rf, "risk_free")
@@ -444,11 +446,13 @@ def compare_models(
         names=names,
         n_factors=[a.shape[1] for a in arrays],
         n_assets=as_panel(assets, "test_assets").shape[1],
-        alphas={n: _run(partial(alphas, assets, f, lags=lags)) for n, f in by_name.items()},
-        grs={n: _run(partial(grs, assets, f)) for n, f in by_name.items()},
-        fama_macbeth={n: _run(partial(fama_macbeth, assets, f, lags=lags)) for n, f in by_name.items()},
+        alphas={n: value_or_reason(partial(alphas, assets, f, lags=lags)) for n, f in by_name.items()},
+        grs={n: value_or_reason(partial(grs, assets, f)) for n, f in by_name.items()},
+        fama_macbeth={
+            n: value_or_reason(partial(fama_macbeth, assets, f, lags=lags)) for n, f in by_name.items()
+        },
         hj_distance={}
         if gross is None
-        else {n: _run(partial(hj_distance, gross, f, lags=lags)) for n, f in by_name.items()},
+        else {n: value_or_reason(partial(hj_distance, gross, f, lags=lags)) for n, f in by_name.items()},
         sharpe_ratios=np.array(sharpe),
     )

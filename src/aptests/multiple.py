@@ -10,24 +10,11 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from . import _bootstrap
-from ._common import (
-    Array,
-    Lags,
-    Result,
-    TestResult,
-    as_numbers,
-    check_assets,
-    check_lags,
-    check_level,
-    check_regressors,
-    check_returns,
-    column_names,
-    ols,
-    paired,
-    pandas_module,
-    shortened,
-    with_sample,
-)
+from ._base import Array, Lags, check_integer, check_lags, check_level, pandas_module
+from ._inputs import as_numbers, check_assets, check_regressors, check_returns, column_names, paired
+from ._regression import ols
+from ._results import Result, TestResult, shortened
+from ._sample import with_sample
 
 __all__ = ["RomanoWolfResult", "adjust_pvalues", "romano_wolf", "tests_frame"]
 
@@ -66,10 +53,8 @@ def adjust_pvalues(
         raise ValueError("pvalues must be a non-empty array of numbers between 0 and 1")
     flat, m = p.ravel(), p.size
     if n_tests is not None:
-        if isinstance(n_tests, bool) or not isinstance(n_tests, int | np.integer) or n_tests < m:
-            raise ValueError(
-                f"n_tests must be a whole number, at least the {m} p-values given; got {n_tests}"
-            )
+        if check_integer(n_tests, "n_tests", 1) < m:
+            raise ValueError(f"n_tests must be at least the {m} p-values given; got {n_tests}")
         m = int(n_tests)
     order = np.argsort(flat)
     s, rank = flat[order], np.arange(1, p.size + 1)

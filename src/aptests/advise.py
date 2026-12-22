@@ -2,24 +2,20 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, field
 from typing import Any, NamedTuple
 
 import numpy as np
 from numpy.typing import ArrayLike
 from scipy import stats
 
-from ._common import (
-    Lags,
-    Result,
-    as_panel,
-    check_assets,
-    check_flag,
-    check_regressors,
-    column_names,
-    ols,
-    paired,
-)
+from ._base import Lags, check_flag
+from ._inputs import as_panel, check_assets, check_regressors, column_names, paired
+from ._regression import ols
+from ._results import Result
+from .identification import beta_test
+from .spanning import pesaran_cd
 
 __all__ = ["AdviceResult", "Recommendation", "advise"]
 
@@ -46,8 +42,8 @@ class AdviceResult(Result):
     findings: list[str]
     recommendations: list[Recommendation]
     chosen_lags: Lags
-    test_assets: Any
-    factors: Any
+    test_assets: Any = field(repr=False)
+    factors: Any = field(repr=False)
     nobs: int | None = None
     n_dropped: int = 0
 
@@ -120,9 +116,6 @@ def advise(
     is close to T, and with AR(1) data of 0.5 and N = 25 13% of the time at T = 240 and 23% at T = 120.
     ``run()`` on the result runs the recommended tests. Constant or collinear test assets are refused.
     """
-    from .identification import beta_test
-    from .spanning import pesaran_cd
-
     check_flag(traded, "traded")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors", factors)
@@ -241,7 +234,7 @@ def advise(
         )
     if n <= k:
         findings.append(f"the tests of the risk premia need more test assets than factors (N = {n})")
-        return AdviceResult(findings, recs, lags, test_assets, factors, t, dropped)
+        return AdviceResult(findings, recs, lags, *deepcopy((test_assets, factors)), t, dropped)
     if weak:
         recommend("rank_test", wild, "some factors have weak betas")
         if k == 1 and auto:
@@ -264,4 +257,4 @@ def advise(
             nw,
             "a traded factor's premium must equal its mean (Lewellen, Nagel and Shanken 2010)",
         )
-    return AdviceResult(findings, recs, lags, test_assets, factors, t, dropped)
+    return AdviceResult(findings, recs, lags, *deepcopy((test_assets, factors)), t, dropped)

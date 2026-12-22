@@ -1,0 +1,207 @@
+"""``check_data``: problems found before any test is run."""
+
+from __future__ import annotations
+
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import polars as pl
+import pytest
+
+import aptests as apt
+import aptests._dates as _dates
+import aptests.check as check
+
+MONTHS = pd.date_range("2000-01-31", periods=240, freq=pd.offsets.MonthEnd())
+
+
+def _frames() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Clean monthly excess returns of 6 test assets and 3 factors, dated at month ends."""
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    r = f @ rng.uniform(0.5, 1.5, (3, 6)) + 0.02 * rng.standard_normal((240, 6))
+    return pd.DataFrame(r, MONTHS, list("ABCDEF")), pd.DataFrame(f, MONTHS, ["Mkt", "SMB", "HML"])
+
+
+def _month_start(x: pd.DataFrame) -> pd.DataFrame:
+    return x.set_axis(x.index.to_period("M").to_timestamp())
+
+
+def test_check_data_finds_nothing_wrong_with_clean_data() -> None:
+    r, f = _frames()
+    for a, b in [(r, f), (r.to_numpy(), f.to_numpy()), (pl.from_pandas(r), pl.from_pandas(f))]:
+        res = apt.check_data(a, b)
+        assert res.ok and res.issues == () and (res.nobs, res.n_complete) == (240, 240)
+        np.testing.assert_allclose(res.means, np.r_[r.mean(), f.mean()])
+        np.testing.assert_allclose(res.volatilities, np.r_[r.std(), f.std()])
+        assert set(res.refused) == {"giglio_xiu", "supervised_pca", "omitted_factor_check", "four_split"}
+    assert "No issues found" in res.summary() and res.start is None
+    assert apt.check_data(r, f).start == "2000-01-31"
+
+
+def test_check_data_counts_missing_values_and_what_dropna_would_cost() -> None:
+    r, f = _frames()
+    r.iloc[:100, 4] = np.nan
+    r.iloc[5, 2] = np.nan  # a period already lost to column E
+    f.iloc[200, 1] = np.nan
+    res = apt.check_data(r, f)
+    assert res.n_complete == 139 == apt.alphas(r, f, dropna=True).nobs
+    assert dict(zip(res.names, res.missing, strict=True)) == dict(
+        A=0, B=0, C=1, D=0, E=100, F=0, Mkt=0, SMB=1, HML=0
+    )
+    assert res.missing_alone[res.names.index("E")] == 99
+    assert res.missing_alone[res.names.index("C")] == 0
+    assert res.issues == (
+        "missing values: dropna=True would keep 139 of 240 periods; 238 without test_assets column 'E'",
+    )
+    frame = res.to_frame()
+    assert frame.loc["E", "missing"] == 100 and frame.loc["SMB", "panel"] == "factors"
+
+
+def test_check_data_reports_dates_that_differ_repeat_are_unsorted_or_have_gaps() -> None:
+    r, f = _frames()
+    res = apt.check_data(r.iloc[3:], _month_start(f))
+    assert res.nobs == 237 and "0 of 237 in test_assets and 3 of 240 in factors" in res.issues[0]
+    keep = [i for i in range(240) if i not in (50, 51, 90)]
+    assert apt.check_data(r.iloc[keep], f.iloc[keep]).issues == (
+        "2 gaps in the dates, the first after 2004-02-29",
+    )
+    assert "not in order" in apt.check_data(r.iloc[::-1], f.iloc[::-1]).issues[0]
+    twice = [*range(240), 7]
+    assert any(
+        "2000-08-31 appears more than once" in i for i in apt.check_data(r.iloc[twice], f.iloc[twice]).issues
+    )
+    days = pd.bdate_range("2001-08-01", "2002-01-31")  # weekends and a closed week are not gaps
+    open_days = days[(days < "2001-09-11") | (days > "2001-09-14")]
+    n = len(open_days)
+    assert apt.check_data(r.iloc[:n].set_axis(open_days), f.iloc[:n].set_axis(open_days)).ok
+
+
+def test_check_data_recognises_percent_and_gross_returns() -> None:
+    r, f = _frames()
+    assert "every column looks like percent" in apt.check_data(100 * r, f).issues[0]
+    assert "column 'B' looks like percent" in apt.check_data(r.assign(B=100 * r.B), f).issues[0]
+    assert (
+        "factors: columns 'Mkt' and 'HML' look like percent" in apt.check_data(r, f * [100, 1, 100]).issues[0]
+    )
+    assert "gross returns" in apt.check_data(1 + r, f).issues[0]
+
+
+def test_check_data_names_constant_and_collinear_columns() -> None:
+    r, f = _frames()
+    for a, b, message in [
+        (r, f.assign(SMB=0.01), "factors column 'SMB' is constant"),
+        (r, f.assign(X=f.Mkt + f.SMB), "columns involved: 'Mkt', 'SMB' and 'X'"),
+        (r.assign(X=r.A + r.B), f, "columns involved: 'A', 'B' and 'X'"),
+        (r.assign(X=f.Mkt), f, "test_assets column 'X' is constant or an exact combination of the factors"),
+    ]:
+        res = apt.check_data(a, b)
+        assert any(message in i for i in res.issues) and "grs" in res.refused, message
+
+
+def test_check_data_says_which_functions_cannot_run() -> None:
+    rng = np.random.default_rng(1)
+    r, f = 0.05 * rng.standard_normal((60, 80)), 0.04 * rng.standard_normal((60, 2))
+    res = apt.check_data(r, f)
+    assert res.ok and res.refused["grs"] == "grs needs T - K - N >= 1; got T=60, K=2, N=80"
+    for name in ("pesaran_yamagata", "giglio_xiu", "fama_macbeth"):
+        assert name not in res.refused
+        getattr(apt, name)(r, f)
+
+
+def test_check_data_tries_every_function_that_needs_only_test_assets_and_factors() -> None:
+    import inspect
+
+    needed = {
+        name
+        for name in apt.__all__
+        if inspect.isfunction(fn := getattr(apt, name))
+        and [p.name for p in inspect.signature(fn).parameters.values() if p.default is p.empty]
+        in (["test_assets", "factors"], ["test_assets", "benchmarks"])
+    }
+    assert needed - set(check._FUNCTIONS) == {
+        "advise",  # runs other tests itself
+        "check_data",
+        "evaluate",
+        "harvey_liu",  # a bootstrap selection: too slow to try on every call
+        "kan_zhou_f1",
+        "kan_zhou_f2",
+        "leave_out",  # as fama_macbeth, but one regression per test asset
+        "premia_interval",  # one factor only
+        "romano_wolf",  # a bootstrap of the alphas, which alphas tries
+    }
+
+
+def test_check_data_survives_hopeless_data_without_warnings() -> None:
+    r, f = _frames()
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        empty = apt.check_data(r.assign(A=np.nan), f)
+        assert empty.n_complete == 0 and np.isnan(empty.means[0]) and "keep 0 of 240" in empty.issues[0]
+        assert apt.check_data(r.iloc[:2], f.iloc[:2]).refused
+        assert apt.check_data(r["A"], f["Mkt"]).names == ["A", "Mkt"]
+    with pytest.raises(ValueError, match="same number of periods"):
+        apt.check_data(r.to_numpy()[3:], f.to_numpy())
+
+
+def test_check_data_tells_missing_codes_dates_and_prices_from_returns_in_percent() -> None:
+    rng = np.random.default_rng(3)
+    f = 0.04 * rng.standard_normal((120, 1))
+    r = pd.DataFrame(0.05 * rng.standard_normal((120, 6)), columns=list("abcdef"))
+    r["b"] *= 100
+    r.loc[3, "b"] = -99.99
+    r.loc[4, "c"] = -0.9999  # a code read in percent
+    r["d"] = 100 * np.cumprod(1 + r["d"])
+    r["e"] = [y * 100 + m for y in range(2000, 2010) for m in range(1, 13)]
+    text = apt.check_data(r, f).issues
+
+    def about(words: str) -> str:
+        return next(i for i in text if words in i)
+
+    assert "b" in about("codes for missing returns") and "c" in about("codes for missing returns")
+    assert "d" in about("index levels")
+    assert "e" in about("dates, not returns")
+    assert "b" in about("percent, not decimals")
+
+
+def test_check_data_takes_frames_whose_rows_were_filtered() -> None:
+    r, f = (x.reset_index(drop=True) for x in _frames())
+    keep = np.arange(240) % 7 != 0
+    res = apt.check_data(r[keep], f[keep])
+    assert res.nobs == keep.sum() and res.start is None
+    labels = [f"t{i}" for i in range(240)]
+    assert apt.check_data(r.set_axis(labels), f.set_axis(labels)).nobs == 240
+    months = MONTHS.year * 100 + MONTHS.month
+    dated = apt.check_data(r.set_axis(months)[3:], f.set_axis(months)[:-2])
+    assert dated.nobs == 235 and dated.start == "2000-04"
+
+
+def test_check_data_pairs_row_numbers_and_multi_indexes_by_position() -> None:
+    r, f = _frames()
+    for index in (
+        pd.RangeIndex(1900, 2140),  # rows 1900 to 2139 of a longer frame
+        pd.MultiIndex.from_product([range(2000, 2020), range(1, 13)]),
+    ):
+        assert apt.check_data(r.set_axis(index), f.set_axis(index)).nobs == 240
+
+
+def test_repeated_dates_are_refused_by_the_tests_and_quarters_are_not_read_as_months(tmp_path: Path) -> None:
+    r, f = _frames()
+    both = [
+        pd.concat([x.iloc[:60], x.iloc[48:].round(3)]).sort_index() for x in (r, f)
+    ]  # overlapping downloads
+    with pytest.raises(ValueError, match="the date 2004-01-31 appears more than once"):
+        apt.grs(*both)
+    codes = [x.set_axis(x.index.strftime("%Y%m").astype(int), axis=0) for x in both]
+    with pytest.raises(ValueError, match="the date 200401 appears more than once"):
+        apt.grs(*codes)
+    assert any("appears more than once" in x for x in apt.check_data(*both).issues)
+    apt.grs(*(x.reset_index(drop=True) for x in both))
+    quarters = [f"{y}-{q}" for y in range(1980, 1990) for q in (1, 2, 3, 4)]
+    with pytest.raises(ValueError, match="quarters or months"):
+        _dates.parse_dates(pd, pd.Index(quarters), "r.csv")
+    for form in ("{}m{}", "{}M{:02d}", "{}-M{:02d}"):  # Stata, EViews and SDMX
+        months = pd.Index([form.format(y, m) for y in (1980, 1981) for m in range(1, 13)])
+        assert _dates.parse_dates(pd, months, "r.csv").month.tolist() == [*range(1, 13)] * 2

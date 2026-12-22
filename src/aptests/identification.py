@@ -12,26 +12,20 @@ from numpy.typing import ArrayLike
 from scipy import integrate, optimize, special, stats
 
 from . import _bootstrap
-from ._common import (
-    Array,
-    Lags,
-    Result,
-    TestResult,
+from ._base import Array, Lags, check_flag, check_lags, check_level
+from ._hac import llsw_lags, long_run, nw_bandwidth
+from ._inputs import (
     as_numbers,
     check_assets,
-    check_flag,
-    check_lags,
-    check_level,
     check_order,
     check_regressors,
     check_returns,
     column_names,
-    logdet,
     paired,
-    residual_cov,
-    with_sample,
 )
-from .two_pass import _long_run, llsw_lags, nw_bandwidth
+from ._regression import logdet, residual_cov
+from ._results import Result, TestResult
+from ._sample import with_sample
 
 __all__ = [
     "PremiaIntervalResult",
@@ -46,7 +40,7 @@ __all__ = [
 def _sym_power(a: Array, power: float) -> Array:
     vals, vecs = np.linalg.eigh(0.5 * (a + a.T))
     if vals.min() <= 0:
-        raise np.linalg.LinAlgError("covariance matrix is not positive definite (collinear returns?)")
+        raise ValueError("covariance matrix is not positive definite (collinear returns?)")
     out: Array = (vecs * vals**power) @ vecs.T
     return out
 
@@ -87,7 +81,7 @@ def _wald(f: Array, r: Array, lags: Lags, only: int | None = None) -> tuple[Arra
     b, e, _, a, lags = _betas(f, r, lags)
     out = np.full(f.shape[1], np.nan)
     for j in range(f.shape[1]) if only is None else (only,):
-        s = _long_run(a[:, j : j + 1] * e, lags)  # block j of the long-run covariance
+        s = long_run(a[:, j : j + 1] * e, lags)  # block j of the long-run covariance
         out[j] = t * b[:, j] @ np.linalg.solve(s, b[:, j])
     return out, b, e
 
@@ -261,7 +255,7 @@ def _kp(f: Array, r: Array, lags: Lags) -> tuple[float, Array, Array]:
     lam = u2.T @ theta @ v_k
     # vec(left B right) = (right kron left) vec(B), so kron(v_k', u2') vec(.) of the rows
     # kron(a_t, e_t) is (a_t' right v_k) u2' left e_t
-    omega = _long_run((a @ (right @ v_k))[:, None] * (e @ (u2.T @ left).T), lags)
+    omega = long_run((a @ (right @ v_k))[:, None] * (e @ (u2.T @ left).T), lags)
     stat = float(t * lam @ np.linalg.solve(omega, lam))
     b_null = b - sv[k - 1] * _sym_power(sigma, 0.5) @ np.outer(u[:, k - 1], v_k) @ _sym_power(v_f, -0.5)
     return stat, b_null, e
@@ -343,7 +337,7 @@ def _ar(f: Array, r: Array, gamma: Array, lags: Lags) -> float:
     err = r.mean(axis=0) - b @ gamma
     w = (f - f.mean(axis=0)) @ np.linalg.solve(v_f, gamma)
     h = (r - r.mean(axis=0)) - e * w[:, None]  # influence of R_bar - B_hat gamma
-    return float(t * err @ np.linalg.solve(_long_run(h, lags), err))
+    return float(t * err @ np.linalg.solve(long_run(h, lags), err))
 
 
 PremiaMethod = Literal["ar", "grs_far", "gls_lm", "jgls", "fm_lm", "jfm", "clr"]

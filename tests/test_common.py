@@ -6,7 +6,8 @@ import polars as pl
 import pytest
 
 import aptests as apt
-import aptests._common as common
+import aptests._base as base
+import aptests._inputs as inputs
 
 
 def _frames(seed: int = 0, t: int = 240) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -94,9 +95,9 @@ def test_to_frame_explains_that_it_needs_pandas(monkeypatch: pytest.MonkeyPatch)
     def missing(name: str) -> None:
         raise ImportError(name)
 
-    monkeypatch.setattr(common.importlib, "import_module", missing)
+    monkeypatch.setattr(base.importlib, "import_module", missing)
     with pytest.raises(ImportError, match="pip install pandas"):
-        common.pandas_module()
+        base.pandas_module()
 
 
 def test_nearly_collinear_factors_are_refused_before_results_lose_accuracy() -> None:
@@ -123,7 +124,7 @@ def test_date_and_text_columns_are_refused_rather_than_read_as_returns() -> None
         frame = pd.DataFrame(r, columns=list("abcd")).assign(date=pd.to_datetime(days), label="x")
         apt.grs(frame, f)
     # Integer and boolean columns are numbers and still accepted.
-    assert common.as_matrix(pl.DataFrame({"a": [1, 2], "b": [True, False]}), "x").shape == (2, 2)
+    assert inputs.as_matrix(pl.DataFrame({"a": [1, 2], "b": [True, False]}), "x").shape == (2, 2)
 
 
 def test_every_result_prints_its_summary_and_keeps_the_dataclass_repr() -> None:
@@ -233,7 +234,7 @@ def test_results_compare_by_value_with_arrays_inside() -> None:
 
 
 def test_the_lag_chosen_automatically_is_recorded() -> None:
-    from aptests.two_pass import nw_bandwidth
+    from aptests._hac import nw_bandwidth
 
     rng = np.random.default_rng(5)
     e = rng.standard_normal((500, 2))
@@ -291,7 +292,7 @@ def test_to_frame_with_a_kind_holds_the_inference_for_that_standard_error() -> N
     ]:
         frame = res.to_frame(kind, confidence_level=0.9)
         assert list(frame.columns) == [label, *columns] and list(frame.index) == res.names
-        np.testing.assert_array_equal(frame[["lower", "upper"]], res.conf_int(kind, 0.9))
+        np.testing.assert_array_equal(frame[["lower", "upper"]], res.conf_int(kind, confidence_level=0.9))
         np.testing.assert_array_equal(frame["pvalues"], res.pvalues(kind))
         default = res.to_frame(confidence_level=0.95)
         np.testing.assert_array_equal(default["std_errors"], res.std_errors())

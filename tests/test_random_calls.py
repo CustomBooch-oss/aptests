@@ -185,6 +185,19 @@ def _numbers(x: Any, path: str = "") -> list[tuple[str, np.ndarray]]:
     return []
 
 
+def _reasons(x: Any) -> list[str]:
+    """The text in a result, with the reasons why a test inside it could not run."""
+    if isinstance(x, str):
+        return [x]
+    if isinstance(x, dict | list | tuple):
+        return [y for v in (x.values() if isinstance(x, dict) else x) for y in _reasons(v)]
+    return (
+        [y for f in dataclasses.fields(x) for y in _reasons(getattr(x, f.name))]
+        if dataclasses.is_dataclass(x)
+        else []
+    )
+
+
 def _pvalues(x: Any) -> np.ndarray:
     return np.array([float(v) for name, value in _numbers(x) if name == "pvalue" for v in value.ravel()])
 
@@ -205,6 +218,8 @@ def test_a_random_call_gives_a_sound_result_or_a_clear_refusal(name: str, seed: 
         np.testing.assert_array_equal(r, before[0])
         np.testing.assert_array_equal(f, before[1])
 
+    for reason in _reasons(result):  # an error of numpy's is a fault in aptests, not in the data
+        assert not any(w in reason for w in ("broadcast", "not aligned", "Singular", "shapes")), reason
     for field, values in _numbers(result):
         assert field in MAY_BE_NAN or not np.isnan(values).any(), (field, r.shape, options)
         assert field in MAY_BE_NAN | MAY_BE_INFINITE or np.isfinite(values).all(), (field, r.shape, options)

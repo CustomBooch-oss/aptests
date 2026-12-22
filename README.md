@@ -2,9 +2,9 @@
 
 [![PyPI](https://img.shields.io/pypi/v/aptests?cacheSeconds=3600)](https://pypi.org/project/aptests/) [![Python versions](https://img.shields.io/pypi/pyversions/aptests?cacheSeconds=3600)](https://pypi.org/project/aptests/) [![CI](https://github.com/CustomBooch-oss/aptests/actions/workflows/ci.yml/badge.svg)](https://github.com/CustomBooch-oss/aptests/actions/workflows/ci.yml) [![Docs](https://github.com/CustomBooch-oss/aptests/actions/workflows/docs.yml/badge.svg)](https://custombooch-oss.github.io/aptests/) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24988722.svg)](https://doi.org/10.5281/zenodo.24988722)
 
-**Asset-pricing tests in Python.** Does a factor model price these portfolios? What are the factors' risk premia, and how sure are we? Is a factor useless? Which of two models is better?
+**Asset-pricing tests in Python.** Give it the excess returns of test assets and factors. It tests whether the factors price the assets, estimates risk premia with standard errors that hold when the model is wrong, finds useless and weak factors, compares models, and says which of many signals survive multiple testing.
 
-aptests is for researchers and students in empirical asset pricing. It has the classic tests (GRS, Fama-MacBeth, spanning, the Hansen-Jagannathan distance) beside the versions that hold up when the model is wrong, a factor is weak, or there are many test assets, and it reports how often each one rejects a true null in realistic samples.
+The [validation page](https://custombooch-oss.github.io/aptests/validation/) shows how often the tests reject a true null in realistic samples, measured by simulation, and the documentation says where a published test rejects too often.
 
 [Documentation](https://custombooch-oss.github.io/aptests/) · [Which test do I need?](https://custombooch-oss.github.io/aptests/choosing-a-test/) · [Overview in one page (gist)](https://gist.github.com/CustomBooch/6222b8adccfe5eedfc9d7473191753aa) · [Changelog](https://github.com/CustomBooch-oss/aptests/blob/main/CHANGELOG.md)
 
@@ -52,6 +52,12 @@ aptests report portfolios.csv factors.csv --percent --risk-free RF --total-retur
 
 `read_returns`, `align` and `check_data` read your own files, match them by date and look for problems first: see [from raw files to a checked result](https://custombooch-oss.github.io/aptests/from-raw-files/).
 
+## Know before you use it
+
+- **Rows are paired by position.** Frames from pandas must have equal indexes, or aptests raises an error; arrays and Polars frames must already be in the same order. `align` matches panels by date.
+- **Large-sample tests over-reject with many assets.** The rank test's chi-square p-values, for example, reject a true null 68% of the time at the 5% level with 25 assets and T = 120. The docstrings and guides give the rates and the exact or bootstrap version to use instead.
+- **Traded factors in `premia_test`.** The `"jfm"` and `"clr"` methods treat the factors as fixed and then reject a true premium up to 25% of the time at the 5% level. The other methods account for the estimated factor means.
+
 ## What it covers
 
 | Question | Start with |
@@ -61,7 +67,10 @@ aptests report portfolios.csv factors.csv --percent --risk-free RF --total-retur
 | Is a factor useless, or are the premia not identified? | `beta_test`, `rank_test`, `premia_test`, `premia_interval` |
 | What if the model omits factors or some are weak? | `giglio_xiu`, `supervised_pca`, `four_split`, `omitted_factor_check` |
 | Which of two models prices the assets better? | `rsquared_test`, `hj_distance_test`, `sharpe_model_test`, `compare_models` |
-| Which of many candidate factors matter? | `harvey_liu`, `feng_giglio_xiu`, `bryzgalova_huang_julliard`, `adjust_pvalues` |
+| Which of many signals have an alpha, allowing for all the tests? | `romano_wolf`; with the best one only `deflated_sharpe`, `adjust_pvalues(n_tests=...)` |
+| Which of many candidate factors price the assets? | `harvey_liu`, `feng_giglio_xiu`, `bryzgalova_huang_julliard` |
+| Does a stock characteristic predict returns? | `sort_portfolios`, `monotonicity_test`, `characteristic_premia` |
+| Is the sample long enough to tell? | `grs_power` |
 | Which models do best out of sample, allowing for noise? | `out_of_sample`, `model_confidence_set` |
 | One SDF from many stock characteristics? | `characteristic_portfolios`, `kozak_nagel_santosh` |
 | Do some assets improve on others, or one Sharpe ratio on another? | `huberman_kandel`, `step_down`, `kempf_memmel`, `sharpe_test` |
@@ -70,7 +79,7 @@ aptests report portfolios.csv factors.csv --percent --risk-free RF --total-retur
 
 ## How the results are checked
 
-The [validation page](https://custombooch-oss.github.io/aptests/validation/) grades the evidence for each function:
+The [validation page](https://custombooch-oss.github.io/aptests/validation/) grades the evidence for each function. No function rests on simulation alone:
 
 - **A**: equals an independent implementation that was run (spantest, plm, sandwich and PeerPerformance in R; statsmodels and linearmodels; Julian Thimme's replication code).
 - **B**: reproduces published results or the authors' code.
@@ -81,12 +90,6 @@ Fast versions of the checks run on every commit and the full simulations every w
 ## Related packages
 
 [linearmodels](https://bashtage.github.io/linearmodels/) estimates linear factor models by time-series regression, two-step regression and GMM (two-step and continuously updated), beside panel and instrumental-variable models. aptests agrees with it where they overlap, and adds misspecification-robust standard errors, tests for useless and weak factors, model comparison, spanning tests and factor selection. In R, [spantest](https://cran.r-project.org/package=spantest) covers spanning and alpha tests.
-
-## Know before you use it
-
-- **Rows are paired by position.** Frames from pandas must have equal indexes, or aptests raises an error; arrays and Polars frames must already be in the same order. `align` matches panels by date.
-- **Large-sample tests over-reject with many assets.** The rank test's chi-square p-values, for example, reject a true null 68% of the time at the 5% level with 25 assets and T = 120. The docstrings and guides give the rates and the exact or bootstrap version to use instead.
-- **Traded factors in `premia_test`.** The `"jfm"` and `"clr"` methods treat the factors as fixed and then reject a true premium up to 25% of the time at the 5% level. The other methods account for the estimated factor means.
 
 ## On real data
 

@@ -9,8 +9,8 @@ import polars as pl
 import pytest
 
 import aptests as apt
-import aptests._common as common
-import aptests.data as data
+import aptests._base as base
+import aptests._dates as _dates
 from aptests.cli import main
 
 MONTHS = pd.date_range("2000-01-31", periods=240, freq=pd.offsets.MonthEnd())
@@ -97,7 +97,7 @@ def test_align_and_the_reader_explain_that_they_need_pandas(monkeypatch: pytest.
     def missing(name: str) -> None:
         raise ImportError(name)
 
-    monkeypatch.setattr(common.importlib, "import_module", missing)
+    monkeypatch.setattr(base.importlib, "import_module", missing)
     with pytest.raises(ImportError, match="align needs pandas: pip install pandas"):
         apt.align(1, 2)
     with pytest.raises(ImportError, match="read_returns needs pandas"):
@@ -127,123 +127,6 @@ def test_read_returns_reads_the_first_table_of_a_french_file(tmp_path: Path) -> 
     assert list(raw.columns) == ["Mkt-RF", "SMB"] and isinstance(raw.index, pd.DatetimeIndex)
     np.testing.assert_array_equal(raw, [[-4.74, 5.77], [2.45, np.nan], [5.20, -17.28]])
     np.testing.assert_allclose(decimals, raw / 100)
-
-
-def test_check_data_finds_nothing_wrong_with_clean_data() -> None:
-    r, f = _frames()
-    for a, b in [(r, f), (r.to_numpy(), f.to_numpy()), (pl.from_pandas(r), pl.from_pandas(f))]:
-        res = apt.check_data(a, b)
-        assert res.ok and res.issues == () and (res.nobs, res.n_complete) == (240, 240)
-        np.testing.assert_allclose(res.means, np.r_[r.mean(), f.mean()])
-        np.testing.assert_allclose(res.volatilities, np.r_[r.std(), f.std()])
-        assert set(res.refused) == {"giglio_xiu", "supervised_pca", "omitted_factor_check", "four_split"}
-    assert "No issues found" in res.summary() and res.start is None
-    assert apt.check_data(r, f).start == "2000-01-31"
-
-
-def test_check_data_counts_missing_values_and_what_dropna_would_cost() -> None:
-    r, f = _frames()
-    r.iloc[:100, 4] = np.nan
-    r.iloc[5, 2] = np.nan  # a period already lost to column E
-    f.iloc[200, 1] = np.nan
-    res = apt.check_data(r, f)
-    assert res.n_complete == 139 == apt.alphas(r, f, dropna=True).nobs
-    assert dict(zip(res.names, res.missing, strict=True)) == dict(
-        A=0, B=0, C=1, D=0, E=100, F=0, Mkt=0, SMB=1, HML=0
-    )
-    assert res.missing_alone[res.names.index("E")] == 99
-    assert res.missing_alone[res.names.index("C")] == 0
-    assert res.issues == (
-        "missing values: dropna=True would keep 139 of 240 periods; 238 without test_assets column 'E'",
-    )
-    frame = res.to_frame()
-    assert frame.loc["E", "missing"] == 100 and frame.loc["SMB", "panel"] == "factors"
-
-
-def test_check_data_reports_dates_that_differ_repeat_are_unsorted_or_have_gaps() -> None:
-    r, f = _frames()
-    res = apt.check_data(r.iloc[3:], _month_start(f))
-    assert res.nobs == 237 and "0 of 237 in test_assets and 3 of 240 in factors" in res.issues[0]
-    keep = [i for i in range(240) if i not in (50, 51, 90)]
-    assert apt.check_data(r.iloc[keep], f.iloc[keep]).issues == (
-        "2 gaps in the dates, the first after 2004-02-29",
-    )
-    assert "not in order" in apt.check_data(r.iloc[::-1], f.iloc[::-1]).issues[0]
-    twice = [*range(240), 7]
-    assert any(
-        "2000-08-31 appears more than once" in i for i in apt.check_data(r.iloc[twice], f.iloc[twice]).issues
-    )
-    days = pd.bdate_range("2001-08-01", "2002-01-31")  # weekends and a closed week are not gaps
-    open_days = days[(days < "2001-09-11") | (days > "2001-09-14")]
-    n = len(open_days)
-    assert apt.check_data(r.iloc[:n].set_axis(open_days), f.iloc[:n].set_axis(open_days)).ok
-
-
-def test_check_data_recognises_percent_and_gross_returns() -> None:
-    r, f = _frames()
-    assert "every column looks like percent" in apt.check_data(100 * r, f).issues[0]
-    assert "column 'B' looks like percent" in apt.check_data(r.assign(B=100 * r.B), f).issues[0]
-    assert (
-        "factors: columns 'Mkt' and 'HML' look like percent" in apt.check_data(r, f * [100, 1, 100]).issues[0]
-    )
-    assert "gross returns" in apt.check_data(1 + r, f).issues[0]
-
-
-def test_check_data_names_constant_and_collinear_columns() -> None:
-    r, f = _frames()
-    for a, b, message in [
-        (r, f.assign(SMB=0.01), "factors column 'SMB' is constant"),
-        (r, f.assign(X=f.Mkt + f.SMB), "columns involved: 'Mkt', 'SMB' and 'X'"),
-        (r.assign(X=r.A + r.B), f, "columns involved: 'A', 'B' and 'X'"),
-        (r.assign(X=f.Mkt), f, "test_assets column 'X' is constant or an exact combination of the factors"),
-    ]:
-        res = apt.check_data(a, b)
-        assert any(message in i for i in res.issues) and "grs" in res.refused, message
-
-
-def test_check_data_says_which_functions_cannot_run() -> None:
-    rng = np.random.default_rng(1)
-    r, f = 0.05 * rng.standard_normal((60, 80)), 0.04 * rng.standard_normal((60, 2))
-    res = apt.check_data(r, f)
-    assert res.ok and res.refused["grs"] == "grs needs T - K - N >= 1; got T=60, K=2, N=80"
-    for name in ("pesaran_yamagata", "giglio_xiu", "fama_macbeth"):
-        assert name not in res.refused
-        getattr(apt, name)(r, f)
-
-
-def test_check_data_tries_every_function_that_needs_only_test_assets_and_factors() -> None:
-    import inspect
-
-    needed = {
-        name
-        for name in apt.__all__
-        if inspect.isfunction(fn := getattr(apt, name))
-        and [p.name for p in inspect.signature(fn).parameters.values() if p.default is p.empty]
-        in (["test_assets", "factors"], ["test_assets", "benchmarks"])
-    }
-    assert needed - set(data._FUNCTIONS) == {
-        "advise",  # runs other tests itself
-        "check_data",
-        "evaluate",
-        "harvey_liu",  # a bootstrap selection: too slow to try on every call
-        "kan_zhou_f1",
-        "kan_zhou_f2",
-        "leave_out",  # as fama_macbeth, but one regression per test asset
-        "premia_interval",  # one factor only
-        "romano_wolf",  # a bootstrap of the alphas, which alphas tries
-    }
-
-
-def test_check_data_survives_hopeless_data_without_warnings() -> None:
-    r, f = _frames()
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        empty = apt.check_data(r.assign(A=np.nan), f)
-        assert empty.n_complete == 0 and np.isnan(empty.means[0]) and "keep 0 of 240" in empty.issues[0]
-        assert apt.check_data(r.iloc[:2], f.iloc[:2]).refused
-        assert apt.check_data(r["A"], f["Mkt"]).names == ["A", "Mkt"]
-    with pytest.raises(ValueError, match="same number of periods"):
-        apt.check_data(r.to_numpy()[3:], f.to_numpy())
 
 
 def test_check_command_prints_the_result_and_signals_issues(tmp_path: Path, capsys) -> None:
@@ -289,126 +172,6 @@ def test_align_and_check_data_name_the_problem_with_panels_they_cannot_use() -> 
         warnings.simplefilter("error")
         flat = apt.check_data(0 * r, f)
     assert "constant" in flat.issues[0] and "sdf_gmm" in flat.refused
-
-
-def test_check_data_tells_missing_codes_dates_and_prices_from_returns_in_percent() -> None:
-    rng = np.random.default_rng(3)
-    f = 0.04 * rng.standard_normal((120, 1))
-    r = pd.DataFrame(0.05 * rng.standard_normal((120, 6)), columns=list("abcdef"))
-    r["b"] *= 100
-    r.loc[3, "b"] = -99.99
-    r.loc[4, "c"] = -0.9999  # a code read in percent
-    r["d"] = 100 * np.cumprod(1 + r["d"])
-    r["e"] = [y * 100 + m for y in range(2000, 2010) for m in range(1, 13)]
-    text = apt.check_data(r, f).issues
-
-    def about(words: str) -> str:
-        return next(i for i in text if words in i)
-
-    assert "b" in about("codes for missing returns") and "c" in about("codes for missing returns")
-    assert "d" in about("index levels")
-    assert "e" in about("dates, not returns")
-    assert "b" in about("percent, not decimals")
-
-
-def _stock_panel(t: int = 6, n: int = 9, k: int = 2) -> tuple[np.ndarray, np.ndarray]:
-    """Stock returns and characteristics with missing values and tied characteristics."""
-    rng = np.random.default_rng(31)
-    r = 0.01 + 0.1 * rng.standard_normal((t, n))
-    c = rng.integers(0, 4, (t, n, k)).astype(float)  # few values, so many ties
-    r[2, 3] = c[1, 5, 0] = c[4, 0, 1] = np.nan
-    return r, c
-
-
-def test_characteristic_portfolios_follow_the_rank_weights_of_kozak_nagel_and_santosh() -> None:
-    r, c = _stock_panel()
-    from scipy.stats import rankdata
-
-    expected = np.zeros((r.shape[0] - 1, c.shape[2]))
-    for t in range(1, r.shape[0]):
-        for k in range(c.shape[2]):
-            ok = np.isfinite(r[t]) & np.isfinite(c[t - 1, :, k])  # eqs. 31-32, stock by stock
-            rc = rankdata(c[t - 1, ok, k]) / (ok.sum() + 1)
-            z = (rc - rc.mean()) / np.abs(rc - rc.mean()).sum()
-            expected[t - 1, k] = z @ r[t, ok]
-    got = apt.characteristic_portfolios(r, c)
-    np.testing.assert_allclose(got, expected, rtol=1e-12)
-    w = data._rank_weights(c[:-1, :, 0], np.isfinite(r[1:]))
-    np.testing.assert_allclose(np.where(w > 0, w, 0).sum(axis=1), 0.5)  # long half a unit, short half
-    np.testing.assert_allclose(apt.characteristic_portfolios(r + 0.003, c), got, atol=1e-15)
-
-
-def test_long_frames_give_the_portfolios_of_the_arrays_by_date() -> None:
-    r, c = _stock_panel()
-    dates = pd.date_range("2001-01-31", periods=r.shape[0], freq=pd.offsets.MonthEnd())
-    keys = {
-        "date": np.repeat(dates, r.shape[1]),
-        "permno": np.tile(np.arange(100, 100 + r.shape[1]), r.shape[0]),
-    }
-    rets = pd.DataFrame({**keys, "ret": r.ravel()}).dropna().sample(frac=1, random_state=0)  # any order
-    chars = pd.DataFrame({**keys, "size": c[..., 0].ravel(), "value": c[..., 1].ravel()})
-    got = apt.characteristic_portfolios(rets, chars, asset="permno")
-    assert list(got.columns) == ["size", "value"] and list(got.index) == list(dates[1:])
-    np.testing.assert_allclose(got.to_numpy(), apt.characteristic_portfolios(r, c), rtol=1e-12)
-    from_polars = apt.characteristic_portfolios(pl.from_pandas(rets), pl.from_pandas(chars), asset="permno")
-    np.testing.assert_allclose(from_polars.to_numpy(), got.to_numpy(), rtol=1e-12)
-    ahead = chars[chars["date"] == dates[-1]].assign(date=dates[-1] + pd.offsets.MonthEnd())
-    later = apt.characteristic_portfolios(rets, pd.concat([chars, ahead]), asset="permno")  # no returns yet
-    pd.testing.assert_frame_equal(later, got, check_freq=False)
-
-
-def test_a_characteristic_nobody_has_gives_a_zero_return_not_a_missing_one() -> None:
-    r, c = _stock_panel()
-    c[2, :, 1] = np.nan
-    c[3, :, 1] = 1.0
-    got = apt.characteristic_portfolios(r, c)
-    assert np.isfinite(got).all() and got[2, 1] == 0 and got[3, 1] == 0
-
-
-@pytest.mark.parametrize(
-    ("args", "message"),
-    [
-        ((np.zeros((5, 3)), np.zeros((5, 4, 2))), "periods x stocks x characteristics"),
-        ((np.zeros((1, 3)), np.zeros((1, 3, 2))), "at least two periods"),
-        ((np.full((3, 2), np.nan), np.zeros((3, 2, 1))), "no stock has a return in period 1"),
-        ((np.zeros((3, 2)), np.full((3, 2, 1), np.inf)), "finite"),
-        (
-            (
-                pd.DataFrame({"date": [1], "asset": [1], "a": [0.0], "b": [0.0]}),
-                pd.DataFrame({"date": [1], "asset": [1], "x": [1.0]}),
-            ),
-            "one column besides",
-        ),
-        (
-            (
-                pd.DataFrame({"date": [1], "asset": [1], "ret": [0.0]}),
-                pd.DataFrame({"date": [1], "asset": [1]}),
-            ),
-            "no column besides",
-        ),
-        (
-            (
-                pd.DataFrame({"day": [1], "asset": [1], "ret": [0.0]}),
-                pd.DataFrame({"date": [1], "asset": [1], "x": [1.0]}),
-            ),
-            "returns has no column date",
-        ),
-        (
-            (
-                pd.DataFrame({"date": [1, 1], "asset": [7, 7], "ret": [0.0, 0.1]}),
-                pd.DataFrame({"date": [1], "asset": [1], "x": [1.0]}),
-            ),
-            "asset 7 appears twice",
-        ),
-        (
-            (np.zeros((3, 2)), pd.DataFrame({"date": [1], "asset": [1], "x": [1.0]})),
-            "both as long frames or both as arrays",
-        ),
-    ],
-)
-def test_characteristic_portfolios_refuse_inputs_they_cannot_use(args: tuple, message: str) -> None:
-    with pytest.raises((ValueError, TypeError), match=message):
-        apt.characteristic_portfolios(*args)
 
 
 def test_read_returns_reads_dates_saved_as_floats_and_refuses_dates_that_could_be_day_first(
@@ -462,54 +225,6 @@ def test_align_matches_years_dated_at_their_start_with_years_dated_at_their_end(
     assert len(x) == 5 and x.index.equals(m.index)
 
 
-def _stocks(months: int = 24) -> tuple[np.ndarray, np.ndarray, pd.PeriodIndex]:
-    """Returns of 12 stocks that last month's characteristic predicts, the characteristic, and the dates."""
-    rng = np.random.default_rng(0)
-    c = rng.standard_normal((months, 12))
-    r = 0.01 * rng.standard_normal((months, 12))
-    r[1:] += 0.03 * c[:-1]
-    return r, c, pd.period_range("2000-08", periods=months, freq="M")
-
-
-def _long(x: np.ndarray, dates, name: str, ids=None) -> pd.DataFrame:
-    n = x.shape[1]
-    ids = range(n) if ids is None else ids
-    return pd.DataFrame(
-        {"date": np.repeat(np.asarray(dates, dtype=object), n), "asset": [*ids] * len(x), name: x.ravel()}
-    )
-
-
-@pytest.mark.parametrize("style", ["%m/%Y", "%b %Y", "%Y-%m", "%m/%d/%Y"])
-def test_characteristic_portfolios_order_text_dates_by_time(style: str) -> None:
-    r, c, months = _stocks()
-    text = [d.to_timestamp(how="end").strftime(style) for d in months]
-    out = apt.characteristic_portfolios(_long(r, text, "ret"), _long(c, text, "size"))
-    np.testing.assert_allclose(out["size"], apt.characteristic_portfolios(r, c[:, :, None])[:, 0])
-    assert out.index.is_monotonic_increasing and out["size"].mean() > 0.015
-
-
-def test_characteristic_portfolios_refuse_unmatched_assets_and_missing_codes_and_take_nullable_columns() -> (
-    None
-):
-    r, c, months = _stocks()
-    days = months.to_timestamp()
-    size = _long(c, days, "size")
-    with pytest.raises(ValueError, match="share no asset"):
-        apt.characteristic_portfolios(_long(r, days, "ret", [str(i) for i in range(12)]), size)
-    coded = r.copy()
-    coded[3, 2] = -99.99
-    with pytest.raises(ValueError, match=r"stock 2 .* hold a code for a missing value"):
-        apt.characteristic_portfolios(_long(coded, days, "ret"), size)
-    gaps = _long(r, days, "ret").drop(index=[30, 31])
-    expected = apt.characteristic_portfolios(gaps, size)
-    nullable = apt.characteristic_portfolios(
-        gaps.astype({"ret": "Float64"}), size.astype({"size": "Float64"})
-    )
-    pd.testing.assert_frame_equal(nullable, expected)
-    late = apt.characteristic_portfolios(_long(r[4:], days[4:], "ret"), size)  # characteristics from before
-    np.testing.assert_allclose(late["size"], apt.characteristic_portfolios(r, c[:, :, None])[3:, 0])
-
-
 @pytest.mark.parametrize("style", ["%b-%y", "%m/%d/%y"])
 def test_two_digit_years_are_refused_not_put_in_the_wrong_century(tmp_path: Path, style: str) -> None:
     r, _ = _frames()
@@ -561,18 +276,6 @@ def test_one_extra_row_in_a_month_is_refused_not_matched_by_day() -> None:
     extra = pd.concat([trading, trading.iloc[[50]].set_axis([pd.Timestamp("2004-03-15")])])
     with pytest.raises(ValueError, match=r"panel 1: the month of 2004-03-(15|31) appears more than once"):
         apt.align(extra, f)
-
-
-def test_check_data_takes_frames_whose_rows_were_filtered() -> None:
-    r, f = (x.reset_index(drop=True) for x in _frames())
-    keep = np.arange(240) % 7 != 0
-    res = apt.check_data(r[keep], f[keep])
-    assert res.nobs == keep.sum() and res.start is None
-    labels = [f"t{i}" for i in range(240)]
-    assert apt.check_data(r.set_axis(labels), f.set_axis(labels)).nobs == 240
-    months = MONTHS.year * 100 + MONTHS.month
-    dated = apt.check_data(r.set_axis(months)[3:], f.set_axis(months)[:-2])
-    assert dated.nobs == 235 and dated.start == "2000-04"
 
 
 def test_a_header_name_with_a_digit_a_windows_file_and_dots_for_missing_values_are_read(
@@ -629,47 +332,12 @@ def test_footnotes_and_annual_tables_after_the_monthly_one_are_left_out(tmp_path
         assert len(apt.read_returns(path)) == 60
 
 
-def test_check_data_pairs_row_numbers_and_multi_indexes_by_position() -> None:
-    r, f = _frames()
-    for index in (
-        pd.RangeIndex(1900, 2140),  # rows 1900 to 2139 of a longer frame
-        pd.MultiIndex.from_product([range(2000, 2020), range(1, 13)]),
-    ):
-        assert apt.check_data(r.set_axis(index), f.set_axis(index)).nobs == 240
-
-
 def test_align_matches_event_days_by_day_with_two_in_a_month() -> None:
     days = pd.to_datetime(
         ["2000-02-02", "2000-03-21", "2000-05-16", "2000-12-19", "2001-01-03", "2001-01-31"]
     )
     events = pd.DataFrame({"x": np.arange(6.0)}, index=days)
     assert len(apt.align(events, events * 2)[0]) == 6
-
-
-def test_characteristic_portfolios_take_dates_of_every_type() -> None:
-    r, c, months = _stocks()
-    expected = apt.characteristic_portfolios(r, c[:, :, None])[:, 0]
-    days = months.to_timestamp()
-    text = [str(d) for d in months]
-    weeks = pd.period_range("2000-01-03", periods=24, freq="W")
-    for first, second in (
-        (months, months),
-        (weeks, weeks),
-        ([200008 + i + 88 * ((i + 7) // 12) for i in range(24)],) * 2,
-        ([d.date() for d in days], days),
-        (text, days),
-    ):
-        out = apt.characteristic_portfolios(_long(r, first, "ret"), _long(c, second, "size"))
-        np.testing.assert_allclose(out["size"], expected)
-    typed = _long(c, months, "size").astype({"date": "period[M]"})  # Period objects against a Period column
-    out = apt.characteristic_portfolios(_long(r, months, "ret"), typed)
-    np.testing.assert_allclose(out["size"], expected)
-    frames = [_long(x, text, n).astype({"date": "category"}) for x, n in ((r, "ret"), (c, "size"))]
-    np.testing.assert_allclose(apt.characteristic_portfolios(*frames)["size"], expected)
-    gap = _long(r, text, "ret")
-    gap.loc[100, "date"] = None
-    with pytest.raises(ValueError, match="returns: the date is missing in row 100"):
-        apt.characteristic_portfolios(gap, _long(c, text, "size"))
 
 
 def test_october_written_with_a_dot_is_not_read_as_january(tmp_path: Path) -> None:
@@ -682,22 +350,13 @@ def test_october_written_with_a_dot_is_not_read_as_january(tmp_path: Path) -> No
     assert apt.read_returns(path).index.month.tolist() == list(range(1, 13))
     codes = pd.Index([2000 + m / 10 if m < 10 else 2000 + m / 100 for m in range(1, 13)])  # as numbers
     with pytest.raises(ValueError, match="can be January or October"):
-        data._dates(pd, codes, "r.csv")
+        _dates.parse_dates(pd, codes, "r.csv")
 
 
 def test_a_first_header_with_a_digit_beside_numeric_names_is_a_header(tmp_path: Path) -> None:
     path = tmp_path / "r.csv"
     path.write_text("month1,0.1,0.9\n200001,0.01,0.02\n200002,0.03,0.01\n", encoding="utf-8")
     assert list(apt.read_returns(path).columns) == ["0.1", "0.9"]
-
-
-def test_text_dates_against_integer_dates_are_explained() -> None:
-    r, c, months = _stocks()
-    numbers = (months.year * 100 + months.month).astype("int64")
-    with pytest.raises(TypeError, match="date columns of returns and characteristics are of different types"):
-        apt.characteristic_portfolios(
-            _long(r, [str(m) for m in months], "ret"), _long(c, numbers, "size").astype({"date": "int64"})
-        )
 
 
 @pytest.mark.parametrize("style", ["%a %d %b %Y", "%b-%d-%Y"])
@@ -711,9 +370,9 @@ def test_a_file_without_a_header_is_refused_in_unusual_date_styles_too(tmp_path:
 def test_a_month_written_1_alone_is_refused_and_read_as_october_beside_two_digit_months() -> None:
     for dates in (["2000.1"], ["2000.1", "2001.1", "2002.1"]):
         with pytest.raises(ValueError, match="can be January or October"):
-            data._dates(pd, pd.Index(dates), "r.csv")
+            _dates.parse_dates(pd, pd.Index(dates), "r.csv")
     for dates in (["2000.09", "2000.1"], ["2000.1", "2000.11"]):
-        assert 10 in data._dates(pd, pd.Index(dates), "r.csv").month
+        assert 10 in _dates.parse_dates(pd, pd.Index(dates), "r.csv").month
 
 
 def test_january_beside_october_in_text_dates_is_read() -> None:
@@ -816,16 +475,6 @@ def test_panels_in_different_time_zones_are_refused_not_shifted_by_a_day() -> No
         np.testing.assert_array_equal(*apt.align(x, y))
 
 
-@pytest.mark.parametrize("library", [pd, pl])
-def test_a_missing_asset_name_is_refused_not_dropped(library) -> None:
-    names = [None if (t, i) == (1, 2) else f"s{i}" for t in range(4) for i in range(5)]
-    long = {"date": np.repeat([1, 2, 3, 4], 5), "asset": names, "x": np.arange(20.0)}
-    clean = {**long, "asset": [f"s{i}" for t in range(4) for i in range(5)]}
-    for r, c in ((long, clean), (clean, long)):
-        with pytest.raises(ValueError, match="the asset is missing in row 7"):
-            apt.characteristic_portfolios(library.DataFrame(r), library.DataFrame(c))
-
-
 @pytest.mark.parametrize("dates", [("102010", "112010"), ("10312010", "11302010")])
 def test_dates_with_the_month_first_and_no_separator_are_not_years(tmp_path: Path, dates: tuple) -> None:
     path = tmp_path / "r.csv"
@@ -867,7 +516,7 @@ def test_a_broken_last_row_is_refused_not_dropped(tmp_path: Path, last: str) -> 
 )
 def test_dates_written_in_several_ways_are_refused_not_swapped(dates: list[str]) -> None:
     with pytest.raises(ValueError, match="written in several ways"):
-        data._dates(pd, pd.Index(dates), "r.csv")
+        _dates.parse_dates(pd, pd.Index(dates), "r.csv")
 
 
 def test_thinly_traded_assets_that_agree_by_chance_are_not_a_repeat() -> None:
@@ -892,7 +541,7 @@ def test_a_last_line_cut_within_its_date_is_refused_and_a_footnote_is_not(tmp_pa
 
 
 def test_abbreviated_months_with_and_without_a_point_are_one_style() -> None:
-    dates = data._dates(pd, pd.Index(["Apr. 2000", "May 2000", "Jun. 2000"]), "r.csv")
+    dates = _dates.parse_dates(pd, pd.Index(["Apr. 2000", "May 2000", "Jun. 2000"]), "r.csv")
     assert dates.month.tolist() == [4, 5, 6]
 
 
@@ -1013,7 +662,7 @@ def test_prices_labelled_by_numbers_in_the_order_of_the_assets_are_accepted() ->
 def test_decimal_years_are_refused_not_read_as_january() -> None:
     for years in (["1995.00", "1995.25", "1995.50"], ["1995.08", "1995.17"], ["1995.5", "1996.5", "1997.5"]):
         with pytest.raises(ValueError, match="decimal years"):
-            data._dates(pd, pd.Index(years), "r.csv")
+            _dates.parse_dates(pd, pd.Index(years), "r.csv")
 
 
 def test_a_second_table_that_goes_on_where_the_first_ends_is_refused(tmp_path: Path) -> None:
@@ -1034,26 +683,6 @@ def test_shuffled_dates_are_refused_when_day_and_month_cannot_be_told_apart() ->
         apt.sharpe_ratio(r.set_axis(text, axis=0).iloc[np.random.default_rng(0).permutation(240)])
 
 
-def test_repeated_dates_are_refused_by_the_tests_and_quarters_are_not_read_as_months(tmp_path: Path) -> None:
-    r, f = _frames()
-    both = [
-        pd.concat([x.iloc[:60], x.iloc[48:].round(3)]).sort_index() for x in (r, f)
-    ]  # overlapping downloads
-    with pytest.raises(ValueError, match="the date 2004-01-31 appears more than once"):
-        apt.grs(*both)
-    codes = [x.set_axis(x.index.strftime("%Y%m").astype(int), axis=0) for x in both]
-    with pytest.raises(ValueError, match="the date 200401 appears more than once"):
-        apt.grs(*codes)
-    assert any("appears more than once" in x for x in apt.check_data(*both).issues)
-    apt.grs(*(x.reset_index(drop=True) for x in both))
-    quarters = [f"{y}-{q}" for y in range(1980, 1990) for q in (1, 2, 3, 4)]
-    with pytest.raises(ValueError, match="quarters or months"):
-        data._dates(pd, pd.Index(quarters), "r.csv")
-    for form in ("{}m{}", "{}M{:02d}", "{}-M{:02d}"):  # Stata, EViews and SDMX
-        months = pd.Index([form.format(y, m) for y in (1980, 1981) for m in range(1, 13)])
-        assert data._dates(pd, months, "r.csv").month.tolist() == [*range(1, 13)] * 2
-
-
 def test_a_quote_that_is_not_closed_does_not_take_in_the_rows_after_it(tmp_path: Path) -> None:
     path = tmp_path / "r.csv"
     for rows in ('1999-12-31,"0.1\n2000-12-31,0.2\n', '1999-12-31,"\n2000-12-31,"0.2"\n2001-12-31,0.3\n'):
@@ -1065,14 +694,16 @@ def test_a_quote_that_is_not_closed_does_not_take_in_the_rows_after_it(tmp_path:
 @pytest.mark.parametrize("form", ["{y}Q{q}", "{y}q{q}", "{y}-Q{q}", "{q}Q{y}"])
 def test_quarters_are_read_in_every_form_that_names_them(form: str) -> None:
     quarters = pd.Index([form.format(y=y, q=q) for y in range(2000, 2004) for q in (1, 2, 3, 4)])
-    dates = data._dates(pd, quarters, "r.csv")
+    dates = _dates.parse_dates(pd, quarters, "r.csv")
     assert dates.to_period("Q").equals(pd.period_range("2000Q1", periods=16, freq="Q"))
 
 
 def test_a_month_code_is_not_read_as_a_second() -> None:
     with pytest.raises(ValueError, match="cannot read the dates"):
-        data._dates(pd, pd.Index(["M1 2000", "M2 2000", "M3 2000"]), "r.csv")
-    assert data._dates(pd, pd.Index(["2000-01-31 16:00", "2000-02-29 16:00"]), "r.csv").hour.tolist() == [
+        _dates.parse_dates(pd, pd.Index(["M1 2000", "M2 2000", "M3 2000"]), "r.csv")
+    assert _dates.parse_dates(
+        pd, pd.Index(["2000-01-31 16:00", "2000-02-29 16:00"]), "r.csv"
+    ).hour.tolist() == [
         16,
         16,
     ]

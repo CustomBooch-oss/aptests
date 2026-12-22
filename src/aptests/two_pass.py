@@ -11,30 +11,21 @@ from numpy.typing import ArrayLike
 from scipy import linalg, stats
 
 from . import _bootstrap
-from ._common import (
-    Array,
-    Estimates,
-    Lags,
-    Result,
-    TestResult,
-    _columns,
-    _repeated_periods,
-    check_flag,
-    check_lags,
+from ._base import Array, Lags, check_flag, check_lags, pandas_module
+from ._chi2 import weighted_chi2_sf
+from ._hac import long_run, nw_bandwidth
+from ._inputs import (
     check_regressors,
     check_returns,
-    check_size,
     check_unique,
-    check_values,
+    column_labels,
     column_names,
-    fixed_b_test,
     paired,
-    pandas_module,
-    record_lag,
-    residual_cov,
-    same_periods,
-    with_sample,
+    unbalanced_panels,
 )
+from ._regression import residual_cov
+from ._results import Estimates, Result, TestResult, fixed_b_test
+from ._sample import with_sample
 
 __all__ = [
     "FourSplitResult",
@@ -179,112 +170,13 @@ class TwoPassResult(Estimates):
         return fixed_b_test(result, self.lags, self.nobs) if fixed_b else result
 
 
-def _sizes(h: Array) -> Array:
-    """The root mean square of each column of ``h``, or 1 for a column of zeros or rounding error."""
-    size: Array = np.sqrt((h * h).mean(axis=0))
-    return np.where(size > 1e-12 * size.max(initial=0.0), size, 1.0)
-
-
-def nw_bandwidth(h: Array) -> int:
-    r"""Newey and West (1994) automatic lag for the Bartlett kernel, from the mean-zero rows of ``h``.
-
-    With \(\hat\sigma_j\) the autocovariances of the sum of the columns, each divided by its root mean
-    square so that their units do not matter, up to
-    \(n = \lfloor 4 (T/100)^{2/9} \rfloor\), \(s_0 = \hat\sigma_0 + 2\sum_j \hat\sigma_j\),
-    \(s_1 = 2\sum_j j\hat\sigma_j\) and the lag is \(\lfloor 1.1447\,|s_1/s_0|^{2/3}\,T^{1/3}\rfloor\),
-    the bandwidth R's ``sandwich::bwNeweyWest`` computes without prewhitening.
-    """
-    t = h.shape[0]
-    x = (h / _sizes(h)).sum(axis=1)
-    n = int(4 * (t / 100) ** (2 / 9))
-    sig = np.array([x[: t - j] @ x[j:] / t for j in range(n + 1)])
-    s0 = sig[0] + 2 * sig[1:].sum()
-    if not s0 > 0:  # also NaN, when the means do not differ
-        return 0
-    s1 = 2 * float(np.arange(1, n + 1) @ sig[1:])
-    return record_lag(int(min(1.1447 * abs(s1 / s0) ** (2 / 3) * t ** (1 / 3), t - 1)))
-
-
-def llsw_lags(t: int) -> int:
-    r"""Lags for ``lags="llsw"``: the Newey-West truncation \(S = 1.3\sqrt T\) that Lazarus, Lewis, Stock
-    and Watson (2018) recommend with fixed-b critical values; the weights are \(1 - j/S\), so lags
-    \(S - 1\), rounded."""
-    return record_lag(int(min(max(round(1.3 * np.sqrt(t)) - 1, 0), t - 1)))
-
-
-def _andrews(h: Array) -> Array:
-    r"""Andrews and Monahan (1992) long-run covariance of the mean-zero rows of ``h``: a VAR(1) fitted
-    by OLS removes most of the autocorrelation (prewhitening), the quadratic-spectral kernel with the
-    automatic bandwidth of Andrews (1991) is applied to its residuals, and the VAR is put back.
-
-    The bandwidth is \(1.3221\,(\hat\alpha_2 n)^{1/5}\) with \(\hat\alpha_2\) from an AR(1) for each
-    column, all with weight 1 after dividing each by its root mean square, so that their units do not
-    matter. The result is that of R's ``sandwich::lrvar(x, type = "Andrews", adjust = FALSE)`` for
-    columns so divided, which also leaves the VAR unrestricted.
-    """
-    if not np.isfinite(h).all():  # an undefined R-squared
-        return np.full((h.shape[1],) * 2, np.nan)
-    t, p = h.shape
-    if t - 1 <= 2 * p:  # p to fit it and p residual degrees of freedom to estimate their covariance
-        raise ValueError(
-            f"lags='andrews' fits a VAR(1) to the {p} moments of this test and needs more than {2 * p + 1} "
-            f"periods; got T={t}. Use fewer test assets, or lags='auto' or a number"
-        )
-    size = _sizes(h)
-    h = h / size
-    # Moments can be combinations of others (the pricing errors of sdf_gmm): what rounding leaves of these
-    # directions, more on some machines than on others, is not fitted.
-    var = np.linalg.lstsq(h[:-1], h[1:], rcond=1e-10)[0].T
-    if np.abs(np.linalg.eigvals(var)).max() >= 1:
-        raise ValueError(
-            "lags='andrews': the VAR(1) fitted to the moments of this test is not stationary (persistent "
-            "data, or many test assets for the number of periods); use lags='auto' or a number"
-        )
-    u = h[1:] - h[:-1] @ var.T
-    x, y = u[:-1] - u[:-1].mean(axis=0), u[1:] - u[1:].mean(axis=0)
-    sxx = (x * x).sum(axis=0)
-    rho = np.divide((x * y).sum(axis=0), sxx, out=np.zeros(p), where=sxx > 0)
-    s4 = ((y - rho * x) ** 2).sum(axis=0) ** 2
-    scale = float((s4 / (1 - rho) ** 4).sum())
-    weights = np.zeros(t - 1)
-    weights[0] = 1.0
-    if scale > 0:
-        alpha = float((4 * rho**2 * s4 / (1 - rho) ** 8).sum()) / scale
-        bandwidth = 1.3221 * (alpha * (t - 1)) ** 0.2
-        z = 1.2 * np.pi * np.arange(1, t - 1) / max(bandwidth, 1e-8)
-        weights[1:] = 3 / z**2 * (np.sin(z) / z - np.cos(z))
-    s = u.T @ linalg.matmul_toeplitz(weights, u)
-    d = np.linalg.inv(np.eye(p) - var)
-    out: Array = d @ (s + s.T) @ d.T / (2 * t) * np.outer(size, size)
-    return out
-
-
-def _long_run(h: Array, lags: Lags) -> Array:
-    """Newey-West long-run covariance of the mean-zero rows of ``h`` (``lags = 0``: plain;
-    ``"auto"``: the Newey-West 1994 lag of ``h``; ``"llsw"``: ``llsw_lags``; ``"andrews"``: ``_andrews``)."""
-    t = h.shape[0]
-    if lags == "andrews":
-        return _andrews(h)
-    if lags == "auto":
-        lags = nw_bandwidth(h)
-    if lags == "llsw":
-        lags = llsw_lags(t)
-    if lags >= t:
-        raise ValueError(f"lags must be less than the number of periods; got lags={lags}, T={t}")
-    s: Array = h.T @ h / t
-    for lag in range(1, lags + 1):
-        g = h[lag:].T @ h[:-lag] / t
-        s += (1.0 - lag / (lags + 1.0)) * (g + g.T)
-    return s
-
-
-def _flat(e0: Array, r: Array) -> bool:
+def means_are_flat(e0: Array, r: Array) -> bool:
     """Whether the mean returns do not differ (``e0``, their deviations, are rounding error), so that
     there is nothing for a cross-sectional R^2 to explain."""
     return bool(np.abs(e0).max() <= 1e-10 * r.std())
 
 
-def _rsquared_influence(f: Array, r: Array, weighting: str, intercept: bool) -> tuple[float, Array]:
+def rsquared_influence(f: Array, r: Array, weighting: str, intercept: bool) -> tuple[float, Array]:
     """Cross-sectional R^2 of a two-pass regression and its influence function, one row per period
     (NaN if the mean returns do not differ)."""
     t, n = r.shape
@@ -312,7 +204,7 @@ def _rsquared_influence(f: Array, r: Array, weighting: str, intercept: bool) -> 
             h = h - (u**2 - q)
         return q, h
 
-    if _flat(e0, r):
+    if means_are_flat(e0, r):
         return np.nan, np.full(t, np.nan)
     q, h_q = influence(e, gamma[1:] if intercept else gamma)
     q0, h_q0 = influence(e0, None)
@@ -388,17 +280,34 @@ def fama_macbeth(
         lags = _bootstrap.auto_lags(
             lags, bootstrap, np.hstack(paired(factors, test_assets, "factors", "test_assets", dropna))
         )
-    res, f, r, _, _ = _two_pass(test_assets, factors, weighting, intercept, lags, dropna)
+    res, f, r, _, _ = two_pass_estimates(test_assets, factors, weighting, intercept, lags, dropna)
     if not bootstrap:
         return res
     need = 1 + max(f.shape[1] + 1, r.shape[1] if weighting == "gls" else 0)
     draws = _bootstrap.resample(
         _bootstrap.block_indices(len(r), bootstrap, lags, np.random.default_rng(rng), need),
-        lambda ix: _estimates(f[ix], r[ix], weighting, intercept)[-1],  # the premia only, without the checks
+        lambda ix: (
+            _estimates(f[ix], r[ix], weighting, intercept)[-1]
+            if weighting == "gls"
+            else _ols_premia(f, r, np.bincount(ix, minlength=len(r)) / len(r), intercept)
+        ),
     )
     p = len(res.risk_premia)
     covs = {**res.cov, "bootstrap": np.cov(draws.T, ddof=1).reshape(p, p)}
     return replace(res, cov=covs, bootstrap_draws=draws)
+
+
+def _ols_premia(f: Array, r: Array, w: Array, intercept: bool) -> Array:
+    """The OLS premia of ``_estimates`` for a resample in which period t has the share ``w[t]`` of the
+    draws, without a copy of its rows: about eight times as fast with 500 test assets."""
+    fc = f - w @ f
+    wf = w[:, None] * fc  # its rows sum to zero, so r need not be centred
+    betas = (r.T @ wf) @ np.linalg.inv(fc.T @ wf)
+    x = np.hstack([np.ones((len(betas), 1)), betas]) if intercept else betas
+    if not _full_rank(x):
+        raise ValueError("the betas are collinear")  # resample gives the reason
+    premia: Array = np.linalg.solve(x.T @ x, x.T @ (r.T @ w))
+    return premia
 
 
 def _unbalanced(
@@ -406,14 +315,7 @@ def _unbalanced(
 ) -> TwoPassResult:
     """``fama_macbeth`` when test assets have missing returns."""
     check_lags(lags)
-    _, r = same_periods(factors, test_assets, "factors", "test_assets")
-    f, rows = paired(factors, np.arange(len(r)), "factors", "test_assets", dropna, values=False)
-    r = r[rows[:, 0].astype(int)]
-    check_size(f, "factors", factors)
-    check_values(f, "factors", factors)
-    check_size(r, "test_assets", test_assets)
-    check_values(r, "test_assets", test_assets)
-    _repeated_periods(f, r, "factors", "test_assets")
+    f, r, _ = unbalanced_panels(test_assets, factors, dropna)
     check_regressors(f, "factors", factors)
     if np.isinf(r).any():
         raise ValueError("test_assets contains infinite values; only NaN marks a missing return")
@@ -421,7 +323,7 @@ def _unbalanced(
     (t, n), k = r.shape, f.shape[1]
     p = k + int(intercept)
     betas = np.empty((n, k))
-    for i, label in enumerate(_columns(test_assets, n, range(n))):
+    for i, label in enumerate(column_labels(test_assets, n, range(n))):
         own = present[:, i]
         x = f[own] - f[own].mean(axis=0) if own.sum() > k + 1 else np.zeros((1, k))
         betas[i], _, rank, _ = np.linalg.lstsq(x, r[own, i] if len(x) > 1 else np.zeros(1), rcond=None)
@@ -443,11 +345,11 @@ def _unbalanced(
         raise ValueError(f"fewer than 2 periods have the {p} test assets with a return that the premia need")
     gammas, nobs = gammas[used], int(used.sum())
     gamma = gammas.mean(axis=0)
-    cov = _long_run(gammas - gamma, lags) / nobs
+    cov = long_run(gammas - gamma, lags) / nobs
     means = np.nanmean(np.where(present, r, np.nan), axis=0)
     e = means - x @ gamma
     e0 = means - means.mean() if intercept else means
-    r2 = np.nan if _flat(e0, np.where(present, r, 0.0)) else 1.0 - float(e @ e) / float(e0 @ e0)
+    r2 = np.nan if means_are_flat(e0, np.where(present, r, 0.0)) else 1.0 - float(e @ e) / float(e0 @ e0)
     names = (["const"] if intercept else []) + column_names(factors, k, "factor")
     assets = column_names(test_assets, n, "asset")
     return TwoPassResult(names, gamma, {"fama_macbeth": cov}, betas, e, r2, np.nan, "ols", nobs, assets)
@@ -476,7 +378,7 @@ def _estimates(f: Array, r: Array, weighting: str, intercept: bool) -> tuple[Arr
     return mu_r, rc, fc, v_f, v_f_inv, betas, eps, x, w, xwx_inv, a, a @ mu_r
 
 
-def _two_pass(
+def two_pass_estimates(
     test_assets: ArrayLike, factors: ArrayLike, weighting: str, intercept: bool, lags: Lags, dropna: bool
 ) -> tuple[TwoPassResult, Array, Array, Lags, Array]:
     """``fama_macbeth`` without the bootstrap; also returns the data, the lags used (``"auto"`` resolved
@@ -529,8 +431,8 @@ def _two_pass(
         h_mis = h_mis - g_t * u_t[:, None]
     if lags == "auto":  # one lag for every covariance, so that fixed-b p-values use the lag behind each
         lags = nw_bandwidth(h_mis)
-    cov_rob = _long_run(h_robust, lags) / t
-    cov_mis = _long_run(h_mis, lags) / t
+    cov_rob = long_run(h_robust, lags) / t
+    cov_mis = long_run(h_mis, lags) / t
 
     # Cross-sectional R^2 (Kan, Robotti and Shanken 2013): 1 - e'We / e0'We0, e0 from a constant only
     # (from zero when there is no intercept).
@@ -539,9 +441,9 @@ def _two_pass(
         e0 = mu_r - ones * float(ones @ w @ mu_r) / float(ones @ w @ ones)
     else:
         e0 = mu_r
-    r2 = np.nan if _flat(e0, r) else 1.0 - float(e @ w @ e) / float(e0 @ w @ e0)
-    _, h_r2 = _rsquared_influence(f, r, weighting, intercept)
-    r2_se = float(np.sqrt(_long_run(h_r2[:, None], lags)[0, 0] / t))
+    r2 = np.nan if means_are_flat(e0, r) else 1.0 - float(e @ w @ e) / float(e0 @ w @ e0)
+    _, h_r2 = rsquared_influence(f, r, weighting, intercept)
+    r2_se = float(np.sqrt(long_run(h_r2[:, None], lags)[0, 0] / t))
 
     names = (["const"] if intercept else []) + column_names(factors, k, "factor")
     covs = {"fama_macbeth": cov_fm, "shanken": cov_sh, "robust": cov_rob, "misspecification_robust": cov_mis}
@@ -726,7 +628,7 @@ def csrt(
     g = g - g.mean(axis=0)
     if lags == "auto":  # from the moments' sum weighted by the errors, the same in every basis
         lags = nw_bandwidth((g @ e1)[:, None])
-    q = float(e1 @ np.linalg.solve(_long_run(g, lags), e1))
+    q = float(e1 @ np.linalg.solve(long_run(g, lags), e1))
     null = "pricing errors = 0"
     if robust:
         return TestResult("Robust CSRT", t * q, float(stats.chi2.sf(t * q, df)), "chi2", (float(df),), null)
@@ -766,8 +668,6 @@ def rsquared_value_test(
     Both are robust to heteroskedasticity and, with ``lags``, autocorrelation; the p-values come
     from ``weighted_chi2_sf``.
     """
-    from .sdf import weighted_chi2_sf
-
     if null not in ("one", "zero"):
         raise ValueError("null must be 'one' or 'zero'")
     check_lags(lags)
@@ -790,13 +690,13 @@ def rsquared_value_test(
         g = g - g.mean(axis=0)
         if lags == "auto":  # as in csrt
             lags = nw_bandwidth((g @ (p_perp.T @ res.pricing_errors))[:, None])
-        mat = _long_run(g, lags) / q0
+        mat = long_run(g, lags) / q0
         stat, hypothesis = t * (1.0 - res.rsquared), "R^2 = 1"
     else:
         xx_inv = np.linalg.inv(x.T @ x)
         z = np.hstack([np.zeros((t, 1)), np.linalg.solve(fc.T @ fc / t, fc.T).T])
         h = rc @ (xx_inv @ x.T).T + (z @ xx_inv) * (rc @ res.pricing_errors)[:, None]
-        v = _long_run(h - h.mean(axis=0), lags)[1:, 1:]
+        v = long_run(h - h.mean(axis=0), lags)[1:, 1:]
         root = np.linalg.cholesky(np.linalg.inv(xx_inv[1:, 1:]))
         mat = root.T @ v @ root / q0
         stat, hypothesis = t * res.rsquared, "R^2 = 0"
@@ -841,7 +741,7 @@ def traded_premia_test(
 
     Returns one result per factor, in the order of the columns of ``factors``.
     """
-    res, f, _, lags, h_mis = _two_pass(test_assets, factors, weighting, intercept, lags, dropna)
+    res, f, _, lags, h_mis = two_pass_estimates(test_assets, factors, weighting, intercept, lags, dropna)
     t, k = f.shape
     out = []
     for j, name in enumerate(column_names(factors, k, "factor")):
@@ -850,7 +750,7 @@ def traded_premia_test(
         if np.abs(h).max() <= 1e-7 * f[:, j].std():
             h = np.zeros(t)  # the factor is priced by construction: what is left is rounding error
         d = float(res.risk_premia[i] - f[:, j].mean())
-        stat = d * d / (_long_run(h[:, None] - h.mean(), lags)[0, 0] / t) if h.any() else 0.0
+        stat = d * d / (long_run(h[:, None] - h.mean(), lags)[0, 0] / t) if h.any() else 0.0
         out.append(
             TestResult(
                 f"Traded-factor premium test, {name}",
@@ -1083,7 +983,7 @@ def four_split(
             raise ValueError(f"proxy_weights must be a finite {kv} x {k} matrix of rank {kv}")
     lags = _bootstrap.auto_lags(lags, bootstrap, np.hstack([f, r]))
     premia, blocks, cross = _four_split(f, r, a, column_names(factors, k, "factor"))
-    cov = {"robust": cross + _long_run(f - f.mean(axis=0), lags) / t}
+    cov = {"robust": cross + long_run(f - f.mean(axis=0), lags) / t}
     draws = means = None
     if bootstrap:
         rows = _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng), 4 * (k + 2))

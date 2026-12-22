@@ -26,6 +26,10 @@ Changed (`scripts/changes_in_2_0.py` prints the before-and-after figures quoted 
 
 - `premia_test`, `premia_confidence_set` and `premia_interval`: `factor_means` defaults to `None`, which is `"estimated"` for `"grs_far"`, `"gls_lm"`, `"jgls"` and `"fm_lm"`, and `"fixed"` for `"jfm"` and `"clr"`, which have no correction. With a traded factor the old default over-rejected a true premium (GLS-LM and CLR 25% at the 5% level, validation page); the new one rejects 4.3% to 5.6%. Results of `"grs_far"`, `"gls_lm"` and `"fm_lm"` change unless `factor_means="fixed"` is passed, which gives the 1.x results; `"ar"`, `"jgls"`, `"jfm"` and `"clr"` are unchanged.
 - `feng_giglio_xiu`: the terms of the variance are centred at their mean, as in the paper's proof of Theorem 1 (Theorem 2 is printed without it). With `lags`, each lag added \(\hat\lambda_g\hat\lambda_g'\), so the standard error of a priced factor was too large: 1.86 against an actual spread of 1.38 with 12 lags and a loading of 8 (T = 480), now 1.29. The test of a zero loading is unaffected
+- arrays in results cannot be written to (copy one to change it), and `AdviceResult` keeps its own copy of the data. Writing to `kappa_grid` of `kozak_nagel_santosh` changed the grid of every later call
+- `conf_int` takes `confidence_level` as a keyword only, as every other option: `conf_int("robust", confidence_level=0.9)`
+- `fama_macbeth(bootstrap=...)` with OLS weights, `out_of_sample` and `feng_giglio_xiu` are 4 to 8 times as fast with hundreds of test assets, with the same results
+- the modules import only from layers below them (date parsing, long-run covariances, the LASSO path, input checks and results each have their own); names are imported from `aptests` as before
 
 Fixed (besides every fix of 1.5.1, 1.5.2 and 1.5.3, below):
 

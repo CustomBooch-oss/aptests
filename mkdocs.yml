@@ -68,5 +68,6 @@ plugins:
             show_root_heading: true
             show_source: false
             members_order: source
+            inherited_members: true
             separate_signature: true
             show_signature_annotations: true

@@ -7,7 +7,8 @@ from typing import Any
 
 import numpy as np
 
-from ._common import Array, Lags, record_lag
+from ._base import Array, Lags
+from ._sample import record_lag
 
 
 def check_draws(bootstrap: int) -> None:

@@ -6,7 +6,7 @@ import re
 import numpy as np
 
 from aptests import report
-from aptests._common import TestResult
+from aptests._results import TestResult
 
 GRS = TestResult("GRS", 2.5, 0.003, "F", (5, 100), "alpha = 0")
 BETA_A = TestResult("Beta test, mkt", 40.0, 0.2, "F", (5, 100), "beta = 0")

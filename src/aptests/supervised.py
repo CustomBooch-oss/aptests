@@ -9,22 +9,12 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 from scipy import linalg
 
-from ._common import (
-    Array,
-    Estimates,
-    Lags,
-    Result,
-    TestResult,
-    check_lags,
-    check_regressors,
-    check_returns,
-    column_names,
-    paired,
-    pandas_module,
-    with_sample,
-)
+from ._base import Array, Lags, check_integer, check_lags, pandas_module
+from ._hac import long_run
+from ._inputs import check_regressors, check_returns, column_names, paired
+from ._results import Estimates, Result, TestResult
+from ._sample import with_sample
 from .sharpe import sharpe_test
-from .two_pass import _long_run
 
 __all__ = ["OmittedFactorResult", "SupervisedPCAResult", "omitted_factor_check", "supervised_pca"]
 
@@ -110,14 +100,6 @@ def _tune(r: Array, g: Array, components: list[int], sizes: list[int]) -> tuple[
     return components[j], sizes[int(size[j])]
 
 
-def _integer(value: int, name: str, low: int, high: int) -> int:
-    if isinstance(value, bool) or not isinstance(value, int | np.integer):
-        raise TypeError(f"{name} must be an integer, got {type(value).__name__}")
-    if not low <= value <= high:
-        raise ValueError(f"{name} must be between {low} and {high}, got {value}")
-    return int(value)
-
-
 def _checked(
     factors: ArrayLike, test_assets: ArrayLike, dropna: bool, name: str, min_t: int
 ) -> tuple[Array, Array]:
@@ -136,12 +118,12 @@ def _choose(r: Array, f: Array, n_components: int | None, n_selected: int | None
     ps = (
         list(range(1, min(_MAX_COMPONENTS, limit) + 1))
         if n_components is None
-        else [_integer(n_components, "n_components", 1, limit)]
+        else [check_integer(n_components, "n_components", 1, limit)]
     )
     qs = (
         sorted({max(round(s * n), min(10, n)) for s in _SHARES})
         if n_selected is None
-        else [_integer(n_selected, "n_selected", 2, n)]
+        else [check_integer(n_selected, "n_selected", 2, n)]
     )
     return (ps[0], qs[0]) if len(ps) == len(qs) == 1 else _tune(r, f, ps, qs)
 
@@ -253,7 +235,7 @@ def supervised_pca(
     return SupervisedPCAResult(
         column_names(factors, k, "factor"),
         fit.eta @ fit.gamma,
-        {"robust": _long_run(h, lags) / t},
+        {"robust": long_run(h, lags) / t},
         p,
         q,
         fit.latent.T,

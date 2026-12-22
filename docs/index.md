@@ -1,17 +1,16 @@
 # aptests
 
-**Asset-pricing tests in Python.** Given factor returns and test-asset returns, aptests answers the standard questions about a factor model:
+**Asset-pricing tests in Python.** Give it the excess returns of test assets and factors, one row per period. The [validation page](validation.md) shows how often the tests reject a true null in realistic samples, so you can tell which to trust with your data.
 
-- **Are my data ready?** `read_returns`, `align`, `check_data`
-- **Do the factors price the assets?** `grs`, `pesaran_yamagata`, `bayes_alpha_test`
-- **Do some assets add anything to others?** `huberman_kandel`, `step_down`, `kempf_memmel`
-- **What are the risk premia, and are they significant?** `fama_macbeth`, with four kinds of standard error
-- **Are the premia identified, or is a factor useless?** `beta_test`, `rank_test`, `premia_test`
-- **How badly does a stochastic discount factor misprice the assets?** `hj_distance`, `sdf_gmm`
-- **Is one Sharpe ratio really higher than another?** `sharpe_ratio`, `sharpe_test`
-- **Which of many tested factors survive?** `adjust_pvalues`
-- **How do several models compare?** `compare_models`
-- **All of the standard checks at once?** `evaluate`
+| Question | Start with |
+| :--- | :--- |
+| Is my factor model adequate for these assets? | [`evaluate`](getting-started.md) for every standard check at once, or [`grs`](guide/alpha-tests.md), [`fama_macbeth`](guide/fama-macbeth.md) |
+| Does my signal have an alpha, after all the ones I tried? | [`alphas`](guide/alpha-tests.md), [`romano_wolf`](guide/multiple-testing.md#many-signals-against-a-benchmark-romano_wolf), [`deflated_sharpe`](guide/sharpe.md#the-best-of-many-deflated_sharpe) |
+| Does a stock characteristic predict returns? | [`sort_portfolios`, `monotonicity_test`, `characteristic_premia`](guide/sorts.md) |
+| Which model is better? | [`compare_models`, `rsquared_test`, `out_of_sample`](guide/model-comparison.md) |
+| Can the data tell at all? | [`beta_test`, `rank_test`](guide/identification.md), [`grs_power`](guide/alpha-tests.md#is-the-sample-long-enough-grs_power) |
+
+[Which test do I need?](choosing-a-test.md) covers every function.
 
 ```bash
 pip install aptests
@@ -35,7 +34,7 @@ New here? Start with [Getting started](getting-started.md), then [From raw files
 
 - **Checked against outside implementations** (the R packages spantest, sandwich, plm and PeerPerformance; statsmodels; linearmodels; replication code by other researchers) and published examples, and by size simulations and the jackknife. See [How it is validated](validation.md).
 - **Honest standard errors.** `fama_macbeth` reports the classic, Shanken, robust and misspecification-robust errors side by side, so you can see when a conclusion depends on assuming the model is right.
-- **Small.** It depends only on NumPy and SciPy, and accepts NumPy arrays, pandas and Polars.
+- **Light.** It depends only on NumPy and SciPy, and accepts NumPy arrays, pandas and Polars.
 
 ## Citing
 

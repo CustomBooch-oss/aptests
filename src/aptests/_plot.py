@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 
-from ._common import Array
+from ._base import Array
 
 # Journal style: serif text (on new figures), black marks, no top or right spines, no title (captions
 # belong to the paper).

@@ -13,7 +13,8 @@ from scipy import signal, stats
 import aptests as apt
 from aptests import _bootstrap
 from aptests._bootstrap import block_lags
-from aptests.two_pass import _four_split, _long_run
+from aptests._hac import long_run
+from aptests.two_pass import _four_split
 
 
 def _panel(
@@ -145,7 +146,7 @@ def test_automatic_lags_match_r_sandwich() -> None:
     r_values = [3.811225934587733e-03, 3.319401901311628e-03, 1.441634214055772e-02, 1.635752851261319e-03]
     for x, expected in zip(_ar1_series(), r_values, strict=True):
         h = (x - x.mean())[:, None]
-        assert _long_run(h, "auto")[0, 0] / len(x) == pytest.approx(expected, rel=1e-12)
+        assert long_run(h, "auto")[0, 0] / len(x) == pytest.approx(expected, rel=1e-12)
 
 
 SANDWICH = json.loads((Path(__file__).parent / "data" / "sandwich_reference.json").read_text())
@@ -161,7 +162,7 @@ def test_long_run_covariances_with_automatic_lags_match_r_sandwich(case: str) ->
         x = x[:, :1]
     expected = np.reshape(SANDWICH[case], (x.shape[1],) * 2)
     np.testing.assert_allclose(
-        _long_run(x - x.mean(axis=0), "andrews" if kernel == "Andrews" else "auto"),
+        long_run(x - x.mean(axis=0), "andrews" if kernel == "Andrews" else "auto"),
         expected,
         rtol=0,
         atol=1e-11 * np.abs(expected).max(),
@@ -171,12 +172,12 @@ def test_long_run_covariances_with_automatic_lags_match_r_sandwich(case: str) ->
 def test_andrews_needs_more_periods_than_moments_and_a_stationary_var() -> None:
     rng = np.random.default_rng(3)
     with pytest.raises(ValueError, match="needs more than 21 periods; got T=21"):
-        _long_run(rng.standard_normal((21, 10)), "andrews")
+        long_run(rng.standard_normal((21, 10)), "andrews")
     walk = 1.02 ** np.arange(100.0)[:, None]
     with pytest.raises(ValueError, match="not stationary"):
-        _long_run(walk, "andrews")
-    np.testing.assert_array_equal(_long_run(np.zeros((50, 2)), "andrews"), np.zeros((2, 2)))
-    assert np.isnan(_long_run(np.full((50, 1), np.nan), "andrews")).all()
+        long_run(walk, "andrews")
+    np.testing.assert_array_equal(long_run(np.zeros((50, 2)), "andrews"), np.zeros((2, 2)))
+    assert np.isnan(long_run(np.full((50, 1), np.nan), "andrews")).all()
 
 
 def test_automatic_lags_work_through_the_public_functions() -> None:
@@ -529,7 +530,7 @@ def _four_split_by_hand(
         g[j * w : (j + 1) * w, j * w : (j + 1) * w] = gs[j]
     rmat = np.kron(np.ones((4, 1)), np.vstack([np.eye(k) / 4, np.zeros((kv, k))]))
     gi = np.linalg.inv(g)
-    cov = rmat.T @ gi @ (hs.T @ hs / n) @ gi @ rmat / n + _long_run(f - f.mean(axis=0), lags) / t
+    cov = rmat.T @ gi @ (hs.T @ hs / n) @ gi @ rmat / n + long_run(f - f.mean(axis=0), lags) / t
     return np.mean(lam, axis=0), cov
 
 
@@ -853,3 +854,15 @@ def test_numbers_are_names_when_the_columns_are_named_by_numbers() -> None:
     assert apt.leave_out(r, f, groups={"g": [1, 2]}).left_out["g"].asset_names == ["3", "4", "5", "6"]
     with pytest.raises(ValueError, match="no column 0"):
         apt.leave_out(r, f, groups={"g": [0, 1]})
+
+
+@pytest.mark.parametrize("intercept", [True, False])
+def test_the_premia_of_a_resample_are_those_of_its_rows(intercept: bool) -> None:
+    from aptests.two_pass import _estimates, _ols_premia
+
+    rng = np.random.default_rng(5)
+    f = 0.005 + 0.04 * rng.standard_normal((120, 3))
+    r = f @ rng.uniform(0.5, 1.5, (3, 30)) + 0.02 * rng.standard_normal((120, 30))
+    for ix in rng.integers(0, 120, (20, 120)):
+        fast = _ols_premia(f, r, np.bincount(ix, minlength=120) / 120, intercept)
+        np.testing.assert_allclose(fast, _estimates(f[ix], r[ix], "ols", intercept)[-1], rtol=1e-9)

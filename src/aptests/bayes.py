@@ -10,18 +10,11 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy.special import expit
 
-from ._common import (
-    Array,
-    Result,
-    check_assets,
-    check_flag,
-    check_level,
-    check_regressors,
-    column_names,
-    ols,
-    paired,
-    with_sample,
-)
+from ._base import Array, check_flag, check_integer, check_level
+from ._inputs import check_assets, check_regressors, column_names, paired
+from ._regression import ols
+from ._results import Result
+from ._sample import with_sample
 
 __all__ = [
     "BayesAlphaResult",
@@ -289,10 +282,7 @@ def bryzgalova_huang_julliard(
         raise ValueError(f"prior_inclusion must be two positive numbers (a, b); got {prior_inclusion!r}")
     if weighting not in ("ols", "gls"):
         raise ValueError(f"weighting must be 'ols' or 'gls'; got {weighting!r}")
-    if isinstance(draws, bool) or not isinstance(draws, int | np.integer):
-        raise TypeError(f"draws must be an integer, got {type(draws).__name__}")
-    if not 100 <= draws <= 10_000_000:
-        raise ValueError(f"draws must be between 100 and 10,000,000; got {draws}")
+    check_integer(draws, "draws", 100, 10_000_000)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors", factors)
     check_assets(f, r, "test_assets", "factors", test_assets)

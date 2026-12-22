@@ -244,7 +244,7 @@ def test_compare_models_holds_the_results_of_the_separate_functions() -> None:
             np.sqrt(x.mean(0) @ np.linalg.solve(np.cov(x.T, bias=True).reshape(x.shape[1], -1), x.mean(0)))
         )
     text = res.summary()
-    assert "T = 240" in text and "HJ dist." in text and len(text.splitlines()) == 4
+    assert "T = 240" in text and "HJ dist." in text and len(text.splitlines()) == 7
     assert "hj_distance" not in apt.compare_models(r, models).to_frame()
 
 

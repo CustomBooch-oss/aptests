@@ -13,7 +13,8 @@ date, ``read_returns`` reads CSV files and ``check_data`` looks for problems in 
 
 from importlib import metadata as _metadata
 
-from ._common import TestResult
+from ._chi2 import weighted_chi2_sf
+from ._results import TestResult
 from .advise import AdviceResult, Recommendation, advise
 from .bayes import (
     BayesAlphaResult,
@@ -21,6 +22,14 @@ from .bayes import (
     bayes_alpha_test,
     bryzgalova_huang_julliard,
 )
+from .characteristics import (
+    CharacteristicPremiaResult,
+    characteristic_portfolios,
+    characteristic_premia,
+    monotonicity_test,
+    sort_portfolios,
+)
+from .check import DataCheckResult, check_data
 from .compare import (
     ModelComparisonResult,
     compare_models,
@@ -28,7 +37,7 @@ from .compare import (
     rsquared_test,
     sharpe_model_test,
 )
-from .data import DataCheckResult, align, characteristic_portfolios, check_data, read_returns
+from .data import align, read_returns
 from .evaluate import Evaluation, evaluate
 from .identification import (
     PremiaIntervalResult,
@@ -49,11 +58,9 @@ from .sdf import (
     hj_factor_selection,
     kozak_nagel_santosh,
     sdf_gmm,
-    weighted_chi2_sf,
 )
 from .selection import FengGiglioXiuResult, HarveyLiuResult, feng_giglio_xiu, harvey_liu
 from .sharpe import DeflatedSharpeResult, SharpeResult, deflated_sharpe, sharpe_ratio, sharpe_test
-from .sorts import CharacteristicPremiaResult, characteristic_premia, monotonicity_test, sort_portfolios
 from .spanning import (
     AlphaResult,
     PowerEnhancementResult,

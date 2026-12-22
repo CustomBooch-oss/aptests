@@ -39,8 +39,25 @@ jobs:
       - run: python -m pip install -e ".[test]"
       - run: python -m pytest -q
         env:
+          OPENBLAS_NUM_THREADS: "1"  # many small matrices: threads cost more than they save
           # numpy 1.23 bundles an old OpenBLAS that gave wrong results on some newer runner CPUs
           OPENBLAS_CORETYPE: ${{ matrix.oldest && 'Haswell' || '' }}
+
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e ".[test]" coverage==7.18.0
+      - run: coverage run -m pytest -q --ignore=tests/test_scripts.py
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+          COVERAGE_CORE: sysmon
+      - run: coverage report  # fails below the share set in pyproject.toml
 
   lint:
     runs-on: ubuntu-latest
@@ -51,8 +68,9 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: "3.13"
-      - run: python -m pip install -e . ruff mypy scipy-stubs zizmor
+      - run: python -m pip install -e . --group lint --group docs
       - run: ruff format --check .
       - run: ruff check .
       - run: mypy
       - run: zizmor --offline .github  # security checks of these workflows
+      - run: mkdocs build --strict

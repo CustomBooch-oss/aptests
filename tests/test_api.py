@@ -305,3 +305,37 @@ def test_the_version_has_one_source_and_the_citation_file_matches_it() -> None:
     version = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     assert apt.__version__ == version  # fails on a stale editable install too: reinstall
     assert f"version: {version}" in (root / "CITATION.cff").read_text(encoding="utf-8").splitlines()
+
+
+def test_the_modules_import_only_from_layers_below_them() -> None:
+    """No cycles, and none hidden in a function: each module can be read and tested on its own."""
+    import ast
+    from graphlib import TopologicalSorter
+    from pathlib import Path
+
+    graph: dict[str, set[str]] = {}
+    for path in Path(apt.__file__).parent.glob("*.py"):
+        nodes = [
+            n for n in ast.walk(ast.parse(path.read_text(encoding="utf-8"))) if isinstance(n, ast.ImportFrom)
+        ]
+        names = {n.module or a.name for n in nodes if n.level for a in n.names}
+        graph[path.stem] = names - {"__version__"}
+    TopologicalSorter(graph).prepare()  # raises CycleError
+
+
+def test_results_cannot_be_written_to_and_do_not_share_the_package_s_own_arrays() -> None:
+    """Writing to the grid of kozak_nagel_santosh changed the estimates of every later call."""
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((240, 8))
+    kns, fm = apt.kozak_nagel_santosh(r), apt.fama_macbeth(r, f)
+    for array in (kns.kappa_grid, fm.risk_premia, fm.cov["robust"]):
+        with pytest.raises(ValueError, match="read-only"):
+            array[:] = 0.0
+    factors = f.copy()
+    apt.compare_models(r, {"all": factors})
+    factors[0] = 0.0  # the caller's own arrays stay theirs
+    advice = apt.advise(r, f)
+    before = advice.run()["fama_macbeth"]
+    r[:] = 0.0
+    assert advice.run()["fama_macbeth"] == before and len(repr(advice)) < 4000

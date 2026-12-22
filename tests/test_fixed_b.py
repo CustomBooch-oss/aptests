@@ -6,7 +6,7 @@ from scipy import optimize, stats
 
 import aptests as apt
 from aptests import _fixed_b
-from aptests._common import fixed_b_test
+from aptests._results import fixed_b_test
 
 
 def _economy(seed: int, t: int = 240, n: int = 5) -> tuple[np.ndarray, np.ndarray]:
@@ -50,7 +50,7 @@ def test_fixed_b_keeps_the_size_of_t_tests_with_many_lags() -> None:
 def test_intervals_and_p_values_agree() -> None:
     r, f = _economy(1)
     res = apt.alphas(r, f, lags=30)
-    lo, hi = res.conf_int("robust", 0.9, fixed_b=True).T
+    lo, hi = res.conf_int("robust", confidence_level=0.9, fixed_b=True).T
     se = res.std_errors("robust")
     crit = (hi - lo) / (2 * se)
     np.testing.assert_allclose(crit, crit[0])
@@ -158,7 +158,9 @@ def test_automatic_lags_are_one_number_per_test_so_fixed_b_uses_the_lag_behind_t
 
 
 def test_fixed_b_is_refused_if_a_test_ever_chose_two_automatic_lags() -> None:
-    from aptests._common import TestResult, paired, record_lag, with_sample
+    from aptests._inputs import paired
+    from aptests._results import TestResult
+    from aptests._sample import record_lag, with_sample
 
     @with_sample
     def two_lags(x: np.ndarray, *, lags: str = "auto", fixed_b: bool = False) -> TestResult:

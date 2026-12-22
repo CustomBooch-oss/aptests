@@ -16,35 +16,26 @@ i.i.d. normal residuals.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
 from scipy import stats
 
-from ._common import (
-    Array,
-    Estimates,
-    Lags,
-    Result,
-    TestResult,
+from ._base import Array, Lags, check_lags, check_level, pandas_module
+from ._hac import long_run
+from ._inputs import (
     as_numbers,
     check_assets,
-    check_lags,
-    check_level,
     check_regressors,
     check_unique,
     column_names,
-    logdet,
-    ols,
     paired,
-    pandas_module,
     refuse_level,
-    residual_cov,
-    shortened,
-    with_sample,
 )
-from .two_pass import _long_run
+from ._regression import logdet, ols, residual_cov
+from ._results import Estimates, Result, TestResult, shortened
+from ._sample import with_sample
 
 __all__ = [
     "AlphaResult",
@@ -162,7 +153,7 @@ def grs(
     omega = fc.T @ fc / t
     if robust:
         w = 1.0 - fc @ np.linalg.solve(omega, mu)  # first row of (X'X/T)^-1 x_t
-        wald = float(t * alpha @ np.linalg.solve(_long_run(e * w[:, None], lags), alpha))
+        wald = float(t * alpha @ np.linalg.solve(long_run(e * w[:, None], lags), alpha))
         return TestResult("Robust GRS", wald, float(stats.chi2.sf(wald, n)), "chi2", (float(n),), "alpha = 0")
     quad = float(alpha @ np.linalg.solve(sigma, alpha))
     sharpe2 = float(mu @ np.linalg.solve(omega, mu))
@@ -266,11 +257,11 @@ class AlphaResult(Estimates):
     _label: ClassVar[str] = "alphas"
 
     def plot(self, ax: Any = None, kind: str | None = None, confidence_level: float = 0.95) -> Any:
-        """Each asset's alpha with its confidence interval (``conf_int(kind, confidence_level)``);
+        """Each asset's alpha with its confidence interval (``conf_int``);
         returns the matplotlib Axes (drawn on ``ax`` if given; needs ``pip install aptests[plot]``)."""
         from ._plot import dots
 
-        ci = self.conf_int(kind, confidence_level)
+        ci = self.conf_int(kind, confidence_level=confidence_level)
         return dots(self.alphas, self.names, "Alpha", ax, (ci[:, 1] - ci[:, 0]) / 2)
 
     def _estimates(self) -> Array:
@@ -354,7 +345,7 @@ def alphas(
     w = 1.0 - fc @ np.linalg.solve(omega, mu)  # first row of (X'X/T)^-1 x_t
     cov = {
         "ols": e.T @ e / (t - k - 1) * (1.0 + sharpe2) / t,
-        "robust": _long_run(e * w[:, None], lags) / t,
+        "robust": long_run(e * w[:, None], lags) / t,
     }
     rc = r - r.mean(axis=0)
     rsq = 1.0 - (e * e).sum(axis=0) / (rc * rc).sum(axis=0)
@@ -461,7 +452,7 @@ def huberman_kandel(
         vals = (a_mat @ theta + np.array([[0.0], [1.0]])).T.ravel()  # alpha_i, 1 - sum_j B_ij per asset
         # influence of each asset's two restrictions: eps_it x_t' Sxx^-1 A'
         h = (eps[:, :, None] * (x @ sxx_inv @ a_mat.T)[:, None, :]).reshape(t, 2 * n)
-        w = float(t * vals @ np.linalg.solve(_long_run(h, lags), vals))
+        w = float(t * vals @ np.linalg.solve(long_run(h, lags), vals))
         return TestResult(
             "Robust Huberman-Kandel",
             w,
@@ -649,7 +640,7 @@ def fan_liao_yao(
     test_assets: ArrayLike,
     factors: ArrayLike,
     *,
-    thresholding: str = "soft",
+    thresholding: Literal["soft", "hard"] = "soft",
     threshold_c: float = 1.0,
     dropna: bool = False,
 ) -> PowerEnhancementResult:

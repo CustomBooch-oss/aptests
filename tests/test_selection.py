@@ -8,7 +8,8 @@ import pytest
 
 import aptests as apt
 from aptests import _bootstrap
-from aptests.selection import _GRID, _intercepts, _null_shift
+from aptests._lasso import _GRID
+from aptests.selection import _intercepts, _null_shift
 
 T, N = 240, 20
 
@@ -176,7 +177,7 @@ def _cov(r: np.ndarray, x: np.ndarray) -> np.ndarray:
 
 def test_the_lasso_path_matches_scikit_learns() -> None:
     sklearn = pytest.importorskip("sklearn.linear_model")
-    from aptests.selection import _lars_path, _lasso_at
+    from aptests._lasso import lars_path, lasso_at
 
     for seed, (n, p) in enumerate([(100, 20), (50, 120), (30, 30), (200, 150)]):
         rng = np.random.default_rng(seed)
@@ -184,10 +185,10 @@ def test_the_lasso_path_matches_scikit_learns() -> None:
         x[:, 1] = x[:, 0] + 0.1 * rng.standard_normal(n)  # nearly collinear, so variables also leave
         y = x[:, :3] @ np.array([1.0, -0.5, 0.3]) + rng.standard_normal(n)
         x, y = x - x.mean(axis=0), y - y.mean()
-        mine, theirs = _lars_path(x, y), sklearn.lars_path(x, y, method="lasso")
+        mine, theirs = lars_path(x, y), sklearn.lars_path(x, y, method="lasso")
         grid = mine[0][0] * np.logspace(0, -2.5, 40)
         np.testing.assert_allclose(
-            _lasso_at(*mine, grid), _lasso_at(theirs[0], theirs[2].T, grid), atol=1e-9, err_msg=f"{n}x{p}"
+            lasso_at(*mine, grid), lasso_at(theirs[0], theirs[2].T, grid), atol=1e-9, err_msg=f"{n}x{p}"
         )
 
 
@@ -270,29 +271,29 @@ def test_feng_giglio_xiu_refuses_degenerate_data() -> None:
 def test_the_lasso_path_is_exact_with_exactly_tied_columns() -> None:
     from scipy.linalg import hadamard
 
-    from aptests.selection import _lars_path, _lasso_at
+    from aptests._lasso import lars_path, lasso_at
 
     x = hadamard(16)[:, 1:5].astype(float)  # orthogonal and centred, with x'x = n: ties bit for bit
     y = x @ np.array([1.0, 1.0, 1.0, 0.25])
-    alphas, coefs = _lars_path(x, y)
+    alphas, coefs = lars_path(x, y)
     grid = alphas[0] * np.logspace(0, -3, 40)
     z = x.T @ y / len(y)  # with x'x = n the solution soft-thresholds z (scikit-learn's path is wrong here)
     exact = np.sign(z) * np.maximum(np.abs(z)[None, :] - grid[:, None], 0)
-    np.testing.assert_allclose(_lasso_at(alphas, coefs, grid), exact, atol=1e-12)
+    np.testing.assert_allclose(lasso_at(alphas, coefs, grid), exact, atol=1e-12)
 
 
 def test_the_lasso_path_takes_a_column_tied_when_another_leaves() -> None:
-    from aptests.selection import _lars_path
+    from aptests._lasso import lars_path
 
     rows = [[1.8, 1.4, -1.6, -0.2], [-0.2, -0.6, 0.4, -0.2], [-2.2, -1.6, 0.4, -0.2], [0.8, 1.4, 1.4, 1.8]]
     x = np.array([*rows, [-0.2, -0.6, -0.6, -1.2]])  # column 1 is tied when column 0 leaves the path
-    alphas, coefs = _lars_path(x, np.array([7.5, -1.5, -13.5, 15, -7.5]))
+    alphas, coefs = lars_path(x, np.array([7.5, -1.5, -13.5, 15, -7.5]))
     assert alphas[-1] == 0 and np.allclose(coefs[-1], [6, 0, 1.5, 4.5], atol=1e-10)  # least squares
 
 
 def test_the_lasso_path_matches_scikit_learns_with_a_duplicate_column() -> None:
     sklearn = pytest.importorskip("sklearn.linear_model")
-    from aptests.selection import _lars_path, _lasso_at
+    from aptests._lasso import lars_path, lasso_at
 
     rng = np.random.default_rng(0)
     dup = rng.standard_normal((40, 6))
@@ -307,9 +308,9 @@ def test_the_lasso_path_matches_scikit_learns_with_a_duplicate_column() -> None:
     for x, y, copies in cases:
         x, y = x - x.mean(axis=0), y - y.mean()
         xr = np.delete(x, copies, axis=1)
-        mine, theirs = _lars_path(x, y), sklearn.lars_path(xr, y, method="lasso")
+        mine, theirs = lars_path(x, y), sklearn.lars_path(xr, y, method="lasso")
         grid = mine[0][0] * np.logspace(0, -3, 40)
-        ours, ref = _lasso_at(*mine, grid), _lasso_at(theirs[0], theirs[2].T, grid)
+        ours, ref = lasso_at(*mine, grid), lasso_at(theirs[0], theirs[2].T, grid)
 
         def objective(b: np.ndarray, a: float, x: np.ndarray, y: np.ndarray = y) -> float:
             return float(((y - x @ b) ** 2).sum() / (2 * len(y)) + a * np.abs(b).sum())
@@ -503,9 +504,9 @@ def test_controls_that_are_combinations_of_others_are_refused_where_the_path_sto
 
 @pytest.mark.parametrize("size", [0.01, 1.0, 100.0])
 def test_the_lasso_path_is_that_of_scikit_learn_when_columns_leave_it(size: float) -> None:
-    from sklearn.linear_model import lars_path
+    from sklearn.linear_model import lars_path as reference_path
 
-    from aptests.selection import _lars_path
+    from aptests._lasso import lars_path
 
     left = 0
     for seed in range(60):
@@ -515,8 +516,8 @@ def test_the_lasso_path_is_that_of_scikit_learn_when_columns_leave_it(size: floa
         x = size * (x - x.mean(axis=0)) * rng.uniform(0.5, 2, p)
         y = x @ (rng.standard_normal(p) * (rng.random(p) < 0.5)) / size + rng.standard_normal(n)
         y -= y.mean()
-        alphas, coefs = _lars_path(x, y)
-        expected, _, b = lars_path(x, y, method="lasso")
+        alphas, coefs = lars_path(x, y)
+        expected, _, b = reference_path(x, y, method="lasso")
         left += any((np.abs(b[:, :-1]) > 0).sum(axis=0) > (np.abs(b[:, 1:]) > 0).sum(axis=0))
         for a in expected[0] * np.array([0.7, 0.3, 0.1, 0.01, 0.001]):
             ours = [np.interp(a, alphas[::-1], coefs[::-1, j]) for j in range(p)]

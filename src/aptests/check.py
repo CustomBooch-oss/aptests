@@ -1,0 +1,306 @@
+"""Looking for problems in the data before any test is run: ``check_data``."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+import numpy as np
+from numpy.typing import ArrayLike
+
+from ._base import Array, pandas_module
+from ._dates import day_label, has_dates
+from ._inputs import (
+    check_assets,
+    check_regressors,
+    column_kinds,
+    column_labels,
+    column_names,
+    listed,
+    refuse_lazy,
+    same_periods,
+)
+from ._results import Result
+from .bayes import bayes_alpha_test, bryzgalova_huang_julliard
+from .data import all_by_date, match_dates
+from .identification import beta_test, premia_test, rank_test
+from .sdf import hj_distance, hj_factor_selection, sdf_gmm
+from .spanning import (
+    alphas,
+    fan_liao_yao,
+    grs,
+    huberman_kandel,
+    kempf_memmel,
+    pesaran_cd,
+    pesaran_yamagata,
+    step_down,
+)
+from .supervised import omitted_factor_check, supervised_pca
+from .three_pass import giglio_xiu
+from .two_pass import (
+    csrt,
+    fama_macbeth,
+    four_split,
+    residual_factor_check,
+    rsquared_value_test,
+    traded_premia_test,
+)
+
+__all__ = ["DataCheckResult", "check_data"]
+
+
+# What check_data tries: every function that needs only test assets and factors.
+_FUNCTIONS: dict[str, Callable[[Any, Any], object]] = {
+    "alphas": lambda r, f: alphas(r, f, dropna=True),
+    "grs": lambda r, f: grs(r, f, dropna=True),
+    "csrt": lambda r, f: csrt(r, f, dropna=True),
+    "pesaran_yamagata": lambda r, f: pesaran_yamagata(r, f, dropna=True),
+    "fan_liao_yao": lambda r, f: fan_liao_yao(r, f, dropna=True),
+    "pesaran_cd": lambda r, f: pesaran_cd(r, f, dropna=True),
+    "bayes_alpha_test": lambda r, f: bayes_alpha_test(r, f, dropna=True),
+    "bryzgalova_huang_julliard": lambda r, f: bryzgalova_huang_julliard(r, f, draws=200, dropna=True, rng=0),
+    "step_down": lambda r, f: step_down(r, f, dropna=True),
+    "huberman_kandel": lambda r, f: huberman_kandel(r, f, dropna=True),
+    "kempf_memmel": lambda r, f: kempf_memmel(r, f, dropna=True),
+    "beta_test": lambda r, f: beta_test(r, f, dropna=True),
+    "rank_test": lambda r, f: rank_test(r, f, dropna=True),
+    "premia_test": lambda r, f: premia_test(r, f, np.zeros(f.shape[1]), dropna=True),
+    "fama_macbeth": lambda r, f: fama_macbeth(r, f, dropna=True),
+    "four_split": lambda r, f: four_split(r, f, dropna=True),
+    "rsquared_value_test": lambda r, f: rsquared_value_test(r, f, dropna=True),
+    "traded_premia_test": lambda r, f: traded_premia_test(r, f, dropna=True),
+    "residual_factor_check": lambda r, f: residual_factor_check(r, f, dropna=True),
+    "giglio_xiu": lambda r, f: giglio_xiu(r, f, dropna=True),
+    "supervised_pca": lambda r, f: supervised_pca(r, f, dropna=True),
+    "omitted_factor_check": lambda r, f: omitted_factor_check(r, f, dropna=True),
+    "sdf_gmm": lambda r, f: sdf_gmm(r, f, dropna=True),
+    "hj_distance": lambda r, f: hj_distance(r + 1, f, dropna=True),
+    "hj_factor_selection": lambda r, f: hj_factor_selection(r + 1, f, dropna=True),
+}
+
+
+@dataclass(frozen=True, eq=False)
+class DataCheckResult(Result):
+    """What ``check_data`` found.
+
+    ``issues`` lists the problems in words and is empty when there are none (``ok`` is then true).
+    ``refused`` maps the name of each function that cannot run on these data, with its default
+    options, to its reason, such as too few periods for the number of test assets.
+
+    ``nobs`` counts the periods in both panels and ``n_complete`` those without a missing value, the
+    ones ``dropna=True`` would keep. ``start`` and ``end`` are the first and last date (``None`` for
+    data without dates). The arrays have one entry per column, the test assets and then the factors,
+    in the order of ``names``: ``missing`` values, ``missing_alone`` (the periods in which no other
+    column is missing, so the periods to be gained by leaving the column out), ``means`` and
+    ``volatilities`` (standard deviations) of the values present.
+    """
+
+    nobs: int
+    n_complete: int
+    n_assets: int
+    n_factors: int
+    start: str | None
+    end: str | None
+    names: list[str]
+    missing: Array
+    missing_alone: Array
+    means: Array
+    volatilities: Array
+    issues: tuple[str, ...]
+    refused: dict[str, str]
+
+    @property
+    def ok(self) -> bool:
+        """Whether no problem was found."""
+        return not self.issues
+
+    def to_frame(self) -> Any:
+        """One row per column of the data as a pandas DataFrame (needs pandas)."""
+        return pandas_module().DataFrame(
+            {
+                "panel": ["test_assets"] * self.n_assets + ["factors"] * self.n_factors,
+                "means": self.means,
+                "volatilities": self.volatilities,
+                "missing": self.missing,
+                "missing_alone": self.missing_alone,
+            },
+            index=self.names,
+        )
+
+    def summary(self) -> str:
+        """The size of the sample, the issues and the functions that cannot run, as text."""
+        dates = f", {self.start} to {self.end}" if self.start else ""
+        lines = [
+            f"{self.n_assets} test asset{'s' * (self.n_assets != 1)}, {self.n_factors} "
+            f"factor{'s' * (self.n_factors != 1)}, {self.nobs} periods{dates}; "
+            f"{self.n_complete} without missing values",
+            "Issues:" if self.issues else "No issues found.",
+            *(f"- {issue}" for issue in self.issues),
+        ]
+        if self.refused:
+            lines.append("Functions that cannot run on these data:")
+            reasons = dict.fromkeys(self.refused.values())
+            lines += [
+                f"- {', '.join(n for n, why in self.refused.items() if why == reason)}: {reason}"
+                for reason in reasons
+            ]
+        return "\n".join(lines)
+
+
+def _unit_issues(x: Array, name: str, source: Any) -> list[str]:
+    """Columns that look like something other than returns in decimals (``column_kinds``)."""
+    kinds = column_kinds(x)
+    coded, dates, prices, gross, percent = (
+        kinds[k] for k in ("coded", "dates", "prices", "gross", "percent")
+    )
+    prices = sorted(prices + kinds["levels"])
+    rows = kinds["rows"]
+    out = []
+    for cols, what in [
+        (
+            coded,
+            "data with codes for missing returns, such as -99.99, -999 or -99 or a hundredth; make them NaN",
+        ),
+        (dates, "dates, not returns; leave them out or put them in the index"),
+        (rows, "row numbers (whole numbers in equal steps), not returns; leave them out"),
+        (prices, "prices, index levels or cumulative returns, not returns; use their changes"),
+        (gross, "gross returns (around 1); only hj_distance and its relatives take those, as test assets"),
+        (percent, "percent, not decimals (median absolute value above 0.2); divide returns by 100"),
+    ]:
+        if cols:
+            label = (
+                "every column looks"
+                if len(cols) == x.shape[1]
+                else (
+                    f"column{'s' * (len(cols) > 1)} {listed(column_labels(source, x.shape[1], cols))} "
+                    f"look{'s' * (len(cols) == 1)}"
+                )
+            )
+            out.append(f"{name}: {label} like {what}")
+    # in percent a stock can lose 99%, so that value is refused in decimals only
+    odd = np.isin(x, (-99.9, -99.0, -88.0, -77.0, -66.0, 9999.0, 99999.0)).any(axis=0)
+    seen = kinds["coded"] + kinds["dates"] + kinds["rows"]
+    if cols := [int(j) for j in np.flatnonzero(odd) if j not in seen]:
+        out.append(
+            f"{name}: column{'s' * (len(cols) > 1)} {listed(column_labels(source, x.shape[1], cols))} "
+            f"{'have' if len(cols) > 1 else 'has'} a value such as -99, a code for missing data in many files"
+        )
+    return out
+
+
+def _date_issues(index: Any) -> list[str]:
+    """Dates out of order, repeated or with gaps in a DatetimeIndex."""
+    out = []
+    if not index.is_monotonic_increasing:
+        out.append("the dates are not in order, which Newey-West lags and block bootstraps need; sort them")
+    if index.has_duplicates:
+        out.append(f"date {day_label(index[index.duplicated()][0])} appears more than once")
+    days = np.diff(index.unique().sort_values().to_numpy()) / np.timedelta64(1, "D")
+    if len(days) > 1:
+        gaps = np.flatnonzero((days > 1.5 * np.median(days)) & (days > 10))
+        if len(gaps):
+            first = day_label(index.unique().sort_values()[gaps[0]])
+            out.append(f"{len(gaps)} gap{'s' * (len(gaps) > 1)} in the dates, the first after {first}")
+    return out
+
+
+def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
+    """Look for common problems in the data before any test is run.
+
+    The check covers dates that differ, repeat or have gaps, missing values and what they would
+    cost with ``dropna=True``, returns that look like percent or gross returns, constant or
+    collinear columns, and the functions that cannot run, for example because there are too few
+    periods for the number of test assets. The functions are tried on the data, so their own checks
+    decide, but their results are not shown. Nothing is changed, and no problem in panels that can be
+    paired raises an error or a warning: read ``issues`` and ``refused``, or print the result.
+
+    Panels with dates (see ``align``) are matched by date first, and a difference between their
+    dates is an issue. Panels that cannot be paired, with no common date, with a date that repeats in one
+    of them only or with different numbers of rows and no dates, raise an error.
+
+    An issue is something to look at, not always a mistake: a macroeconomic factor, for example,
+    need not be a return in decimals.
+    """
+    r_in: Any = test_assets
+    f_in: Any = factors
+    refuse_lazy(r_in, "test_assets")
+    refuse_lazy(f_in, "factors")
+    issues: list[str] = []
+    start = end = None
+    if has_dates(r_in) and has_dates(f_in):
+        pd = pandas_module("check_data with dated panels")
+        names = ("test_assets", "factors")
+        dated = all_by_date(pd, (r_in, f_in), names)
+        if dated[0].index.equals(dated[1].index):
+            issues += _date_issues(dated[0].index)
+            r_in, f_in = (x.sort_index(kind="stable") for x in dated)
+        else:
+            r_in, f_in = match_dates(pd, dated, names)
+            lost = [len(x) - len(r_in) for x in dated]
+            how = "differ" if any(lost) else "are in another order"
+            issues.append(
+                f"the dates {how} ({lost[0]} of {len(dated[0])} in test_assets and {lost[1]} of "
+                f"{len(dated[1])} in factors are not in both); call align(test_assets, factors) first"
+            )
+            index = r_in.index
+            issues += _date_issues(index.to_timestamp() if hasattr(index, "to_timestamp") else index)
+        start, end = day_label(min(r_in.index)), day_label(max(r_in.index))
+        r_in, f_in = (x.reset_index(drop=True) for x in (r_in, f_in))  # repeated dates are an issue, no error
+    r, f = same_periods(r_in, f_in, "test_assets", "factors")
+    (t, n), k = r.shape, f.shape[1]
+    # Frames keep their column names for the messages; anything else is tried as an array.
+    r_in, f_in = (x.to_frame() if hasattr(x, "to_frame") else x for x in (r_in, f_in))
+    r_in, f_in = (x if hasattr(x, "columns") else a for x, a in ((r_in, r), (f_in, f)))
+
+    x = np.hstack([r, f])
+    bad = ~np.isfinite(x)
+    missing = bad.sum(axis=0)
+    alone = (bad & (bad.sum(axis=1) == 1)[:, None]).sum(axis=0)
+    complete = ~bad.any(axis=1)
+    kept = int(complete.sum())
+    if kept < t:
+        text = f"missing values: dropna=True would keep {kept} of {t} periods"
+        worst = int(np.argmax(alone))
+        if alone[worst] > 1:
+            panel, source, j = ("test_assets", r_in, worst) if worst < n else ("factors", f_in, worst - n)
+            label = column_labels(source, n if worst < n else k, [j])[0]
+            text += f"; {kept + int(alone[worst])} without {panel} column {label}"
+        issues.append(text)
+    if kept < 2:
+        issues.append(f"no test can run on {kept} complete period{'s' * (kept != 1)}")
+    issues += _unit_issues(r, "test_assets", r_in) + _unit_issues(f, "factors", f_in)
+
+    refused: dict[str, str] = {}
+    if kept > 1:
+        rc, fc = r[complete], f[complete]
+        checks: list[Callable[[], None]] = [lambda: check_regressors(fc, "factors", f_in)]
+        if kept > k + 2:  # otherwise the factors fit any series exactly
+            joint = kept > n + k + 1
+            checks.append(lambda: check_assets(fc, rc, "test_assets", "factors", r_in, joint=joint))
+        for check in checks:
+            try:
+                check()
+            except ValueError as exc:
+                issues.append(str(exc))
+        for name, function in _FUNCTIONS.items():
+            try:
+                function(r_in, f_in)
+            except ValueError as exc:
+                refused[name] = str(exc)
+    values = [x[~bad[:, j], j] for j in range(n + k)]
+    return DataCheckResult(
+        nobs=t,
+        n_complete=kept,
+        n_assets=n,
+        n_factors=k,
+        start=start,
+        end=end,
+        names=[*column_names(r_in, n, "asset"), *column_names(f_in, k, "factor")],
+        missing=missing,
+        missing_alone=alone,
+        means=np.array([v.mean() if len(v) else np.nan for v in values]),
+        volatilities=np.array([v.std(ddof=1) if len(v) > 1 else np.nan for v in values]),
+        issues=tuple(issues),
+        refused=refused,
+    )

@@ -10,21 +10,17 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from . import _bootstrap
-from ._common import (
-    Array,
-    Lags,
-    Result,
+from ._base import Array, Lags, check_flag, check_lags, check_level, pandas_module
+from ._inputs import (
     _check_finite,
     as_panel,
-    check_flag,
-    check_lags,
-    check_level,
     check_regressors,
     check_unique,
     check_values,
     column_names,
     same_periods,
 )
+from ._results import Result
 
 __all__ = ["ModelConfidenceSetResult", "OutOfSampleResult", "model_confidence_set", "out_of_sample"]
 
@@ -69,6 +65,10 @@ class OutOfSampleResult(Result):
                 f"{name:<{width}}  {self.sharpe_ratios[i]:12.3f}  {self.rms_alphas[i]:9.4f}  "
                 f"{self.total_rsquared[i]:8.3f}  {self.predictive_rsquared[i]:13.3f}"
             )
+        lines.append(
+            "Sharpe ratio: of the factors' tangency portfolio, per period; predictive R2: of the betas times "
+            "the mean factors.\nmodel_confidence_set() tests which models are the best."
+        )
         return "\n".join(lines)
 
     def model_confidence_set(self, **options: Any) -> ModelConfidenceSetResult:
@@ -84,8 +84,6 @@ class OutOfSampleResult(Result):
 
     def to_frame(self) -> Any:
         """One row per model as a pandas DataFrame (needs pandas)."""
-        from ._common import pandas_module
-
         return pandas_module().DataFrame(
             {
                 "sharpe_ratios": self.sharpe_ratios,
@@ -180,9 +178,8 @@ def out_of_sample(
             )
             lam = x.mean(axis=0)
             xc = x - lam
-            beta = np.linalg.lstsq(xc, y - y.mean(axis=0), rcond=None)[
-                0
-            ]  # slopes of the regression with intercept
+            q, upper = np.linalg.qr(xc)  # slopes of the regression with intercept, as xc is centred
+            beta = np.linalg.solve(upper, q.T @ y)
             weights = np.linalg.solve(xc.T @ xc / len(x), lam)
             returns[s, m] = f[window + s] @ weights
             fitted[s], predicted[s] = f[window + s] @ beta, lam @ beta

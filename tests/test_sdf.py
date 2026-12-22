@@ -457,13 +457,13 @@ def test_weighted_chi2_sf_is_zero_far_beyond_the_range_of_floats() -> None:
 
 
 def test_dependent_moments_do_not_reach_the_andrews_covariance_through_rounding() -> None:
-    from aptests.two_pass import _long_run
+    from aptests._hac import long_run
 
     rng = np.random.default_rng(0)
     h = rng.standard_normal((120, 4)) @ rng.standard_normal((4, 7))
     h -= h.mean(axis=0)
     noisy = h + 1e-11 * rng.standard_normal(h.shape)  # the rounding error of another machine
-    np.testing.assert_allclose(_long_run(noisy, "andrews"), _long_run(h, "andrews"), rtol=1e-8, atol=1e-10)
+    np.testing.assert_allclose(long_run(noisy, "andrews"), long_run(h, "andrews"), rtol=1e-8, atol=1e-10)
 
 
 def test_principal_components_have_loadings_with_a_positive_sum() -> None:

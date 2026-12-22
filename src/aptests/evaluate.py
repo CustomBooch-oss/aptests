@@ -4,31 +4,19 @@ from __future__ import annotations
 
 import os
 import sys
-from collections.abc import Callable
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any
 
 import numpy as np
 from numpy.random import Generator
 from numpy.typing import ArrayLike
 
 from . import _bootstrap, report
-from ._common import (
-    Array,
-    Lags,
-    Result,
-    TestResult,
-    _columns,
-    as_panel,
-    check_lags,
-    check_lags_below,
-    check_regressors,
-    check_same_index,
-    check_values,
-    paired,
-    with_sample,
-)
+from ._base import Array, Lags, check_lags, check_lags_below
+from ._inputs import as_panel, check_regressors, column_labels, paired, risk_free_column, select_rows
+from ._results import Result, TestResult, value_or_reason
+from ._sample import with_sample
 from .advise import AdviceResult, advise
 from .bayes import BayesAlphaResult, bayes_alpha_test
 from .identification import beta_test, rank_test
@@ -37,8 +25,6 @@ from .spanning import AlphaResult, alphas, grs, pesaran_yamagata
 from .two_pass import TwoPassResult, csrt, fama_macbeth, rsquared_value_test, traded_premia_test
 
 __all__ = ["Evaluation", "evaluate"]
-
-R = TypeVar("R")
 
 _SE_LABELS = {
     "fama_macbeth": "FM",
@@ -127,20 +113,30 @@ class Evaluation(Result):
         )
 
     def _tables(self) -> list[report.Table]:
+        return [
+            self._alpha_table(),
+            self._pricing_error_table(),
+            self._identification_table(),
+            self._premia_table(),
+            self._premia_tests_table(),
+            self._gmm_table(),
+            *self._hj_tables(),
+        ]
+
+    def _pricing_error_table(self) -> report.Table:
         rsq = self.rsquared_value_test
-        rsq_one, rsq_zero = (rsq, rsq) if isinstance(rsq, str) else rsq
-        alpha = report.results_table(
+        table = report.results_table(
             "Tests of zero pricing errors",
             [
                 ("GRS", self.grs),
                 ("Pesaran-Yamagata", self.pesaran_yamagata),
                 ("Shanken CSRT", self.csrt),
-                ("KRS R^2 = 1", rsq_one),
+                ("KRS R^2 = 1", rsq if isinstance(rsq, str) else rsq[0]),
             ],
         )
         b = self.bayes_alpha_test
         if b != NOT_CHOSEN:
-            alpha.notes.append(
+            table.notes.append(
                 f"Barillas-Shanken Bayesian test could not be computed: {b}."
                 if isinstance(b, str)
                 else f"Barillas-Shanken (2018) Bayes factor for alpha = 0: {b.bayes_factor:.3g} "
@@ -156,16 +152,19 @@ class Evaluation(Result):
             n for n, x in iid if not isinstance(x, str) and not getattr(x, "name", "").startswith("Robust")
         ]
         if names:
-            alpha.notes.append(f"Tests that assume errors i.i.d. over time: {', '.join(names)}.")
+            table.notes.append(f"Tests that assume errors i.i.d. over time: {', '.join(names)}.")
+        return table
+
+    def _identification_table(self) -> report.Table:
         betas, equal = self.beta_test, self.equal_beta_test
-        ident = report.results_table(
+        table = report.results_table(
             "Tests of identification",
             ([("Beta test", betas)] if isinstance(betas, str) else [(x.name, x) for x in betas])
             + ([("Equal-beta test", equal)] if isinstance(equal, str) else [(x.name, x) for x in equal])
             + [("Kleibergen-Paap rank test", self.rank_test)],
         )
         if any(not isinstance(x, str) and not x[0].name.startswith("Robust") for x in (betas, equal)):
-            ident.notes.append("The beta tests assume errors i.i.d. over time.")
+            table.notes.append("The beta tests assume errors i.i.d. over time.")
         rank = self.rank_test
         weak = [] if isinstance(betas, str) else [x.name.split(", ", 1)[1] for x in betas if x.pvalue > 0.05]
         unranked = not isinstance(rank, str) and rank.pvalue > 0.05
@@ -174,23 +173,27 @@ class Evaluation(Result):
             which += " and " if weak and unranked else ""
             which += "the rank test" if unranked else ""
             verb = "do" if weak and unranked else "does"
-            ident.notes.append(
+            table.notes.append(
                 f"At the 5% level, {which} {verb} not reject: the risk premia may not be identified, and "
                 "their t-statistics may be far too large (Kan and Zhang 1999; Gospodinov, Kan and Robotti "
                 "2014). premia_test and premia_confidence_set remain valid."
             )
         if not isinstance(rank, str) and rank.distribution == "chi2" and self.n_assets >= 25:
-            ident.notes.append(
+            table.notes.append(
                 "The rank test's chi-square p-value over-rejects with many test assets (12% at the "
                 "5% level in simulations with 25 assets, T = 720); use evaluate(..., bootstrap=999)."
             )
+        return table
+
+    def _premia_tests_table(self) -> report.Table:
+        rsq = self.rsquared_value_test
         fm = self.fama_macbeth
         traded = self.traded_premia_test
-        premia_tests = report.results_table(
+        table = report.results_table(
             "Tests of the risk premia",
             [
                 ("Wald, all premia zero", fm if isinstance(fm, str) else fm.wald_test()),
-                ("KRS R^2 = 0", rsq_zero),
+                ("KRS R^2 = 0", rsq if isinstance(rsq, str) else rsq[1]),
             ]
             + (
                 [("Traded-factor premium test", traded)]
@@ -198,92 +201,96 @@ class Evaluation(Result):
                 else [(x.name, x) for x in traded]
             ),
         )
-        premia_tests.notes.append(
+        table.notes.append(
             "The Wald test uses misspecification-robust standard errors. The traded-factor test "
             "(Lewellen, Nagel and Shanken 2010) applies only to traded factors."
         )
+        return table
+
+    def _premia_table(self) -> report.Table:
+        fm = self.fama_macbeth
         if isinstance(fm, str):
-            premia = report.Table(
+            return report.Table(
                 "Fama-MacBeth risk premia", notes=["The regression " + report.why_missing(fm)]
             )
-        else:
-            kinds = list(fm.cov)
-            x = np.column_stack([np.ones(len(fm.betas)), fm.betas]) if fm.names[0] == "const" else fm.betas
-            fitted = x @ fm.risk_premia
-            premia = report.Table(
-                "Fama-MacBeth risk premia",
-                ("", "Estimate", *(_SE_LABELS[k] for k in kinds)),
-                [
-                    (
-                        n,
-                        f"{fm.risk_premia[i]:.4f}",
-                        *(f"({fm.tstats(k)[i]:.2f})" for k in kinds),
-                    )
-                    for i, n in enumerate(fm.names)
-                ],
-                [
-                    f"{fm.weighting.upper()} weights. t-statistics in parentheses, by type of standard "
-                    "error: Fama-MacBeth (1973) and Shanken (1992), which ignore the lags, robust, and "
-                    "misspecification-robust (Kan, Robotti and Shanken 2013)"
-                    + (", and bootstrap (Burnside 2011)" if "bootstrap" in kinds else "")
-                    + f". Cross-sectional R^2 = {fm.rsquared:.3f} "
-                    f"(standard error {fm.rsquared_std_error:.3f})."
-                ],
-                group=("t-statistic", 2, len(kinds)),
-                figure=report.scatter_svg(fitted, fitted + fm.pricing_errors, fm.asset_names),
-                caption="Realised against fitted mean excess returns of the test assets. Fitted values "
-                "are from the two-pass regression in Table 4; the dashed line is the 45-degree line, and "
-                "the vertical distance from it is the pricing error. The three largest pricing errors "
-                "are labelled.",
-            )
+        kinds = list(fm.cov)
+        x = np.column_stack([np.ones(len(fm.betas)), fm.betas]) if fm.names[0] == "const" else fm.betas
+        fitted = x @ fm.risk_premia
+        return report.Table(
+            "Fama-MacBeth risk premia",
+            ("", "Estimate", *(_SE_LABELS[k] for k in kinds)),
+            [
+                (
+                    n,
+                    f"{fm.risk_premia[i]:.4f}",
+                    *(f"({fm.tstats(k)[i]:.2f})" for k in kinds),
+                )
+                for i, n in enumerate(fm.names)
+            ],
+            [
+                f"{fm.weighting.upper()} weights. t-statistics in parentheses, by type of standard "
+                "error: Fama-MacBeth (1973) and Shanken (1992), which ignore the lags, robust, and "
+                "misspecification-robust (Kan, Robotti and Shanken 2013)"
+                + (", and bootstrap (Burnside 2011)" if "bootstrap" in kinds else "")
+                + f". Cross-sectional R^2 = {fm.rsquared:.3f} "
+                f"(standard error {fm.rsquared_std_error:.3f})."
+            ],
+            group=("t-statistic", 2, len(kinds)),
+            figure=report.scatter_svg(fitted, fitted + fm.pricing_errors, fm.asset_names),
+            caption="Realised against fitted mean excess returns of the test assets. Fitted values "
+            "are from the two-pass regression in Table 4; the dashed line is the 45-degree line, and "
+            "the vertical distance from it is the pricing error. The three largest pricing errors "
+            "are labelled.",
+        )
+
+    def _hj_tables(self) -> list[report.Table]:
         hj = self.hj_distance
         if isinstance(hj, str):
-            sdf = [
+            return [
                 report.Table("Hansen-Jagannathan distance", notes=["The distance " + report.why_missing(hj)])
             ]
-        else:
-            se = hj.std_errors()
-            hj_table = report.results_table("Hansen-Jagannathan distance", [("", hj.test)])
-            hj_table.notes.insert(0, f"Sample distance: {hj.distance:.4f}.")
-            if hj.test.distribution == "weighted chi2" and self.nobs < 25 * self.n_assets:  # not bootstrap
-                hj_table.notes.append(_MANY_ASSETS.format("HJ test", "25%", "7%"))
-            sdf = [
-                hj_table,
-                report.Table(
-                    "Stochastic discount factor coefficients",
-                    ("", "Estimate", "Standard error", "t-statistic"),
-                    [
-                        (n, f"{v:.4f}", f"{e:.4f}", f"{v / e:.2f}")
-                        for n, v, e in zip(hj.names, hj.params, se, strict=True)
-                    ],
-                    [
-                        "m = const + b'f, minimising the HJ distance; misspecification-robust standard "
-                        "errors (Kan and Robotti 2009)."
-                    ],
-                ),
-            ]
+        se = hj.std_errors()
+        hj_table = report.results_table("Hansen-Jagannathan distance", [("", hj.test)])
+        hj_table.notes.insert(0, f"Sample distance: {hj.distance:.4f}.")
+        if hj.test.distribution == "weighted chi2" and self.nobs < 25 * self.n_assets:  # not bootstrap
+            hj_table.notes.append(_MANY_ASSETS.format("HJ test", "25%", "7%"))
+        return [
+            hj_table,
+            report.Table(
+                "Stochastic discount factor coefficients",
+                ("", "Estimate", "Standard error", "t-statistic"),
+                [
+                    (n, f"{v:.4f}", f"{e:.4f}", f"{v / e:.2f}")
+                    for n, v, e in zip(hj.names, hj.params, se, strict=True)
+                ],
+                [
+                    "m = const + b'f, minimising the HJ distance; misspecification-robust standard "
+                    "errors (Kan and Robotti 2009)."
+                ],
+            ),
+        ]
+
+    def _gmm_table(self) -> report.Table:
         g = self.sdf_gmm
         if isinstance(g, str):
-            gmm = report.Table(
+            return report.Table(
                 "GMM stochastic discount factor", notes=["The estimate " + report.why_missing(g)]
             )
-        else:
-            t_mis, t_rob = g.tstats(), g.tstats("robust")
-            gmm = report.Table(
-                "GMM stochastic discount factor",
-                ("", "Estimate", "Misspec.-robust", "Robust"),
-                [
-                    (n, f"{v:.4f}", f"({a:.2f})", f"({b:.2f})")
-                    for n, v, a, b in zip(g.names, g.params, t_mis, t_rob, strict=True)
-                ],
-                [
-                    "m = 1 - b'(f - Ef), by GMM with identity weights; alpha is the common pricing error "
-                    f"(Burnside 2011). t-statistics in parentheses. {g.test._line()}.",
-                    *([_MANY_ASSETS.format("J test", "27%", "8%")] if self.nobs < 25 * self.n_assets else []),
-                ],
-                group=("t-statistic", 2, 2),
-            )
-        return [self._alpha_table(), alpha, ident, premia, premia_tests, gmm, *sdf]
+        t_mis, t_rob = g.tstats(), g.tstats("robust")
+        return report.Table(
+            "GMM stochastic discount factor",
+            ("", "Estimate", "Misspec.-robust", "Robust"),
+            [
+                (n, f"{v:.4f}", f"({a:.2f})", f"({b:.2f})")
+                for n, v, a, b in zip(g.names, g.params, t_mis, t_rob, strict=True)
+            ],
+            [
+                "m = 1 - b'(f - Ef), by GMM with identity weights; alpha is the common pricing error "
+                f"(Burnside 2011). t-statistics in parentheses. {g.test._line()}.",
+                *([_MANY_ASSETS.format("J test", "27%", "8%")] if self.nobs < 25 * self.n_assets else []),
+            ],
+            group=("t-statistic", 2, 2),
+        )
 
     def _meta(self) -> list[str]:
         fm = self.fama_macbeth
@@ -365,26 +372,8 @@ class Evaluation(Result):
         Path(path).write_text(text, encoding="utf-8")
 
 
-def _run(fn: Callable[[], R]) -> R | str:
-    try:
-        return fn()
-    except (ValueError, np.linalg.LinAlgError) as exc:
-        return str(exc)
-
-
-def _rate(risk_free: ArrayLike, test_assets: ArrayLike, factors: ArrayLike) -> Array:
-    """The risk-free rate as a column, one rate per period of the panels."""
-    check_same_index(test_assets, risk_free, "test_assets", "risk_free")
-    check_same_index(factors, risk_free, "factors", "risk_free")
-    rf, t = as_panel(risk_free, "risk_free"), as_panel(test_assets, "test_assets").shape[0]
-    if rf.size != t or 1 not in rf.shape:
-        raise ValueError(f"risk_free must be one rate per period ({t}); got shape {rf.shape}")
-    check_values(rf.reshape(-1, 1), "risk_free", None)
-    return rf.reshape(-1, 1)
-
-
 def _refuse_percent(x: Array, name: str, source: object = None) -> None:
-    for c, label in zip(x.T, _columns(source, x.shape[1], range(x.shape[1])), strict=True):
+    for c, label in zip(x.T, column_labels(source, x.shape[1], range(x.shape[1])), strict=True):
         c = c[np.isfinite(c)]
         size = float(np.median(np.abs(c))) if c.size else 0.0
         # annual returns of stocks in decimals can be as large, but no return in decimals is below -1 or
@@ -396,13 +385,6 @@ def _refuse_percent(x: Array, name: str, source: object = None) -> None:
                 "evaluate needs decimals, as it reports alphas in percent and adds 1 for gross returns: "
                 "divide by 100"
             )
-
-
-def _rows(x: Any, keep: Any) -> Any:
-    """The rows of ``x`` where ``keep``, in its own type, so that column names survive."""
-    if hasattr(x, "iloc"):
-        return x.iloc[keep]
-    return x.filter(keep.tolist()) if hasattr(x, "filter") else np.asanyarray(x)[keep]
 
 
 @with_sample
@@ -477,11 +459,11 @@ def evaluate(
         np.random.default_rng(rng)  # a bad seed raises here, not as a reason in the report
     rf = None
     if risk_free is not None:
-        rf = _rate(risk_free, test_assets, factors)
+        rf = risk_free_column(risk_free, test_assets, factors)
         known = np.isfinite(rf[:, 0])
         if dropna and known.any() and not known.all():  # so that every test uses the same periods
             paired(factors, test_assets, "factors", "test_assets", dropna)  # refuse mismatches first
-            test_assets, factors, rf = _rows(test_assets, known), _rows(factors, known), rf[known]
+            test_assets, factors, rf = select_rows(test_assets, known), select_rows(factors, known), rf[known]
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors", factors)
     check_lags_below(lags, f.shape[0])
@@ -493,7 +475,9 @@ def evaluate(
     else:
         gross = 1.0 + as_panel(test_assets, "test_assets") + rf
         hj = (
-            _run(lambda: hj_distance(gross, factors, lags=lags, dropna=dropna, bootstrap=bootstrap, rng=rng))
+            value_or_reason(
+                lambda: hj_distance(gross, factors, lags=lags, dropna=dropna, bootstrap=bootstrap, rng=rng)
+            )
             if np.isfinite(rf).all()
             else "risk_free contains NaN or infinite values"
         )
@@ -501,27 +485,29 @@ def evaluate(
         nobs=f.shape[0],
         n_factors=f.shape[1],
         n_assets=r.shape[1],
-        alphas=_run(lambda: alphas(test_assets, factors, lags=lags, dropna=dropna)),
-        grs=_run(lambda: grs(test_assets, factors, dropna=dropna)),
-        pesaran_yamagata=_run(lambda: pesaran_yamagata(test_assets, factors, dropna=dropna)),
-        csrt=_run(lambda: csrt(test_assets, factors, dropna=dropna)),
-        bayes_alpha_test=_run(lambda: bayes_alpha_test(test_assets, factors, dropna=dropna)),
-        beta_test=_run(lambda: beta_test(test_assets, factors, dropna=dropna)),
-        rank_test=_run(
+        alphas=value_or_reason(lambda: alphas(test_assets, factors, lags=lags, dropna=dropna)),
+        grs=value_or_reason(lambda: grs(test_assets, factors, dropna=dropna)),
+        pesaran_yamagata=value_or_reason(lambda: pesaran_yamagata(test_assets, factors, dropna=dropna)),
+        csrt=value_or_reason(lambda: csrt(test_assets, factors, dropna=dropna)),
+        bayes_alpha_test=value_or_reason(lambda: bayes_alpha_test(test_assets, factors, dropna=dropna)),
+        beta_test=value_or_reason(lambda: beta_test(test_assets, factors, dropna=dropna)),
+        rank_test=value_or_reason(
             lambda: rank_test(test_assets, factors, lags=lags, dropna=dropna, bootstrap=bootstrap, rng=rng)
         ),
-        fama_macbeth=_run(
+        fama_macbeth=value_or_reason(
             lambda: fama_macbeth(test_assets, factors, lags=lags, dropna=dropna, bootstrap=bootstrap, rng=rng)
         ),
         hj_distance=hj,
-        equal_beta_test=_run(lambda: beta_test(test_assets, factors, null="equal", dropna=dropna)),
-        rsquared_value_test=_run(
+        equal_beta_test=value_or_reason(lambda: beta_test(test_assets, factors, null="equal", dropna=dropna)),
+        rsquared_value_test=value_or_reason(
             lambda: tuple(
                 rsquared_value_test(test_assets, factors, null=null, lags=lags, dropna=dropna)
                 for null in ("one", "zero")
             )
         ),
-        traded_premia_test=_run(lambda: traded_premia_test(test_assets, factors, lags=lags, dropna=dropna)),
-        sdf_gmm=_run(lambda: sdf_gmm(test_assets, factors, lags=lags, dropna=dropna)),
+        traded_premia_test=value_or_reason(
+            lambda: traded_premia_test(test_assets, factors, lags=lags, dropna=dropna)
+        ),
+        sdf_gmm=value_or_reason(lambda: sdf_gmm(test_assets, factors, lags=lags, dropna=dropna)),
         lags=lags,
     )

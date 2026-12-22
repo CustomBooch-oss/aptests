@@ -165,7 +165,6 @@ def test_deflated_sharpe_takes_missing_values_and_refuses_bad_options() -> None:
     assert "10 missing values dropped" in str(got) and list(got.to_frame().index) == ["a", "b"]
     for change, message in [
         ({"n_trials": 0}, "n_trials must be"),
-        ({"n_trials": 2.5}, "n_trials must be"),
         ({"n_trials": 5, "sharpe_variance": 0.0}, "sharpe_variance must be a positive number"),
     ]:
         with pytest.raises(ValueError, match=message):

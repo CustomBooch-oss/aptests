@@ -8,19 +8,12 @@ from typing import Any, ClassVar
 import numpy as np
 from numpy.typing import ArrayLike
 
-from ._common import (
-    Array,
-    Estimates,
-    Lags,
-    check_lags,
-    check_regressors,
-    check_returns,
-    column_names,
-    paired,
-    pandas_module,
-    with_sample,
-)
-from .two_pass import _flat, _long_run
+from ._base import Array, Lags, check_lags, pandas_module
+from ._hac import long_run
+from ._inputs import check_regressors, check_returns, column_names, paired
+from ._results import Estimates
+from ._sample import with_sample
+from .two_pass import means_are_flat
 
 __all__ = ["ThreePassResult", "giglio_xiu"]
 
@@ -137,7 +130,7 @@ def giglio_xiu(
     premia = eta @ gamma[1:]
     demeaned, bc = r.mean(axis=0) - r.mean(), beta - beta.mean(axis=0)
     explained = demeaned @ bc @ np.linalg.solve(bc.T @ bc, bc.T @ demeaned)
-    rsq = np.nan if _flat(demeaned, r) else float(explained / (demeaned @ demeaned))
+    rsq = np.nan if means_are_flat(demeaned, r) else float(explained / (demeaned @ demeaned))
 
     # Theorem 4: the time-series part is the long-run variance of w_t v_t' Sigma_v^-1 gamma + eta v_t;
     # the cross-sectional part comes from the dispersion of the pricing errors.
@@ -147,7 +140,7 @@ def giglio_xiu(
     cs = np.linalg.inv(beta.T @ beta / n - np.outer(bbar, bbar))
     cov = np.zeros((k + 1, k + 1))
     cov[0, 0] = s2 / n / (1.0 - float(bbar @ np.linalg.solve(beta.T @ beta / n, bbar)))
-    cov[1:, 1:] = _long_run(h, lags) / t + s2 * eta @ cs @ eta.T / n
+    cov[1:, 1:] = long_run(h, lags) / t + s2 * eta @ cs @ eta.T / n
     return ThreePassResult(
         ["const", *column_names(factors, k, "factor")],
         np.concatenate([[gamma[0]], premia]),

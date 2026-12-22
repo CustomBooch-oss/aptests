@@ -1,0 +1,172 @@
+"""The LASSO path by least-angle regression, and its cross-validation."""
+
+from __future__ import annotations
+
+from typing import Any, NamedTuple
+
+import numpy as np
+
+from ._base import Array
+
+# ---- Feng, Giglio and Xiu (2020) -------------------------------------------------------------
+
+
+def lars_path(x: Array, y: Array) -> tuple[Array, Array]:
+    r"""The knots of the LASSO path of \(\min_b \tfrac{1}{2n}\lVert y - xb\rVert^2 + \alpha\lVert b\rVert_1\)
+    for centred ``x`` and ``y`` (LARS with the LASSO modification, Efron, Hastie, Johnstone and
+    Tibshirani 2004): the penalties, decreasing, and the coefficients at each (knots x p). Between
+    knots the coefficients are linear in the penalty."""
+    n, p = x.shape
+    beta = np.zeros(p)
+    corr = x.T @ y
+    top = float(np.max(np.abs(corr), initial=0.0))
+    alphas, coefs = [top / n], [beta.copy()]
+    if top <= 0.0:
+        return np.array(alphas), np.array(coefs)
+    tiny = 1e-12 * top
+    active: list[int] = []
+    inv = np.zeros((0, 0))  # inverse Gram of the active columns
+    excluded: set[int] = set()  # combinations of the active columns, which cannot enter
+    dropped = -1
+    norms = np.sqrt((x * x).sum(axis=0))
+
+    def copy_of_dropped(j: int) -> bool:  # it would enter in the place of the column that just left
+        return dropped >= 0 and abs(x[:, j] @ x[:, dropped]) >= (1 - 1e-12) * norms[j] * norms[dropped]
+
+    def add(j: int) -> bool:  # the inverse Gram with column j, by the partitioned inverse
+        nonlocal inv
+        b = x[:, active].T @ x[:, j]
+        ib = inv @ b
+        schur = x[:, j] @ x[:, j] - b @ ib
+        if schur <= 1e-12 * (x[:, j] @ x[:, j]):
+            excluded.add(j)
+            return False
+        inv = np.block(
+            [[inv + np.outer(ib, ib) / schur, -ib[:, None] / schur], [-ib[None, :] / schur, 1 / schur]]
+        )
+        active.append(j)
+        return True
+
+    for _ in range(8 * min(n, p) + 8):
+        corr = x.T @ (y - x @ beta)
+        c = float(np.max(np.abs(corr[active]))) if active else top
+        if c <= tiny or any(abs(corr[j]) > c * (1 + 1e-8) for j in excluded):
+            break  # the end, or a column left out as collinear would now enter: the path is not exact
+        for j in np.flatnonzero(
+            np.abs(corr) >= c * (1 - 1e-10)
+        ):  # columns tied with the active ones enter together
+            free = j not in active and j not in excluded and j != dropped and not copy_of_dropped(int(j))
+            if free and len(active) < min(n - 1, p):
+                add(int(j))
+        signs = np.sign(corr[active])
+        g1 = signs * (inv @ signs)
+        if not np.all(np.isfinite(g1)) or g1.sum() <= 0:
+            break
+        aa = 1.0 / np.sqrt(g1.sum())
+        w = aa * g1
+        a = x.T @ (x[:, active] @ (w * signs))
+        gamma, enter, drop = c / aa, -1, -1
+        inactive = np.setdiff1d(np.arange(p), active + sorted(excluded))
+        if inactive.size and len(active) < min(n - 1, p):
+            for num, den in ((c - corr[inactive], aa - a[inactive]), (c + corr[inactive], aa + a[inactive])):
+                with np.errstate(divide="ignore", invalid="ignore"):
+                    g = np.where(np.abs(den) > 1e-15, num / den, np.inf)
+                g[g <= tiny / top] = np.inf
+                k = int(np.argmin(g))
+                if g[k] < gamma:
+                    gamma, enter = float(g[k]), int(inactive[k])
+        d = w * signs
+        with np.errstate(divide="ignore", invalid="ignore"):
+            z = np.where(d != 0, -beta[active] / d, np.inf)
+        z[z <= 1e-15] = np.inf
+        k = int(np.argmin(z))
+        if z[k] < gamma:
+            gamma, drop, enter = float(z[k]), k, -1
+        beta[active] += gamma * d
+        dropped = -1
+        if drop >= 0:
+            dropped = active.pop(drop)
+            beta[dropped] = 0.0
+            xa = x[:, active]  # recomputed, not downdated: drops are rare and downdates lose accuracy
+            inv = np.linalg.inv(xa.T @ xa)
+            excluded.clear()  # with a column gone, they may enter again
+        elif enter >= 0 and not add(enter):
+            break  # the new column is a combination of the active ones
+        alphas.append(max(c - gamma * aa, 0.0) / n)
+        coefs.append(beta.copy())
+        if drop < 0 and enter < 0:  # the least-squares fit on the active set
+            break
+    return np.array(alphas), np.array(coefs)
+
+
+def lasso_at(alphas: Array, coefs: Array, grid: Array) -> Array:
+    """The LASSO coefficients at each penalty in ``grid`` (len(grid) x p), by linear interpolation
+    between the knots of the path."""
+    if alphas.min() > 1e-9 * alphas.max() and grid.min() < alphas.min() * (1 - 1e-9):  # it ends at zero
+        raise ValueError(
+            "some controls are exact combinations of others, so the LASSO is not defined at small penalties: "
+            "leave one of them out"
+        )
+    order = np.argsort(alphas, kind="stable")
+    xs, ys = alphas[order], coefs[order]
+    out = np.empty((len(grid), coefs.shape[1]))
+    for j in range(coefs.shape[1]):
+        out[:, j] = np.interp(grid, xs, ys[:, j])
+    return out
+
+
+class Lasso(NamedTuple):
+    """A LASSO fitted to (x, y) with an unpenalised intercept and standardised columns of x, the
+    penalty of column j multiplied by ``weights[j]``, as glmnet's ``penalty.factor`` does."""
+
+    alphas: Array
+    coefs: Array  # on the standardised and weighted scale
+    scale: Array  # coefficient on x_j = coef_j / scale_j
+    x_mean: Array
+    y_mean: float
+
+    @classmethod
+    def fit(cls, x: Array, y: Array, weights: Array) -> Lasso:
+        sd = x.std(axis=0)
+        sd[sd == 0] = 1.0
+        scale = sd * weights
+        xm, ym = x.mean(axis=0), float(y.mean())
+        alphas, coefs = lars_path((x - xm) / scale, y - ym)
+        return cls(alphas, coefs, scale, xm, ym)
+
+    def beta(self, grid: Array) -> Array:
+        """Coefficients on the original x at each penalty (len(grid) x p)."""
+        out: Array = lasso_at(self.alphas, self.coefs, grid) / self.scale
+        return out
+
+    def predict(self, x: Array, grid: Array) -> Array:
+        """Predictions for the rows of x at each penalty (len(grid) x rows)."""
+        b = self.beta(grid)
+        out: Array = self.y_mean + (x - self.x_mean) @ b.T
+        return out.T
+
+
+_GRID = np.logspace(0, -3, 100)  # penalties tried, as shares of the smallest that selects nothing
+
+
+def cross_validated_lasso(
+    design: Any, t: int, weights: Array, folds: int, repeats: int, rng: np.random.Generator
+) -> tuple[float, Array]:
+    """The penalty chosen by ``folds``-fold cross-validation over the periods, averaged in logs
+    over ``repeats`` random splits as in Feng, Giglio and Xiu (2020), and each split's choice.
+    ``design(rows)`` gives the regressors and the target estimated from those periods."""
+    x, y = design(np.arange(t))
+    full = Lasso.fit(x, y, weights)
+    grid = full.alphas[0] * _GRID
+    best = np.empty(repeats)
+    for i in range(repeats):
+        groups = np.array_split(rng.permutation(t), folds)
+        err = np.zeros(len(grid))
+        for test in groups:
+            train = np.setdiff1d(np.arange(t), test)
+            xa, ya = design(train)
+            xb, yb = design(test)
+            err += ((Lasso.fit(xa, ya, weights).predict(xb, grid) - yb) ** 2).mean(axis=1)
+        # the largest of equally good penalties, such as those that keep no control, equal up to rounding
+        best[i] = grid[int(np.argmax(err <= err.min() * (1 + 1e-10)))]
+    return float(np.exp(np.log(best).mean())), best

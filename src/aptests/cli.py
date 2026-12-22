@@ -10,12 +10,14 @@ import os
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
 from . import __version__
-from ._common import Lags
-from .data import check_data, match_dates, read_table
+from ._base import Lags
+from .check import check_data
+from .data import match_dates, read_table
 from .evaluate import evaluate
 
 
@@ -85,38 +87,35 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    for stream in (sys.stdout, sys.stderr):  # column names a Windows console cannot show must not crash
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(errors="backslashreplace")
-    parser = _parser()
-    args = parser.parse_args(argv)
+def _report_lags(args: argparse.Namespace) -> Lags:
+    """The options of ``report`` that argparse does not check; returns ``--lags``."""
     fail = args.fail
-    try:
-        pd = importlib.import_module("pandas")
-    except ImportError:
-        fail("aptests reads CSV files with pandas: pip install pandas")
     lags: Lags = 0
-    if args.command == "report":
-        try:
-            lags = args.lags if args.lags in ("auto", "andrews", "llsw") else int(args.lags)
-        except ValueError:
-            fail(f"--lags must be an integer, 'auto', 'andrews' or 'llsw'; got {args.lags!r}")
-        for name in (args.test_assets, args.factors):
-            if args.output and os.path.exists(args.output) and os.path.exists(name):
-                if os.path.samefile(args.output, name):
-                    fail(f"--output {args.output} is one of the data files; give another name")
-        if args.bootstrap < 0:
-            fail("--bootstrap must be a non-negative number of draws")
-        if 0 < args.bootstrap < 99:
-            fail(f"--bootstrap needs at least 99 draws, or 0 for none; got {args.bootstrap}")
-        if args.bootstrap and lags in ("andrews", "llsw"):
-            fail(f"--bootstrap needs an integer --lags or 'auto' (its block length), not {lags!r}")
-        suffix = Path(args.output or "r.txt").suffix.lower()
-        if not os.path.isdir(args.output or "") and suffix not in {".html", ".htm", ".md", ".txt"}:
-            fail(f"--output {args.output}: use a name ending in .html, .md or .txt")
-        if args.seed is not None and args.seed < 0:
-            fail("--seed must be a non-negative integer")
+    try:
+        lags = args.lags if args.lags in ("auto", "andrews", "llsw") else int(args.lags)
+    except ValueError:
+        fail(f"--lags must be an integer, 'auto', 'andrews' or 'llsw'; got {args.lags!r}")
+    for name in (args.test_assets, args.factors):
+        if args.output and os.path.exists(args.output) and os.path.exists(name):
+            if os.path.samefile(args.output, name):
+                fail(f"--output {args.output} is one of the data files; give another name")
+    if args.bootstrap < 0:
+        fail("--bootstrap must be a non-negative number of draws")
+    if 0 < args.bootstrap < 99:
+        fail(f"--bootstrap needs at least 99 draws, or 0 for none; got {args.bootstrap}")
+    if args.bootstrap and lags in ("andrews", "llsw"):
+        fail(f"--bootstrap needs an integer --lags or 'auto' (its block length), not {lags!r}")
+    suffix = Path(args.output or "r.txt").suffix.lower()
+    if not os.path.isdir(args.output or "") and suffix not in {".html", ".htm", ".md", ".txt"}:
+        fail(f"--output {args.output}: use a name ending in .html, .md or .txt")
+    if args.seed is not None and args.seed < 0:
+        fail("--seed must be a non-negative integer")
+    return lags
+
+
+def _load(pd: Any, args: argparse.Namespace) -> tuple[Any, Any, Any]:
+    """The test assets, factors and risk-free rate (or None) of the two files, in decimals, by date."""
+    fail = args.fail
     paths = (args.test_assets, args.factors)
     try:
         (assets, codes_a), (factors, codes_f) = read_table(pd, paths[0]), read_table(pd, paths[1])
@@ -184,16 +183,32 @@ def main(argv: Sequence[str] | None = None) -> int:
             "per period; if the files are already decimals, leave out --percent",
             file=sys.stderr,
         )
+    return assets, factors * scale, risk_free
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):  # column names a Windows console cannot show must not crash
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
+    parser = _parser()
+    args = parser.parse_args(argv)
+    fail = args.fail
+    try:
+        pd = importlib.import_module("pandas")
+    except ImportError:
+        fail("aptests reads CSV files with pandas: pip install pandas")
+    lags = _report_lags(args) if args.command == "report" else 0
+    assets, factors, risk_free = _load(pd, args)
     if args.total_returns:
         assets = assets.sub(risk_free, axis=0)
     try:
         if args.command == "check":
-            checked = check_data(assets, factors * scale)
+            checked = check_data(assets, factors)
             print(checked)
             return 0 if checked.ok else 1
         result = evaluate(
             assets,
-            factors * scale,
+            factors,
             risk_free=risk_free,
             lags=lags,
             dropna=args.dropna,

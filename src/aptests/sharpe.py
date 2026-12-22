@@ -9,26 +9,11 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy import stats
 
-from ._common import (
-    Array,
-    Estimates,
-    Lags,
-    Result,
-    TestResult,
-    as_matrix,
-    as_panel,
-    check_flag,
-    check_lags,
-    check_level,
-    check_size,
-    check_values,
-    column_names,
-    paired,
-    pandas_module,
-    shortened,
-    with_sample,
-)
-from .two_pass import _long_run, llsw_lags, nw_bandwidth
+from ._base import Array, Lags, check_flag, check_integer, check_lags, check_level, pandas_module
+from ._hac import llsw_lags, long_run, nw_bandwidth
+from ._inputs import as_matrix, as_panel, check_size, check_values, column_names, paired
+from ._results import Estimates, Result, TestResult, shortened
+from ._sample import with_sample
 
 __all__ = ["DeflatedSharpeResult", "SharpeResult", "deflated_sharpe", "sharpe_ratio", "sharpe_test"]
 
@@ -64,12 +49,12 @@ class SharpeResult(Estimates):
         return ("robust",)
 
     def conf_int(
-        self, kind: str | None = None, confidence_level: float | None = None, *, fixed_b: bool = False
+        self, kind: str | None = None, *, confidence_level: float | None = None, fixed_b: bool = False
     ) -> Array:
         """Confidence intervals for the Sharpe ratios, shape (N, 2): lower and upper bounds (with
         ``fixed_b=True``, from the fixed-b distribution for each series' lags)."""
         level = self.confidence_level if confidence_level is None else confidence_level
-        return super().conf_int(kind, level, fixed_b=fixed_b)
+        return super().conf_int(kind, confidence_level=level, fixed_b=fixed_b)
 
     def to_frame(self, kind: str | None = None, *, confidence_level: float | None = None) -> Any:
         """The Sharpe ratios, standard errors and interval bounds as a pandas DataFrame, one row per
@@ -93,11 +78,17 @@ class SharpeResult(Estimates):
         pct = f"{100 * self.confidence_level:g}%"
         ci = self.conf_int()
         se = self.std_errors()
-        lines = [f"{'':{width}s}{'sharpe':>10s}{'std error':>11s}{pct + ' interval':>24s}"]
+        rows = []
         for i, name in enumerate(self.names):
             ci_str = f"[{ci[i, 0]:.4f}, {ci[i, 1]:.4f}]"
-            lines.append(f"{name:{width}s}{self.sharpe_ratios[i]:10.4f}{se[i]:11.4f}{ci_str:>24s}")
-        return "\n".join(lines)
+            rows.append(f"{name:{width}s}{self.sharpe_ratios[i]:10.4f}{se[i]:11.4f}{ci_str:>24s}")
+        return "\n".join(
+            [
+                "Sharpe ratios per period (times the square root of 12 per year for months)",
+                f"{'':{width}s}{'sharpe':>10s}{'std error':>11s}{pct + ' interval':>24s}",
+                *shortened(rows, np.abs(self.tstats())),
+            ]
+        )
 
 
 def _moments(x: Array) -> tuple[Array, Array, Array]:
@@ -142,7 +133,7 @@ def sharpe_ratio(
         nobs[i] = len(xi)
         h = (h @ grad)[:, None]  # the influence of each period on the ratio, which has no unit
         used.append(nw_bandwidth(h) if lags == "auto" else llsw_lags(len(h)) if lags == "llsw" else lags)
-        sr[i], se[i] = s[0], np.sqrt(_long_run(h, used[i])[0, 0] / xi.shape[0])
+        sr[i], se[i] = s[0], np.sqrt(long_run(h, used[i])[0, 0] / xi.shape[0])
     cov = {"robust": np.diag(se**2)}
     chosen = "andrews" if lags == "andrews" else np.array(used, dtype=int)
     return SharpeResult(names, sr, cov, confidence_level, nobs, x.shape[0] - nobs, chosen)
@@ -169,7 +160,7 @@ def sharpe_test(
         raise ValueError("sharpe_test compares two single return series")
     sr, h, grad = _moments(np.hstack([a, b]))
     grad = grad * np.array([1.0, -1.0, 1.0, -1.0])  # gradient of SR_1 - SR_2
-    se = np.sqrt(max(float(_long_run((h @ grad)[:, None], lags)[0, 0]), 0.0) / a.shape[0])
+    se = np.sqrt(max(float(long_run((h @ grad)[:, None], lags)[0, 0]), 0.0) / a.shape[0])
     if se <= 1e-8 / np.sqrt(a.shape[0]):
         raise ValueError(
             "returns1 and returns2 are proportional, so their Sharpe ratios are equal by construction"
@@ -262,8 +253,7 @@ def deflated_sharpe(
 
     With ``dropna``, each column's missing values are dropped separately.
     """
-    if isinstance(n_trials, bool) or not isinstance(n_trials, int | np.integer) or n_trials < 1:
-        raise ValueError(f"n_trials must be a whole number of at least 1; got {n_trials!r}")
+    n_trials = check_integer(n_trials, "n_trials", 1)
     if sharpe_variance is not None and not (0 < sharpe_variance < np.inf):
         raise ValueError(f"sharpe_variance must be a positive number; got {sharpe_variance!r}")
     check_flag(dropna, "dropna")
@@ -284,13 +274,11 @@ def deflated_sharpe(
         spread = 1.0 - (z**3).mean() * sr + ((z**4).mean() - 1.0) / 4 * sr**2
         if spread <= 1e-10:
             raise ValueError(f"returns column {names[i]} takes only two values; no spread to judge it by")
-        best = _expected_maximum(int(n_trials)) * np.sqrt(
-            1 / t if sharpe_variance is None else sharpe_variance
-        )
+        best = _expected_maximum(n_trials) * np.sqrt(1 / t if sharpe_variance is None else sharpe_variance)
         ahead = sr - best
         need = 1.0 + spread * (stats.norm.ppf(0.95) / ahead) ** 2 if ahead > 0 else np.inf
         out[:, i] = sr, best, stats.norm.cdf(ahead * np.sqrt((t - 1) / spread)), need
-    return DeflatedSharpeResult(names, out[0], out[1], out[2], out[3], int(n_trials), nobs, len(x) - nobs)
+    return DeflatedSharpeResult(names, out[0], out[1], out[2], out[3], n_trials, nobs, len(x) - nobs)
 
 
 def _expected_maximum(m: int) -> float:

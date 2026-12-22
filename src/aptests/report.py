@@ -13,7 +13,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ._common import Array, TestResult
+from ._base import Array
+from ._results import TestResult
 
 TEST_HEADERS = ("Test", "Statistic", "Distribution", "p-value")
 STARS_NOTE = "* p < 0.05, ** p < 0.01"
