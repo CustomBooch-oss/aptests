@@ -6,6 +6,7 @@ import codecs
 import csv
 import datetime
 import io
+import itertools
 import os
 import re
 import warnings
@@ -62,31 +63,67 @@ __all__ = ["DataCheckResult", "align", "characteristic_portfolios", "check_data"
 
 # A field that is a date: 200001, 2000-01-31, 1/31/2000 00:00:00, Jan 2000, 31-Jan-2000 or 2000Q1
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
-_MONTHS = [
-    *("january", "february", "march", "april", "may", "june", "july"),
-    *("august", "september", "october", "november", "december"),
-]
+_NAMES = (  # the words of dates
+    *("january", "february", "march", "april", "may", "june", "july", "august", "september", "october"),
+    *("november", "december", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"),
+    *("quarter", "am", "pm", "utc", "gmt", "z"),
+)
 _DATE_FIELD = re.compile(
     rf"\d[\d/.:TZ+ -]*|(?:\d{{1,2}}[ -]?)?{_MONTH}[ .-]*(?:\d{{1,2}},? )?\d{{2,4}}|\d{{4}}[ -]?Q[1-4]", re.I
 )
 
 
+_NUMBER = re.compile(r"[+-]?[\d.,]*\d(?:e[+-]?\d+)?", re.I)
+_MISSING = ("na", "nan", ".", "-")
+
+
 def _shape(field: str) -> str:
-    """How a date is written: 0 for digits, their number if there is nothing else, and a for a name."""
+    """How a date is written: a for a word, y for a year, 0 for other digits; only digits by their number."""
     if field.isdigit():
         return f"{len(field)} digits"
-    return re.sub(r"[^\W\d_]+\.?", "a", re.sub(r"\d+", "0", field))
+    words = re.sub(r"[^\W\d_]+\.?", "a", field)
+    return re.sub(r"\d+", "0", re.sub(r"\d{4,}", "y", words))
+
+
+def _date_words(field: str) -> bool:
+    """Whether every word of a field is the name of a month or a day, or its start."""
+    words = re.findall(r"[^\W\d_]+", field.lower())
+    return all(any(name.startswith(w) for name in _NAMES) for w in words)
+
+
+def _is_date(field: str) -> bool:
+    """Whether a field alone reads as a date, in a known form or as Fri 31 Dec 1999."""
+    return bool(_DATE_FIELD.fullmatch(field) or (re.match(r"\w.*\d", field) and _date_words(field)))
+
+
+def _sentence(line: str, sep: str) -> bool:
+    """Whether the first field of a line is text of three words or more."""
+    first = _first_field(line, sep)[0]
+    return len(re.findall(r"[^\W\d_]+", first)) >= 3 and not _is_date(first)
 
 
 def _dated(field: str, like: str) -> bool:
-    """Whether a first field is a date: in a known form, or in the form of the row above it."""
-    return bool(_DATE_FIELD.fullmatch(field)) or ("0" in _shape(field) and _shape(field) == _shape(like))
+    """Whether a first field is a date: by itself, or in the form of the row above it."""
+    alike = re.search(r"\d", field) and _shape(field) == _shape(like)
+    return _is_date(field) or bool(alike and _date_words(field) >= _date_words(like))
 
 
 def _cut_short(field: str, like: str) -> bool:
     """Whether a field could be the start of a date written like the one above it."""
-    name = field.isalpha() and not any(m.startswith(field.lower()) for m in _MONTHS)
-    return not name and _shape(like).startswith(_shape(field))
+    start, full = (_shape(x).replace("y", "0") for x in (field, like))  # a year can be cut too
+    return _date_words(field) and full.startswith(start)
+
+
+def _separator(lines: list[str]) -> str:
+    """The separator that cuts the most lines into a date and more, or else the most lines in a row into the
+    same number of fields. A comma can also be a decimal mark or stand in a note."""
+
+    def rows(sep: str) -> tuple[int, int]:
+        cut = [_first_field(line, sep) for line in lines[:1000] if line.strip()]
+        runs = (len(list(same)) for n, same in itertools.groupby(n for _, n in cut) if n > 1)
+        return sum(n > 1 and _is_date(first) for first, n in cut), max(runs, default=0)
+
+    return max((";", "\t", ","), key=rows)
 
 
 def _first_table(lines: list[str], sep: str) -> list[str]:
@@ -99,15 +136,19 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
     for i, line in enumerate(lines):
         first, n = _first_field(line, sep)
         if block and n == width:
-            block.append(line)
+            # A note can have as many commas as the header below it, but it starts with a sentence.
+            note = len(block) == 1 and _sentence(block[0], sep) and not _is_date(first)
+            block = [line] if note else [*block, line]
             continue
-        # Two lines of notes can have as many commas as each other, but no date is as long as a sentence.
-        table = len(block) > 1 and len(_first_field(block[1], sep)[0]) <= 40
-        # A dated row of another length is a broken row, not the start of another table.
+        table = len(block) > 1
+        # A row of another length that starts with a date or a number is a broken row: another table starts
+        # with its header, and a note with a word.
         last = _first_field(block[-1], sep)[0] if block else ""
-        numbers = re.search(rf"(?:^|{sep})\s*-?\d*\.\d", line)  # a row without its date
-        broken = _dated(first, last) or (n == 1 and i == len(lines) - 1 and _cut_short(first, last))
-        if (block and n > 1 and broken) or (table and (numbers or broken)):
+        mark = "." if sep == "," else ".,"
+        numbers = re.search(rf"(?:^|{sep})\s*-?\d*[{mark}]\d", line)  # a row without its date
+        lost = numbers or first.lower() in _MISSING
+        lost = lost or (n == 1 and i == len(lines) - 1 and _cut_short(first, last))
+        if block and (_dated(first, last) or _NUMBER.fullmatch(first) or (table and lost)):
             raise ValueError(
                 f"the row for {first} has {n} fields but the header has {width}; "
                 f"write a missing value as an empty field ({sep}{sep}) and quote text that holds a {sep!r}"
@@ -126,9 +167,8 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
 def _first_field(line: str, sep: str) -> tuple[str, int]:
     """The first field of a line and the number of its fields (a quoted one may hold the separator). A
     note that a spreadsheet padded with empty cells has one."""
-    fields = [x.strip() for x in next(csv.reader([line], delimiter=sep))]
-    note = not any(fields[1:]) and not _DATE_FIELD.fullmatch(fields[0])
-    return fields[0], 1 if note else len(fields)
+    fields = [x.strip() for x in next(csv.reader([line], delimiter=sep))] or [""]  # a lone quote
+    return fields[0], len(fields) if any(fields[1:]) or _is_date(fields[0]) else 1
 
 
 def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
@@ -215,27 +255,30 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
     if re.search(r"[\x00-\x08\x0e-\x1f]", content):
         raise ValueError(f"{path} is not a text CSV file (if it is a spreadsheet, save it as CSV)")
     lines = content.splitlines()
-    sample = [line for line in lines[:200] if line.strip()]
-    # Commas may be decimal marks or in a note, so a semicolon or tab on most lines is the separator.
-    sep = next((s for s in (";", "\t") if sum(s in line for line in sample) > len(sample) / 2), ",")
+    sep = _separator(lines)
     try:
         table = _first_table(lines, sep)
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from None
+    if sep == "," and any(re.search("[;\t]", line) for line in table[1:]):
+        raise ValueError(f"{path}: some rows hold a semicolon or a tab beside commas; use one separator")
     if not table:
         raise ValueError(f"{path}: no table found (a header line, then one line per date)")
     head = [x.strip() for x in next(csv.reader([table[0]], delimiter=sep))]
     numbers = all(re.fullmatch(r"-?\d*[.,]\d+", x) for x in head[1:])
     if _dated(head[0], _first_field(table[1], sep)[0] if numbers else ""):
         raise ValueError(f"{path}: the first line starts with a date, not column names; add a header line")
-    frame = pd.read_csv(
-        io.StringIO("\n".join(table)),
-        sep=sep,
-        decimal="," if sep != "," and re.search(r"\d,\d", "\n".join(table[1:])) else ".",
-        index_col=0,
-        skipinitialspace=True,
-        na_values=["", "NA", "NaN", "nan", ".", "-"],
-    )
+    try:
+        frame = pd.read_csv(
+            io.StringIO("\n".join(table)),
+            sep=sep,
+            decimal="," if sep != "," and re.search(r"\d,\d", "\n".join(table[1:])) else ".",
+            index_col=0,
+            skipinitialspace=True,
+            na_values=["", "NA", "NaN", "nan", ".", "-"],
+        )
+    except IndexError:  # pandas 1.5, where a quote is not closed
+        raise ValueError(f"{path}: a row cannot be read; is a quote not closed?") from None
     unnamed = [c for c in frame.columns if str(c).startswith("Unnamed: ") and frame[c].isna().all()]
     frame = frame.drop(columns=unnamed)  # from a separator at the end of every line
     frame.columns = [str(c).strip() for c in frame.columns]
@@ -257,7 +300,9 @@ def read_returns(path: str | os.PathLike[str], *, percent: bool = False) -> Any:
     of Kenneth French's as downloaded, or a spreadsheet export: notes above the table and further
     tables below it (such as his annual returns) are skipped, the separator may be a comma, a
     semicolon or a tab, decimal commas are understood, and dates may be written YYYYMM, YYYYMMDD,
-    YYYY or in any form pandas reads. His codes for a missing return, -99.99 and -999, become NaN.
+    YYYY or in any form pandas reads. His codes for a missing return, -99.99 and -999, become NaN. A
+    file with a broken row, or with dates written in several ways, is refused; a row without a date and
+    without any value counts as blank.
 
     With ``percent`` the numbers are divided by 100, so that 1.5 becomes 0.015: aptests takes
     returns in decimals, and French's files are in percent.

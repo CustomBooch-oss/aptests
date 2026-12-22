@@ -411,3 +411,20 @@ def test_two_panels_with_the_periods_in_columns_are_recognised() -> None:
     rng = np.random.default_rng(0)
     with pytest.raises(ValueError, match=r"3 != 10; periods go in rows.*pass both transposed"):
         apt.grs(rng.standard_normal((10, 120)), rng.standard_normal((3, 120)))
+
+
+@pytest.mark.parametrize("lags", ["auto", "andrews", 3])
+def test_automatic_lags_are_the_same_for_returns_in_percent(lags) -> None:
+    rng = np.random.default_rng(5)
+    f, e = 0.005 + 0.04 * rng.standard_normal((240, 2)), 0.02 * rng.standard_normal((240, 7))
+    for i in range(1, 240):
+        f[i], e[i] = f[i] + 0.4 * f[i - 1], e[i] + 0.4 * e[i - 1]
+    r = 0.001 + f @ rng.uniform(0.5, 1.5, (2, 7)) + e
+
+    def results(c: float) -> list[float]:
+        ratio, gmm = apt.sharpe_ratio(c * r, lags=lags), apt.sdf_gmm(c * r, c * f, lags=lags)
+        test = apt.sharpe_test(c * r[:, 0], c * f[:, 0], lags=lags)
+        spanning = apt.huberman_kandel(c * r, c * f, robust=True, lags=lags)
+        return [*ratio.std_errors(), *gmm.tstats(), gmm.test.pvalue, test.pvalue, spanning.statistic]
+
+    np.testing.assert_allclose(results(100.0), results(1.0), rtol=1e-8)

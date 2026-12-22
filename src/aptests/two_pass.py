@@ -267,6 +267,19 @@ def _long_run(h: Array, lags: Lags) -> Array:
     return s
 
 
+def _same_size(h: Array) -> Array:
+    """The size of each column of ``h`` (1 for a column of zeros)."""
+    size: Array = np.sqrt((h * h).mean(axis=0))
+    return np.where(size > 0, size, 1.0)
+
+
+def _unit_free(h: Array, lags: Lags) -> Array:
+    """``_long_run`` with the automatic lags chosen on columns of the same size: for moments in different
+    units, where the choice would depend on whether returns are in percent. The same for a given lag."""
+    size = _same_size(h)
+    return _long_run(h / size, lags) * np.outer(size, size)
+
+
 def _flat(e0: Array, r: Array) -> bool:
     """Whether the mean returns do not differ (``e0``, their deviations, are rounding error), so that
     there is nothing for a cross-sectional R^2 to explain."""

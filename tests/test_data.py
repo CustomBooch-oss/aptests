@@ -858,6 +858,7 @@ def test_a_broken_last_row_is_refused_not_dropped(tmp_path: Path, last: str) -> 
         ["2009-01-31", "200902"],
         ["200901", "20090228"],
         ["200901", "Feb 2009"],
+        ["31.10.1967", "1967.11.30"],
     ],
 )
 def test_dates_written_in_several_ways_are_refused_not_swapped(dates: list[str]) -> None:
@@ -909,5 +910,54 @@ def test_a_table_whose_first_date_is_blank_is_not_skipped_for_the_next_one(tmp_p
     path.write_text(
         ",A,B\n,0.01,0.02\n200002,0.01,0.02\n\nAnnual\n,A,B,C\n2000,0.1,0.2,0.3\n2001,0.1,0.2,0.3\n"
     )
+    with pytest.raises(ValueError):
+        apt.read_returns(path)
+
+
+@pytest.mark.parametrize("sep", [";", "\t"])
+@pytest.mark.parametrize("notes", [0, 3, 9])
+@pytest.mark.parametrize("rows", [2, 3, 30])
+def test_the_separator_is_that_of_the_table_whatever_the_notes(
+    tmp_path: Path, sep: str, notes: int, rows: int
+) -> None:
+    lines = ["Returns, monthly, in percent", "Source: internal", "Version 1,5"] * 3
+    dates = pd.date_range("2000-01-31", periods=rows, freq=MONTHS.freq).strftime("%Y-%m")
+    table = ["date" + sep + "A", *(f"{d}{sep}{i},5" for i, d in enumerate(dates))]
+    path = tmp_path / "r.csv"
+    path.write_text("\n".join([*lines[:notes], *table]))
+    assert apt.read_returns(path)["A"].tolist() == [i + 0.5 for i in range(rows)]
+    path.write_text("\n".join([*lines[:notes], *table, f"-0,80{sep}0,10{sep}0,40"]))
+    with pytest.raises(ValueError, match="fields but the header has 2"):
+        apt.read_returns(path)
+
+
+def test_a_missing_first_value_beside_an_unusual_date_does_not_skip_the_table(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    first = "Date,A\nFri 31 Dec 1999,\nMon 31 Jan 2000,0.02\n"
+    path.write_text(first + "\nAnnual\nDate,A\nFri 31 Dec 1999,0.5\nSun 31 Dec 2000,0.6\n")
+    res = apt.read_returns(path)
+    assert res["A"].isna().tolist() == [True, False] and res["A"].iloc[1] == 0.02
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "date,a\n20030411\n20030418,0.1\n\nAnnual\ndate,a\n1990,1.5\n1991,1.5\n",  # not the annual table
+        "date\ta\n1963-01-31\t1.5\t-0,23\n1963-02-28\t-0,38\n",  # not a file with commas
+        "date;a\n2000-01-31;0.1\n2000-02-29;0.2\nnan\n",
+        "date;a;b\n2000-01-31;1;2\n-4;-2\n",
+        "date,a\n-289.3\n2000-02-29,1\n\nAnnual\ndate,a\n1990,1.5\n1991,1.5\n",
+    ],
+)
+def test_a_damaged_short_table_is_refused(tmp_path: Path, content: str) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text(content)
+    with pytest.raises(ValueError):
+        apt.read_returns(path)
+
+
+def test_a_lone_quote_is_a_broken_row(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text('date,a\n2000-01-31,0.1\n"\n2000-02-29,0.2\n')
     with pytest.raises(ValueError):
         apt.read_returns(path)

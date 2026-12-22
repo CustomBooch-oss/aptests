@@ -138,8 +138,9 @@ def sharpe_ratio(
             raise ValueError(f"returns column {names[i]} needs at least three observations")
         s, h, grad = _moments(xi)
         nobs[i] = len(xi)
+        h = (h @ grad)[:, None]  # the influence of each period on the ratio, which has no unit
         used.append(nw_bandwidth(h) if lags == "auto" else llsw_lags(len(h)) if lags == "llsw" else lags)
-        sr[i], se[i] = s[0], np.sqrt(grad @ _long_run(h, used[i]) @ grad / xi.shape[0])
+        sr[i], se[i] = s[0], np.sqrt(_long_run(h, used[i])[0, 0] / xi.shape[0])
     cov = {"robust": np.diag(se**2)}
     chosen = "andrews" if lags == "andrews" else np.array(used, dtype=int)
     return SharpeResult(names, sr, cov, confidence_level, nobs, x.shape[0] - nobs, chosen)
@@ -166,7 +167,7 @@ def sharpe_test(
         raise ValueError("sharpe_test compares two single return series")
     sr, h, grad = _moments(np.hstack([a, b]))
     grad = grad * np.array([1.0, -1.0, 1.0, -1.0])  # gradient of SR_1 - SR_2
-    se = np.sqrt(max(float(grad @ _long_run(h, lags) @ grad), 0.0) / a.shape[0])
+    se = np.sqrt(max(float(_long_run((h @ grad)[:, None], lags)[0, 0]), 0.0) / a.shape[0])
     if se <= 1e-8 / np.sqrt(a.shape[0]):
         raise ValueError(
             "returns1 and returns2 are proportional, so their Sharpe ratios are equal by construction"
