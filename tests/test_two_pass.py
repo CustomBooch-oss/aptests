@@ -152,8 +152,8 @@ SANDWICH = json.loads((Path(__file__).parent / "data" / "sandwich_reference.json
 
 
 @pytest.mark.parametrize("case", [k for k in SANDWICH if k != "_provenance"])
-def test_andrews_long_run_covariance_matches_r_sandwich(case: str) -> None:
-    name, kind = case.split("/")
+def test_long_run_covariances_with_automatic_lags_match_r_sandwich(case: str) -> None:
+    name, kind, kernel = case.split("/")
     x = np.loadtxt(Path(__file__).parent / "data" / f"{name}_r2.csv", delimiter=",", ndmin=2)
     if kind != "raw":
         x = signal.lfilter([1], [1, -0.6], x, axis=0)
@@ -161,7 +161,10 @@ def test_andrews_long_run_covariance_matches_r_sandwich(case: str) -> None:
         x = x[:, :1]
     expected = np.reshape(SANDWICH[case], (x.shape[1],) * 2)
     np.testing.assert_allclose(
-        _long_run(x - x.mean(axis=0), "andrews"), expected, rtol=0, atol=1e-11 * np.abs(expected).max()
+        _long_run(x - x.mean(axis=0), "andrews" if kernel == "Andrews" else "auto"),
+        expected,
+        rtol=0,
+        atol=1e-11 * np.abs(expected).max(),
     )
 
 

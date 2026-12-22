@@ -178,16 +178,23 @@ class TwoPassResult(Estimates):
         return fixed_b_test(result, self.lags, self.nobs) if fixed_b else result
 
 
+def _sizes(h: Array) -> Array:
+    """The root mean square of each column of ``h``, or 1 for a column of zeros or rounding error."""
+    size: Array = np.sqrt((h * h).mean(axis=0))
+    return np.where(size > 1e-12 * size.max(initial=0.0), size, 1.0)
+
+
 def nw_bandwidth(h: Array) -> int:
     r"""Newey and West (1994) automatic lag for the Bartlett kernel, from the mean-zero rows of ``h``.
 
-    With \(\hat\sigma_j\) the autocovariances of \(w'h_t\) (\(w = \mathbf 1\)) up to
+    With \(\hat\sigma_j\) the autocovariances of the sum of the columns, each divided by its root mean
+    square so that their units do not matter, up to
     \(n = \lfloor 4 (T/100)^{2/9} \rfloor\), \(s_0 = \hat\sigma_0 + 2\sum_j \hat\sigma_j\),
     \(s_1 = 2\sum_j j\hat\sigma_j\) and the lag is \(\lfloor 1.1447\,|s_1/s_0|^{2/3}\,T^{1/3}\rfloor\),
     the bandwidth R's ``sandwich::bwNeweyWest`` computes without prewhitening.
     """
     t = h.shape[0]
-    x = h.sum(axis=1)
+    x = (h / _sizes(h)).sum(axis=1)
     n = int(4 * (t / 100) ** (2 / 9))
     sig = np.array([x[: t - j] @ x[j:] / t for j in range(n + 1)])
     s0 = sig[0] + 2 * sig[1:].sum()
@@ -210,8 +217,9 @@ def _andrews(h: Array) -> Array:
     automatic bandwidth of Andrews (1991) is applied to its residuals, and the VAR is put back.
 
     The bandwidth is \(1.3221\,(\hat\alpha_2 n)^{1/5}\) with \(\hat\alpha_2\) from an AR(1) for each
-    column, all with weight 1. The result is that of R's ``sandwich::lrvar(x, type = "Andrews",
-    adjust = FALSE)``, which also leaves the VAR unrestricted.
+    column, all with weight 1 after dividing each by its root mean square, so that their units do not
+    matter. The result is that of R's ``sandwich::lrvar(x, type = "Andrews", adjust = FALSE)`` for
+    columns so divided, which also leaves the VAR unrestricted.
     """
     if not np.isfinite(h).all():  # an undefined R-squared
         return np.full((h.shape[1],) * 2, np.nan)
@@ -221,6 +229,8 @@ def _andrews(h: Array) -> Array:
             f"lags='andrews' fits a VAR(1) to the {p} moments of this test and needs more than {2 * p + 1} "
             f"periods; got T={t}. Use fewer test assets, or lags='auto' or a number"
         )
+    size = _sizes(h)
+    h = h / size
     # Moments can be combinations of others (the pricing errors of sdf_gmm): what rounding leaves of these
     # directions, more on some machines than on others, is not fitted.
     var = np.linalg.lstsq(h[:-1], h[1:], rcond=1e-10)[0].T
@@ -244,7 +254,7 @@ def _andrews(h: Array) -> Array:
         weights[1:] = 3 / z**2 * (np.sin(z) / z - np.cos(z))
     s = u.T @ linalg.matmul_toeplitz(weights, u)
     d = np.linalg.inv(np.eye(p) - var)
-    out: Array = d @ (s + s.T) @ d.T / (2 * t)
+    out: Array = d @ (s + s.T) @ d.T / (2 * t) * np.outer(size, size)
     return out
 
 
@@ -265,19 +275,6 @@ def _long_run(h: Array, lags: Lags) -> Array:
         g = h[lag:].T @ h[:-lag] / t
         s += (1.0 - lag / (lags + 1.0)) * (g + g.T)
     return s
-
-
-def _same_size(h: Array) -> Array:
-    """The size of each column of ``h`` (1 for a column of zeros)."""
-    size: Array = np.sqrt((h * h).mean(axis=0))
-    return np.where(size > 0, size, 1.0)
-
-
-def _unit_free(h: Array, lags: Lags) -> Array:
-    """``_long_run`` with the automatic lags chosen on columns of the same size: for moments in different
-    units, where the choice would depend on whether returns are in percent. The same for a given lag."""
-    size = _same_size(h)
-    return _long_run(h / size, lags) * np.outer(size, size)
 
 
 def _flat(e0: Array, r: Array) -> bool:

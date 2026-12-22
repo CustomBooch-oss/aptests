@@ -65,8 +65,8 @@ def _betas(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array, Array, 
     b = (rc.T @ fc / t) @ v_f_inv
     e = rc - fc @ b.T
     a = fc @ v_f_inv  # T x K
-    if lags == "auto":  # the rows kron(a_t, e_t) sum to (sum a_t)(sum e_t)
-        lags = nw_bandwidth((a.sum(axis=1) * e.sum(axis=1))[:, None])
+    if lags == "auto":
+        lags = nw_bandwidth((a[:, :, None] * e[:, None, :]).reshape(t, -1))
     elif lags == "llsw":
         lags = llsw_lags(t)
     return b, e, v_f, a, lags

@@ -34,7 +34,7 @@ from ._common import (
     takes_gross,
     with_sample,
 )
-from .two_pass import _long_run, _same_size, _unit_free, nw_bandwidth
+from .two_pass import _long_run, nw_bandwidth
 
 __all__ = [
     "FactorSelectionResult",
@@ -300,8 +300,8 @@ def hj_distance(
     back[0, 1:] = -centre
     lam, psi_rob, psi_mis = back @ lam, psi_rob @ back.T, psi_mis @ back.T
     cov = {
-        "robust": _unit_free(psi_rob - psi_rob.mean(axis=0), lags) / t,
-        "misspecification_robust": _unit_free(psi_mis - psi_mis.mean(axis=0), lags) / t,
+        "robust": _long_run(psi_rob - psi_rob.mean(axis=0), lags) / t,
+        "misspecification_robust": _long_run(psi_mis - psi_mis.mean(axis=0), lags) / t,
     }
     test = TestResult("Jagannathan-Wang HJ", stat, pval, dist, df, "HJ distance = 0")
     return HJResult(
@@ -534,11 +534,10 @@ def sdf_gmm(
     extra = fc @ h_inv[int(intercept) :] - (rc @ w @ x @ h_inv if weighting == "gls" else 0.0)
     psi_mis = psi + extra * u[:, None]
     if lags == "auto":  # one lag for both covariances and the J test
-        h = psi_mis - psi_mis.mean(axis=0)
-        lags = nw_bandwidth(h / _same_size(h))  # the constant and the b have different units
+        lags = nw_bandwidth(psi_mis - psi_mis.mean(axis=0))
     cov = {
-        "robust": _unit_free(psi - psi.mean(axis=0), lags) / t,
-        "misspecification_robust": _unit_free(psi_mis - psi_mis.mean(axis=0), lags) / t,
+        "robust": _long_run(psi - psi.mean(axis=0), lags) / t,
+        "misspecification_robust": _long_run(psi_mis - psi_mis.mean(axis=0), lags) / t,
     }
     phi = core - psi @ x.T  # influence functions of the pricing errors
     omega = _long_run(phi - phi.mean(axis=0), lags)

@@ -162,7 +162,7 @@ The design, null and alternative of the alpha tests above, 10,000 samples, rejec
 
 ## Autocorrelation and unbalanced panels
 
-- **Lags.** `lags="auto"` equals R's `sandwich::lrvar(x, type = "Newey-West", prewhite = FALSE, adjust = FALSE)` to `1e-12`, and `lags="andrews"` equals `lrvar(x, type = "Andrews", adjust = FALSE)` (sandwich 3.1.3) to `1e-11` in 15 cases: five panels of 1 to 25 series, as they are, with autocorrelation 0.6 added, and one series at a time (`scripts/sandwich_reference.R`).
+- **Lags.** `lags="auto"` equals R's `sandwich::lrvar(x, type = "Newey-West", prewhite = FALSE, adjust = FALSE)` and `lags="andrews"` equals `lrvar(x, type = "Andrews", adjust = FALSE)` (sandwich 3.1.3) to `1e-11`, with each column of `x` first divided by its root mean square so that units do not matter, in 15 cases each: five panels of 1 to 25 series, as they are, with autocorrelation 0.6 added, and one series at a time (`scripts/sandwich_reference.R`).
 - **Unbalanced Fama-MacBeth.** With missing returns, the premia and the covariance of `fama_macbeth(unbalanced=True)` equal those of linearmodels' `FamaMacBeth` given the same betas to `1e-9`, with and without an intercept and with 0 and 3 Newey-West lags, and the same periods are left out. Each beta equals the regression on the asset's own periods. Without missing returns the results equal the ordinary ones.
 - **Leave-out.** Every regression in `leave_out` equals `fama_macbeth` on the data without those assets.
 

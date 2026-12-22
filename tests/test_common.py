@@ -428,3 +428,13 @@ def test_automatic_lags_are_the_same_for_returns_in_percent(lags) -> None:
         return [*ratio.std_errors(), *gmm.tstats(), gmm.test.pvalue, test.pvalue, spanning.statistic]
 
     np.testing.assert_allclose(results(100.0), results(1.0), rtol=1e-8)
+    one = f * np.array([1.0, 100.0])  # one factor in percent
+    for name in ("fama_macbeth", "sdf_gmm"):
+        a, b = (getattr(apt, name)(r, x, lags=lags).tstats() for x in (f, one))
+        np.testing.assert_allclose(a, b, rtol=1e-8)
+    for name in ("beta_test", "traded_premia_test"):
+        a, b = (
+            getattr(apt, name)(r, x, lags=lags, **({"robust": True} if name == "beta_test" else {}))
+            for x in (f, one)
+        )
+        np.testing.assert_allclose([x.pvalue for x in a], [x.pvalue for x in b], rtol=1e-6)

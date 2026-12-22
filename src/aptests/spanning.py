@@ -40,7 +40,7 @@ from ._common import (
     residual_cov,
     with_sample,
 )
-from .two_pass import _long_run, _unit_free
+from .two_pass import _long_run
 
 __all__ = [
     "AlphaResult",
@@ -406,7 +406,7 @@ def huberman_kandel(
         vals = (a_mat @ theta + np.array([[0.0], [1.0]])).T.ravel()  # alpha_i, 1 - sum_j B_ij per asset
         # influence of each asset's two restrictions: eps_it x_t' Sxx^-1 A'
         h = (eps[:, :, None] * (x @ sxx_inv @ a_mat.T)[:, None, :]).reshape(t, 2 * n)
-        w = float(t * vals @ np.linalg.solve(_unit_free(h, lags), vals))
+        w = float(t * vals @ np.linalg.solve(_long_run(h, lags), vals))
         return TestResult(
             "Robust Huberman-Kandel",
             w,

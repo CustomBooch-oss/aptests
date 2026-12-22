@@ -45,15 +45,18 @@ def bartlett(h: np.ndarray, lags: int) -> np.ndarray:
 
 def newey_west_1994(h: np.ndarray) -> int:
     t = len(h)
-    u = h.sum(axis=1)
+    u = (h / np.sqrt(np.mean(h**2, axis=0))).sum(axis=1)
     cov = np.array([u[j:] @ u[: t - j] / t for j in range(int(4 * (t / 100) ** (2 / 9)) + 1)])
     s0, s1 = cov[0] + 2 * cov[1:].sum(), 2 * np.arange(len(cov)) @ cov
     return int(1.1447 * ((s1 / s0) ** 2) ** (1 / 3) * t ** (1 / 3))
 
 
 def andrews(h: np.ndarray) -> np.ndarray:
-    """Andrews and Monahan (1992): a VAR(1), the quadratic-spectral kernel on its residuals, recoloured."""
+    """Andrews and Monahan (1992): a VAR(1), the quadratic-spectral kernel on its residuals, recoloured; each
+    column first divided by its root mean square."""
     t, p = h.shape
+    size = np.sqrt(np.mean(h**2, axis=0))
+    h = h / size
     a = np.linalg.lstsq(h[:-1], h[1:], rcond=None)[0].T
     e = h[1:] - h[:-1] @ a.T
     top = bottom = 0.0
@@ -70,7 +73,7 @@ def andrews(h: np.ndarray) -> np.ndarray:
         g = e[j:].T @ e[:-j] / t
         s = s + 3 / z**2 * (np.sin(z) / z - np.cos(z)) * (g + g.T)
     inverse = np.linalg.inv(np.eye(p) - a)
-    return inverse @ s @ inverse.T
+    return np.diag(size) @ inverse @ s @ inverse.T @ np.diag(size)
 
 
 def long_run(h: np.ndarray, lags: int | str) -> np.ndarray:
