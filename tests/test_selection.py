@@ -7,7 +7,8 @@ import pandas as pd
 import pytest
 
 import aptests as apt
-from aptests.selection import _intercepts, _null_shift
+from aptests import _bootstrap
+from aptests.selection import _GRID, _intercepts, _null_shift
 
 T, N = 240, 20
 
@@ -208,6 +209,7 @@ def test_with_large_penalties_no_control_is_kept_and_the_standard_error_is_theor
     assert res.params[0] == pytest.approx(lam[1], rel=1e-10)
     z = g - g.mean(axis=0)  # nothing projected out of g
     u = (1.0 - z[:, 0] * lam[1]) * z[:, 0] / (z[:, 0] @ z[:, 0] / len(z))
+    u = u - u.mean()  # its mean is -lambda, which the proof of Theorem 1 takes out
     s = u @ u / len(u) + sum((1 - k / 3) * 2 * u[k:] @ u[:-k] / len(u) for k in (1, 2))
     assert res.std_errors()[0] == pytest.approx(np.sqrt(s / len(u)), rel=1e-10)
 
@@ -324,3 +326,154 @@ def test_numpy_numbers_are_accepted_as_penalties() -> None:
     assert apt.feng_giglio_xiu(r, g, h, penalty=(np.float32(1.0),) * 3) == apt.feng_giglio_xiu(
         r, g, h, penalty=(1.0, 1.0, 1.0)
     )
+
+
+def test_harvey_liu_equals_an_asset_by_asset_computation_with_gaps_blocks_and_market_values() -> None:
+    rng = np.random.default_rng(5)
+    t, n = 120, 8
+    f = np.column_stack([0.01 + 0.04 * rng.standard_normal(t), 0.03 * rng.standard_normal((t, 2))])
+    r = f[:, :1] * rng.uniform(0.5, 1.5, n) + 0.03 * rng.standard_normal((t, n))
+    r[:40, 0] = np.nan
+    r[rng.random((t, n)) < 0.1] = np.nan
+    values = np.exp(rng.standard_normal((t, n)))
+    here = np.isfinite(r)
+    shares = np.where(here, values, 0.0)
+    shares /= shares.sum(axis=1, keepdims=True)
+
+    def statistic(rows: np.ndarray, model: list[int], j: int, null: bool) -> float:
+        a, plus, w = [], [], []
+        for i in range(n):
+            q = rows[here[rows, i]]
+            if len(set(q)) < len(model) + 6:
+                continue
+            x, c, own = np.column_stack([np.ones(len(q)), f[q][:, model]]), f[q, j], here[:, i]
+            if null:
+                z = np.column_stack([np.ones(own.sum()), f[own][:, model]])
+                c = c - np.linalg.lstsq(z, f[own, j], rcond=None)[0][0]
+            b = np.linalg.lstsq(x, r[q, i], rcond=None)[0]
+            e = r[q, i] - x @ b
+            se = np.sqrt(e @ e / (len(q) - x.shape[1]) * np.linalg.inv(x.T @ x)[0, 0])
+            a.append(abs(b[0]) / se)
+            plus.append(abs(np.linalg.lstsq(np.column_stack([x, c]), r[q, i], rcond=None)[0][0]) / se)
+            w.append(shares[rows, i].sum())
+        return float(np.dot(w, np.subtract(plus, a)) / np.dot(w, a))
+
+    res = apt.harvey_liu(r, f, unbalanced=True, market_values=values, lags=2, bootstrap=99, rng=3)
+    draws = _bootstrap.block_indices(t, 99, 2, np.random.default_rng(3), 8)
+    model, left = [], [0, 1, 2]
+    for step, given in enumerate(res.steps):
+        real = np.array([statistic(np.arange(t), model, j, False) for j in left])
+        np.testing.assert_allclose(real, list(given.values()), rtol=1e-9)
+        boot = np.array([min(statistic(q, model, j, True) for j in left) for q in draws])
+        assert res.pvalues[step] == pytest.approx((1 + np.sum(boot <= real.min())) / 100)  # over all left
+        model.append(left.pop(int(real.argmin())))
+    assert res.selected == ["factor_0"]
+
+
+def test_harvey_liu_ignores_or_refuses_assets_that_cannot_enter_the_statistic() -> None:
+    rng = np.random.default_rng(0)
+    f = np.column_stack([0.01 + 0.03 * rng.standard_normal(120), 0.03 * rng.standard_normal(120)])
+    r = f[:, :1] * rng.uniform(0.5, 1.5, 10) + 0.02 * rng.standard_normal((120, 10))
+    with pytest.raises(ValueError, match="column 10 is constant"):
+        apt.harvey_liu(np.column_stack([r, np.full(120, 0.0025)]), f, bootstrap=99)
+    short = np.where(np.arange(120) < 40, 0.003, np.nan)  # constant over its own periods
+    alone = apt.harvey_liu(r, f, unbalanced=True, bootstrap=99, rng=0)
+    beside = apt.harvey_liu(np.column_stack([r, short]), f, unbalanced=True, bootstrap=99, rng=0)
+    assert beside.selected == alone.selected == ["factor_0"]
+    assert beside.steps[0] == pytest.approx(alone.steps[0], rel=1e-9)
+    spanned = apt.harvey_liu(np.column_stack([r, f[:, 0] + 0.001]), f, baseline=[0], bootstrap=99, rng=0)
+    np.testing.assert_allclose(
+        list(spanned.steps[0].values()),
+        list(apt.harvey_liu(r, f, baseline=[0], bootstrap=99, rng=0).steps[0].values()),
+        rtol=1e-9,
+    )
+    late = f.copy()
+    late[:40, 1] = 0.0071
+    gaps = r.copy()
+    gaps[40:, 0] = np.nan
+    with pytest.raises(ValueError, match="'factor_1' is constant over the periods of test_assets column 0"):
+        apt.harvey_liu(gaps, late, unbalanced=True, bootstrap=99)
+
+
+def test_harvey_liu_takes_one_baseline_name_and_refuses_market_values_in_another_order() -> None:
+    rng = np.random.default_rng(1)
+    f = pd.DataFrame(0.005 + 0.03 * rng.standard_normal((120, 2)), columns=["mkt", "smb"])
+    r = pd.DataFrame(f.to_numpy()[:, :1] + 0.02 * rng.standard_normal((120, 5)), columns=list("abcde"))
+    one = apt.harvey_liu(r, f, baseline="mkt", bootstrap=99, rng=0)
+    assert one == apt.harvey_liu(r, f, baseline=["mkt"], bootstrap=99, rng=0) and one.baseline == ["mkt"]
+    values = r.abs() + 1.0
+    apt.harvey_liu(r, f, market_values=values, bootstrap=99, rng=0)
+    with pytest.raises(ValueError, match="market_values has the columns of test_assets in another order"):
+        apt.harvey_liu(r, f, market_values=values[list("edcba")], bootstrap=99)
+
+
+def test_a_p_value_equal_to_the_level_selects() -> None:
+    rng = np.random.default_rng(210)
+    f = 0.03 * rng.standard_normal((100, 1))
+    r = 0.004 + f @ rng.uniform(0.5, 1.5, (1, 6)) + 0.03 * rng.standard_normal((100, 6))
+    for level, threshold in ((0.9, 0.1), (0.8, 0.2)):
+        assert apt.harvey_liu(r, f, confidence_level=level, bootstrap=99, rng=0).threshold == threshold
+
+
+def test_the_cross_validated_penalties_equal_a_by_hand_loop_over_the_folds() -> None:
+    rng = np.random.default_rng(0)
+    t, n = 150, 40
+    h = 0.03 * rng.standard_normal((t, 6))
+    g = 0.5 * h[:, :1] + 0.02 * rng.standard_normal((t, 1))
+    b = rng.standard_normal((n, 7))
+    r = 0.004 + b[:, :3] @ [0.006, 0.012, 0.009] + np.column_stack([g, h]) @ b.T
+    r += 0.02 * rng.standard_normal((t, n))
+    res = apt.feng_giglio_xiu(r, g, h, folds=5, repeats=2, rng=4)
+    every, gen = np.arange(t), np.random.default_rng(4)
+    w = 1 / np.linalg.norm(_cov(r, h) / h.var(axis=0), axis=0)  # the paper's: the inverse norm of the betas
+    w /= w.mean()
+    designs = [
+        (lambda q: (_cov(r[q], h[q]), r[q].mean(axis=0)), w),
+        (lambda q: (_cov(r[q], h[q]), _cov(r[q], g[q])[:, 0]), w),
+        (lambda q: (h[q], g[q, 0]), np.ones(6)),
+    ]
+    chosen, penalties = [], []
+    for design, weights in designs:
+        x, y = design(every)
+        z = (x - x.mean(axis=0)) / x.std(axis=0)
+        grid = np.abs(z.T @ (y - y.mean()) / len(y) / weights).max() * _GRID
+        best = []
+        for _ in range(2):
+            err = np.zeros(len(grid))
+            for test in np.array_split(gen.permutation(t), 5):
+                xa, ya = design(np.setdiff1d(every, test))  # fitted without the held-out periods
+                xb, yb = design(test)
+                fit = _descend((xa - xa.mean(axis=0)) / xa.std(axis=0), ya - ya.mean(), weights, grid)
+                held = (xb - xa.mean(axis=0)) / xa.std(axis=0)
+                err += ((ya.mean() + fit @ held.T - yb) ** 2).mean(axis=1)
+            best.append(grid[err.argmin()])
+        penalties.append(np.exp(np.mean(np.log(best))))
+        at = _descend(z, y - y.mean(), weights, np.array([penalties[-1]]))[0]
+        chosen.append([f"control_{j}" for j in np.flatnonzero(at)])
+    np.testing.assert_allclose(res.penalties, penalties, rtol=1e-9)
+    assert [res.selected_first, res.selected_second] == chosen[:2]
+    assert res.selected == sorted(set(chosen[0]) | set(chosen[1]))
+
+
+def _descend(x: np.ndarray, y: np.ndarray, weights: np.ndarray, grid: np.ndarray) -> np.ndarray:
+    """LASSO coefficients at each penalty, by coordinate descent."""
+    n, p = x.shape
+    b, out = np.zeros(p), []
+    for alpha in grid:
+        for _ in range(5000):
+            old = b.copy()
+            for j in range(p):
+                c = x[:, j] @ (y - x @ b) / n + b[j]
+                b[j] = np.sign(c) * max(abs(c) - alpha * weights[j], 0.0)
+            if np.abs(b - old).max() <= 1e-13 * max(np.abs(b).max(), 1e-300):
+                break
+        out.append(b.copy())
+    return np.array(out)
+
+
+def test_a_tested_factor_that_is_also_a_control_is_named() -> None:
+    r, _, h = _zoo(0)
+    with pytest.raises(
+        ValueError, match="'factor_0' is also among the controls \\(collinear with 'control_2'"
+    ):
+        apt.feng_giglio_xiu(r, 2 * h[:, 2:3], h, penalty=(1.0, 1.0, 1.0))

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Any, ClassVar, Literal
+from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -412,6 +412,7 @@ def hj_factor_selection(
     """
     check_level(confidence_level)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    check_order(prices, "prices", column_names(test_assets, r.shape[1], "asset"), "test_assets")
     names = column_names(factors, f.shape[1], "factor")
     if len(set(names)) < len(names):
         raise ValueError(f"the factors need distinct names to be told apart; got {', '.join(names)}")
@@ -540,7 +541,7 @@ _KAPPAS = np.logspace(-3, 1, 100)  # root expected maximum squared Sharpe ratios
 class KozakNagelSantoshResult(Estimates):
     r"""The shrinkage SDF of ``kozak_nagel_santosh``.
 
-    ``coefficients`` are the SDF coefficients \(b\) of the portfolios (of their principal components,
+    ``params`` are the SDF coefficients \(b\) of the portfolios (of their principal components,
     named ``PC1``, ``PC2``, ... in order of variance, with ``pcs=True``), so that the SDF is
     \(M_t = 1 - b'(F_t - \bar F)\); ``sdf`` holds it, one value per period. ``kappa`` is the root
     expected maximum squared Sharpe ratio per period of the prior, the L2 penalty
@@ -554,7 +555,7 @@ class KozakNagelSantoshResult(Estimates):
     """
 
     names: list[str]
-    coefficients: Array
+    params: Array
     cov: dict[str, Array]
     sdf: Array
     kappa: float
@@ -565,10 +566,9 @@ class KozakNagelSantoshResult(Estimates):
     rsquared: float
     nobs: int | None = None
     n_dropped: int = 0
-    _label: ClassVar[str] = "coefficients"
 
     def _estimates(self) -> Array:
-        return self.coefficients
+        return self.params
 
     def _kind(self, kind: str | None) -> str:
         if not self.cov:
@@ -592,7 +592,7 @@ class KozakNagelSantoshResult(Estimates):
         width = max(8, *map(len, self.names))
         se = self.std_errors() if self.cov else None
         lines.append(f"{'name':<{width}}  coefficient" + "  std. error" * (se is not None))
-        for i, (name, b) in enumerate(zip(self.names, self.coefficients, strict=True)):
+        for i, (name, b) in enumerate(zip(self.names, self.params, strict=True)):
             if b != 0:
                 lines.append(f"{name:<{width}}  {b:11.4f}" + (f"  {se[i]:10.4f}" if se is not None else ""))
         return "\n".join(lines)
@@ -696,7 +696,7 @@ def kozak_nagel_santosh(
             f"folds of {t} periods the shortest has {t - max(map(len, blocks))}, for {h} portfolios"
         )
     if pcs:
-        _, q = np.linalg.eigh(np.cov(x, rowvar=False))
+        _, q = np.linalg.eigh(np.atleast_2d(np.cov(x, rowvar=False)))
         x = x @ q[:, ::-1]
         names = [f"PC{j + 1}" for j in range(h)]
 

@@ -49,6 +49,11 @@ def result_row(res: TestResult) -> tuple[str, ...]:
     return (res.name, f"{res.statistic:.2f}{stars(res.pvalue):<2}", dist, pvalue(res.pvalue))
 
 
+def why_missing(reason: str) -> str:
+    """The end of the sentence about a test the report has no result for."""
+    return f"was {reason}." if reason.startswith("not chosen") else f"could not be computed: {reason}."
+
+
 def results_table(title: str, results: list[tuple[str, TestResult | str]]) -> Table:
     """A table of tests. A test given as a string (why it did not run) is listed with a dash and the
     reason goes into the notes; the null hypotheses are stated in the notes, as in a paper."""
@@ -58,7 +63,7 @@ def results_table(title: str, results: list[tuple[str, TestResult | str]]) -> Ta
     for name, res in results:
         if isinstance(res, str):
             rows.append((name, "-", "-", "-"))
-            notes.append(f"{name} could not be computed: {res}.")
+            notes.append(f"{name} {why_missing(res)}")
         else:
             rows.append(result_row(res))
             test = res.name.split(",")[0]  # "Beta test, mkt" -> "Beta test"

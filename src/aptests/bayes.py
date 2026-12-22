@@ -185,7 +185,7 @@ class BryzgalovaHuangJulliardResult(Result):
     nobs: int | None = None
     n_dropped: int = 0
 
-    def conf_int(self, confidence_level: float = 0.95) -> Array:
+    def conf_int(self, *, confidence_level: float = 0.95) -> Array:
         """Equal-tailed posterior intervals of the prices of risk, one row ``[lower, upper]`` per factor."""
         check_level(confidence_level)
         tail = (1 - confidence_level) / 2

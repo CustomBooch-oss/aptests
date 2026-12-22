@@ -32,8 +32,9 @@ def _functions(advice: apt.AdviceResult) -> list[str]:
 def test_clean_data_get_the_exact_grs_and_no_newey_west_lags() -> None:
     advice = apt.advise(*_panel())
     assert _functions(advice) == ["alphas", "grs", "beta_test", "fama_macbeth", "traded_premia_test"]
-    assert advice.chosen_lags == 0 and all(rec.options == {} for rec in advice.recommendations)
-    assert apt.advise(*_panel(), traded=False).recommendations[-1].function == "fama_macbeth"
+    options = {rec.function: rec.options for rec in advice.recommendations}
+    assert options.pop("beta_test") == {"robust": True, "bootstrap": 199, "rng": 0}
+    assert advice.chosen_lags == 0 and all(given == {} for given in options.values())
 
 
 def test_autocorrelated_residuals_get_newey_west_and_fixed_b_with_the_llsw_bandwidth() -> None:
@@ -41,6 +42,7 @@ def test_autocorrelated_residuals_get_newey_west_and_fixed_b_with_the_llsw_bandw
     options = {rec.function: rec.options for rec in advice.recommendations}
     assert advice.chosen_lags == "auto" and "residual autocorrelation: significant" in advice.summary()
     assert options["alphas"] == {"lags": "llsw"}
+    assert advice.run()["alphas"].pvalues("robust", fixed_b=True).shape == (12,)
     assert options["grs"] == {"robust": True, "lags": "llsw", "fixed_b": True}
     assert options["beta_test"] == {"robust": True, "lags": "auto", "bootstrap": 199, "rng": 0}
     assert options["fama_macbeth"] == {"lags": "auto"}
@@ -54,7 +56,7 @@ def test_a_useless_factor_brings_the_rank_test_and_a_missing_one_the_omitted_fac
     missing = apt.advise(*_panel(n=20, missing=True))
     assert {"omitted_factor_check", "giglio_xiu"} <= set(_functions(missing))
     few = apt.advise(*_panel(missing=True))  # both need 20 test assets
-    assert "giglio_xiu" not in _functions(few) and any("need N >= 20" in x for x in few.findings)
+    assert "giglio_xiu" not in _functions(few) and any("needs N >= 20" in x for x in few.findings)
 
 
 def test_more_assets_than_periods_get_pesaran_yamagata_and_fan_liao_yao_with_enough_periods() -> None:
@@ -95,6 +97,14 @@ def test_evaluate_with_choose_runs_the_advised_tests_and_says_why() -> None:
     assert "Recommended tests:" in text and "giglio_xiu:" in text
     with pytest.raises(ValueError, match="choose=True picks"):
         apt.evaluate(r, f, choose=True, lags=2)
+    with pytest.raises(ValueError, match="leave out lags, bootstrap, rng"):
+        apt.evaluate(r, f, choose=True, rng=1)
+    with pytest.raises(ValueError, match="test_assets look like returns in percent"):
+        apt.evaluate(100 * r, 100 * f, choose=True)
+    assert "assume errors i.i.d." not in text and "bootstrap=999" not in text  # robust and bootstrap tests
+    assert "Shanken CSRT was not chosen by advise." in " ".join(text.split())
+    clean = " ".join(apt.evaluate(*_panel(), choose=True).summary().split())
+    assert "Tests that assume errors i.i.d. over time: GRS." in clean
 
 
 def test_weak_factors_are_named_as_the_caller_named_them() -> None:
@@ -120,6 +130,7 @@ def test_one_test_asset_gets_advice_without_the_cross_sectional_dependence_check
     assert "not checked, it needs 2 test assets" in advice.summary() and "alphas" in _functions(advice)
     assert "fama_macbeth" not in _functions(advice)
     assert "need more test assets than factors" in advice.summary()
+    assert "rank_test" not in _functions(apt.advise(r[:, :1], _panel(useless=True)[1][:, 2:]))
     assert all(not isinstance(result, str) for result in advice.run().values())
 
 
@@ -130,3 +141,45 @@ def test_a_constant_test_asset_and_a_flag_given_as_text_are_refused() -> None:
         apt.advise(r, f)
     with pytest.raises(TypeError, match="traded must be True or False"):
         apt.advise(*_panel(), traded="no")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(("rho", "pricing"), [(0.0, "csrt"), (0.5, "rsquared_value_test")])
+def test_factors_that_are_not_traded_get_no_test_of_their_alphas(rho: float, pricing: str) -> None:
+    advice = apt.advise(*_panel(n=20, rho=rho, missing=True), traded=False)
+    assert _functions(advice) == [pricing, "giglio_xiu", "beta_test", "fama_macbeth"]
+    assert all(not isinstance(result, str) for result in advice.run().values())
+
+
+def test_with_autocorrelation_the_tests_that_need_independent_errors_are_left_out() -> None:
+    wide = apt.advise(*_panel(t=300, n=320, rho=0.5))
+    assert not {"pesaran_yamagata", "fan_liao_yao", "grs"} & set(_functions(wide))
+    assert "adjust_pvalues" in wide.summary()
+    r, f = _panel(n=20, rho=0.95, useless=True)
+    weak = apt.advise(r, f[:, 2:])
+    options = {rec.function: rec.options for rec in weak.recommendations}
+    assert options["rank_test"] == {"lags": "auto", "bootstrap": 199, "rng": 0}
+    assert "premia_interval" not in options and "premia_interval" in weak.summary()
+    assert "(too small, as the residuals are autocorrelated)" in weak.summary()
+
+
+@pytest.mark.parametrize(("t", "n"), [(6, 30), (15, 20), (40, 20), (240, 2), (240, 1)])
+@pytest.mark.parametrize("traded", [True, False])
+def test_every_recommended_test_runs_on_small_panels(t: int, n: int, traded: bool) -> None:
+    r, f = _panel(t=t, n=n, missing=True, useless=True)
+    for factors in (f[:, :1], f[:, 2:]):
+        results = apt.advise(r, factors, traded=traded).run()
+        assert {name: v for name, v in results.items() if isinstance(v, str)} == {}
+
+
+def test_volatility_that_moves_in_common_does_not_hide_a_useless_factor() -> None:
+    found = 0
+    for seed in range(20):  # the F test found betas for the useless factor in about 37% of samples
+        rng = np.random.default_rng(seed)
+        h = rng.standard_normal(240)
+        for i in range(1, 240):
+            h[i] += 0.95 * h[i - 1]
+        vol = np.exp(0.39 * h * np.sqrt(1 - 0.95**2))[:, None]
+        f, g = 0.04 * vol * rng.standard_normal((240, 1)), 0.04 * vol * rng.standard_normal((240, 1))
+        r = f @ rng.uniform(0.5, 1.5, (1, 12)) + 0.02 * vol * rng.standard_normal((240, 12))
+        found += "factor_1" in apt.advise(r, np.hstack([f, g])).summary()
+    assert found >= 17

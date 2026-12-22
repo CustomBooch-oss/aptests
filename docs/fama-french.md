@@ -17,7 +17,7 @@ GRS, FF3 : F =  3.790  p = 2.57e-09  df = (25, 698)
 Pesaran-Yamagata, FF3: J = 7.683  p = 7.78e-15
 
 Fama-MacBeth risk premia, FF3 (monthly %); t-statistics by standard-error type
-         gamma            fama_macbeth                 shanken                  robust misspecification_robust
+   risk_premia            fama_macbeth                 shanken                  robust misspecification_robust
 const    1.231                    4.73                    4.64                    4.70                    4.38
 Mkt-RF  -0.641                   -2.07                   -2.05                   -2.04                   -1.92
 SMB      0.124                    1.08                    1.07                    1.08                    1.08

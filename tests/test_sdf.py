@@ -333,7 +333,7 @@ def test_kns_coefficients_minimise_the_penalised_hj_distance_and_pricing_errors(
     mu, s = x.mean(axis=0), np.cov(x, rowvar=False)
     g = np.trace(s) / (0.3**2 * len(x))
     assert res.gamma == pytest.approx(g, rel=1e-12)
-    b = res.coefficients
+    b = res.params
     for gradient in (  # of eqs. 26 and 27, which have the same minimum
         -2 * s @ (mu - s @ b) + 2 * g * s @ b,
         -2 * (mu - s @ b) + 2 * g * b,
@@ -342,7 +342,7 @@ def test_kns_coefficients_minimise_the_penalised_hj_distance_and_pricing_errors(
     np.testing.assert_allclose(
         res.cov["posterior"], np.linalg.inv(s + g * np.eye(len(mu))) / len(x), rtol=1e-10
     )
-    np.testing.assert_allclose(res.sdf, 1 - (x - mu) @ res.coefficients, rtol=1e-12)
+    np.testing.assert_allclose(res.sdf, 1 - (x - mu) @ res.params, rtol=1e-12)
     assert res.rsquared == pytest.approx(1 - np.sum((mu - s @ b) ** 2) / (mu @ mu), rel=1e-12)
     assert res.kappa_grid is None and res.cross_validated_rsquared is None
     assert res.std_errors() == pytest.approx(np.sqrt(np.diag(res.cov["posterior"])))
@@ -361,7 +361,7 @@ def test_kns_sparse_sdf_is_the_elastic_net_of_scikit_learn_with_that_many_factor
 
     x = _anomalies()
     res = apt.kozak_nagel_santosh(x, n_factors=4, pcs=pcs)
-    b, active = res.coefficients, res.coefficients != 0
+    b, active = res.params, res.params != 0
     assert active.sum() == 4
     if pcs:
         x = x @ np.linalg.eigh(np.cov(x, rowvar=False))[1][:, ::-1]
@@ -409,9 +409,7 @@ def test_kns_drops_incomplete_periods_with_dropna_and_names_the_portfolios() -> 
     holed.iloc[[5, 40], 3] = np.nan
     res = apt.kozak_nagel_santosh(holed, kappa=0.3, dropna=True)
     assert (res.nobs, res.n_dropped) == (598, 2) and res.names[0] == "anomaly 0"
-    np.testing.assert_allclose(
-        res.coefficients, apt.kozak_nagel_santosh(x.drop(index=[5, 40]), kappa=0.3).coefficients
-    )
+    np.testing.assert_allclose(res.params, apt.kozak_nagel_santosh(x.drop(index=[5, 40]), kappa=0.3).params)
     with pytest.raises(ValueError, match="dropna=True"):
         apt.kozak_nagel_santosh(holed)
 
@@ -438,3 +436,16 @@ def test_kns_refuses_folds_of_one_period() -> None:
     x = _anomalies(t=40, h=3)
     with pytest.raises(ValueError, match="at least 2 periods in each block"):
         apt.kozak_nagel_santosh(x, folds=40)
+
+
+def test_factor_selection_refuses_prices_in_another_order_and_shrinkage_runs_on_one_portfolio() -> None:
+    rng = np.random.default_rng(0)
+    f = pd.DataFrame(0.005 + 0.04 * rng.standard_normal((200, 2)), columns=["m", "s"])
+    g = 1 + f.to_numpy() @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((200, 6))
+    gross = pd.DataFrame(g, columns=list("ABCDEF"))
+    prices = pd.Series(np.linspace(0.9, 1.1, 6), index=list("ABCDEF"))
+    apt.hj_factor_selection(gross, f, prices=prices)
+    with pytest.raises(ValueError, match="prices is not in the order of the test_assets"):
+        apt.hj_factor_selection(gross, f, prices=prices[::-1])
+    one = apt.kozak_nagel_santosh(f[["m"]], kappa=0.3, pcs=True)
+    assert abs(one.params[0]) == pytest.approx(abs(apt.kozak_nagel_santosh(f[["m"]], kappa=0.3).params[0]))

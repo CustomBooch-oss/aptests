@@ -9,6 +9,7 @@ The papers whose methods aptests implements or follows. Each function's docstrin
 - Pesaran and Yamagata (2024), Testing for alpha in linear factor pricing models with a large number of securities, *Journal of Financial Econometrics*.
 - Fama and French (2015), A five-factor asset pricing model, *Journal of Financial Economics*.
 - Fama and MacBeth (1973), Risk, return, and equilibrium: empirical tests, *Journal of Political Economy*.
+- Shanken (1985), Multivariate tests of the zero-beta CAPM, *Journal of Financial Economics*.
 - Shanken (1992), On the estimation of beta-pricing models, *Review of Financial Studies*.
 - Giglio and Xiu (2021), Asset pricing with omitted factors, *Journal of Political Economy*.
 - Giglio, Xiu and Zhang (2025), Test assets and weak factors, *Journal of Finance*.
@@ -24,6 +25,9 @@ The papers whose methods aptests implements or follows. Each function's docstrin
 - Burnside (2011), The cross section of foreign currency risk premia and consumption growth risk: comment, *American Economic Review*.
 - Hansen and Jagannathan (1997), Assessing specification errors in stochastic discount factor models, *Journal of Finance*.
 - Jagannathan and Wang (1996), The conditional CAPM and the cross-section of expected returns, *Journal of Finance*.
+- Kan and Robotti (2009), Model comparison using the Hansen-Jagannathan distance, *Review of Financial Studies*.
+- Barillas, Kan, Robotti and Shanken (2020), Model comparison with Sharpe ratios, *Journal of Financial and Quantitative Analysis*.
+- Barillas and Shanken (2017), Which alpha?, *Review of Financial Studies*.
 - Barillas and Shanken (2018), Comparing asset pricing models, *Journal of Finance*.
 - Bryzgalova, Huang and Julliard (2023), Bayesian solutions for the factor zoo: we just ran two quadrillion models, *Journal of Finance*.
 - Chib, Zeng and Zhao (2020), On comparing asset pricing models, *Journal of Finance*.
@@ -48,6 +52,7 @@ The papers whose methods aptests implements or follows. Each function's docstrin
 - Feng, Giglio and Xiu (2020), Taming the factor zoo: a test of new factors, *Journal of Finance*.
 - Belloni, Chernozhukov and Hansen (2014), Inference on treatment effects after selection among high-dimensional controls, *Review of Economic Studies*.
 - Efron, Hastie, Johnstone and Tibshirani (2004), Least angle regression, *Annals of Statistics*.
+- Zou and Hastie (2005), Regularization and variable selection via the elastic net, *Journal of the Royal Statistical Society B*.
 - White (2000), A reality check for data snooping, *Econometrica*.
 - Harvey, Liu and Zhu (2016), ... and the cross-section of expected returns, *Review of Financial Studies*.
 - Imhof (1961), Computing the distribution of quadratic forms in normal variables, *Biometrika*.
@@ -56,6 +61,9 @@ The papers whose methods aptests implements or follows. Each function's docstrin
 - Anatolyev and Mikusheva (2022), Factor models with many assets: strong factors, weak factors, and the two-pass procedure, *Journal of Econometrics*.
 - Pesaran (2021), General diagnostic tests for cross-sectional dependence in panels, *Empirical Economics*.
 - Ferson and Foerster (1994), Finite sample properties of the generalized method of moments in tests of conditional asset pricing models, *Journal of Financial Economics*.
+- Andrews (1991), Heteroskedasticity and autocorrelation consistent covariance matrix estimation, *Econometrica*.
+- Andrews and Monahan (1992), An improved heteroskedasticity and autocorrelation consistent covariance matrix estimator, *Econometrica*.
+- Newey and West (1994), Automatic lag selection in covariance matrix estimation, *Review of Economic Studies*.
 - Kiefer and Vogelsang (2005), A new asymptotic theory for heteroskedasticity-autocorrelation robust tests, *Econometric Theory*.
 - Sun (2014), Let's fix it: fixed-b asymptotics versus small-b asymptotics in heteroskedasticity and autocorrelation robust inference, *Journal of Econometrics*.
 - Lazarus, Lewis, Stock and Watson (2018), HAR inference: recommendations for practice, *Journal of Business & Economic Statistics*.

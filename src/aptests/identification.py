@@ -642,7 +642,8 @@ class PremiaIntervalResult(Result):
 
     ``intervals`` has one row per interval, its lower and upper end, in increasing order. An end is
     infinite where the set is unbounded, and there is no row when the set is empty. ``name`` is the
-    factor and ``method`` the test that was inverted (see ``premia_test``).
+    factor and ``method`` the test that was inverted (see ``premia_test``). With ``lags="auto"`` the
+    test chooses its lags at each premium, and ``lags`` is the largest number it used.
     """
 
     name: str
@@ -715,14 +716,16 @@ def premia_interval(
     The set is the one of ``premia_confidence_set``, the premia that ``premia_test`` does not reject
     at ``1 - confidence_level``, with the same options. Its ends are found by root-finding over the
     whole real line, so it cannot be missed or cut off by the choice of a grid. The set covers the
-    true premium with the stated probability whether or not the factor is weak. It can be
+    true premium with the stated probability whether or not the factor is weak, in long samples: with
+    ``lags`` and many test assets it is far too narrow, often empty, unless T is many times N (its test
+    rejected the true premium in 80% of samples with 25 assets, T = 400 and AR(1) errors of 0.5). It can be
 
     - one interval, the usual case;
     - unbounded, when the factor's betas are too small to identify the premium: the whole line, or
       everything outside an interval;
     - empty, when no premium makes the model price the test assets;
     - more than one interval with ``"gls_lm"`` and ``"fm_lm"``, whose statistics are also zero
-      where the model fits worst.
+      where the model fits worst (rarely with ``lags="auto"``, as the lags jump).
 
     ``factor_means`` is as in ``premia_test``; its default suits a traded factor.
     """
@@ -745,6 +748,7 @@ def premia_interval(
     fc = (f - f.mean())[:, 0]
     betas = fc @ r / (fc @ fc)
     resid = (r - r.mean(axis=0) - np.outer(fc, betas)).std(axis=0)
+    resid = np.maximum(resid, 1e-8 * r.std(axis=0))  # zero when the factor is one of the test assets
     centre = float(betas / resid**2 @ r.mean(axis=0) / (betas / resid**2 @ betas))
     width = 1.0 / np.sqrt(t * (betas / resid) @ (betas / resid)) + sd / np.sqrt(t)
     angles = np.linspace(-np.pi / 2, np.pi / 2, 402)[1:-1]

@@ -70,6 +70,15 @@ def test_rsquared_is_nan_when_the_mean_returns_do_not_differ() -> None:
 
 def test_n_minus_one_components_would_fit_the_mean_returns_exactly_and_are_refused() -> None:
     r, g, _ = _omitted(np.random.default_rng(0), n=20, t=120)
-    with pytest.raises(ValueError, match="min\\(N - 2, T - 1\\) = 18"):
+    with pytest.raises(ValueError, match="between 1 and 18: at most N - 2"):
         apt.giglio_xiu(r, g, n_components=19)
     assert apt.giglio_xiu(r, g, n_components=18).risk_premia.shape == (2,)
+
+
+def test_giglio_xiu_uses_no_more_components_than_the_test_assets_have() -> None:
+    rng = np.random.default_rng(0)
+    v = 0.005 + 0.04 * rng.standard_normal((200, 3))
+    r = v @ rng.standard_normal((3, 30))  # exactly three components
+    assert apt.giglio_xiu(r, v[:, :1]).n_components <= 3
+    with pytest.raises(ValueError, match="between 1 and 3"):
+        apt.giglio_xiu(r, v[:, :1], n_components=4)

@@ -82,28 +82,33 @@ def advise(
 
     ``traded=True`` says the factors are excess returns. The diagnostics, and what follows from them:
 
-    - **T against N**: ``grs`` (exact with normal i.i.d. errors, 4.8% to 5.0% size on the validation
-      page) needs T > N + K; otherwise ``pesaran_yamagata``, which allows N above T. ``fan_liao_yao``
-      is added for many assets (N >= T) with T >= 300, where its size was checked.
     - **Autocorrelation**: the first-order autocorrelation of each asset's residuals and of each factor,
-      significant at 5% after a Bonferroni correction over all of them. If any is, the tests take
-      ``lags="auto"`` and the alpha t-tests ``lags="llsw"`` (read them with ``pvalues(fixed_b=True)``),
-      as Lazarus, Lewis, Stock and Watson (2018) recommend (5.9% size with AR(1) residuals of 0.5 on the
-      validation page), and the i.i.d. tests are flagged.
-    - **Useless factors**: ``beta_test`` for each factor (with autocorrelation robust, with 199 wild
-      bootstrap draws, as its chi-square p-values over-reject with many assets; still about 25% at the
-      5% level with N = 25 and T = 120). A factor without significant betas has no
-      identified premium (Kan and Zhang 1999): ``rank_test`` is added and, with one factor,
+      significant at 5% after a Bonferroni correction over all of them (it fires more often when
+      volatility changes over time). If any is, the tests take Newey-West lags, and those that reject far
+      too often with autocorrelated data and many assets are left out.
+    - **Pricing, traded factors**: ``alphas`` and, with T > N + K, ``grs`` (exact with normal i.i.d.
+      errors). With autocorrelation both use the bandwidth and fixed-b p-values that Lazarus, Lewis, Stock
+      and Watson (2018) recommend. With fewer periods ``pesaran_yamagata``, which allows N above T, and
+      ``fan_liao_yao`` for many assets (N >= T) with T >= 300, where its size was checked; both assume
+      errors independent over time, so with autocorrelation neither is recommended.
+    - **Pricing, other factors** (``traded=False``): an alpha says nothing about the model, so ``csrt``, or
+      with autocorrelation or T <= N ``rsquared_value_test``, whose size holds up there.
+    - **Useless factors**: ``beta_test`` for each factor, robust, with 199 wild bootstrap draws, as its F
+      and chi-square p-values over-reject when volatility moves in common, with autocorrelation and with
+      many assets. A factor without significant betas has no identified premium (Kan and Zhang 1999):
+      ``rank_test`` is added, also bootstrapped, and with one factor and no autocorrelation
       ``premia_interval``, which stays valid when betas are weak.
-    - **Correlated residuals**: ``pesaran_cd``. If significant, a factor is likely missing:
-      ``omitted_factor_check`` and ``giglio_xiu``.
-    - Always ``alphas`` and ``fama_macbeth`` (report its misspecification-robust standard errors: Kan,
-      Robotti and Shanken 2013) and, with traded factors, ``traded_premia_test`` (Lewellen, Nagel and
+    - **Correlated residuals**: ``pesaran_cd``. If significant, a factor is likely missing: ``giglio_xiu``
+      and, with traded factors, ``omitted_factor_check``.
+    - With more assets than factors ``fama_macbeth`` (report its misspecification-robust standard errors:
+      Kan, Robotti and Shanken 2013) and, with traded factors, ``traded_premia_test`` (Lewellen, Nagel and
       Shanken 2010: a traded factor's premium must equal its mean).
 
     The thresholds are tests at the 5% level, so with clean data a diagnostic fires by chance about 5%
-    of the time. ``run()`` on the result runs the recommended tests.
+    of the time. ``run()`` on the result runs the recommended tests. Constant or collinear test assets are
+    refused.
     """
+    from .identification import beta_test
     from .spanning import pesaran_cd
 
     check_flag(traded, "traded")
@@ -127,19 +132,29 @@ def advise(
     )
     base: dict[str, Any] = {"dropna": True} if dropna else {}
     nw: dict[str, Any] = {"lags": lags, **base} if auto else dict(base)  # Newey-West only where needed
-    recs = [
-        Recommendation(
+    # the p-values of the robust Wald tests, chi-square, over-reject badly with many assets
+    wild: dict[str, Any] = {**nw, "bootstrap": 199, "rng": 0}
+    recs: list[Recommendation] = []
+
+    def recommend(function: str, options: dict[str, Any], reason: str) -> None:
+        recs.append(Recommendation(function, dict(options), reason))
+
+    if traded:
+        recommend(
             "alphas",
-            {"lags": "llsw", **base} if auto else dict(base),
+            {"lags": "llsw", **base} if auto else base,
             "each asset's alpha with the Fama and French (2015) summary statistics"
-            + ("; Newey-West with the LLSW (2018) bandwidth for the autocorrelation" if auto else ""),
+            + (
+                "; Newey-West with the LLSW (2018) bandwidth for the autocorrelation: read the p-values "
+                "with .pvalues('robust', fixed_b=True)"
+                if auto
+                else ""
+            ),
         )
-    ]
-    if t > n + k:
-        recs.append(
-            Recommendation(
+        if t > n + k:
+            recommend(
                 "grs",
-                {"robust": True, "lags": "llsw", "fixed_b": True, **base} if auto else dict(base),
+                {"robust": True, "lags": "llsw", "fixed_b": True, **base} if auto else base,
                 "joint test of zero alphas, T > N + K"
                 + (
                     "; robust with fixed-b p-values, as the errors are autocorrelated (it still over-rejects "
@@ -148,85 +163,91 @@ def advise(
                     else "; exact F with normal i.i.d. errors"
                 ),
             )
-        )
-    else:
-        recs.append(
-            Recommendation(
-                "pesaran_yamagata",
-                dict(base),
-                f"GRS needs T > N + K ({t} <= {n + k}); this test allows N > T",
+        elif auto:
+            findings.append(
+                f"no joint test of zero alphas suits these data: grs needs T > N + K ({t} <= {n + k}), and "
+                "pesaran_yamagata and fan_liao_yao reject far too often with autocorrelated data; use "
+                "adjust_pvalues on the p-values of alphas"
             )
-        )
-    if n >= t and t >= 300:
-        recs.append(
-            Recommendation(
-                "fan_liao_yao",
-                dict(base),
-                "many assets: it adds power when a few alphas are large (T >= 300)",
+        else:
+            if t - k - 1 > 4:
+                recommend(
+                    "pesaran_yamagata",
+                    base,
+                    f"grs needs T > N + K ({t} <= {n + k}); this test allows N > T",
+                )
+            if n >= t and t >= 300:
+                recommend(
+                    "fan_liao_yao",
+                    base,
+                    "many assets: it adds power when a few alphas are large (T >= 300)",
+                )
+    elif n > k + 1:
+        if auto or t <= n:
+            recommend(
+                "rsquared_value_test",
+                {"null": "one", **({"lags": "llsw"} if auto else {}), **base},
+                "does the model price the assets exactly? The factors are not traded, so alphas do not say",
             )
-        )
+        else:
+            recommend(
+                "csrt",
+                base,
+                "does the model price the assets exactly? The factors are not traded, so alphas do not say",
+            )
     if n < 2:
         findings.append("cross-sectional dependence of the residuals: not checked, it needs 2 test assets")
     else:
         cd = pesaran_cd(r, f)
-        findings.append(f"cross-sectional dependence of the residuals: Pesaran CD p = {cd.pvalue:.3g}")
-        if cd.pvalue < 0.05 and n < 20:
-            findings.append("a factor may be missing, but omitted_factor_check and giglio_xiu need N >= 20")
-        elif cd.pvalue < 0.05:
-            reason = "the residuals move together (Pesaran CD p < 0.05): a factor may be missing"
-            recs.append(Recommendation("omitted_factor_check", dict(nw), reason))
-            recs.append(Recommendation("giglio_xiu", dict(nw), reason + "; premia robust to it"))
-    from .identification import beta_test
-
+        doubt = " (too small, as the residuals are autocorrelated)" if auto_e else ""
+        findings.append(f"cross-sectional dependence of the residuals: Pesaran CD p = {cd.pvalue:.3g}{doubt}")
+        if cd.pvalue < 0.05:
+            reason = f"the residuals move together (Pesaran CD p < 0.05{doubt}): a factor may be missing"
+            if traded and n >= 20 and t >= 60:
+                recommend("omitted_factor_check", nw, reason)
+            if n >= 20 and t >= 20:
+                recommend("giglio_xiu", nw, reason + "; premia robust to it")
+            else:
+                findings.append("a factor may be missing, but giglio_xiu needs N >= 20 and T >= 20")
+    weak: list[str] = []
     if t <= n + k + 1:
         findings.append(f"beta_test needs T > N + K + 1 ({t} <= {n + k + 1}): the betas are not checked")
-        weak: list[str] = []
     else:
-        # with autocorrelation the chi-square Wald over-rejects badly with many assets (77% at N = 25,
-        # T = 400, AR(0.5)); the wild bootstrap of the same statistic stays near 8%
-        wild: dict[str, Any] = {"bootstrap": 199, "rng": 0} if auto else {}
-        betas = beta_test(r, f, robust=auto, lags=lags, **wild)
+        betas = beta_test(r, f, robust=True, lags=lags, bootstrap=199, rng=0)
         weak = [
             name for name, b in zip(column_names(factors, k, "factor"), betas, strict=True) if b.pvalue > 0.05
         ]
         findings.append(
             "factors without significant betas (beta_test p > 0.05): " + (", ".join(weak) if weak else "none")
         )
-        recs.append(
-            Recommendation(
-                "beta_test",
-                {"robust": True, **nw, **wild} if auto else dict(nw),
-                "does each factor have betas? A useless factor's premium is not identified "
-                "(Kan and Zhang 1999)",
-            )
+        recommend(
+            "beta_test",
+            {"robust": True, **wild},
+            "does each factor have betas? A useless factor's premium is not identified (Kan and Zhang 1999)",
         )
-    if weak:
-        recs.append(Recommendation("rank_test", dict(nw), "some factors have weak betas"))
-        if k == 1:
-            recs.append(
-                Recommendation(
-                    "premia_interval",
-                    dict(nw),
-                    "the premium's confidence set stays valid when the betas are weak",
-                )
-            )
     if n <= k:
-        findings.append(f"fama_macbeth and traded_premia_test need more test assets than factors (N = {n})")
-    else:
-        recs.append(
-            Recommendation(
-                "fama_macbeth",
-                dict(nw),
-                "risk premia; report the misspecification-robust standard errors "
-                "(Kan, Robotti and Shanken 2013)",
+        findings.append(f"the tests of the risk premia need more test assets than factors (N = {n})")
+        return AdviceResult(findings, recs, lags, test_assets, factors, t, dropped)
+    if weak:
+        recommend("rank_test", wild, "some factors have weak betas")
+        if k == 1 and auto:
+            findings.append(
+                "premia_interval, valid with weak betas, is not recommended: with autocorrelated data its "
+                "set is too narrow, often empty, unless T is many times N"
             )
-        )
-    if traded and n > k:
-        recs.append(
-            Recommendation(
-                "traded_premia_test",
-                dict(nw),
-                "a traded factor's premium must equal its mean (Lewellen, Nagel and Shanken 2010)",
+        elif k == 1:
+            recommend(
+                "premia_interval", base, "the premium's confidence set stays valid when the betas are weak"
             )
+    recommend(
+        "fama_macbeth",
+        nw,
+        "risk premia; report the misspecification-robust standard errors (Kan, Robotti and Shanken 2013)",
+    )
+    if traded:
+        recommend(
+            "traded_premia_test",
+            nw,
+            "a traded factor's premium must equal its mean (Lewellen, Nagel and Shanken 2010)",
         )
     return AdviceResult(findings, recs, lags, test_assets, factors, t, dropped)

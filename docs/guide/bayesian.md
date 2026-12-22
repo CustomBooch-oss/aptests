@@ -53,13 +53,14 @@ Bryzgalova, Huang and Julliard (2023) give each candidate factor a posterior pro
 
 ```python
 zoo = np.hstack([factors, 0.04 * rng.standard_normal((T, 2))])  # three factors and two useless ones
-res = apt.bryzgalova_huang_julliard(portfolios, zoo, psi=20, rng=1)
+res = apt.bryzgalova_huang_julliard(portfolios, zoo, psi=20, intercept=False, rng=1)
 print(res.summary())
 res.probabilities  # posterior probability that each factor is in the SDF
 res.risk_prices  # model-averaged prices of risk, per standard deviation of each factor
 res.sdf  # the model-averaged SDF, one value per period
 ```
 
+- **`intercept=False`** makes the factors explain the level of the mean returns. With the default intercept only the differences between assets count, and ten portfolios with similar betas say too little about them to tell the factors apart.
 - **`psi`** sets how much of the test assets' squared Sharpe ratio the prior expects the factors to explain; `res.prior_sharpe` reports the Sharpe ratio it implies. A small `psi` shrinks every price of risk and keeps every probability near its prior. The authors use 1 to 10 on monthly data with many test assets; choose it from the Sharpe ratio you think the factors can reach, and report a couple of values.
 - **`prior_inclusion=(a, b)`** is the Beta prior on each factor's inclusion: `(1, 1)` gives each factor prior probability 1/2, `(1, 9)` favours sparse models.
 - **A useless factor keeps its prior probability** (about 1/2), because the data say nothing about it; its price of risk is shrunk to zero and its interval covers zero. A factor that prices the assets moves towards 1. Read the probabilities against the prior, not against 1/2 as a threshold.

@@ -139,6 +139,7 @@ class TwoPassResult(Estimates):
         """One row per test asset as a pandas DataFrame (needs pandas): its mean return, the mean the
         model implies (``fitted``), their difference (``pricing_errors``) and ``beta_<factor>``."""
         fitted, k = self._fitted(), self.betas.shape[1]
+        check_unique(self.names, "factors")
         data = {
             "mean_returns": fitted + self.pricing_errors,
             "fitted": fitted,
@@ -407,7 +408,7 @@ def _unbalanced(
         own = present[:, i]
         x = f[own] - f[own].mean(axis=0) if own.sum() > k + 1 else np.zeros((1, k))
         betas[i], _, rank, _ = np.linalg.lstsq(x, r[own, i] if len(x) > 1 else np.zeros(1), rcond=None)
-        if rank < k:
+        if rank < k or _constant(f[own]).any():
             raise ValueError(
                 f"test_assets column {label} has {own.sum()} periods with a return, too few to estimate "
                 f"its {k} betas (more than {k + 1} are needed, in which the factors are not collinear)"
@@ -642,6 +643,14 @@ def _position(column: str | int, names: list[str], group: str) -> int:
     raise ValueError(f"group {group!r}: test_assets has no column {column!r}")
 
 
+def _orthogonal(x: Array, r: Array) -> Array:
+    """An orthonormal basis (N x (N - P)) of the portfolios orthogonal to the columns of ``x``. It is the
+    one in which their returns are uncorrelated, so it does not depend on the order of the assets."""
+    basis = linalg.null_space((x / np.linalg.norm(x, axis=0)).T)
+    out: Array = basis @ np.linalg.eigh(np.atleast_2d(np.cov(r @ basis, rowvar=False)))[1]
+    return out
+
+
 @with_sample
 def csrt(
     test_assets: ArrayLike,
@@ -664,7 +673,8 @@ def csrt(
 
     where \(y_t\) carries Shanken's correction for the estimated betas, as in Kan, Robotti and Shanken
     (2013). By default the test is Shanken's finite-sample approximation
-    \(Q (T - N + 1)/(N - P) \sim F(N - P,\ T - N + 1)\) for i.i.d. normal returns. With ``robust=True``
+    \(Q (T - N + 1)/(N - P) \sim F(N - P,\ T - N + 1)\) for i.i.d. normal returns, conservative with T
+    close to N (it rejected a true model 1.3% of the time at 5% with T = 27, N = 25). With ``robust=True``
     it is \(TQ \sim \chi^2(N - P)\), with \(\hat S\) robust to heteroskedasticity and (with ``lags``)
     autocorrelation.
     """
@@ -683,13 +693,16 @@ def csrt(
     if robust and t <= n:  # its chi-square limit is no guide with fewer periods than test assets
         raise ValueError(f"the robust csrt needs T > N; got T={t}, N={n}")
     check_returns(r, "test_assets", test_assets, joint=t > n)  # T <= N: the returns are collinear anyway
-    p_perp = linalg.null_space(x.T)  # (N, N - P), orthonormal
+    p_perp = _orthogonal(x, r)
     fc = f - f.mean(axis=0)
     gamma1 = res.risk_premia[1:] if intercept else res.risk_premia
     y = 1.0 - fc @ np.linalg.solve(fc.T @ fc / t, gamma1)
     g = (r @ p_perp) * y[:, None]
     e1 = p_perp.T @ res.pricing_errors
-    q = float(e1 @ np.linalg.solve(_long_run(g - g.mean(axis=0), lags), e1))
+    g = g - g.mean(axis=0)
+    if lags == "auto":  # from the moments' sum weighted by the errors, the same in every basis
+        lags = nw_bandwidth((g @ e1)[:, None])
+    q = float(e1 @ np.linalg.solve(_long_run(g, lags), e1))
     null = "pricing errors = 0"
     if robust:
         return TestResult("Robust CSRT", t * q, float(stats.chi2.sf(t * q, df)), "chi2", (float(df),), null)
@@ -746,10 +759,13 @@ def rsquared_value_test(
     e0 = r.mean(axis=0) - r.mean()
     q0 = float(e0 @ e0)
     if null == "one":
-        p_perp = linalg.null_space(x.T)
+        p_perp = _orthogonal(x, r)
         y = 1.0 - fc @ np.linalg.solve(fc.T @ fc / t, res.risk_premia[1:])
         g = (r @ p_perp) * y[:, None]
-        mat = _long_run(g - g.mean(axis=0), lags) / q0
+        g = g - g.mean(axis=0)
+        if lags == "auto":  # as in csrt
+            lags = nw_bandwidth((g @ (p_perp.T @ res.pricing_errors))[:, None])
+        mat = _long_run(g, lags) / q0
         stat, hypothesis = t * (1.0 - res.rsquared), "R^2 = 1"
     else:
         xx_inv = np.linalg.inv(x.T @ x)
@@ -805,6 +821,11 @@ def traded_premia_test(
     for j, name in enumerate(column_names(factors, k, "factor")):
         i = j + int(intercept)
         h = h_mis[:, i] - (f[:, j] - f[:, j].mean())
+        if np.abs(h).max() <= 1e-10 * f[:, j].std():
+            raise ValueError(
+                f"the premium of {name} equals its mean whatever the data, as the factors are among the test "
+                f"assets (or span them) with weighting={weighting!r}, intercept={intercept}: nothing to test"
+            )
         d = float(res.risk_premia[i] - f[:, j].mean())
         stat = d * d / (_long_run(h[:, None] - h.mean(), lags)[0, 0] / t)
         out.append(
@@ -881,6 +902,8 @@ def residual_factor_check(
     ones = np.ones((t, 1))
     raw, res = (np.linalg.eigvalsh(residual_cov(r, x))[::-1] for x in (ones, np.hstack([ones, f])))
     k = int(n_components)
+    if res.sum() <= 1e-16 * raw.sum():
+        raise ValueError("the factors fit the test assets exactly, so there are no residuals to check")
     return ResidualFactorResult(float(res[:k].sum() / res.sum()), float(raw[:k].sum() / raw.sum()), res, k, t)
 
 
@@ -1050,6 +1073,11 @@ def four_split(
     )
 
 
+def _constant(f: Array) -> Any:
+    """Which columns are constant: demeaning one that is not zero leaves rounding error."""
+    return f.std(axis=0) <= 1e-12 * np.abs(f).max(axis=0)
+
+
 def _four_split(f: Array, r: Array, a: Array, names: list[str] | None = None) -> tuple[Array, Array, Array]:
     """The four-split premia, the four block estimates and the first term of the covariance."""
     t, k = f.shape
@@ -1057,9 +1085,8 @@ def _four_split(f: Array, r: Array, a: Array, names: list[str] | None = None) ->
     betas = []
     for block, rows in enumerate(np.array_split(np.arange(t), 4), 1):
         fc, rc = f[rows] - f[rows].mean(axis=0), r[rows] - r[rows].mean(axis=0)
-        if not _full_rank(fc):
-            size = np.linalg.norm(fc, axis=0)
-            flat = [j for j in range(k) if size[j] == 0]
+        flat = [int(j) for j in np.flatnonzero(_constant(f[rows]))]
+        if flat or not _full_rank(fc):
             which = flat or list(range(k))
             labels = ", ".join((names or [f"factor_{j}" for j in range(k)])[j] for j in which)
             what = "constant" if flat else "collinear"

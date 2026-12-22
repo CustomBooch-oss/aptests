@@ -59,7 +59,7 @@ Every function with `lags` takes the same values:
 |---|---|
 | `0` (default) | robust to heteroskedasticity, not to autocorrelation |
 | a number | Newey-West with that many lags |
-| `"auto"` | Newey-West with the number of lags chosen by the Newey and West (1994) rule, as R's `sandwich::bwNeweyWest` does without prewhitening; the result's `lags` holds the number. With `bootstrap`, the block length instead, by Politis and White (2004) as corrected by Patton, Politis and White (2009) |
+| `"auto"` | Newey-West with the number of lags chosen by the Newey and West (1994) rule, as R's `sandwich::bwNeweyWest` does without prewhitening; the result's `lags` holds the number. The rule adds up the columns of the moments, so in tests of several assets or factors the number can change with their units, signs and order; pass a number for a result that does not. With `bootstrap`, the block length instead, by Politis and White (2004) as corrected by Patton, Politis and White (2009) |
 | `"llsw"` | Newey-West with \(1.3\sqrt T\) less one lags (19 at T = 240), the bandwidth Lazarus, Lewis, Stock and Watson (2018) recommend together with `fixed_b=True` |
 | `"andrews"` | a first-order vector autoregression takes out most of the autocorrelation (prewhitening), and the quadratic-spectral kernel with Andrews' (1991) automatic bandwidth handles the rest (Andrews and Monahan 1992); equal to R's `sandwich::lrvar(type = "Andrews", adjust = FALSE)` |
 

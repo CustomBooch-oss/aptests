@@ -26,19 +26,19 @@ Array = np.ndarray
 
 GRID = 1000  # points of the Brownian bridge, as in Kiefer and Vogelsang (2005) and Sun (2014)
 DRAWS = 10_000
-KEPT = 200  # eigenvalues drawn; the rest, small and many, enter through their sum
 SEED = 20051130
 
 
-def bandwidth(lags: Any, nobs: int | None) -> tuple[int, float]:
+def bandwidth(lags: Any, nobs: int | None, p: int = 1) -> tuple[int, float]:
     """``(n, m)``: grid points and Bartlett bandwidth on that grid for ``lags`` Newey-West lags with
-    ``nobs`` periods, so that ``b = m / n = (lags + 1) / nobs``. Raises for lags without a number."""
+    ``nobs`` periods, so that ``b = m / n = (lags + 1) / nobs``; a finer grid with very many (``p``)
+    restrictions, as Q needs more points than that. Raises for lags without a number."""
     if isinstance(lags, str) or lags is None or nobs is None:
         raise ValueError(
             "fixed_b=True needs a number of Newey-West lags (an integer or 'auto'); "
             f"got lags={lags!r}. lags='andrews' uses another kernel and prewhitening"
         )
-    n = min(int(nobs), GRID)
+    n = min(int(nobs), max(GRID, 4 * p))
     return n, (int(lags) + 1) * n / int(nobs)
 
 
@@ -49,13 +49,12 @@ def _q(p: int, n: int, m: float) -> Array:
     k = np.maximum(0.0, 1.0 - np.abs(j[:, None] - j[None, :]) / m)
     k = k - k.mean(axis=0) - k.mean(axis=1)[:, None] + k.mean()
     lam = np.clip(np.linalg.eigvalsh(k / n), 0.0, None)
-    keep, rest = lam[-KEPT:], float(lam[:-KEPT].sum())
     rng = np.random.default_rng(SEED)
-    out = np.empty(DRAWS)
-    chunk = 500
-    for s in range(0, DRAWS, chunk):
-        xi = rng.standard_normal((chunk, keep.size, p))
-        q = np.einsum("k,dki,dkj->dij", keep, xi, xi) + rest * np.eye(p)
+    out = np.empty(max(1000, min(DRAWS, 500_000 // p)))  # q varies less, and costs more, with large p
+    chunk = max(1, min(500, 5_000_000 // (n * p)))  # at most 40 MB of normals at a time
+    for s in range(0, len(out), chunk):
+        xi = np.sqrt(lam)[:, None] * rng.standard_normal((min(chunk, len(out) - s), n, p))
+        q = xi.transpose(0, 2, 1) @ xi
         out[s : s + chunk] = 1.0 / np.linalg.inv(q)[:, 0, 0]
     out.flags.writeable = False
     return out
@@ -63,7 +62,7 @@ def _q(p: int, n: int, m: float) -> Array:
 
 def sf(statistic: float, p: int, lags: Any, nobs: int | None) -> float:
     """Fixed-b p-value of a Wald statistic of ``p`` restrictions (a squared t-statistic when ``p = 1``)."""
-    n, m = bandwidth(lags, nobs)
+    n, m = bandwidth(lags, nobs, p)
     if not np.isfinite(statistic):
         return float("nan")
     return float(np.mean(stats.chi2.sf(max(statistic, 0.0) * _q(p, n, round(m, 6)), p)))

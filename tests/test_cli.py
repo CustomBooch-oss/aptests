@@ -433,7 +433,41 @@ def test_check_gives_no_numpy_warning_when_every_test_asset_value_is_missing(tmp
     )
     with warnings.catch_warnings():
         warnings.simplefilter("error", RuntimeWarning)
-        try:
-            main(["check", str(a), str(b)])
-        except SystemExit:
-            pass
+        assert main(["check", str(a), str(b)]) == 1
+
+
+def test_lags_and_seed_reach_the_tests(tmp_path: Path) -> None:
+    a, b, r, f, rf = _files(tmp_path)
+    lagged = apt.evaluate(
+        pd.DataFrame(r - rf[:, None], columns=[f"p{i}" for i in range(6)]),
+        pd.DataFrame(f, columns=["Mkt-RF", "SMB"]),
+        risk_free=rf,
+        lags=4,
+        bootstrap=99,
+        rng=7,
+    )
+    assert _report(a, b, "--lags", "4", "--bootstrap", "99", "--seed", "7") == lagged.summary() + "\n"
+
+
+def test_check_explains_a_file_without_factors_and_module_exit_codes_reach_the_shell(
+    tmp_path: Path, capsys
+) -> None:
+    a, b, *_ = _files(tmp_path)
+    only = tmp_path / "rf.csv"
+    pd.read_csv(b, index_col=0)[["RF"]].to_csv(only)
+    with pytest.raises(SystemExit) as exit_info:
+        main(["check", str(a), str(only), "--percent", "--risk-free", "RF"])
+    assert exit_info.value.code == 2 and "factors is empty" in capsys.readouterr().err
+    run = [sys.executable, "-m", "aptests", "check", str(a), str(b), "--factor-columns", "SMB"]
+    assert subprocess.run(run, capture_output=True, check=False).returncode == 1  # percent: an issue
+
+
+def test_factor_names_with_a_comma_and_a_lower_case_risk_free_column(tmp_path: Path, capsys) -> None:
+    a, b, *_ = _files(tmp_path)
+    named = tmp_path / "named.csv"
+    pd.read_csv(b, index_col=0).rename(columns={"SMB": "Small, Big", "RF": "risk_free"}).to_csv(named)
+    out = _run(["report", str(a), str(named), "--percent", "--factor-columns", 'Mkt-RF,"Small, Big"'])
+    assert "2 factors: Mkt-RF, Small, Big" in out
+    with pytest.raises(SystemExit):
+        main(["report", str(a), str(named), "--percent"])
+    assert "'risk_free', which looks like the risk-free rate" in capsys.readouterr().err

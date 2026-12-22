@@ -6,7 +6,7 @@ The chapters follow the kinds of methods. Each gives the checks against outside 
 
 What the simulations say about use:
 
-- The exact F tests (`grs`, `beta_test`, the spanning tests, and `csrt`, whose F is an approximation) keep their size in every sample size tried.
+- The exact F tests (`grs`, `beta_test`, the spanning tests, and `csrt`, whose F is an approximation) keep their size in every sample size tried; `csrt` rejects too rarely when T is close to N.
 - The robust, large-sample versions over-reject when N is not small relative to T, some of them badly. Use them with long samples, or with the bootstrap where it is offered.
 - The other methods that need care are named in each chapter.
 
@@ -175,7 +175,7 @@ Five assets, one traded factor, T = 240, 10,000 samples, rejection rates at 5% o
 | power (alphas 0.3%), usual | 58.7% | 38.0% | 33.6% | 34.5% | 40.6% | 49.8% | 35.6% | 33.8% | 83.2% | 85.0% |
 | power (alphas 0.3%), fixed-b | 58.3% | 36.2% | 29.0% | 26.3% | 22.8% | 20.8% | 32.9% | 27.1% | 77.6% | 52.2% |
 
-In the AR(1) design the factor has autocorrelation 0.3. Fixed-b corrects for many lags, not for too few. The fixed-b distribution is drawn once per number of restrictions and bandwidth, 10,000 draws of a Brownian bridge on a grid of \(\min(T, 1000)\) points, keeping the 200 largest eigenvalues of the Bartlett matrix and the rest through their sum. Against draws from all 1,000, the 5% critical values from the 200 give p-values of 0.0498 to 0.0503 for one and five restrictions and 0.0512 to 0.0515 for 25, at bandwidths from 2% to 100% of T (`fixed_b_truncation`).
+In the AR(1) design the factor has autocorrelation 0.3. Fixed-b corrects for many lags, not for too few. The fixed-b distribution is drawn once per number of restrictions and bandwidth, 10,000 draws of a Brownian bridge on a grid of \(\min(T, 1000)\) points (fewer draws above 50 restrictions, down to 1,000). Without lags the p-values are those of Hotelling's exact F test: 0.0497 to 0.0516 at an exact 0.05 for 5 to 100 restrictions and T = 300 to 5,000.
 
 ### Simulation: unbalanced Fama-MacBeth
 

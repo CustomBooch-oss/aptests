@@ -92,7 +92,7 @@ def test_the_set_keeps_the_models_with_mcs_pvalues_above_one_minus_the_level(met
     assert apt.model_confidence_set(x, method=method, lags=2, rng=1) == res
     wider = apt.model_confidence_set(x, method=method, lags=2, rng=1, confidence_level=0.99)
     assert set(res.included) <= set(wider.included)
-    assert "MCS p-value" in res.summary() and res.lags == 2 and res.bootstrap == 999
+    assert "MCS p-value" in res.summary() and res.lags == 2 and res.n_draws == 999
 
 
 def test_auto_lags_choose_the_block_length_from_the_losses() -> None:
@@ -152,3 +152,16 @@ def test_the_confidence_set_refuses_negative_lags_too_few_periods_and_text_flags
     with pytest.raises(TypeError, match="dropna must be True or False"):
         apt.model_confidence_set(x, dropna="no")  # type: ignore[arg-type]
     assert apt.model_confidence_set(x[:6], rng=0).lags >= 0  # automatic lags on a short sample
+
+
+def test_the_result_holds_the_method_given_and_copies_up_to_rounding_error_are_refused() -> None:
+    rng = np.random.default_rng(0)
+    losses = rng.standard_normal((100, 3)) ** 2
+    for method, label in (("range", "T_R "), ("max", "T_max ")):
+        res = apt.model_confidence_set(losses, method=method, bootstrap=99, rng=0)
+        assert res.method == method and label in res.summary()
+    f = 0.005 + 0.04 * rng.standard_normal((120, 1))
+    r = f @ rng.uniform(0.5, 1.5, (1, 5)) + 0.02 * rng.standard_normal((120, 5))
+    for method in ("range", "max"):
+        with pytest.raises(ValueError, match="identical losses"):
+            apt.out_of_sample(r, {"decimals": f, "percent": 100 * f}).model_confidence_set(method=method)

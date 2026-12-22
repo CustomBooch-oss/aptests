@@ -459,3 +459,129 @@ def test_align_matches_years_dated_at_their_start_with_years_dated_at_their_end(
     b = pd.DataFrame({"m": [0.08, 0.1, -0.2, 0.1, 0.03]}, index=years + pd.offsets.YearEnd(0))
     x, m = apt.align(a, b)
     assert len(x) == 5 and x.index.equals(m.index)
+
+
+def _stocks(months: int = 24) -> tuple[np.ndarray, np.ndarray, pd.PeriodIndex]:
+    """Returns of 12 stocks that last month's characteristic predicts, the characteristic, and the dates."""
+    rng = np.random.default_rng(0)
+    c = rng.standard_normal((months, 12))
+    r = 0.01 * rng.standard_normal((months, 12))
+    r[1:] += 0.03 * c[:-1]
+    return r, c, pd.period_range("2000-08", periods=months, freq="M")
+
+
+def _long(x: np.ndarray, dates, name: str, ids=None) -> pd.DataFrame:
+    n = x.shape[1]
+    ids = range(n) if ids is None else ids
+    return pd.DataFrame(
+        {"date": np.repeat(np.asarray(dates, dtype=object), n), "asset": [*ids] * len(x), name: x.ravel()}
+    )
+
+
+@pytest.mark.parametrize("style", ["%m/%Y", "%b %Y", "%Y-%m", "%m/%d/%Y"])
+def test_characteristic_portfolios_order_text_dates_by_time(style: str) -> None:
+    r, c, months = _stocks()
+    text = [d.to_timestamp(how="end").strftime(style) for d in months]
+    out = apt.characteristic_portfolios(_long(r, text, "ret"), _long(c, text, "size"))
+    np.testing.assert_allclose(out["size"], apt.characteristic_portfolios(r, c[:, :, None])[:, 0])
+    assert out.index.is_monotonic_increasing and out["size"].mean() > 0.015
+
+
+def test_characteristic_portfolios_refuse_unmatched_assets_and_missing_codes_and_take_nullable_columns() -> (
+    None
+):
+    r, c, months = _stocks()
+    days = months.to_timestamp()
+    size = _long(c, days, "size")
+    with pytest.raises(ValueError, match="share no asset"):
+        apt.characteristic_portfolios(_long(r, days, "ret", [str(i) for i in range(12)]), size)
+    coded = r.copy()
+    coded[3, 2] = -99.99
+    with pytest.raises(ValueError, match="codes for a missing value"):
+        apt.characteristic_portfolios(_long(coded, days, "ret"), size)
+    gaps = _long(r, days, "ret").drop(index=[30, 31])
+    expected = apt.characteristic_portfolios(gaps, size)
+    nullable = apt.characteristic_portfolios(
+        gaps.astype({"ret": "Float64"}), size.astype({"size": "Float64"})
+    )
+    pd.testing.assert_frame_equal(nullable, expected)
+    late = apt.characteristic_portfolios(_long(r[4:], days[4:], "ret"), size)  # characteristics from before
+    np.testing.assert_allclose(late["size"], apt.characteristic_portfolios(r, c[:, :, None])[3:, 0])
+
+
+@pytest.mark.parametrize("style", ["%b-%y", "%m/%d/%y"])
+def test_two_digit_years_are_refused_not_put_in_the_wrong_century(tmp_path: Path, style: str) -> None:
+    r, _ = _frames()
+    path = tmp_path / "r.csv"
+    r.set_axis(pd.date_range("1963-07-31", periods=240, freq=pd.offsets.MonthEnd()).strftime(style)).to_csv(
+        path
+    )
+    with pytest.raises(ValueError, match="four-digit years"):
+        apt.read_returns(path)
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda line: line + ",note", "has 4 fields but the header has 3"),
+        (lambda line: line.rsplit(",", 1)[0], "has 2 fields but the header has 3"),
+        (lambda line: '"' + line.split(",")[0] + '",0.01', "has 2 fields but the header has 3"),
+        (lambda line: "Jan 2005,0.01", "has 2 fields but the header has 3"),
+        (lambda line: "# revised here\n" + line, "'# revised here' interrupts the table"),
+    ],
+)
+def test_a_broken_row_does_not_end_the_table(tmp_path: Path, change, message: str) -> None:
+    r, _ = _frames()
+    lines = r[["A", "B"]].to_csv().splitlines()
+    lines[60] = change(lines[60])
+    path = tmp_path / "r.csv"
+    path.write_text("\n".join(lines), encoding="utf-8")
+    with pytest.raises(ValueError, match=message):
+        apt.read_returns(path)
+
+
+@pytest.mark.parametrize("zone", ["Asia/Tokyo", "Europe/London", "America/New_York"])
+def test_polars_dates_with_a_time_zone_are_matched_by_local_time(zone: str) -> None:
+    r, f = _frames()
+    local = _month_start(r).tz_localize(zone)
+    polars = pl.DataFrame({"date": local.index.tz_convert("UTC").tz_localize(None), "A": r["A"].to_numpy()})
+    polars = polars.with_columns(pl.col("date").dt.replace_time_zone("UTC").dt.convert_time_zone(zone))
+    a, b = apt.align(polars, f)
+    assert len(a) == 240
+    np.testing.assert_array_equal(a["A"], r["A"])
+    np.testing.assert_array_equal(b, f)
+
+
+def test_one_extra_row_in_a_month_is_refused_not_matched_by_day() -> None:
+    r, f = _frames()
+    trading = r.set_axis(pd.date_range("2000-01-31", periods=240, freq=pd.offsets.BusinessMonthEnd()))
+    assert len(apt.align(trading, f)[0]) == 240
+    extra = pd.concat([trading, trading.iloc[[50]].set_axis([pd.Timestamp("2004-03-15")])])
+    with pytest.raises(ValueError, match=r"panel 1: the month of 2004-03-(15|31) appears more than once"):
+        apt.align(extra, f)
+
+
+def test_check_data_takes_frames_whose_rows_were_filtered() -> None:
+    r, f = (x.reset_index(drop=True) for x in _frames())
+    keep = np.arange(240) % 7 != 0
+    res = apt.check_data(r[keep], f[keep])
+    assert res.nobs == keep.sum() and res.start is None
+    labels = [f"t{i}" for i in range(240)]
+    assert apt.check_data(r.set_axis(labels), f.set_axis(labels)).nobs == 240
+    months = MONTHS.year * 100 + MONTHS.month
+    dated = apt.check_data(r.set_axis(months)[3:], f.set_axis(months)[:-2])
+    assert dated.nobs == 235 and dated.start == "2000-04"
+
+
+def test_a_header_name_with_a_digit_a_windows_file_and_dots_for_missing_values_are_read(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "r.csv"
+    path.write_bytes("date1,Société\n2000-01,0.01\n2000-02,.\n2000-03,-\n2000-04,0.02\n".encode("cp1252"))
+    frame = apt.read_returns(path)
+    assert list(frame.columns) == ["Société"] and frame["Société"].isna().tolist() == [
+        False,
+        True,
+        True,
+        False,
+    ]

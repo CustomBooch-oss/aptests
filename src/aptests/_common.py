@@ -128,6 +128,7 @@ def fixed_b_test(test: TestResult, lags: Any, nobs: int) -> TestResult:
     from ``nobs`` periods, with its p-value from the fixed-b distribution (Kiefer and Vogelsang 2005)."""
     from . import _fixed_b
 
+    _fixed_b.bandwidth(lags, nobs)  # refuses lags without a number
     normal = test.distribution == "normal"
     p = 1 if normal else int(test.df[0])
     stat = test.statistic**2 if normal else test.statistic

@@ -93,7 +93,7 @@ print(mcs)
 mcs.included  # the models in the 95% set
 ```
 
-`apt.model_confidence_set` takes any losses, one column per model, lower being better, such as squared forecast errors. `method="range"` (the default) compares every pair of models, `"max"` each model with the average. Standard errors come from a circular block bootstrap with blocks chosen from the losses (`lags="auto"`). It gives the same p-values as the arch package given the same draws. With autocorrelated losses it drops a model as good as the best more often than the level allows (15% to 25% at 90% in the validation simulations; arch's MCS too), so read a borderline exclusion with care.
+`apt.model_confidence_set` takes any losses, one column per model, lower being better, such as squared forecast errors. `method="range"` (the default) compares every pair of models, `"max"` each model with the average. Standard errors come from a circular block bootstrap with blocks chosen from the losses (`lags="auto"`). It gives the same p-values as the arch package given the same draws. With autocorrelated losses it drops a model as good as the best more often than the level allows (10% to 15% at 90% in the validation simulations; arch's MCS too), so read a borderline exclusion with care.
 
 ## What has been checked
 

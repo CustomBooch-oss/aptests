@@ -16,10 +16,12 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from ._common import (
+    DATE_RANGES,
     MISSING_CODES,
     Array,
     Result,
     _columns,
+    _floats,
     _listed,
     as_numbers,
     check_assets,
@@ -55,7 +57,10 @@ from .two_pass import (
     traded_premia_test,
 )
 
-__all__ = ["DataCheckResult", "align", "check_data", "read_returns"]
+__all__ = ["DataCheckResult", "align", "characteristic_portfolios", "check_data", "read_returns"]
+
+# A field that is a date: 200001, 2000-01-31, 1/31/2000 00:00:00 or Jan 2000
+_DATE_FIELD = re.compile(r"\d[\d/.:T+ -]*|[A-Za-z]{3,9}[ -]\d{2,4}")
 
 
 def _first_table(lines: list[str], sep: str) -> list[str]:
@@ -64,24 +69,31 @@ def _first_table(lines: list[str], sep: str) -> list[str]:
     annual table in French's files) are left out."""
     block: list[str] = []
     width = 0
-    for line in lines:
-        if not line.strip(sep + " \t\r"):  # blank lines, and the empty rows spreadsheets add
-            continue
-        n = len(next(csv.reader([line], delimiter=sep)))  # a quoted name may hold the separator
+    lines = [line for line in lines if line.strip(sep + " \t\r")]  # without blank lines and empty rows
+    for i, line in enumerate(lines):
+        first, n = _first_field(line, sep)
         if block and n == width:
             block.append(line)
             continue
-        first = line.split(sep)[0].strip()
-        # A dated row shorter than the table is a broken row, not the start of another table.
-        if block and n < width and re.fullmatch(r"[\d/.-]+", first):
+        # A dated row of another length is a broken row, not the start of another table.
+        if block and n > 1 and _DATE_FIELD.fullmatch(first):
             raise ValueError(
                 f"the row for {first} has {n} fields but the header has {width}; "
-                f"write a missing value as an empty field ({sep}{sep})"
+                f"write a missing value as an empty field ({sep}{sep}) and quote text that holds a {sep!r}"
             )
-        if len(block) > 1:
+        if len(block) > 1:  # another table starts with its header, so a dated row here belongs to this one
+            after, m = _first_field(lines[i + 1], sep) if i + 1 < len(lines) else ("", 0)
+            if m == width and _DATE_FIELD.fullmatch(after):
+                raise ValueError(f"the line {line.strip()[:60]!r} interrupts the table; remove it")
             break
         block, width = ([line], n) if n >= 2 else ([], 0)
     return block if len(block) > 1 else []
+
+
+def _first_field(line: str, sep: str) -> tuple[str, int]:
+    """The first field of a line and the number of its fields (a quoted one may hold the separator)."""
+    fields = next(csv.reader([line], delimiter=sep))
+    return fields[0].strip(), len(fields)
 
 
 def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
@@ -103,6 +115,8 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
     try:
         if dayfirst and monthfirst:
             raise ValueError  # neither order reads every date
+        if not text.str.contains(r"\d{4}").all():  # pandas puts the year 63 in 2063, or reads it as a day
+            raise ValueError
         if fmt is None and text.str.fullmatch(r"-?\d+").all():  # row numbers, not dates
             raise ValueError
         with warnings.catch_warnings():
@@ -111,7 +125,7 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
     except (ValueError, TypeError):
         raise ValueError(
             f"{path}: cannot read the dates in the {where} (first value {text[0]!r}); "
-            "write them as YYYYMM, YYYY-MM-DD or similar"
+            "write them as YYYYMM, YYYY-MM-DD or similar, with four-digit years"
         ) from None
     if ambiguous:
         raise ValueError(
@@ -150,7 +164,7 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
         raise ValueError(f"{path}: {exc}") from None
     if not table:
         raise ValueError(f"{path}: no table found (a header line, then one line per date)")
-    if re.search(r"\d", table[0].split(sep)[0]):
+    if _DATE_FIELD.fullmatch(_first_field(table[0], sep)[0]):
         raise ValueError(f"{path}: the first line starts with a date, not column names; add a header line")
     frame = pd.read_csv(
         io.StringIO("\n".join(table)),
@@ -192,11 +206,18 @@ def read_returns(path: str | os.PathLike[str], *, percent: bool = False) -> Any:
 
 
 def _has_dates(x: Any) -> bool:
-    """Whether ``x`` is a pandas object whose index is not just row numbers, or a Polars frame with
-    a date column."""
+    """Whether ``x`` is a pandas object whose index is not just row numbers (as after dropping rows),
+    or a Polars frame with a date column."""
     if hasattr(x, "iloc"):
-        kind = type(x.index).__name__
-        return kind in ("DatetimeIndex", "PeriodIndex") or (kind == "Index" and len(x) > 0)
+        if type(x.index).__name__ in ("DatetimeIndex", "PeriodIndex"):
+            return True
+        if x.index.dtype.kind in "iuf":  # such as 200001 or 1990
+            return len(x) > 0 and any(a <= x.index.min() and x.index.max() <= b for a, b in DATE_RANGES)
+        return (
+            x.index.dtype.kind in "OUST"
+            and len(x) > 0
+            and bool(x.index.astype(str).str.contains(r"\d{4}").all())
+        )
     return len(_date_columns(x)) > 0
 
 
@@ -205,6 +226,13 @@ def _date_columns(x: Any) -> list[str]:
     if not hasattr(schema, "items"):
         return []
     return [str(n) for n, t in schema.items() if str(t).startswith("Date")]  # Date or Datetime
+
+
+def _polars_values(column: Any) -> Any:
+    """A Polars column as a numpy array; times with a zone as local times, not in UTC."""
+    if getattr(column.dtype, "time_zone", None):
+        column = column.dt.replace_time_zone(None)
+    return column.to_numpy()
 
 
 def _by_date(pd: Any, x: Any, name: str) -> Any:
@@ -219,7 +247,7 @@ def _by_date(pd: Any, x: Any, name: str) -> Any:
                 "frame with one date column"
             )
         out = pd.DataFrame({c: x[c].to_numpy() for c in x.columns if c != dates[0]})
-        index = pd.DatetimeIndex(x[dates[0]].to_numpy())
+        index = pd.DatetimeIndex(_polars_values(x[dates[0]]))
     else:
         out, index = x.copy(), x.index
         if isinstance(index, pd.PeriodIndex):
@@ -252,13 +280,18 @@ def match_dates(pd: Any, panels: Sequence[Any], names: Sequence[str]) -> list[An
             "frequency (if dates are day-first, such as 31/01/2000, write them as YYYY-MM-DD)"
         )
     freq = next((f for f in ("Y", "M") if all(p.index.to_period(f).is_unique for p in panels)), None)
+    if freq is None and min(gaps) > 28:  # monthly but for a repeated month, which is refused below
+        freq = "M"
     out = []
     for panel, name in zip(panels, names, strict=True):
         panel = panel.copy()
-        panel.index = panel.index.to_period(freq) if freq else panel.index.normalize()
-        dup = panel.index[panel.index.duplicated()]
+        days = panel.index
+        panel.index = days.to_period(freq) if freq else days.normalize()
+        dup = days[panel.index.duplicated()]
         if len(dup):
-            raise ValueError(f"{name}: date {str(dup[0]).split()[0]} appears more than once")
+            same = days.normalize() == dup[0].normalize()
+            what = f"date {_day(dup[0])}" if same.sum() > 1 else f"the month of {_day(dup[0])}"
+            raise ValueError(f"{name}: {what} appears more than once")
         out.append(panel.sort_index())
     dates = out[0].index
     for panel in out[1:]:
@@ -316,15 +349,30 @@ def _rank_weights(c: Array, held: Array) -> Array:
 def _wide(pd: Any, x: Any, name: str, date: str, asset: str) -> Any:
     """A long pandas or Polars frame as a pandas frame with columns (value column, asset) by date."""
     refuse_lazy(x, name)
-    frame = x if hasattr(x, "iloc") else pd.DataFrame({c: x[c].to_numpy() for c in x.columns})
+    frame = x if hasattr(x, "iloc") else pd.DataFrame({c: _polars_values(x[c]) for c in x.columns})
     missing = [c for c in (date, asset) if c not in frame.columns]
     if missing:
         raise ValueError(f"{name} has no column {_listed(missing)}; name the columns with date and asset")
+    kind = frame[date].dtype
+    if kind.kind in "OUST" and not isinstance(kind, pd.PeriodDtype):  # text sorts 02/2001 before 10/2000
+        days = pd.Index(frame[date].unique())
+        parsed = dict(zip(days, _dates(pd, days, name, f"column {date}"), strict=True))
+        frame = frame.assign(**{date: frame[date].map(parsed)})
     repeated = frame.duplicated([date, asset])
     if repeated.any():
         first = frame[repeated]  # by column, as a row would turn the asset into a float
         raise ValueError(f"{name}: asset {first[asset].iloc[0]} appears twice on {first[date].iloc[0]}")
     return frame.set_index([date, asset]).unstack(asset)
+
+
+def _long_values(x: Any, name: str) -> Array:
+    """The values of a frame as floats, those of nullable columns included; dates and text are refused."""
+    try:
+        return as_numbers(x.to_numpy(), name)
+    except TypeError:
+        if not all(getattr(t, "kind", "O") in "iuf" for t in x.dtypes):
+            raise
+        return _floats(x)
 
 
 def characteristic_portfolios(
@@ -367,13 +415,19 @@ def characteristic_portfolios(
         if not names:
             raise ValueError("characteristics has no column besides date and asset")
         dates = r.index.union(c.index).sort_values()
-        dates = dates[dates <= r.index.max()]  # characteristics after the last return price nothing
-        stocks = r.columns.get_level_values(1).union(c.columns.get_level_values(1))
+        # characteristics after the last return, or before the last date ahead of the first, price nothing
+        dates = dates[dates <= r.index.max()]
+        early = dates[dates < r.index.min()]
+        dates = dates[dates >= early[-1]] if len(early) else dates
+        given, known = (x.columns.get_level_values(1).unique() for x in (r, c))
+        if not given.isin(known).any():
+            raise ValueError(
+                f"returns and characteristics share no {asset}, such as {given[0]!r} and {known[0]!r}"
+            )
+        stocks = given.union(known)
         r = r[values[0]].reindex(index=dates, columns=stocks)
-        cube = np.stack(
-            [as_numbers(c[n].reindex(index=dates, columns=stocks).to_numpy(), n) for n in names], axis=-1
-        )
-        out = characteristic_portfolios(as_numbers(r.to_numpy(), "returns"), cube)
+        cube = np.stack([_long_values(c[n].reindex(index=dates, columns=stocks), n) for n in names], axis=-1)
+        out = characteristic_portfolios(_long_values(r, "returns"), cube)
         return pd.DataFrame(out, index=dates[1:], columns=names)
     r, c = as_numbers(returns, "returns"), as_numbers(characteristics, "characteristics")
     if r.ndim != 2 or c.ndim != 3 or c.shape[:2] != r.shape:
@@ -385,6 +439,8 @@ def characteristic_portfolios(
         raise ValueError("characteristic portfolios need at least two periods")
     if np.isinf(r).any() or np.isinf(c).any():
         raise ValueError("returns and characteristics must be finite numbers or NaN")
+    if np.isin(r, MISSING_CODES).any():
+        raise ValueError("returns hold -99.99 or -999, codes for a missing value: replace them with NaN")
     held = np.isfinite(r[1:])
     empty = np.flatnonzero(~held.any(axis=1))
     if empty.size:

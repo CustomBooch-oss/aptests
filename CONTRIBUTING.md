@@ -38,10 +38,10 @@ ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --st
   | `confidence_level` | confidence level, between 0 and 1 (as in scipy) | `0.95` |
   | `method` | which variant of a procedure | function-specific |
   | `risk_free`, `prices` | the risk-free rate per period; asset prices | `None` |
-  | `lags` | Newey-West lags (an integer, 0 = none, or `"auto"`), or `"andrews"` | `0` |
+  | `lags` | Newey-West lags (an integer, 0 = none, `"auto"` or `"llsw"`), or `"andrews"` | `0` (`"auto"` in `model_confidence_set`, a block bootstrap) |
   | `fixed_b` | p-values from the fixed-b distribution for the lags used (Kiefer and Vogelsang 2005) | `False` |
   | `dropna` | drop periods with missing values instead of raising | `False` |
-  | `bootstrap` | number of bootstrap draws (integer, 0 = no bootstrap) | `0` (`999` in `harvey_liu`, a bootstrap test) |
+  | `bootstrap` | number of bootstrap draws (integer, 0 = no bootstrap) | `0` (`999` in `harvey_liu` and `model_confidence_set`, bootstrap tests) |
   | `draws` | length of a Markov chain (Gibbs sampler) | function-specific (`10_000` in `bryzgalova_huang_julliard`) |
   | `date`, `asset` | the columns of a long frame (one row per stock and date) that hold the date and the stock | `"date"`, `"asset"` |
   | `rng` | an integer seed or a NumPy `Generator` for the bootstrap (SPEC 7, as in scipy) | `None` |
@@ -56,7 +56,7 @@ ruff check . && ruff format --check . && mypy src && pytest && mkdocs build --st
 - **Sample information.** The decorator `with_sample` (in `_common.py`) goes on every public function that returns results. It fills in `nobs`, `n_dropped` and `lags` from what `paired` and the automatic lag selection saw, so a `return` does not pass them on.
 - **Field names** are full words in snake_case and follow linearmodels and statsmodels where they have one: `risk_premia`, `params`, `std_errors`, `tstats`, `pvalues`, `rsquared`, `conf_int()`, `nobs`. The only abbreviations are `df`, `cov`, `nobs` and `pvalue`. Labels for rows are `names` (and `asset_names`), and counts are `n_<things>` or `nobs`. A field that holds another function's result is named after that function, as in `Evaluation.hj_distance`.
 - **`TestResult.name`**: the authors' names and the test for a test known by its authors (`"Kleibergen-Paap rank test"`, `"Ledoit-Wolf Sharpe ratio test"`). Otherwise use a sentence-case description, with the factor after a comma when there is one per factor (`"Beta test, mkt"`).
-- **`TestResult.distribution`** is one of `"F"`, `"chi2"`, `"normal"`, `"weighted chi2"`, `"conditional"` (a p-value conditional on another statistic, as for the CLR test) or `"<kind> bootstrap, <B> draws"`. `df` holds its degrees of freedom: `()` when there are none.
+- **`TestResult.distribution`** is one of `"F"`, `"chi2"`, `"normal"`, `"weighted chi2"`, `"fixed-b"`, `"conditional"` (a p-value conditional on another statistic, as for the CLR test) or `"<kind> bootstrap, <B> draws"`. `df` holds its degrees of freedom: `()` when there are none.
 - **`TestResult.null`** states the null in ASCII, in the paper's notation (`"alpha = 0"`, `"rank([1, B]) = K"`) or in words where the notation is not well known (`"all factor premia = 0"`).
 
 ### Errors

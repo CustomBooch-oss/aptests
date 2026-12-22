@@ -169,3 +169,10 @@ def test_fixed_b_is_refused_if_a_test_ever_chose_two_automatic_lags() -> None:
     assert two_lags(np.array([0.01, -0.02, 0.03, 0.0, 0.01, -0.01]), lags="auto").lags == 5  # the largest
     with pytest.raises(ValueError, match=r"needs one bandwidth.*\(2, 5\)"):
         two_lags(np.array([0.01, -0.02, 0.03, 0.0, 0.01, -0.01]), lags="auto", fixed_b=True)
+
+
+@pytest.mark.parametrize(("t", "p"), [(150, 5), (300, 25), (300, 100), (1500, 10)])
+def test_without_lags_the_p_values_are_those_of_hotellings_exact_f_test(t: int, p: int) -> None:
+    for level in (0.2, 0.05, 0.01):  # W = T p / (T - p) F(p, T - p) for a mean of normal data
+        w = stats.f.isf(level, p, t - p) * p * t / (t - p)
+        assert _fixed_b.sf(w, p, 0, t) == pytest.approx(level, rel=0.06)

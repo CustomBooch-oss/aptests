@@ -614,3 +614,13 @@ def test_equal_beta_and_premia_errors_name_the_test_assets_as_given() -> None:
         apt.beta_test(r, f, null="equal")
     with pytest.raises(ValueError, match=r"premia_test needs T > N \+ K; got T=4, K=1, N=3"):
         apt.premia_test(r.iloc[:4, :3], f[:4], [0.005], intercept=True)
+
+
+def test_the_interval_gives_no_warning_when_the_factor_is_a_test_asset() -> None:
+    for seed in range(40):  # its residual is exactly zero in some of these samples
+        rng = np.random.default_rng(seed)
+        f = np.round(0.005 + 0.04 * rng.standard_normal((60, 1)), 4)
+        r = np.hstack([f, f * [0.8, 1.2] + 0.02 * rng.standard_normal((60, 2))])
+        res = apt.premia_interval(r, f, intercept=False)
+        for end in res.intervals[np.isfinite(res.intervals)]:
+            assert apt.premia_test(r, f, [end], intercept=False).pvalue == pytest.approx(0.05, abs=1e-6)

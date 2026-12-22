@@ -91,10 +91,11 @@ def giglio_xiu(
     The observable factors need not be traded and may be measured with noise; only their
     projection on the latent factors is priced. ``n_components=None`` chooses the number of latent
     factors by Giglio and Xiu's criterion, the argmin over \(j\) of
-    \(\lambda_{j+1} + j\,\phi(N, T)\) with \(\lambda_j\) the eigenvalues of
+    \(\lambda_{j+1} + j\,\phi(N, T)\) over at most 20 components, with \(\lambda_j\) the eigenvalues of
     \(\bar R'\bar R / (NT)\) and \(\phi = \tfrac12 \mathrm{median}(\lambda)(\log N + \log T)
-    (N^{-1/2} + T^{-1/2})\) (at least 1). The asymptotics need many test assets: use hundreds,
-    such as several of Kenneth French's portfolio sets together.
+    (N^{-1/2} + T^{-1/2})\), the median over the 20 largest (at least 1). The
+    asymptotics need many test assets: use hundreds, such as several of Kenneth French's portfolio sets
+    together.
     """
     check_lags(lags)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
@@ -107,15 +108,19 @@ def giglio_xiu(
     rc, fc = r - r.mean(axis=0), f - f.mean(axis=0)
     _, sing, vt = np.linalg.svd(rc.T / np.sqrt(n * t), full_matrices=False)
     eig = sing**2
+    most = min(n - 2, t - 1, int((sing > 1e-10 * sing[0]).sum()))  # N - 1 fit the mean returns exactly
     if n_components is None:
         jmax = min(20, len(eig))
         phi = 0.5 * np.median(eig[:jmax]) * (np.log(n) + np.log(t)) * (n**-0.5 + t**-0.5)
-        p = min(max(int(np.argmin(eig[:jmax] + np.arange(1, jmax + 1) * phi)), 1), min(n - 2, t - 1))
+        p = min(max(int(np.argmin(eig[:jmax] + np.arange(1, jmax + 1) * phi)), 1), most)
     else:
         if isinstance(n_components, bool) or not isinstance(n_components, int | np.integer):
             raise TypeError(f"n_components must be an integer, got {type(n_components).__name__}")
-        if not 1 <= n_components <= min(n - 2, t - 1):  # N - 1 components fit the mean returns exactly
-            raise ValueError(f"n_components must be between 1 and min(N - 2, T - 1) = {min(n - 2, t - 1)}")
+        if not 1 <= n_components <= most:
+            raise ValueError(
+                f"n_components must be between 1 and {most}: at most N - 2, T - 1 and the number of "
+                "components the test assets have"
+            )
         p = int(n_components)
     v = np.sqrt(t) * vt[:p]  # (p, T), v v' / T = I
     beta = rc.T @ v.T / t  # (N, p)

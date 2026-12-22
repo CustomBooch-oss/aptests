@@ -44,7 +44,7 @@ The SDF is \(M_t = 1 - b'(F_t - \bar F)\) on the portfolio returns \(F_t\), with
 res = apt.kozak_nagel_santosh(portfolios)
 print(res.summary())
 res.kappa  # chosen by 3-fold cross-validation
-res.coefficients  # SDF coefficients, with res.std_errors() from the posterior
+res.params  # SDF coefficients, with res.std_errors() from the posterior
 res.sdf  # the SDF, one value per period
 ```
 

@@ -214,7 +214,7 @@ class ModelConfidenceSetResult(Result):
     mean_losses: Array
     confidence_level: float
     method: str
-    bootstrap: int
+    n_draws: int
     lags: int
     nobs: int | None = None
     n_dropped: int = 0
@@ -222,9 +222,10 @@ class ModelConfidenceSetResult(Result):
     def summary(self) -> str:
         """A text summary: each model's mean loss and MCS p-value, and the set."""
         width = max(8, *map(len, self.names))
+        statistic = "T_R" if self.method == "range" else "T_max"
         lines = [
-            f"Model confidence set (Hansen, Lunde and Nason 2011), T_{self.method} statistic, "
-            f"{self.bootstrap} block-bootstrap draws (blocks of {self.lags + 1}), T = {self._periods()}",
+            f"Model confidence set (Hansen, Lunde and Nason 2011), {statistic} statistic, "
+            f"{self.n_draws} block-bootstrap draws (blocks of {self.lags + 1}), T = {self._periods()}",
             f"{'model':<{width}}  mean loss  MCS p-value  in the {self.confidence_level:.0%} set",
         ]
         for name, loss, p in zip(self.names, self.mean_losses, self.pvalues, strict=True):
@@ -292,6 +293,7 @@ def model_confidence_set(
         [np.bincount(ix, minlength=t) for ix in _bootstrap.block_indices(t, bootstrap, lags, gen, 2)]
     )
     means = x.mean(axis=0)
+    floor = 1e-12 * np.abs(means).max()  # differences of copied models are rounding error
     draws = counts @ (x - means) / t  # bootstrap means of each model's loss, centred at the sample mean
     included = np.ones(k, dtype=bool)
     order: list[tuple[int, float]] = []
@@ -301,7 +303,7 @@ def model_confidence_set(
             d = means[idx] - means[idx].mean()
             dd = draws[:, idx] - draws[:, idx].mean(axis=1, keepdims=True)
             se = np.sqrt((dd**2).mean(axis=0))
-            if (se <= 0).any():
+            if (se <= floor).any():
                 raise ValueError("two or more models have identical losses; drop the copies")
             stat, sim = d / se, (dd / se).max(axis=1)
             worst = int(np.argmax(stat))
@@ -310,7 +312,7 @@ def model_confidence_set(
             d = means[idx, None] - means[None, idx]
             dd = draws[:, idx, None] - draws[:, None, idx]
             se = np.sqrt((dd**2).mean(axis=0))
-            if (se[~np.eye(len(idx), dtype=bool)] <= 0).any():
+            if (se[~np.eye(len(idx), dtype=bool)] <= floor).any():
                 raise ValueError("two or more models have identical losses; drop the copies")
             se += np.eye(len(idx))  # the diagonal, a model against itself, is zero
             z = d / se
@@ -325,7 +327,7 @@ def model_confidence_set(
     for model, p in order:
         running = max(running, p)
         pvalues[model] = running
-    alpha = 1 - confidence_level
+    alpha = round(1 - confidence_level, 12)  # 1 - 0.9 is below 0.1
     dropped = [names[m] for m, _ in order if pvalues[m] <= alpha]
     return ModelConfidenceSetResult(
         names,
@@ -334,7 +336,7 @@ def model_confidence_set(
         dropped,
         means,
         float(confidence_level),
-        "R" if method == "range" else "max",
+        method,
         int(bootstrap),
         int(lags),
         t,

@@ -28,7 +28,7 @@ Both must cover the same `T` periods, in the same order.
 - Use **excess returns** (returns minus the risk-free rate) for the alpha tests, the Bayesian test and `fama_macbeth`. With excess returns and traded factors, "all alphas are zero" means the model prices the assets.
 - Use **returns** (not excess returns) for the spanning tests `huberman_kandel`, `step_down`, `kan_zhou_f2` and `kempf_memmel`. Their minimum-variance part is about portfolios whose weights sum to one, which needs raw returns.
 - Use **gross returns** (1 + return) for `hj_distance`, whose default prices are 1.
-- Give returns in **decimals or percent**. A column whose largest value is above 1e8 or below 1e-10 in size is refused, since least squares then loses digits or whole columns, and the spanning tests refuse benchmarks and test assets whose sizes differ by a factor of a million or more.
+- Give returns in **decimals or percent** (`evaluate` takes decimals only). A column whose largest value is above 1e8 or below 1e-10 in size is refused, since least squares then loses digits or whole columns, and the spanning tests refuse benchmarks and test assets whose sizes differ by a factor of a million or more.
 - Data that cannot be returns is refused with a message saying what it looks like: Kenneth French's missing-value codes (-99.99, -999), date or row-number columns, prices, index levels or cumulative returns among the test assets, gross returns outside the HJ functions, and periods repeated exactly.
 - Decimals (0.01 for 1%) are the safe default; `check_data` points out returns that look like percent or gross returns. The alpha and spanning test statistics do not depend on the units, but risk premia, standard errors and the HJ distance do, so give the test assets and the factors in the same units. The HJ functions take gross returns (1 + r).
 
@@ -154,15 +154,16 @@ aptests report portfolios.csv factors.csv --percent --risk-free RF --total-retur
 
 `aptests check portfolios.csv factors.csv --percent --risk-free RF --total-returns` reads the same files and prints what `check_data` finds, without running the report. Its exit code is 1 when there are issues.
 
-`--lags` takes an integer, `auto` or `andrews`, `--dropna` drops dates with missing values, `--bootstrap 999 --seed 1` adds bootstrap results (premia, rank test, HJ test) that are the same on every run, and `aptests report --help` lists every option. `python -m aptests` is the same command.
+`--lags` takes an integer, `auto`, `andrews` or `llsw`, `--dropna` drops dates with missing values, `--bootstrap 999 --seed 1` adds bootstrap results (premia, rank test, HJ test) that are the same on every run, and `aptests report --help` lists every option. `python -m aptests` is the same command.
 
 What the command accepts, and what it refuses:
 
 - **The first table in the file.** Notes above it and further tables below it are skipped, so for French's files the command reads the first table: monthly, value-weighted returns. Blank lines are ignored.
+- **Nothing in between.** A comment inside the table, or a dated row with too few or too many fields, is refused.
 - **Separators.** Commas, tabs, or semicolons with decimal commas (European spreadsheet exports).
-- **Dates.** `199001`, `19900131`, `1990`, `1990-01-31`, `Jan 1990` and most other ways of writing a date, in any order. Annual files are matched by year (`1990` matches `1990-12-31`) and monthly files by month, so a month-end date matches `199001`; other files are matched by day. Dates such as `01.02.1990`, which read differently day-first and month-first, are refused: write them as `1990-02-01`. Only dates in both files are used, and the command prints how many and which. A date that appears twice is an error.
+- **Dates.** `199001`, `19900131`, `1990`, `1990-01-31`, `Jan 1990` and most other ways of writing a date, with four-digit years, in any order. Annual files are matched by year (`1990` matches `1990-12-31`) and monthly files by month, so a month-end date matches `199001`; other files are matched by day. Dates such as `01.02.1990`, which read differently day-first and month-first, are refused: write them as `1990-02-01`. Only dates in both files are used, and the command prints how many and which. A date that appears twice is an error.
 - **Missing values.** Blank cells, `NA`, and French's codes `-99.99` and `-999` are missing. Then the command stops unless `--dropna` is given.
-- **Units.** If the returns look like percent without `--percent` (a median absolute return above 0.2 per period), or like decimals with it, the command warns.
+- **Units.** If the returns look like percent without `--percent` (a median absolute return above 0.2 per period), `report` refuses them and `check` warns; if they look like decimals with it, both warn.
 - **Text columns** are refused, with the column's name.
 
 ## With pandas

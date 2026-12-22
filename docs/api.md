@@ -28,6 +28,8 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ::: aptests.AdviceResult
 
+::: aptests.Recommendation
+
 ::: aptests.Evaluation
 
 ## Alpha tests

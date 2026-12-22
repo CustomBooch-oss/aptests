@@ -47,6 +47,7 @@ _SE_LABELS = {
     "bootstrap": "Bootstrap",
 }
 NOT_RUN = "not computed"
+NOT_CHOSEN = "not chosen by advise"
 # The tests of the report that advise can recommend.
 _CHOOSABLE = (
     "alphas",
@@ -60,8 +61,8 @@ _CHOOSABLE = (
 
 
 _MANY_ASSETS = (
-    "The {} over-rejects unless T is many times N: with 25 test assets priced exactly it rejected 27% "
-    "(T = 120) to 8% (T = 600) of the time at the 5% level in simulations, where GRS kept 5%."
+    "The {} over-rejects unless T is many times N: with 25 test assets priced exactly it rejected {} "
+    "(T = 120) to {} (T = 600) of the time at the 5% level in simulations, where GRS kept 5%."
 )
 
 
@@ -94,7 +95,7 @@ class Evaluation(Result):
         a = self.alphas
         title = "Time-series regression intercepts"
         if isinstance(a, str):
-            return report.Table(title, notes=[f"Could not be computed: {a}."])
+            return report.Table(title, notes=["The alphas " + report.why_missing(a)])
         t_ols, t_rob = a.tstats("ols"), a.tstats("robust")
         rel, share = a.relative_mean_absolute_alpha, a.unexplained_share
         stats_note = f"A|a_i| = {100 * a.mean_absolute_alpha:.3f}%"
@@ -136,13 +137,24 @@ class Evaluation(Result):
             ],
         )
         b = self.bayes_alpha_test
-        alpha.notes.append(
-            f"Barillas-Shanken Bayesian test could not be computed: {b}."
-            if isinstance(b, str)
-            else f"Barillas-Shanken (2018) Bayes factor for alpha = 0: {b.bayes_factor:.3g} "
-            f"(posterior probability {b.posterior_null:.3g})."
+        if b != NOT_CHOSEN:
+            alpha.notes.append(
+                f"Barillas-Shanken Bayesian test could not be computed: {b}."
+                if isinstance(b, str)
+                else f"Barillas-Shanken (2018) Bayes factor for alpha = 0: {b.bayes_factor:.3g} "
+                f"(posterior probability {b.posterior_null:.3g})."
+            )
+        iid = (
+            ("GRS", self.grs),
+            ("Pesaran-Yamagata", self.pesaran_yamagata),
+            ("CSRT", self.csrt),
+            ("Bayesian", b),
         )
-        alpha.notes.append("All but the R-squared test assume errors i.i.d. over time.")
+        names = [
+            n for n, x in iid if not isinstance(x, str) and not getattr(x, "name", "").startswith("Robust")
+        ]
+        if names:
+            alpha.notes.append(f"Tests that assume errors i.i.d. over time: {', '.join(names)}.")
         betas, equal = self.beta_test, self.equal_beta_test
         ident = report.results_table(
             "Tests of identification",
@@ -150,7 +162,8 @@ class Evaluation(Result):
             + ([("Equal-beta test", equal)] if isinstance(equal, str) else [(x.name, x) for x in equal])
             + [("Kleibergen-Paap rank test", self.rank_test)],
         )
-        ident.notes.append("The beta tests assume errors i.i.d. over time.")
+        if any(not isinstance(x, str) and not x[0].name.startswith("Robust") for x in (betas, equal)):
+            ident.notes.append("The beta tests assume errors i.i.d. over time.")
         rank = self.rank_test
         weak = [] if isinstance(betas, str) else [x.name.split(", ", 1)[1] for x in betas if x.pvalue > 0.05]
         unranked = not isinstance(rank, str) and rank.pvalue > 0.05
@@ -188,7 +201,9 @@ class Evaluation(Result):
             "(Lewellen, Nagel and Shanken 2010) applies only to traded factors."
         )
         if isinstance(fm, str):
-            premia = report.Table("Fama-MacBeth risk premia", notes=[f"Could not be computed: {fm}."])
+            premia = report.Table(
+                "Fama-MacBeth risk premia", notes=["The regression " + report.why_missing(fm)]
+            )
         else:
             kinds = list(fm.cov)
             x = np.column_stack([np.ones(len(fm.betas)), fm.betas]) if fm.names[0] == "const" else fm.betas
@@ -221,13 +236,15 @@ class Evaluation(Result):
             )
         hj = self.hj_distance
         if isinstance(hj, str):
-            sdf = [report.Table("Hansen-Jagannathan distance", notes=[f"Could not be computed: {hj}."])]
+            sdf = [
+                report.Table("Hansen-Jagannathan distance", notes=["The distance " + report.why_missing(hj)])
+            ]
         else:
             se = hj.std_errors()
             hj_table = report.results_table("Hansen-Jagannathan distance", [("", hj.test)])
             hj_table.notes.insert(0, f"Sample distance: {hj.distance:.4f}.")
             if hj.test.distribution == "weighted chi2" and self.nobs < 25 * self.n_assets:  # not bootstrap
-                hj_table.notes.append(_MANY_ASSETS.format("HJ test"))
+                hj_table.notes.append(_MANY_ASSETS.format("HJ test", "25%", "7%"))
             sdf = [
                 hj_table,
                 report.Table(
@@ -245,7 +262,9 @@ class Evaluation(Result):
             ]
         g = self.sdf_gmm
         if isinstance(g, str):
-            gmm = report.Table("GMM stochastic discount factor", notes=[f"Could not be computed: {g}."])
+            gmm = report.Table(
+                "GMM stochastic discount factor", notes=["The estimate " + report.why_missing(g)]
+            )
         else:
             t_mis, t_rob = g.tstats(), g.tstats("robust")
             gmm = report.Table(
@@ -258,7 +277,7 @@ class Evaluation(Result):
                 [
                     "m = 1 - b'(f - Ef), by GMM with identity weights; alpha is the common pricing error "
                     f"(Burnside 2011). t-statistics in parentheses. {g.test._line()}.",
-                    *([_MANY_ASSETS.format("J test")] if self.nobs < 25 * self.n_assets else []),
+                    *([_MANY_ASSETS.format("J test", "27%", "8%")] if self.nobs < 25 * self.n_assets else []),
                 ],
                 group=("t-statistic", 2, 2),
             )
@@ -362,6 +381,15 @@ def _rate(risk_free: ArrayLike, test_assets: ArrayLike, factors: ArrayLike) -> A
     return rf.reshape(-1, 1)
 
 
+def _refuse_percent(x: Array, name: str) -> None:
+    columns = [c[np.isfinite(c)] for c in x.T]
+    if any(c.size and np.median(np.abs(c)) > 0.2 for c in columns):  # column_kinds' percent rule
+        raise ValueError(
+            f"{name} look like returns in percent (a typical value above 0.2); evaluate needs decimals, "
+            "as it reports alphas in percent and adds 1 for gross returns: divide by 100"
+        )
+
+
 def _rows(x: Any, keep: Any) -> Any:
     """The rows of ``x`` where ``keep``, in its own type, so that column names survive."""
     if hasattr(x, "iloc"):
@@ -408,28 +436,29 @@ def evaluate(
     With ``choose=True`` the tests and their options come from ``advise`` instead: the report holds the
     tests it recommends (the others read "not chosen by advise"), ``advice`` holds its findings and
     reasons, and ``chosen`` every recommended result, including those outside the tables (such as
-    ``giglio_xiu`` when a factor seems missing). ``lags`` and ``bootstrap`` are then left to it.
+    ``giglio_xiu`` when a factor seems missing). ``lags``, ``bootstrap`` and ``rng`` are then left to it.
+    It takes the factors as traded; for others call ``advise(..., traded=False)``.
     """
     check_lags(lags)
     if choose:
-        if lags != 0 or bootstrap or risk_free is not None:
+        if lags != 0 or bootstrap or rng is not None or risk_free is not None:
             raise ValueError(
-                "choose=True picks the tests and options itself; leave out lags, bootstrap and risk_free"
+                "choose=True picks the tests and options itself; leave out lags, bootstrap, rng and risk_free"
             )
         advice = advise(test_assets, factors, dropna=dropna)
+        _refuse_percent(as_panel(test_assets, "test_assets"), "test_assets")
         ran = advice.run()
-        skipped = "not chosen by advise"
         return Evaluation(
             nobs=advice.nobs or 0,
             n_factors=as_panel(factors, "factors").shape[1],
             n_assets=as_panel(test_assets, "test_assets").shape[1],
-            **{name: ran.get(name, skipped) for name in _CHOOSABLE},
-            csrt=skipped,
-            bayes_alpha_test=skipped,
-            hj_distance=skipped,
-            equal_beta_test=skipped,
-            rsquared_value_test=skipped,
-            sdf_gmm=skipped,
+            **{name: ran.get(name, NOT_CHOSEN) for name in _CHOOSABLE},
+            csrt=NOT_CHOSEN,
+            bayes_alpha_test=NOT_CHOSEN,
+            hj_distance=NOT_CHOSEN,
+            equal_beta_test=NOT_CHOSEN,
+            rsquared_value_test=NOT_CHOSEN,
+            sdf_gmm=NOT_CHOSEN,
             lags=advice.chosen_lags,
             n_dropped=advice.n_dropped,
             advice=advice,
@@ -448,13 +477,9 @@ def evaluate(
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors", factors)
     check_lags_below(lags, f.shape[0])
-    for x, name in ((r, "test_assets"), (rf, "risk_free")):
-        columns = [] if x is None else [c[np.isfinite(c)] for c in x.T]
-        if any(c.size and np.median(np.abs(c)) > 0.2 for c in columns):  # column_kinds' percent rule
-            raise ValueError(
-                f"{name} look like returns in percent (a typical value above 0.2); evaluate needs decimals, "
-                "as it reports alphas in percent and adds 1 for gross returns: divide by 100"
-            )
+    _refuse_percent(r, "test_assets")
+    if rf is not None:
+        _refuse_percent(rf, "risk_free")
     if rf is None:
         hj: HJResult | str = "pass risk_free, as it needs gross returns"
     else:

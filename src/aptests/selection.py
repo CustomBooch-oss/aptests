@@ -22,6 +22,7 @@ from ._common import (
     check_lags_below,
     check_level,
     check_regressors,
+    check_returns,
     check_size,
     check_values,
     column_names,
@@ -126,7 +127,7 @@ def _intercepts(
     big[~ok] = np.eye(k + 1)
     coefs = np.linalg.solve(big, rhs[..., None])[..., 0]
     plus = coefs[:, :, 0] if shift is None else coefs[:, :, 0] + coefs[:, :, k] * shift
-    ok &= se > 0
+    ok &= resid > 1e-12 * (y**2).sum(axis=0)  # not constant or spanned: its fit is exact up to rounding
     return coef[:, 0], se, plus, ok
 
 
@@ -162,7 +163,7 @@ def harvey_liu(
     test_assets: ArrayLike,
     factors: ArrayLike,
     *,
-    baseline: Sequence[str | int] = (),
+    baseline: str | int | Sequence[str | int] = (),
     method: Literal["mean", "median"] = "mean",
     market_values: ArrayLike | None = None,
     confidence_level: float = 0.95,
@@ -229,13 +230,20 @@ def harvey_liu(
     if len(set(names)) < len(names):
         raise ValueError(f"the factors need distinct names to be told apart; got {', '.join(names)}")
     check_regressors(f, "factors", factors)
-    base = [_position(b, names) for b in baseline]
+    base = [
+        _position(b, names)
+        for b in ([baseline] if isinstance(baseline, str | int | np.integer) else baseline)
+    ]
     if len(set(base)) < len(base):
         raise ValueError("baseline names a factor twice")
     candidates = [j for j in range(len(names)) if j not in base]
     if not candidates:
         raise ValueError("every factor is in baseline; harvey_liu needs at least one candidate")
     present = np.isfinite(r).astype(float)
+    if unbalanced:
+        _varies(f, present, names, test_assets)
+    else:
+        check_returns(r, "test_assets", test_assets, joint=False)
     y = np.where(present > 0, r, 0.0)
     if market_values is not None and dropna and not unbalanced:
         raise ValueError(
@@ -261,7 +269,7 @@ def harvey_liu(
         return _statistics(a, s, plus, ok, weight, method)
 
     model, steps, singles, pvalues, selected = list(base), [], [], [], []
-    threshold = 1.0 - confidence_level
+    threshold = round(1.0 - confidence_level, 12)  # 1 - 0.9 is below 0.1
     while candidates:
         cand = f[:, candidates]
         real = stats(None, model, cand)
@@ -310,11 +318,29 @@ def _unbalanced_panels(
     return f, r, keep
 
 
+def _varies(f: Array, present: Array, names: list[str], test_assets: ArrayLike) -> None:
+    """Raise if a factor is constant over the periods of a test asset long enough to enter the statistic:
+    the asset's intercept beside that factor is not identified."""
+    enough = present.sum(axis=0) >= 6
+    for j, name in enumerate(names):
+        x = np.where(present > 0, f[:, j : j + 1], np.nan)[:, enough]
+        flat = np.nanmax(x, axis=0) - np.nanmin(x, axis=0) <= 1e-12 * np.abs(f[:, j]).max()
+        for c in _columns(test_assets, present.shape[1], np.flatnonzero(enough)[flat]):
+            raise ValueError(
+                f"factor {name!r} is constant over the periods of test_assets column {c}, so that asset "
+                "cannot tell it from the intercept; leave out the asset or the factor"
+            )
+
+
 def _weights(
     market_values: ArrayLike, test_assets: ArrayLike, r: Array, rows: Array | None, present: Array
 ) -> Array:
     """Each asset's share of the market value in each period (0 where it has no return)."""
     _, v = same_periods(test_assets, market_values, "test_assets", "market_values")
+    given = column_names(market_values, v.shape[1], "asset")
+    labels = column_names(test_assets, r.shape[1], "asset")
+    if given != labels and sorted(given) == sorted(labels):
+        raise ValueError("market_values has the columns of test_assets in another order: reorder them")
     if rows is not None:
         v = v[np.asarray(rows, dtype=int)]
     if v.shape != r.shape:
@@ -559,10 +585,14 @@ def feng_giglio_xiu(
     2. for each tested factor, a LASSO of its covariances \(C_g\) on \(C_h\) selects the controls
        whose exposures are correlated with the factor's, which would bias \(\hat\lambda_g\) if left out;
     3. an OLS regression of the mean returns on \(C_g\) and the union of both selections gives
-       \(\hat\lambda_g\), with a normal t-test (Theorem 2, Newey-West with ``lags``).
+       \(\hat\lambda_g\), with a normal t-test (Theorem 2, Newey-West with ``lags``). The terms of
+       the variance are centred at their mean, as in the proof of Theorem 1; without that, as Theorem 2
+       is printed, each lag adds \(\hat\lambda_g\hat\lambda_g'\) and the standard error is too large
+       for a priced factor.
 
     Each LASSO has an unpenalised intercept, standardised regressors and the paper's penalty
-    weights, inversely proportional to the size of each control's univariate betas. The penalties
+    weights, inversely proportional to the size of each control's univariate betas (so give the controls
+    in the same units: one in percent beside others in decimals is penalised 100 times more). The penalties
     are chosen by ``folds``-fold cross-validation with folds of periods drawn at random (the LASSO
     is fitted to the training periods' mean returns and covariances and scored on the held-out
     periods'), averaged in logs over ``repeats`` random splits, as the paper averages over 200.
@@ -605,6 +635,13 @@ def feng_giglio_xiu(
         raise ValueError(f"controls column {control_names[int(np.argmax(flat))]} is constant")
     if penalty is None and t < 2 * folds:
         raise ValueError(f"cross-validation with {folds} folds needs at least {2 * folds} periods; got T={t}")
+    for j, name in enumerate(names):  # a tested factor that is also a control has nothing left to test
+        both_ways = np.flatnonzero(np.abs(np.corrcoef(g[:, j], h, rowvar=False)[0, 1:]) > 1 - 1e-12)
+        if both_ways.size:
+            raise ValueError(
+                f"factor {name!r} is also among the controls (collinear with "
+                f"{control_names[both_ways[0]]!r}); drop it there"
+            )
     if n < 4 + d:
         raise ValueError(f"feng_giglio_xiu needs at least {4 + d} test assets; got N={n}")
     gen = np.random.default_rng(rng)
@@ -679,7 +716,7 @@ def feng_giglio_xiu(
     sz = z.T @ z / t
     u = (1.0 - v @ lam)[:, None] * np.linalg.solve(sz, z.T).T
     check_lags_below(lags, t)
-    cov_g = _long_run(u, lags) / t
+    cov_g = _long_run(u - u.mean(axis=0), lags) / t
     penalties = penalty
     if penalties is None:  # one penalty per LASSO; those of the tested factors averaged in logs
         logs = np.log(used)

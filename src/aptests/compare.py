@@ -146,7 +146,7 @@ def rsquared_test(
 ) -> TestResult:
     r"""Test whether two factor models have the same cross-sectional \(R^2\) (Kan, Robotti and Shanken 2013).
 
-    Both models are fitted by :func:`fama_macbeth` with the same ``weighting`` and ``intercept``.
+    Both models are fitted by ``fama_macbeth`` with the same ``weighting`` and ``intercept``.
 
     **Nested models** (every column of one factor set is a column of the other): the two
     population \(R^2\) are equal exactly when the risk premia of the extra factors are zero, so the
@@ -274,7 +274,7 @@ def hj_distance_test(
 ) -> TestResult:
     r"""Test whether two linear SDF models have the same Hansen-Jagannathan distance (Kan and Robotti 2009).
 
-    Both SDFs \(m_t = \lambda'[1, f_t']'\) are fitted by :func:`hj_distance` on the same test assets
+    Both SDFs \(m_t = \lambda'[1, f_t']'\) are fitted by ``hj_distance`` on the same test assets
     (gross returns, or payoffs with ``prices``).
 
     **Nested models**: the distances are equal exactly when the SDF coefficients of the extra factors

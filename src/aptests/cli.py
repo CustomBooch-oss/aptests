@@ -4,6 +4,7 @@ and ``aptests check`` looks for problems in the files."""
 from __future__ import annotations
 
 import argparse
+import csv
 import importlib
 import os
 import sys
@@ -140,7 +141,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     elif args.total_returns:
         fail("--total-returns needs --risk-free")
     if args.factor_columns is not None:
-        wanted = [c.strip() for c in args.factor_columns.split(",")]
+        names = next(csv.reader([args.factor_columns]), [])  # a name with a comma can be quoted
+        wanted = [c.strip() for c in names or [""]]
         if "" in wanted or len(set(wanted)) < len(wanted):
             fail(f"--factor-columns must name distinct columns, comma-separated; got {args.factor_columns!r}")
         if args.risk_free in wanted:
@@ -180,11 +182,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     if args.total_returns:
         assets = assets.sub(risk_free, axis=0)
-    if args.command == "check":
-        checked = check_data(assets, factors * scale)
-        print(checked)
-        return 0 if checked.ok else 1
     try:
+        if args.command == "check":
+            checked = check_data(assets, factors * scale)
+            print(checked)
+            return 0 if checked.ok else 1
         result = evaluate(
             assets,
             factors * scale,

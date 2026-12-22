@@ -285,7 +285,6 @@ def gkr_selection(reps: int = 10000) -> None:
     (independent of everything). Correctly specified (the SDF prices the assets exactly) and misspecified
     (pricing errors added, f3's pseudo-true coefficient kept at 0). Survival rates of each factor with the
     misspecification-robust t-tests (the procedure) and with the usual robust t-tests."""
-    from scipy import optimize
 
     n, mu, sd = 25, np.array([0.006, 0.004, 0.002, 0.0]), np.array([0.045, 0.03, 0.03, 1.0])
     rng = np.random.default_rng(11)
@@ -1286,33 +1285,49 @@ def advise_rates(reps: int = 10_000) -> None:
             check(bool(x[k] > 0.8), f"advise: the {kind} is found")
 
 
-def _fixed_b_excess(w: float, q: np.ndarray, p: int) -> float:
-    return float(np.mean(stats.chi2.sf(w * q, p))) - 0.05
+def _autocorrelated_sample(rng: np.random.Generator, n: int, t: int, rho: float) -> list[float]:
+    def series(scale: float, columns: int) -> np.ndarray:
+        z = rng.standard_normal((t + 50, columns))
+        for i in range(1, len(z)):
+            z[i] = rho * z[i - 1] + np.sqrt(1 - rho**2) * z[i]
+        return scale * z[50:]
+
+    f, useless = 0.005 + series(0.04, 1), series(0.04, 1)
+    r = f @ rng.uniform(0.5, 1.5, (1, n)) + series(0.02, n)
+    both = np.hstack([f, useless])
+    pvalues = [
+        apt.grs(r, f, robust=True, lags="llsw", fixed_b=True).pvalue,
+        apt.pesaran_yamagata(r, f).pvalue,
+        apt.csrt(r, f, robust=True, lags="auto").pvalue,
+        apt.rsquared_value_test(r, f, lags="llsw").pvalue,
+        apt.premia_test(r, f, [0.005], lags="auto").pvalue,
+        apt.rank_test(r, both, lags="auto").pvalue,
+        apt.rank_test(r, both, lags="auto", bootstrap=199, rng=rng).pvalue,
+        apt.beta_test(r, both, robust=True, lags="auto")[1].pvalue,
+        apt.beta_test(r, both, robust=True, lags="auto", bootstrap=199, rng=rng)[1].pvalue,
+    ]
+    return [float(x < 0.05) for x in pvalues]
 
 
-def fixed_b_truncation() -> None:
-    """The fixed-b draws keep the ``KEPT`` largest eigenvalues of the Bartlett matrix and add the rest as
-    their sum. The 5% critical value of W from those draws, checked against draws from all ``GRID``
-    eigenvalues: the p-value there should be 0.05 within Monte Carlo error, for p = 1, 5, 25 restrictions
-    and b from 0.02 to 1."""
-    from aptests import _fixed_b
-
-    print(f"Fixed-b truncation ({_fixed_b.KEPT} of {_fixed_b.GRID} eigenvalues, {_fixed_b.DRAWS} draws):")
-    kept = _fixed_b.KEPT
-    for p in (1, 5, 25):
-        for b in (0.02, 0.1, 0.3, 0.5, 1.0):
-            m = b * _fixed_b.GRID
-            _fixed_b.KEPT, short = kept, _fixed_b._q.__wrapped__(p, _fixed_b.GRID, m)
-            _fixed_b.KEPT, full = _fixed_b.GRID, _fixed_b._q.__wrapped__(p, _fixed_b.GRID, m)
-            c = optimize.brentq(_fixed_b_excess, 1e-6, 1e6, args=(short, p))
-            a, z = stats.chi2.sf(c * short, p), stats.chi2.sf(c * full, p)
-            se = np.sqrt((a.var() + z.var()) / a.size)
-            print(
-                f"  p={p:2d} b={b:.2f}  critical {c:9.3f}  p-value with all {z.mean():.4f} (se {se:.4f})",
-                flush=True,
-            )
-            check(bool(abs(z.mean() - 0.05) < 3 * se), f"fixed-b truncation, p={p}, b={b}")
-    _fixed_b.KEPT = kept
+def autocorrelated_sizes(reps: int = 10_000) -> None:
+    """Why advise leaves some tests out with autocorrelated data: size at 5% when one traded factor prices
+    the assets exactly, a second factor is useless and factors and errors are AR(1)."""
+    names = (
+        "robust grs llsw fixed-b",
+        "pesaran_yamagata",
+        "robust csrt",
+        "rsquared_value_test llsw",
+        "premia_test ar",
+        "rank_test",
+        "rank_test bootstrap",
+        "beta_test robust",
+        "beta_test bootstrap",
+    )
+    for n, t, rho in ((25, 400, 0.5), (25, 240, 0.5), (12, 240, 0.5), (25, 400, 0.2)):
+        x = np.array(samples(_autocorrelated_sample, reps, 92, n, t, rho)).mean(axis=0)
+        text = ", ".join(f"{name} {v:.4f}" for name, v in zip(names, x, strict=True))
+        print(f"AR(1) {rho}, N={n}, T={t}, {reps} samples: {text}", flush=True)
+        check(bool(x[3] < 0.12), f"rsquared_value_test keeps its size, N={n}, T={t}, AR {rho}")
 
 
 HL_SETTINGS = (
@@ -1452,11 +1467,11 @@ CHECKS = (
     sdf_gmm_size,
     gmm_many_assets_size,
     fixed_b_rates,
-    fixed_b_truncation,
     bhj_selection_rates,
     kns_shrinkage_rates,
     mcs_rates,
     advise_rates,
+    autocorrelated_sizes,
     harvey_liu_rates,
     feng_giglio_xiu_rates,
 )

@@ -81,7 +81,8 @@ def _components(r: Array, g: Array, p: int, q: int) -> _Fit:
 
 def _tune(r: Array, g: Array, components: list[int], sizes: list[int]) -> tuple[int, int]:
     """The number of components and of selected assets, by the three-fold cross-validated R-squared
-    of the factors' hedging portfolios, averaged over the factors. The R-squared is flat beyond the
+    of the factors' hedging portfolios, averaged over the factors, as the authors do (a factor that
+    hardly moves in one fold then dominates the average). The R-squared is flat beyond the
     true number of components, so its maximum adds spurious ones: take the fewest components within
     one standard error (over the folds, of the difference) of the maximum."""
     t = len(r)
@@ -216,7 +217,7 @@ def supervised_pca(
     r"""Risk premia of observable factors when some factors are weak (Giglio, Xiu and Zhang 2025).
 
     A factor is weak when few test assets load on it. Principal components of all the assets, as in
-    :func:`giglio_xiu`, then miss it and its premium is biased. Supervised PCA extracts the latent
+    ``giglio_xiu``, then miss it and its premium is biased. Supervised PCA extracts the latent
     factors one at a time. In each of ``n_components`` rounds it
 
     1. selects the ``n_selected`` test assets most correlated (in absolute value) with any of the
@@ -311,7 +312,7 @@ def omitted_factor_check(
     r"""Does a model of traded factors miss a priced factor? (Giglio, Xiu and Zhang 2025).
 
     If the factors span the SDF, no portfolio of the test assets has a higher Sharpe ratio than the
-    factors' own optimal portfolio. In the first half of the sample, :func:`supervised_pca` extracts
+    factors' own optimal portfolio. In the first half of the sample, ``supervised_pca`` extracts
     the latent factors behind the test assets, guided by the model's factors; the second half
     compares the Sharpe ratios of the two optimal portfolios formed in the first:
 
@@ -320,11 +321,11 @@ def omitted_factor_check(
       its factors, so a richer set of test assets is needed, or that the latent factors are
       estimated with noise, which lowers their ratio even when the model is right.
 
-    An alpha test such as :func:`grs` says whether a model fails; this helps to say why. The factors
+    An alpha test such as ``grs`` says whether a model fails; this helps to say why. The factors
     must be traded excess returns, and so must the test assets. ``n_components`` and ``n_selected``
     are chosen by cross-validation within the first half when ``None``, as in
-    :func:`supervised_pca`. Giglio, Xiu and Zhang compare the two ratios by eye; ``test`` adds the
-    :func:`sharpe_test` of their difference (with ``lags``), because ratios from half a sample are
+    ``supervised_pca``. Giglio, Xiu and Zhang compare the two ratios by eye; ``test`` adds the
+    ``sharpe_test`` of their difference (with ``lags``), because ratios from half a sample are
     noisy. It takes the portfolios formed in the first half as given. A model with few factors
     guides the extraction little, so it can hide the weak factors that it misses.
     """

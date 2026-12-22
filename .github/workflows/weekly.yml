@@ -47,13 +47,13 @@ jobs:
           - sdf_gmm_size
           - gmm_many_assets_size
           - fixed_b_rates
-          - fixed_b_truncation
           - harvey_liu_rates
           - feng_giglio_xiu_rates
           - bhj_selection_rates
           - kns_shrinkage_rates
           - mcs_rates
           - advise_rates
+          - autocorrelated_sizes
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
