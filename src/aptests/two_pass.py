@@ -221,7 +221,9 @@ def _andrews(h: Array) -> Array:
             f"lags='andrews' fits a VAR(1) to the {p} moments of this test and needs more than {2 * p + 1} "
             f"periods; got T={t}. Use fewer test assets, or lags='auto' or a number"
         )
-    var = np.linalg.lstsq(h[:-1], h[1:], rcond=None)[0].T
+    # Moments can be combinations of others (the pricing errors of sdf_gmm): what rounding leaves of these
+    # directions, more on some machines than on others, is not fitted.
+    var = np.linalg.lstsq(h[:-1], h[1:], rcond=1e-10)[0].T
     if np.abs(np.linalg.eigvals(var)).max() >= 1:
         raise ValueError(
             "lags='andrews': the VAR(1) fitted to the moments of this test is not stationary (persistent "

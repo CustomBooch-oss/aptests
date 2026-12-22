@@ -53,6 +53,7 @@ Fixed (besides every fix of 1.5.1, 1.5.2 and 1.5.3, below):
 - `align` matches quarters dated at their start with quarters dated at their end
 - long samples of rounded returns in 4 to 11 columns are no longer refused as repeated data because two periods agree by chance
 - `alphas().to_frame()` and `leave_out().to_frame()` refuse repeated factor names, of which they kept one column; the summary of `model_confidence_set` prints a level of 0.975 as 97.5%, not 98%; `evaluate`'s header also names the tests for which `lags="auto"` chose 0
+- `lags="andrews"` in `sdf_gmm`: the moments of its J test are combinations of one another, and what rounding left of them was fitted on some machines (macOS), which then refused the data
 - `weighted_chi2_sf` returns 0 far beyond the range of floats instead of a SciPy error
 
 ## 1.5.3 (2026-12-22)

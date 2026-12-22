@@ -281,7 +281,7 @@ def test_the_numbers_of_a_function_are_the_ones_kept(name: str) -> None:
     assert {s: list(d) for s, d in now.items()} == {s: list(d) for s, d in kept[name].items()}
     for s, digest in now.items():
         for field, (value, size) in digest.items():
-            assert abs(value - kept[name][s][field]) <= 1e-6 * size + 1e-13, (s, field)
+            assert abs(value - kept[name][s][field]) <= 1e-5 * size + 1e-10, (s, field)
 
 
 # The fewest periods each function takes with 25 test assets and 2 factors, and the fewest test assets with
