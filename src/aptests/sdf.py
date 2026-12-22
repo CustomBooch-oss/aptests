@@ -89,7 +89,7 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
 
     Returns \(P\left(\sum_i w_i Z_i^2 > x\right)\) for independent standard normal \(Z_i\) and
     weights \(w_i \ge 0\): exactly for equal weights, by Ruben's (1962) series in the lower tail, by
-    Imhof's (1961) inversion in the middle, and below 1e-6 by a sum along a contour through the saddle
+    Imhof's (1961) inversion in the middle, and below 1% by a sum along a contour through the saddle
     point, which keeps its relative accuracy however small the probability is.
     """
     w = as_numbers(weights, "weights").ravel()
@@ -108,6 +108,10 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
     lower = _ruben_cdf(x, w)
     if lower is not None and lower < 0.5:  # small x, where Imhof's integral converges slowly
         return 1.0 - lower
+    if x > w.sum():  # above the mean
+        tail = _far_tail(x, w)
+        if tail < 0.01:  # where its error is below 1e-8 of the probability
+            return tail
 
     # sin(theta(u)) with theta = a(u) - x u / 2 and a(u) = sum(arctan(w u)) / 2, which is smooth.
     def a(u: float) -> float:
@@ -132,7 +136,7 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
         lambda u: np.cos(a(u)) / rho_u(u), split, np.inf, epsabs=1e-13, weight="sin", wvar=0.5 * x
     )[0]
     value = 0.5 + (head + tail_cos - tail_sin) / np.pi
-    return float(min(1.0, value)) if value > 1e-6 else _far_tail(x, w)
+    return float(min(1.0, max(0.0, value)))
 
 
 @dataclass(frozen=True, eq=False)

@@ -74,8 +74,8 @@ def test_weighted_chi_square_probabilities_down_to_1e_100(weights: Any) -> None:
 
 def test_the_weighted_chi_square_has_no_jump_where_the_method_changes() -> None:
     weights = np.linspace(1, 0.2, 6)
-    p = np.array([apt.weighted_chi2_sf(x, weights) for x in np.linspace(24, 34, 400)])
-    assert p[0] > 1e-6 > p[-1] and np.ptp(np.diff(np.log(p))) < 1e-3
+    p = np.array([apt.weighted_chi2_sf(x, weights) for x in np.linspace(8, 16, 400)])
+    assert p[0] > 0.01 > p[-1] and np.ptp(np.diff(np.log(p))) < 1e-3
 
 
 @pytest.mark.parametrize(
