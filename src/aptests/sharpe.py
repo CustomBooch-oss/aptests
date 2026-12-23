@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any, ClassVar
 
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 from scipy import optimize, stats
 
 from ._base import Array, Lags, check_flag, check_integer, check_lags, check_level, pandas_module
@@ -188,8 +188,8 @@ class DeflatedSharpeResult(Result):
     probabilities: Array
     minimum_periods: Array
     n_trials: int
-    nobs: Array
-    n_dropped: Array
+    nobs: NDArray[np.int_]
+    n_dropped: NDArray[np.int_]
 
     def to_frame(self) -> Any:
         """One row per series as a pandas DataFrame (needs pandas)."""

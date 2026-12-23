@@ -35,7 +35,7 @@ __all__ = [
 ]
 
 
-def _rank_weights(c: Array, held: Array) -> Array:
+def _rank_weights(c: Array, held: NDArray[np.bool_]) -> Array:
     """Weights of Kozak, Nagel and Santosh (2020), eqs. 31-32: in each row, the ranks of the values
     present among the held assets (ties averaged), over their count plus one, centred and divided by
     the sum of absolute deviations; missing values and assets not held weigh zero."""
@@ -46,7 +46,8 @@ def _rank_weights(c: Array, held: Array) -> Array:
     rc = rankdata(np.where(ok, c, np.inf), axis=1) / (n + 1)  # the missing rank last, apart
     dev = np.where(ok, rc - np.sum(np.where(ok, rc, 0.0), axis=1, keepdims=True) / np.maximum(n, 1), 0.0)
     scale = np.abs(dev).sum(axis=1, keepdims=True)
-    return np.divide(dev, scale, out=np.zeros_like(dev), where=scale > 0)
+    weights: Array = np.divide(dev, scale, out=np.zeros_like(dev), where=scale > 0)
+    return weights
 
 
 def _wide(pd: Any, x: Any, name: str, date: str, asset: str) -> Any:
@@ -298,13 +299,14 @@ def sort_portfolios(
     return out
 
 
-def _marks(frame: Any) -> np.ndarray:
+def _marks(frame: Any) -> NDArray[np.bool_]:
     """A wide frame of true and false as an array, false where a stock has no row."""
     values = frame.to_numpy(dtype=object)
     missing = frame.isna().to_numpy()
     if not all(isinstance(v, bool | np.bool_) for v in values[~missing]):
         raise ValueError("breakpoint_stocks must hold true and false")
-    return np.where(missing, False, values).astype(bool)
+    marks: NDArray[np.bool_] = np.where(missing, False, values).astype(bool)
+    return marks
 
 
 @with_sample

@@ -211,7 +211,8 @@ def grs_power(
     critical: Any = stats.f.isf(1.0 - confidence_level, n, d2)
     out: Any = stats.ncf.sf(critical, n, d2, t * (total**2 - own**2) / (1.0 + own**2))
     # scipy's noncentral F is not defined without noncentrality in every version
-    return np.where(total == own, 1.0 - confidence_level, out)
+    power: Array = np.where(total == own, 1.0 - confidence_level, out)
+    return power
 
 
 @dataclass(frozen=True, eq=False)

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 from scipy.special import expit
 
 from ._base import Array, check_flag, check_integer, check_level
@@ -129,7 +129,7 @@ def bayes_alpha_test(
         if sh2 < 1e-16:
             raise ValueError("the factors have zero mean, so sharpe_multiple sets no prior; pass k instead")
         with np.errstate(over="ignore"):
-            max_sharpe = sharpe_multiple * np.sqrt(sh2)
+            max_sharpe = float(sharpe_multiple * np.sqrt(sh2))
             k = (max_sharpe**2 - sh2) / n
         if not np.isfinite(k):
             raise ValueError(
@@ -169,7 +169,7 @@ class BryzgalovaHuangJulliardResult(Result):
     probabilities: Array
     risk_prices: Array
     risk_price_draws: Array
-    inclusion_draws: Array
+    inclusion_draws: NDArray[np.bool_]
     sdf: Array
     psi: float
     prior_sharpe: float

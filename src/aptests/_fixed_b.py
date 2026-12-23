@@ -55,7 +55,8 @@ def _eigenvalues(n: int, m: float) -> Array:
         # a Toeplitz matrix with a narrow band is nearly circulant, so these are its Fourier transform;
         # m is then the number of lags plus one
         w = np.pi * np.arange(1, n) / n
-        return np.sort((np.sin(m * w) / np.sin(w)) ** 2 / (m * n))[::-1]
+        narrow: Array = np.sort((np.sin(m * w) / np.sin(w)) ** 2 / (m * n))[::-1]
+        return narrow
     j = np.arange(n)
     k = np.maximum(0.0, 1.0 - np.abs(j[:, None] - j[None, :]) / m)
     k = k - k.mean(axis=0) - k.mean(axis=1)[:, None] + k.mean()
