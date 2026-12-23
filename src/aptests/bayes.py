@@ -120,7 +120,7 @@ def bayes_alpha_test(
         if sh2 < 1e-16:
             raise ValueError("the factors have zero mean, so sharpe_multiple sets no prior; pass k instead")
         with np.errstate(over="ignore"):
-            max_sharpe = sharpe_multiple * np.sqrt(sh2)
+            max_sharpe = float(sharpe_multiple * np.sqrt(sh2))
             k = (max_sharpe**2 - sh2) / n
         if not np.isfinite(k):
             raise ValueError(

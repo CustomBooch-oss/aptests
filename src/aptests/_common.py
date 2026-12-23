@@ -201,7 +201,7 @@ def check_size(a: Array, name: str, source: object = None) -> None:
     size = np.where(np.isfinite(a), np.abs(a), 0.0).max(axis=0)
     off = np.flatnonzero((size > 1e8) | ((size > 0) & (size < 1e-10)))
     if off.size:
-        j = off[0]
+        j = int(off[0])
         how = "as large as" if size[j] > 1 else "no larger than"
         raise ValueError(
             f"{name} column {_columns(source, a.shape[1], [j])[0]} has values {how} {size[j]:.3g} in size; "
