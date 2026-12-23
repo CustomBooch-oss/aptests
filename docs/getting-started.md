@@ -28,6 +28,7 @@ Both must cover the same `T` periods, in the same order.
 - Use **excess returns** (returns minus the risk-free rate) for the alpha tests, the Bayesian test and `fama_macbeth`. With excess returns and traded factors, "all alphas are zero" means the model prices the assets.
 - Use **returns** (not excess returns) for the spanning tests `huberman_kandel`, `step_down`, `kan_zhou_f2` and `kempf_memmel`. Their minimum-variance part is about portfolios whose weights sum to one, which needs raw returns.
 - Use **gross returns** (1 + return) for `hj_distance`, whose default prices are 1.
+- Give growth rates as **net growth** (0.005, not 1.005), for example consumption growth as a factor: a factor around 1 is refused as gross returns.
 - Give returns in **decimals or percent** (`evaluate` takes decimals only). A column whose largest value is above 1e8 or below 1e-10 in size is refused, since least squares then loses digits or whole columns, and the spanning tests refuse one panel in percent or basis points beside another in decimals where the sizes show it (see below for quiet returns). Two quiet panels in percent, such as money-market funds beside stocks, can look like that: give them in decimals.
 - Data that cannot be returns is refused with a message saying what it looks like: missing-value codes (-99.99, -999, -9999 and, in decimals, -99 and others), date or row-number columns, prices, index levels or cumulative returns among the test assets, gross returns outside the HJ functions, and periods repeated exactly.
 - Decimals (0.01 for 1%) are the safe default; `check_data` points out returns that look like percent or gross returns. The alpha and spanning test statistics do not depend on the units when both panels have the same ones, but risk premia, standard errors and the HJ distance do, so give the test assets and the factors in the same units. The HJ functions take gross returns (1 + r).
@@ -144,7 +145,7 @@ It checks four things, each by a test at the 5% level: whether T is large enough
 
 ### Saving the report
 
-`report.save("report.html")` writes a standalone HTML page in the same layout, with a figure of realised against fitted mean returns (no outside resources, so it can be attached, archived or printed), `report.save("report.md")` Markdown for a README or a pull request, and any other name plain text. `to_html()`, `to_markdown()` and `summary()` return the same reports as strings. The [command line](command-line.md) writes the same reports from CSV files.
+`report.save("report.html")` writes a standalone HTML page in the same layout, with a figure of realised against fitted mean returns (no outside resources, so it can be attached, archived or printed), `report.save("report.md")` Markdown for a README or a pull request, and `report.save("report.txt")` plain text. `to_html()`, `to_markdown()` and `summary()` return the same reports as strings. The [command line](command-line.md) writes the same reports from CSV files.
 
 ## With pandas
 

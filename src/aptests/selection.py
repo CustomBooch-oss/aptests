@@ -445,6 +445,10 @@ def feng_giglio_xiu(
     factors of 4% and residuals of 2% a month, it rejected a true loading of zero 7% of the time with 25
     assets whose betas have a standard deviation of 0.3 across assets, 20% with one of 0.1, and 5% with
     200 assets in both cases.
+
+    Do not test a factor the assets hardly move with: for one of pure noise the standard error is too
+    small by about \(\sqrt{1 + T/N}\), and in the same design it looked significant 70% of the time with
+    25 assets, 40% with 100 and 22% with 200. Check first, with ``beta_test``, that its betas are not zero.
     """
     if penalty is None:
         check_integer(folds, "folds", 2, 100)

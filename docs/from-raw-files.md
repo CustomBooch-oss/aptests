@@ -67,7 +67,7 @@ assets = excess.drop(columns="P5")
 
 After `dropna=True` the periods on either side of a gap count as neighbours: Newey-West lags, blocks of a bootstrap and estimation windows run across it. With many gaps inside the sample and autocorrelated returns the standard errors change (by 7% in an example with every third month missing); missing months at the start or the end do no harm.
 
-Results carry the names of the columns as text, so join them to a frame with numbers as column names by `frame.columns.astype(str)`. Two assets with the same name are refused in tables of results.
+Results carry the names of the columns as text, so join them to a frame with numbers as column names by `frame.columns.astype(str)`. Give every column its own name: several tables of results refuse two assets with the same name, and the others show the name twice.
 
 ## 4. Test
 

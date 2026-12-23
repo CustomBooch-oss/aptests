@@ -166,7 +166,11 @@ def _unit_issues(x: Array, name: str, source: Any) -> list[str]:
         (rows, "row numbers (whole numbers in equal steps), not returns; leave them out"),
         (prices, "prices, index levels or cumulative returns, not returns; use their changes"),
         (gross, "gross returns (around 1); only hj_distance and its relatives take those, as test assets"),
-        (percent, "percent, not decimals (median absolute value above 0.2); divide returns by 100"),
+        (
+            percent,
+            "percent, not decimals (median absolute value above 0.2); divide returns by 100 "
+            "(basis points: by 10,000)",
+        ),
     ]:
         if cols:
             label = (

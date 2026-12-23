@@ -225,6 +225,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         fail(
             str(exc)
             .replace("pass dropna=True", "pass --dropna")
+            .replace("divide by 100 (basis points: by 10,000)", "divide by 100")
             .replace("divide by 100", "check that column" if args.percent else "pass --percent")
         )
     if args.output:

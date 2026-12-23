@@ -387,7 +387,7 @@ def _refuse_percent(x: Array, name: str, source: object = None) -> None:
             raise ValueError(
                 f"{name} column {label} looks like returns in percent (a typical value of "
                 f"{np.median(np.abs(c)):.2g}); evaluate needs decimals, as it reports alphas in percent and "
-                "adds 1 for gross returns: divide by 100"
+                "adds 1 for gross returns: divide by 100 (basis points: by 10,000)"
             )
 
 

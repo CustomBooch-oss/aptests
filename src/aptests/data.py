@@ -245,7 +245,9 @@ def _by_date(pd: Any, x: Any, name: str) -> Any:
         elif isinstance(index, pd.MultiIndex):
             raise TypeError(f"{name} has a MultiIndex; give one row per date and one column per series")
         elif isinstance(index, pd.RangeIndex):
-            raise TypeError(f"{name} has row numbers in its index; put the dates there (set_index)")
+            raise TypeError(
+                f"{name} has row numbers in its index; put the dates there (set_index), years as text"
+            )
         elif not isinstance(index, pd.DatetimeIndex):
             index = parse_dates(pd, index, name, "index")
     if len(index) == 0:
