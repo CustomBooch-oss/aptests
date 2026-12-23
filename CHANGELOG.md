@@ -19,7 +19,7 @@ Added:
 - `characteristic_premia` and `CharacteristicPremiaResult`: Fama-MacBeth regressions of stock returns on characteristics of the period before, for unbalanced panels, with Newey-West, Andrews or fixed-b inference. It equals linearmodels' `FamaMacBeth`
 - `grs_power`: the power of the GRS test for a given missing Sharpe ratio (noncentral F), over arrays of sample sizes and numbers of assets
 - `adjust_pvalues(n_tests=...)`: adjusts the best few p-values for all the tests that were run; `tests_frame(names=...)` labels the rows
-- tables of more than 40 alphas print the 20 with the largest t-statistics
+- the summaries of `alphas`, `sharpe_ratio`, `deflated_sharpe` and `romano_wolf` print the 20 assets with the largest t-statistics when there are more than 40
 - `pesaran_cd(robust=True)`: valid when volatility moves in common, where the published statistic rejects a true null 15% to 30% of the time at 5%. `advise` uses it. The docstrings of `four_split`, `fan_liao_yao` and `fama_macbeth` now say what a priced missing factor, any missing factor and a noisily measured factor do to them, with rates (`unstated_assumptions`)
 
 Changed (`scripts/changes_in_2_0.py` prints the before-and-after figures quoted here and below, with either version installed):

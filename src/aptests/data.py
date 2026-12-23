@@ -188,6 +188,12 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
             f"{path}: column(s) {', '.join(map(repr, text))} are not numbers; the first column "
             "must hold the dates and every other column one return series"
         )
+    split = [c for c in frame.columns[:1] if c.lower() in ("month", "quarter")]
+    if split and frame.index.has_duplicates:  # as in the q-factor files: 1967, 1
+        raise ValueError(
+            f"{path}: the dates are split between the first column and {split[0]!r}; join them in one "
+            "column, such as 196701"
+        )
     frame.index = parse_dates(pd, frame.index, path).tz_localize(None)
     if later and _later(pd, later, frame.index.max()):
         raise ValueError(

@@ -97,15 +97,23 @@ def _refuse_odd_dates(counts: NDArray[np.int_], dates: Any, date: str) -> None:
     after = np.array([near[i + 31 : i + 61].max() for i in range(len(counts))])
     after[-1] = counts[-2] if len(counts) > 1 else 0  # nothing follows the last
     odd = 4 * counts < np.minimum(before, after)
+    monthly = False
     if hasattr(dates, "to_period") and len(dates) > 2:  # a DatetimeIndex
         gaps = np.diff(dates.to_numpy()) / np.timedelta64(1, "D")
-        if np.median(gaps) >= 20:  # monthly data or longer: one date a month
+        monthly = bool(np.median(gaps) >= 20)
+        if monthly:  # or longer: one date a month
             same = np.diff(12 * np.asarray(dates.year) + np.asarray(dates.month)) == 0
             pairs = np.flatnonzero(same & (counts[1:] + counts[:-1] > 0))
             odd[[i if counts[i] <= counts[i + 1] else i + 1 for i in pairs]] = True
     odd[0] = odd[0] and counts[0] > 0  # characteristics can start before the returns
     if odd.any():
         i = int(np.argmax(odd))
+        if counts[i] == 0:
+            end = "month" if monthly else "period"
+            raise ValueError(
+                f"no stock has a return on {day_label(dates[i])}, a {date} of the characteristics between "
+                f"those of the returns: date both alike, for example at the end of the {end}"
+            )
         raise ValueError(
             f"returns has {counts[i]} stock{'s' * int(counts[i] != 1)} on {day_label(dates[i])}, against "
             f"{max(before[i], after[i])} on a {date} near it: a {date} of a few stocks counts as a period of "
@@ -165,7 +173,8 @@ def characteristic_portfolios(
     the ranks centred and divided by the sum of their absolute deviations, so each portfolio is long
     half a unit and short half a unit whatever the number of stocks, and the risk-free rate cancels.
     A stock's weight in a period needs its return in that period; a missing characteristic weighs
-    zero. A period in which no stock has a characteristic gives that portfolio a return of zero.
+    zero. A period in which a characteristic is missing or the same for every stock is refused: start
+    the data when every characteristic does, and carry forward those that come out less often than returns.
 
     Two forms of input:
 
@@ -204,9 +213,19 @@ def characteristic_portfolios(
     if empty.size:
         raise ValueError(f"no stock has a return in period {empty[0] + 1} (counted from 0)")
     rets = np.where(held, r[1:], 0.0)
-    return np.stack(
-        [np.sum(_rank_weights(c[:-1, :, k], held) * rets, axis=1) for k in range(c.shape[2])], axis=1
-    )
+    out: Array = np.empty((len(rets), c.shape[2]))
+    for k in range(c.shape[2]):
+        weights = _rank_weights(c[:-1, :, k], held)
+        flat = np.flatnonzero(~weights.any(axis=1))
+        if flat.size:
+            raise ValueError(
+                f"characteristic {k} is missing or the same for every stock with a return in period "
+                f"{flat[0] + 1} (counted from 0), so its portfolio holds nothing ({flat.size} such periods): "
+                "start when every characteristic does, and carry those that come out less often than the "
+                "returns forward"
+            )
+        out[:, k] = np.sum(weights * rets, axis=1)
+    return out
 
 
 def _stock_panel(x: Any, name: str, shape: tuple[int, ...] | None = None) -> Array:

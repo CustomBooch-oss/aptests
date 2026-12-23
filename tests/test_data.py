@@ -707,3 +707,12 @@ def test_a_month_code_is_not_read_as_a_second() -> None:
         16,
         16,
     ]
+
+
+def test_a_date_split_over_two_columns_is_explained(tmp_path: Path) -> None:
+    """The q-factor files give the year and the month apart: the year alone was read as the date."""
+    path = tmp_path / "q.csv"
+    rows = [f"{y},{m},0.4,{m / 10}" for y in (1967, 1968) for m in range(1, 13)]
+    path.write_text("\n".join(["year,month,R_F,R_MKT", *rows]) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=r"split between the first column and 'month'.*such as 196701"):
+        apt.read_returns(path)

@@ -238,12 +238,13 @@ def test_long_frames_give_the_portfolios_of_the_arrays_by_date() -> None:
     pd.testing.assert_frame_equal(later, got, check_freq=False)
 
 
-def test_a_characteristic_nobody_has_gives_a_zero_return_not_a_missing_one() -> None:
+@pytest.mark.parametrize("value", [np.nan, 1.0])
+def test_a_period_in_which_nobody_differs_in_a_characteristic_is_refused_not_zero(value: float) -> None:
+    """Zeros for the years before a characteristic starts looked like returns to whatever came next."""
     r, c = _stock_panel()
-    c[2, :, 1] = np.nan
-    c[3, :, 1] = 1.0
-    got = apt.characteristic_portfolios(r, c)
-    assert np.isfinite(got).all() and got[2, 1] == 0 and got[3, 1] == 0
+    c[2, :, 1] = value
+    with pytest.raises(ValueError, match=r"characteristic 1 is missing or the same .* in period 3 .*1 such"):
+        apt.characteristic_portfolios(r, c)
 
 
 @pytest.mark.parametrize(

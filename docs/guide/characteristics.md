@@ -21,7 +21,7 @@ returns[1:] += chars[:-1] @ premia / 3  # last month's characteristics predict t
 portfolios = apt.characteristic_portfolios(returns, chars)  # (T - 1) x L
 ```
 
-Row t of the characteristics must be known at the end of period t; it weights the returns of period t + 1. With long data, such as a returns file and a characteristics file with one row per stock and month, pass two frames that have a date column and a stock column, and the rows are matched on both. Every stock of a period needs the same date: a delisting return goes on the date of its month, not on the day of the delisting. Characteristics that come out less often than the returns, such as quarterly accounting data beside monthly returns, must be carried forward to every date first, as a period in which nobody has the characteristic gives a return of zero:
+Row t of the characteristics must be known at the end of period t; it weights the returns of period t + 1. With long data, such as a returns file and a characteristics file with one row per stock and month, pass two frames that have a date column and a stock column, and the rows are matched on both. Every stock of a period needs the same date: a delisting return goes on the date of its month, not on the day of the delisting. Characteristics that come out less often than the returns, such as quarterly accounting data beside monthly returns, must be carried forward to every date first; a period in which nobody has a characteristic is refused:
 
 ```python
 dates = pd.date_range("1990-01-31", periods=T, freq=pd.offsets.MonthEnd())
