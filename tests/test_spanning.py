@@ -485,3 +485,16 @@ def test_percent_beside_decimals_is_refused_in_the_spanning_tests(test) -> None:
             test(*args)
     bills = 0.003 + 0.0005 * rng.standard_normal((240, 1))  # small, but in decimals as well
     test(r, bills)
+
+
+def test_quiet_assets_in_percent_beside_stocks_in_decimals_are_refused_and_bills_are_not() -> None:
+    """Bond funds in percent are only 30 times as large as stocks in decimals: p went from 0.6 to 0."""
+    rng = np.random.default_rng(4)
+    stocks = 0.008 + 0.04 * rng.standard_normal((240, 1))
+    bond = 0.003 + 0.012 * rng.standard_normal((240, 1))
+    funds = bond + 0.004 * rng.standard_normal((240, 2))
+    benchmarks = np.column_stack([stocks, bond])
+    with pytest.raises(ValueError, match="different units"):
+        apt.huberman_kandel(100 * funds, benchmarks)
+    bills = 0.1 + 0.05 * rng.random((240, 1))  # in percent, as the stocks
+    assert np.isfinite(apt.huberman_kandel(100 * stocks, bills).statistic)

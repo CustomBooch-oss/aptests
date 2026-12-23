@@ -122,7 +122,8 @@ def _refuse_odd_dates(counts: NDArray[np.int_], dates: Any, date: str) -> None:
         raise ValueError(
             f"returns has {counts[i]} stock{'s' * int(counts[i] != 1)} on {day_label(dates[i])}, against "
             f"{max(before[i], after[i])} on a {date} near it: a {date} of a few stocks counts as a period of "
-            "its own. Give every stock of a period the same date, a delisting return that of its month"
+            "its own. Give every stock of a period the same date, a delisting return that of its month; "
+            "where markets keep different holidays, leave out the dates on which most are closed"
         )
 
 

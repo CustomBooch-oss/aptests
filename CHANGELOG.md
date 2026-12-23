@@ -52,6 +52,8 @@ Fixed (besides every fix of 1.5.1, 1.5.2 and 1.5.3, below):
 - `harvey_liu`: refuses a constant test asset, whose rounding error took over the statistic, and with `unbalanced=True` factors that are constant or collinear over an asset's own periods (a numpy error or a wrong number before); leaves out assets that the model fits exactly; refuses `market_values` with the columns in another order; `baseline` takes one name (`"mkt"` was read letter by letter)
 - `hj_factor_selection` refuses `prices` in another order than the test assets, as `hj_distance` does; it paired them by position
 - `harvey_liu` and `model_confidence_set` select at a p-value of exactly 0.1 or 0.2 with `confidence_level` 0.9 or 0.8, which rounding error decided
+- `sdf_gmm` refuses a copy of a test asset, which counted in the degrees of freedom of its J test
+- Treasury bill returns, as persistent as a price level, are taken as returns among test assets and benchmarks
 - `giglio_xiu` never uses more components than the test assets allow, not counting copies and portfolios of others (with copied assets the zero-beta rate's standard error was 0, or numpy raised an error)
 - `model_confidence_set` refuses models whose losses differ by rounding error only, such as one model with its factors in percent
 - `premia_interval` gives no warning when the factor is one of the test assets; `kozak_nagel_santosh(pcs=True)` runs with one portfolio; `feng_giglio_xiu` names a tested factor that is also a control

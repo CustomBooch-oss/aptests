@@ -168,6 +168,8 @@ def rsquared_test(
     """
     test_assets, factors1, factors2 = _common_periods(test_assets, factors1, factors2, dropna)
     f1, f2, r = _pair_models(test_assets, factors1, factors2, lags, dropna)
+    for f, name, given in ((f1, "factors1", factors1), (f2, "factors2", factors2)):
+        check_regressors(f, name, given)
     larger, extra = _nesting(f1, f2, "R-squared")
     if larger:
         big = (factors1, factors2)[larger - 1]

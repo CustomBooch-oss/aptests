@@ -111,7 +111,7 @@ print(apt.fan_liao_yao(stocks, factors).test.pvalue)  # 0.47: no alpha
 stocks[:, :2] += 0.012  # two mispriced stocks, 1.2% a month
 res = apt.fan_liao_yao(stocks, factors)
 print(res.test.pvalue, res.screened)  # 0.0, ['asset_0']: rejected, through the screen
-print(res.wald.pvalue, apt.pesaran_yamagata(stocks, factors).pvalue)  # 0.12 and 0.23: not rejected
+print(res.wald.pvalue, apt.pesaran_yamagata(stocks, factors).pvalue)  # 0.12 and 0.22: not rejected
 ```
 
 `res.screened` names the assets whose alphas passed the screen; when it is empty, the test is the Wald test. `res.to_frame()` has a row per asset with its alpha, the alpha's t-statistic and whether it passed `res.screening_threshold`. \(J_{wald}\) uses the residual covariance with its correlations below `threshold_c` \(\times \sqrt{\log N / T}\) set to zero (`thresholding="soft"`, the default, also shrinks the others; `"hard"` keeps them, and with the default constant it rejected a true null 29% to 63% of the time at N = 100, T = 240, against 6% to 12% for `"soft"`: `hard_threshold_size` in the validation script). The paper leaves the constant open; with the POET rule, the smallest value that keeps the matrix invertible, the test rejected a true null almost every time when \(N > T\), and with the default 1 its size was near 5% in the paper's design at T = 300 and about 2.5% at T = 500, on the safe side ([validation](../validation/many-assets.md)).

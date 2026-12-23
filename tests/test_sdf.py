@@ -519,3 +519,12 @@ def test_weighted_chi2_with_hundreds_of_weights_is_the_convolution_of_two_chi_sq
             limit=400,
         )[0]
         assert apt.weighted_chi2_sf(x, weights) == pytest.approx(exact, abs=1e-11)
+
+
+def test_sdf_gmm_refuses_a_copy_of_an_asset() -> None:
+    """The copy counted in the degrees of freedom of the J test."""
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((240, 8))
+    with pytest.raises(ValueError, match="test_assets are collinear"):
+        apt.sdf_gmm(np.column_stack([r, r[:, 0]]), f)

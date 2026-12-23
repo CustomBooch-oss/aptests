@@ -74,8 +74,9 @@ def _spanning_inputs(benchmarks: ArrayLike, test_assets: ArrayLike, dropna: bool
     r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets", dropna)
     s1, s2 = np.abs(r1).max(), np.abs(r2).max()
     apart = max(s1, s2) / max(min(s1, s2), 1e-300)
-    # Percent beside decimals. Treasury bills alone are as small beside stocks, but pass in decimals.
-    mixed = 50 < apart < 5000 and in_percent(r1 if s1 > s2 else r2)
+    # Percent beside decimals. Treasury bills alone are as small beside stocks, but never negative.
+    big, small = (r1, r2) if s1 > s2 else (r2, r1)
+    mixed = 20 < apart < 5000 and in_percent(big) and not in_percent(small) and small.min() < 0
     if mixed or apart > 1e6:  # the tests lose the alphas at 1e8 (residuals cancel to zero)
         raise ValueError(
             f"benchmarks (largest value {s1:.3g} in size) and test_assets ({s2:.3g}) look like returns in "

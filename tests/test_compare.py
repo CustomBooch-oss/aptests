@@ -401,3 +401,11 @@ def test_a_yearly_rate_in_decimals_can_exceed_30_percent() -> None:
     assert apt.compare_models(r, {"one": f}, risk_free=rate).hj_distance
     with pytest.raises(ValueError, match="risk_free looks like a rate in percent"):
         apt.compare_models(r, {"one": f}, risk_free=100 * rate)
+
+
+def test_rsquared_test_refuses_a_repeated_factor() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((240, 8))
+    with pytest.raises(ValueError, match="factors1 are collinear"):
+        apt.rsquared_test(r, f[:, [0, 0]], f)
