@@ -11,6 +11,7 @@ import pytest
 import aptests as apt
 import aptests._base as base
 import aptests._dates as _dates
+import aptests._inputs as _inputs
 from aptests.cli import main
 
 MONTHS = pd.date_range("2000-01-31", periods=240, freq=pd.offsets.MonthEnd())
@@ -723,3 +724,50 @@ def test_dates_with_two_utc_offsets_are_refused_naming_the_offset(tmp_path: Path
     file.write_text("Date,A\n2020-01-31 16:00:00-05:00,0.01\n2020-04-30 16:00:00-04:00,0.02\n")
     with pytest.raises(ValueError, match="one UTC offset"):
         apt.read_returns(file)
+
+
+def test_a_first_column_named_month_is_a_return_unless_the_dates_repeat(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text(
+        "date,Month,B\n200001,0.01,0.02\n200002,0.03,-0.01\n200003,-0.02,0.01\n", encoding="utf-8"
+    )
+    assert list(apt.read_returns(path).columns) == ["Month", "B"]
+
+
+def test_periods_in_which_nothing_moves_are_not_repeated_data() -> None:
+    rng = np.random.default_rng(0)
+    r = 0.05 * rng.standard_normal((60, 6))
+    r[[4, 5, 20, 33]] = 0.0  # no trade
+    assert apt.sharpe_ratio(r).nobs[0] == 60
+    r[21] = r[7]
+    with pytest.raises(ValueError, match="same values"):
+        apt.sharpe_ratio(np.vstack([r, r]))
+
+
+def test_tickers_that_are_numbers_can_be_chosen_by_position() -> None:
+    assert _inputs.numbered(["1", "2", "3"]) and _inputs.numbered(["3", "10"]) is False
+    assert not _inputs.numbered(["2330", "2317"]) and not _inputs.numbered(["1", "b"])
+    assert _inputs.numbered(["2", "3"])  # 2 could be the name or the last position
+
+
+def test_the_limits_of_what_counts_as_percent() -> None:
+    signs = np.tile([1.0, -1.0], 30)
+    assert not _inputs.in_percent(0.9 * signs) and _inputs.in_percent(1.1 * signs)
+    assert not _inputs.in_percent(np.r_[0.3 * signs, -1.4]) and _inputs.in_percent(np.r_[0.3 * signs, -1.6])
+    assert not _inputs.in_percent(np.r_[0.19 * signs, -1.6])
+
+
+def test_the_limits_of_a_risk_free_rate_beside_decimals() -> None:
+    signs = np.tile([1.0, -1.0], 30)
+    factor = 0.04 * np.random.default_rng(0).standard_normal((60, 1))
+
+    def taken(rate: float, size: float) -> bool:
+        try:
+            _inputs.risk_free_column(np.full(60, rate), size * signs[:, None], factor)
+        except ValueError:
+            return False
+        return True
+
+    assert taken(0.19, 0.01) and not taken(0.21, 0.01)
+    assert taken(0.44, 0.15) and not taken(0.46, 0.15)  # three times returns of 0.15
+    assert taken(2.4, 0.25) and not taken(2.6, 0.25)  # ten times returns above 0.2

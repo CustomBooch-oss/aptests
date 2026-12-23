@@ -233,3 +233,8 @@ def test_long_samples_with_few_lags_agree_with_every_eigenvalue_drawn() -> None:
             q[i] = 1 / np.linalg.inv(x.T @ x)[0, 0]
         w = stats.chi2.isf(0.05, p)
         assert sf(w, p, lags, 2000) == pytest.approx(np.mean(stats.chi2.sf(w * q, p)), abs=0.002)
+
+
+def test_eigenvalues_of_a_narrow_bandwidth_come_largest_first_as_the_first_are_drawn_one_by_one() -> None:
+    lam = _fixed_b._eigenvalues(3000, 5.0)
+    assert len(lam) == 2999 and (np.diff(lam) <= 0).all() and lam[0] > 100 * lam[-1]

@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 import aptests as apt
-from aptests import _bootstrap
+from aptests import _bootstrap, _lasso
 from aptests._lasso import _GRID
 from aptests.selection import _intercepts, _null_shift
 
@@ -632,3 +632,12 @@ def test_collinear_controls_run_or_are_refused_in_words() -> None:
             apt.feng_giglio_xiu(r, g, h, folds=5, repeats=2, rng=seed)
         except ValueError as error:
             assert "zero-size" not in str(error)
+
+
+def test_the_lowest_penalty_of_a_path_is_its_end_or_zero_at_least_squares() -> None:
+    def lowest(*alphas: float) -> float:
+        k = len(alphas)
+        return _lasso.Lasso(np.array(alphas), np.zeros((k, 1)), np.ones(1), np.zeros(1), 0.0).lowest()
+
+    assert lowest(1e-5, 1e-7) == pytest.approx(1e-7, rel=1e-8) and lowest(1e-5, 1e-7) < 1e-7
+    assert lowest(1e-5, 1e-20) == 0.0

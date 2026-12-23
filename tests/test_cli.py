@@ -477,3 +477,16 @@ def test_the_version_option_prints_the_version(capsys) -> None:
     with pytest.raises(SystemExit) as exit_info:
         main(["--version"])
     assert exit_info.value.code == 0 and capsys.readouterr().out == f"aptests {apt.__version__}\n"
+
+
+def test_the_note_on_excess_returns_appears_only_with_a_risk_free_rate_and_no_total_returns(
+    tmp_path: Path, capsys
+) -> None:
+    a, b, *_ = _files(tmp_path)
+    note = "taking the test assets as excess returns"
+    main(["report", str(a), str(b), "--percent", "--risk-free", "RF"])
+    assert note in capsys.readouterr().err
+    main(["report", str(a), str(b), "--percent", "--risk-free", "RF", "--total-returns"])
+    assert note not in capsys.readouterr().err
+    main(["report", str(a), str(b), "--percent", "--factor-columns", "Mkt-RF,SMB"])
+    assert note not in capsys.readouterr().err

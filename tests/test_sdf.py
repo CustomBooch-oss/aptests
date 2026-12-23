@@ -8,6 +8,7 @@ import pytest
 from scipy import optimize, stats
 
 import aptests as apt
+from aptests import _chi2, sdf
 
 
 @pytest.mark.parametrize(("n", "x"), [(1, 3.0), (5, 7.3), (30, 40.0), (3, 0.01), (2, 60.0)])
@@ -546,3 +547,24 @@ def test_kns_sparse_sdf_takes_the_weakest_penalty_when_a_portfolio_leaves_the_pa
     first, last = np.flatnonzero((path != 0).sum(axis=1) == 3)[[0, -1]]
     assert np.abs(path[first] - path[last]).max() > 0.05 * np.abs(path[last]).max()
     np.testing.assert_allclose(res.params, path[last], atol=1e-8 * np.abs(path[last]).max())
+
+
+@pytest.mark.parametrize("n", [100, 5000])
+@pytest.mark.parametrize("quantile", [0.1, 0.5, 0.9])
+def test_imhof_quadrature_equals_chi2_with_many_weights(n: int, quantile: float) -> None:
+    x = float(stats.chi2.ppf(quantile, n))
+    assert _chi2._imhof(x, np.ones(n)) == pytest.approx(1 - quantile, abs=1e-12)
+
+
+def test_net_returns_that_are_all_positive_are_not_taken_for_gross_ones() -> None:
+    rng = np.random.default_rng(0)
+    f, bills = 0.04 * rng.standard_normal((120, 1)), 0.003 + 0.001 * rng.random((120, 4))
+    with pytest.raises(ValueError, match="does not look like gross returns"):
+        apt.hj_distance(bills, f)
+
+
+def test_kns_takes_the_last_step_with_fewer_factors_when_none_has_that_many(monkeypatch) -> None:
+    path = np.array([[0.0, 0, 0, 0], [1, 0, 0, 0], [1, 2, 0, 0], [1, 3, 0, 0], [1, 3, 1, 1]])
+    monkeypatch.setattr(sdf, "lars_path", lambda x, y: (None, path))
+    got = sdf._kns_fit(np.ones(4), np.eye(4), 0.1, 3)
+    np.testing.assert_array_equal(got, path[3])

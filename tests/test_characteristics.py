@@ -460,7 +460,7 @@ def test_stocks_can_enter_and_leave_quickly_and_periods_can_be_days_or_years() -
             )
 
 
-@pytest.mark.parametrize("code", [-999.0, -99.99, -99.0, -9999.0])
+@pytest.mark.parametrize("code", characteristics._CODES)
 def test_codes_for_missing_characteristics_are_refused_unless_other_values_are_near(
     code: float,
 ) -> None:
@@ -488,3 +488,46 @@ def test_market_values_on_other_dates_and_wide_frames_are_explained() -> None:
     wide = pd.DataFrame(r, dates)
     with pytest.raises(ValueError, match=r"neither a column 'date' nor 'asset'.*to_numpy"):
         apt.sort_portfolios(wide, pd.DataFrame(c[:, :, 0], dates))
+
+
+def test_the_codes_for_missing_characteristics_are_all_negative_runs_of_nines() -> None:
+    assert len(characteristics._CODES) == 10
+    assert all(c < 0 and set(f"{-c:.10g}") <= {"9", "."} for c in characteristics._CODES)
+
+
+def test_a_lone_date_is_named_whether_it_comes_before_or_after_the_full_one() -> None:
+    r, c, _ = _stocks()
+    dates = pd.date_range("2001-01-31", periods=len(r), freq=pd.offsets.MonthEnd())
+    ret, size = _long(r, "ret", dates), _long(c[:, :, 0], "size", dates)
+    for full in (dates[5], dates[-1]):  # the second of the two dates of the month is the full one
+        few = ret.copy()
+        few.loc[few.index[few["date"] == full][0], "date"] = full.replace(day=3)
+        with pytest.raises(ValueError, match=f"returns has 1 stock on {full.replace(day=3):%Y-%m-%d}"):
+            apt.sort_portfolios(few, size)
+    first = ret.copy()  # and here the first one
+    first["date"] = first["date"].where(first["date"] != dates[5], dates[5].replace(day=10))
+    first.loc[first.index[first["date"] == dates[5].replace(day=10)][0], "date"] = dates[5]
+    with pytest.raises(ValueError, match=f"returns has 1 stock on {dates[5]:%Y-%m-%d}"):
+        apt.sort_portfolios(first, size)
+
+
+def test_characteristics_can_start_before_the_returns() -> None:
+    r, c, _ = _stocks()
+    dates = pd.date_range("2001-01-31", periods=len(r), freq=pd.offsets.MonthEnd())
+    size = _long(c[:, :, 0], "size", dates)
+    got = apt.sort_portfolios(_long(r[1:], "ret", dates[1:]), size, n_portfolios=4)
+    r[0] = np.nan
+    np.testing.assert_allclose(got.to_numpy(), apt.sort_portfolios(r, c[:, :, 0], n_portfolios=4))
+    assert got.index[0] == dates[1]
+
+
+def test_market_values_must_cover_every_date_but_the_last() -> None:
+    r, c, value = _stocks()
+    dates = pd.date_range("2001-01-31", periods=len(r), freq=pd.offsets.MonthEnd())
+    ret, size = _long(r, "ret", dates), _long(c[:, :, 0], "size", dates)
+    caps = _long(value, "cap", dates)
+    expected = apt.sort_portfolios(ret, size, market_values=caps)
+    without_last = apt.sort_portfolios(ret, size, market_values=caps[caps["date"] != dates[-1]])
+    pd.testing.assert_frame_equal(without_last, expected)
+    with pytest.raises(ValueError, match=f"market_values has no value .* on {dates[-2]:%Y-%m-%d}"):
+        apt.sort_portfolios(ret, size, market_values=caps[caps["date"] != dates[-2]])

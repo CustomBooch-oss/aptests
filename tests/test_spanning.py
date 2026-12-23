@@ -498,3 +498,18 @@ def test_quiet_assets_in_percent_beside_stocks_in_decimals_are_refused_and_bills
         apt.huberman_kandel(100 * funds, benchmarks)
     bills = 0.1 + 0.05 * rng.random((240, 1))  # in percent, as the stocks
     assert np.isfinite(apt.huberman_kandel(100 * stocks, bills).statistic)
+
+
+def test_the_limits_of_mixed_units_between_benchmarks_and_assets() -> None:
+    rng = np.random.default_rng(0)
+    big, small = 5.0 * rng.standard_normal((120, 2)), rng.standard_normal((120, 2))
+    small /= np.abs(small).max()
+    for size, refused in ((0.45, True), (0.55, False)):  # decimals seldom exceed 0.5, quiet percent can
+        for sign in (1, -1):
+            pair = (20 * big, sign * size * small)
+            if refused:
+                with pytest.raises(ValueError, match="different units"):
+                    apt.huberman_kandel(*pair)
+            else:
+                apt.huberman_kandel(*pair)
+    apt.huberman_kandel(20 * big, 0.4 * np.abs(small))  # bills are never negative
