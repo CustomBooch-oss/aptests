@@ -11,7 +11,8 @@ the eigenvalues of the demeaned Bartlett weight matrix over \(n\). With \(n = T\
 distribution of the statistic for a mean of independent normal data, which is Hotelling's \(T^2\)
 without lags. Up to ``GRID`` periods \(n = T\); beyond it, wide bandwidths use a grid of ``GRID`` points,
 as Kiefer and Vogelsang and Sun do, and narrow ones (\(b \le 0.02\)) all \(T\) eigenvalues from the
-kernel's Fourier transform, since \(Q\) then has far more degrees of freedom than the grid has points.
+kernel's Fourier transform, since \(Q\) then has far more degrees of freedom than the grid has points
+(at \(b = 0.02\) this makes p-values a little too large with 100 restrictions, 5.4% for 5.0%, not with 40).
 Because \(Q\) is orthogonally invariant, \(W\) has the distribution
 of \(\chi^2_p / q\) with \(q = 1/[Q^{-1}]_{11}\) independent of the \(\chi^2_p\), so
 \(P(W > w) = E[P(\chi^2_p > w q)]\): the p-values average a smooth function over the draws of \(q\).
