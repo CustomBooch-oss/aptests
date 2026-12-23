@@ -48,6 +48,7 @@ jobs:
           - gmm_many_assets_size
           - fixed_b_rates
           - harvey_liu_rates
+          - nested_rsquared_size
           - feng_giglio_xiu_rates
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

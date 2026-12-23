@@ -31,6 +31,8 @@ DATA = {
     "path",
     "models",
     "controls",
+    "characteristics",
+    "losses",
 }
 OPTIONS = {
     "intercept",
@@ -66,7 +68,20 @@ OPTIONS = {
     "market_values",
     "penalty",
     "folds",
+    "window",
+    "expanding",
+    "traded",
+    "choose",
     "repeats",
+    "psi",
+    "spike",
+    "prior_inclusion",
+    "draws",
+    "kappa",
+    "n_factors",
+    "pcs",
+    "date",
+    "asset",
 }
 TAIL = ["lags", "fixed_b", "dropna", "bootstrap", "rng"]
 ABBREVIATIONS = {"df", "cov", "nobs", "pvalue"}
@@ -108,13 +123,20 @@ def test_shared_options_have_the_conventional_defaults() -> None:
     }
     for name, fn in FUNCTIONS.items():
         for p in inspect.signature(fn).parameters.values():
-            if p.name in defaults and (name, p.name) != ("harvey_liu", "bootstrap"):  # a bootstrap test
+            bootstrapped = (name, p.name) in {  # bootstrap procedures; losses are autocorrelated, so blocks
+                ("harvey_liu", "bootstrap"),
+                ("model_confidence_set", "bootstrap"),
+                ("model_confidence_set", "lags"),
+            }
+            if p.name in defaults and not bootstrapped:
                 assert p.default == defaults[p.name], (name, p.name)
 
 
 @pytest.mark.parametrize("name", sorted(RESULTS))
 def test_result_classes_are_frozen_dataclasses_with_a_summary(name: str) -> None:
     cls = RESULTS[name]
+    if name == "Recommendation":  # one line of an AdviceResult, a named tuple
+        return
     assert name.endswith("Result") or name == "Evaluation"
     assert dataclasses.is_dataclass(cls) and cls.__dataclass_params__.frozen  # type: ignore[attr-defined]
     assert callable(getattr(cls, "summary", None))
@@ -193,6 +215,7 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
     data = {"test_assets": r, "factors": f, "benchmarks": f, "factors1": f[:, :1], "factors2": f[:, 1:]}
     data |= {"returns": r[:, :1], "returns1": r[:, :1], "returns2": r[:, 1:2], "risk_premia": [0.005, 0.005]}
     data["models"] = {"small": f[:, :1], "both": f}
+    data["losses"] = r  # 24 models
     if name == "premia_interval":
         data["factors"] = f[:, :1]
     if name == "feng_giglio_xiu":
@@ -207,7 +230,7 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
     lags = {"lags": 2} if "lags" in params else {}
     res = FUNCTIONS[name](*args, dropna=True, **robust, **lags)
     for x in res if isinstance(res, tuple) else [res]:
-        dropped = 10 if name == "sharpe_ratio" else 13
+        dropped = 10 if name in ("sharpe_ratio", "kozak_nagel_santosh") else 13  # one panel
         assert np.all(x.nobs == 250 - dropped) and np.all(x.n_dropped == dropped)
         if hasattr(x, "lags"):
             assert np.all(x.lags == lags.get("lags"))
@@ -215,9 +238,10 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
         test = getattr(x, "test", None)
         if test is not None and name != "omitted_factor_check":  # its test uses half the sample
             assert (test.nobs, test.n_dropped, test.lags) == (x.nobs, x.n_dropped, x.lags)
-    if (
-        lags and name != "harvey_liu"
-    ):  # "auto" is replaced by the number it chose; harvey_liu's lags are a block length
+    if lags and name not in (
+        "harvey_liu",
+        "model_confidence_set",
+    ):  # "auto" is replaced by the number it chose; these two take lags as a block length
         auto = FUNCTIONS[name](*args, dropna=True, **robust, lags="auto")
         for x in auto if isinstance(auto, tuple) else [auto]:
             assert x.lags == "auto" if name == "evaluate" else np.all(np.asarray(x.lags) >= 0)

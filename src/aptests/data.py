@@ -5,6 +5,7 @@ from __future__ import annotations
 import codecs
 import csv
 import io
+import itertools
 import os
 import re
 import warnings
@@ -16,6 +17,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from ._common import (
+    DATE_RANGES,
     MISSING_CODES,
     Array,
     Result,
@@ -56,51 +58,122 @@ from .two_pass import (
 
 __all__ = ["DataCheckResult", "align", "check_data", "read_returns"]
 
-
 # A field that is a date: 200001, 2000-01-31, 1/31/2000 00:00:00, Jan 2000, 31-Jan-2000 or 2000Q1
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+_NAMES = (  # the words of dates
+    *("january", "february", "march", "april", "may", "june", "july", "august", "september", "october"),
+    *("november", "december", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"),
+    *("quarter", "am", "pm", "utc", "gmt", "z"),
+)
 _DATE_FIELD = re.compile(
     rf"\d[\d/.:TZ+ -]*|(?:\d{{1,2}}[ -]?)?{_MONTH}[ .-]*(?:\d{{1,2}},? )?\d{{2,4}}|\d{{4}}[ -]?Q[1-4]", re.I
 )
 
 
-def _first_table(lines: list[str], sep: str) -> list[str]:
+_NUMBER = re.compile(r"[+-]?[\d.,]*\d(?:e[+-]?\d+)?", re.I)
+_MISSING = ("na", "nan", ".", "-")
+
+
+def _shape(field: str) -> str:
+    """How a date is written: a for a word, y for a year, 0 for other digits; only digits by their number."""
+    if field.isdigit():
+        return f"{len(field)} digits"
+    words = re.sub(r"[^\W\d_]+\.?", "a", field)
+    return re.sub(r"\d+", "0", re.sub(r"\d{4,}", "y", words))
+
+
+def _date_words(field: str) -> bool:
+    """Whether every word of a field is the name of a month or a day, or its start."""
+    words = re.findall(r"[^\W\d_]+", field.lower())
+    return all(any(name.startswith(w) for name in _NAMES) for w in words)
+
+
+def _is_date(field: str) -> bool:
+    """Whether a field alone reads as a date, in a known form or as Fri 31 Dec 1999."""
+    return bool(_DATE_FIELD.fullmatch(field) or (re.match(r"\w.*\d", field) and _date_words(field)))
+
+
+def _sentence(line: str, sep: str) -> bool:
+    """Whether the first field of a line is text of three words or more."""
+    first = _first_field(line, sep)[0]
+    return len(re.findall(r"[^\W\d_]+", first)) >= 3 and not _is_date(first)
+
+
+def _dated(field: str, like: str) -> bool:
+    """Whether a first field is a date: by itself, or in the form of the row above it."""
+    alike = re.search(r"\d", field) and _shape(field) == _shape(like)
+    return _is_date(field) or bool(alike and _date_words(field) >= _date_words(like))
+
+
+def _cut_short(field: str, like: str) -> bool:
+    """Whether a field could be the start of a date written like the one above it."""
+    start, full = (_shape(x).replace("y", "0") for x in (field, like))  # a year can be cut too
+    return _date_words(field) and full.startswith(start)
+
+
+def _separator(lines: list[str]) -> str:
+    """The separator that cuts the most lines into a date and more, or else the most lines in a row into the
+    same number of fields. A comma can also be a decimal mark or stand in a note."""
+
+    def rows(sep: str) -> tuple[int, int]:
+        cut = [_first_field(line, sep) for line in lines[:1000] if line.strip()]
+        runs = (len(list(same)) for n, same in itertools.groupby(n for _, n in cut) if n > 1)
+        return sum(n > 1 and _is_date(first) for first, n in cut), max(runs, default=0)
+
+    return max((";", "\t", ","), key=rows)
+
+
+def _first_table(lines: list[str], sep: str) -> tuple[list[str], str]:
     """The header and rows of the first table: the first run of two or more non-blank lines with the
-    same number (at least two) of fields. Notes above it and further tables below it (such as the
-    annual table in French's files) are left out."""
+    same number (at least two) of fields, and the first date written alike below it. Notes above it and
+    further tables below it (such as the annual table in French's files) are left out."""
     block: list[str] = []
     width = 0
     lines = [line for line in lines if line.strip(sep + " \t\r")]  # without blank lines and empty rows
     for i, line in enumerate(lines):
         first, n = _first_field(line, sep)
         if block and n == width:
+            # A note can have as many commas as the header below it, but it starts with a sentence.
+            note = len(block) == 1 and _sentence(block[0], sep) and not _is_date(first)
+            if note:
+                block = []
             block.append(line)
             continue
-        # A dated row of another length is a broken row, not the start of another table.
-        if block and n > 1 and _DATE_FIELD.fullmatch(first):
+        table = len(block) > 1
+        # A row of another length that starts with a date or a number is a broken row: another table starts
+        # with its header, and a note with a word.
+        last = _first_field(block[-1], sep)[0] if block else ""
+        mark = "." if sep == "," else ".,"
+        numbers = re.search(rf"(?:^|{sep})\s*\"?-?\d*[{mark}]\d", line)  # a row without its date
+        lost = numbers or first.lower() in _MISSING
+        lost = lost or (n == 1 and i == len(lines) - 1 and _cut_short(first, last))
+        if block and (_dated(first, last) or _NUMBER.fullmatch(first) or (table and lost)):
             raise ValueError(
                 f"the row for {first} has {n} fields but the header has {width}; "
                 f"write a missing value as an empty field ({sep}{sep}) and quote text that holds a {sep!r}"
             )
-        if len(block) > 1:  # another table starts with its header, so a dated row here belongs to this one
-            rest = (_first_field(x, sep) for x in lines[i + 1 :])
+        if table:  # another table starts with its header, so a dated row here belongs to this one
+            rest = [_first_field(x, sep) for x in lines[i + 1 :]]
             after, m = next((x for x in rest if x[1] == width), ("", 0))
-            years = [len(x) == 4 for x in (after, _first_field(block[-1], sep)[0])]
-            if m == width and _DATE_FIELD.fullmatch(after) and years[0] == years[1]:  # not an annual table
+            years = [len(x) == 4 for x in (after, last)]
+            if m == width and _dated(after, last) and years[0] == years[1]:  # not an annual table
                 raise ValueError(f"the line {line.strip()[:60]!r} interrupts the table; remove it")
-            break
+            dates = (x for x, _ in rest if _is_date(x) and _shape(x) == _shape(last))
+            return block, next(dates, "")
         block, width = ([line], n) if n >= 2 else ([], 0)
-    return block if len(block) > 1 else []
+    return (block if len(block) > 1 else []), ""
 
 
 def _first_field(line: str, sep: str) -> tuple[str, int]:
-    """The first field of a line and the number of its fields (a quoted one may hold the separator)."""
-    fields = next(csv.reader([line], delimiter=sep))
-    return fields[0].strip(), len(fields)
+    """The first field of a line and the number of its fields (a quoted one may hold the separator). A
+    note that a spreadsheet padded with empty cells has one."""
+    fields = [x.strip() for x in next(csv.reader([line], delimiter=sep))] or [""]  # a lone quote
+    return fields[0], len(fields) if any(fields[1:]) or _is_date(fields[0]) else 1
 
 
 def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
     """Parse dates: YYYYMM, YYYYMMDD and YYYY as French writes them, else any date pandas reads."""
+    index = pd.Index(index)
     if index.isna().any():
         raise ValueError(f"{path}: the date is missing in data row {int(index.isna().argmax()) + 1}")
     text = pd.Index(index).astype(str).str.strip()
@@ -108,11 +181,29 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
         text = text.str.replace(r"\.0*$", "", regex=True)
     if text.str.fullmatch(r"\d{4}\.\d{1,2}").all():  # 2000.10 read as the number 2000.1
         clear = text.str.endswith(".10").any()  # beside 2000.10, 2000.1 is January
-        if not clear and text.str.fullmatch(r"\d{4}\.[2-9]").any() and text.str.endswith(".1").any():
+        one = text.str.endswith(".1").any()
+        october = text.str.fullmatch(r"\d{4}\.(?:0\d|1[12])").any()  # the other months have two digits
+        if one and not clear and (text.str.fullmatch(r"\d{4}\.[2-9]").any() or not october):
             raise ValueError(
                 f"{path}: 2000.1 can be January or October in the {where}; write 200001 or 200010"
             )
         text = text if clear else text.str.replace(r"\.1$", ".10", regex=True)
+        parts = set(text.str.split(".").str[1])
+        if parts == {"5"} or not all(1 <= int(x) <= 12 for x in parts):  # 1995.25 is a quarter of a year on
+            raise ValueError(f"{path}: the {where} holds decimal years such as {text[0]!r}; write YYYY-MM-DD")
+    text = text.str.replace(r"^(\d{4})-?[mM](\d{1,2})$", r"\1-\2", regex=True)  # 2000m1, 2000M01 or 2000-M01
+    if text.str.fullmatch(r"\d{4}[^\dA-Za-z][1-4]").all() and text.str[:4].nunique() > 1:
+        raise ValueError(
+            f"{path}: the {where} holds {text[0]!r} and so on to 4 in every year, which can be quarters or "
+            "months; write 1980Q1 or 1980-01"
+        )
+    shapes = text.map(_shape)
+    if shapes.nunique() > 1:  # pandas would guess, date by date
+        other = text[int((shapes != shapes[0]).argmax())]
+        raise ValueError(
+            f"{path}: the dates in the {where} are written in several ways, such as {text[0]!r} and "
+            f"{other!r}; write them all as YYYY-MM-DD"
+        )
     formats = {r"\d{6}": "%Y%m", r"\d{8}": "%Y%m%d", r"\d{4}": "%Y"}
     fmt = next((f for pattern, f in formats.items() if text.str.fullmatch(pattern).all()), None)
     # day and month in either order, as 01/02/2000: a number above 12 in either place settles which
@@ -129,9 +220,22 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
             raise ValueError
         if fmt is None and text.str.fullmatch(r"-?\d+").all():  # row numbers, not dates
             raise ValueError
+        if fmt and not text.str.match("1[89]|2[01]").all():  # 6307 is July 1963, and 102010 October 2010
+            raise ValueError
+        # pandas takes the form of the first date for all, and May can be a short or a full month name
+        if (
+            fmt is None
+            and int(pd.__version__.split(".")[0]) >= 2
+            and text.str.contains("may", case=False).any()
+        ):
+            fmt = "mixed"
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # pandas warns when it has to guess the format
             dates = pd.DatetimeIndex(pd.to_datetime(text, format=fmt, dayfirst=dayfirst))
+        if dates.year.min() < 1800 or dates.year.max() > 2200:
+            raise ValueError
+        if not text.str.contains(":").any() and (dates != dates.normalize()).any():  # M1 2000 as a second
+            raise ValueError
     except (ValueError, TypeError):
         raise ValueError(
             f"{path}: cannot read the dates in the {where} (first value {text[0]!r}); "
@@ -143,6 +247,14 @@ def _dates(pd: Any, index: Any, path: str, where: str = "first column") -> Any:
             "month-first; write them as YYYY-MM-DD or YYYYMM"
         )
     return dates
+
+
+def _later(pd: Any, field: str, end: Any) -> bool:
+    """Whether a date as written is after ``end`` (False if it can be read in two ways)."""
+    try:
+        return bool(_dates(pd, [field], "").tz_localize(None)[0] > end)
+    except ValueError:
+        return False
 
 
 def read_table(pd: Any, path: str) -> tuple[Any, int]:
@@ -165,30 +277,35 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
     if re.search(r"[\x00-\x08\x0e-\x1f]", content):
         raise ValueError(f"{path} is not a text CSV file (if it is a spreadsheet, save it as CSV)")
     lines = content.splitlines()
-    sample = [line for line in lines[:200] if line.strip()]
-    # Commas may be decimal marks or in a note, so a semicolon or tab on most lines is the separator.
-    sep = next((s for s in (";", "\t") if sum(s in line for line in sample) > len(sample) / 2), ",")
+    sep = _separator(lines)
     try:
-        table = _first_table(lines, sep)
+        table, later = _first_table(lines, sep)
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from None
+    if sep == "," and any(re.search("[;\t]", line) for line in table[1:]):
+        raise ValueError(f"{path}: some rows hold a semicolon or a tab beside commas; use one separator")
     if not table:
         raise ValueError(f"{path}: no table found (a header line, then one line per date)")
     head = [x.strip() for x in next(csv.reader([table[0]], delimiter=sep))]
     numbers = all(re.fullmatch(r"-?\d*[.,]\d+", x) for x in head[1:])
-    # a first field in the pattern of the ones below it, such as Fri 31 Dec 1999, is a date too
-    pattern = [re.sub("[A-Za-z]+", "a", re.sub(r"\d+", "0", _first_field(x, sep)[0])) for x in table[:2]]
-    alike = "0" in pattern[0] and pattern[0] == pattern[1]
-    if _DATE_FIELD.fullmatch(head[0]) or (numbers and alike):
+    if _dated(head[0], _first_field(table[1], sep)[0] if numbers else ""):
         raise ValueError(f"{path}: the first line starts with a date, not column names; add a header line")
-    frame = pd.read_csv(
-        io.StringIO("\n".join(table)),
-        sep=sep,
-        decimal="," if sep != "," and re.search(r"\d,\d", "\n".join(table[1:])) else ".",
-        index_col=0,
-        skipinitialspace=True,
-        na_values=["", "NA", "NaN", "nan", ".", "-"],
-    )
+    try:
+        frame = pd.read_csv(
+            io.StringIO("\n".join(table)),
+            sep=sep,
+            decimal="," if sep != "," and re.search(r"\d,\d", "\n".join(table[1:])) else ".",
+            converters={0: str},  # the dates as written
+            skipinitialspace=True,
+            na_values=["", "NA", "NaN", "nan", ".", "-"],
+        )
+        rows = len(frame)
+    except IndexError:  # pandas 1.5
+        rows = 0
+    if rows != len(table) - 1:  # a quote that is not closed takes in the rows after it
+        raise ValueError(f"{path}: {len(table) - 1} rows were read as {rows}; is a quote not closed?")
+    dates = pd.Index(frame.iloc[:, 0], name=str(frame.columns[0])).str.strip()
+    frame = frame.iloc[:, 1:].set_axis(dates.where(~dates.str.lower().isin(["", *_MISSING])), axis=0)
     unnamed = [c for c in frame.columns if str(c).startswith("Unnamed: ") and frame[c].isna().all()]
     frame = frame.drop(columns=unnamed)  # from a separator at the end of every line
     frame.columns = [str(c).strip() for c in frame.columns]
@@ -198,7 +315,12 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
             f"{path}: column(s) {', '.join(map(repr, text))} are not numbers; the first column "
             "must hold the dates and every other column one return series"
         )
-    frame.index = _dates(pd, frame.index, path)
+    frame.index = _dates(pd, frame.index, path).tz_localize(None)
+    if later and _later(pd, later, frame.index.max()):
+        raise ValueError(
+            f"{path}: a second table goes on from {later}, after the end of the first; remove the lines "
+            "between them"
+        )
     codes = frame.isin(MISSING_CODES)
     return frame.mask(codes), int(codes.to_numpy().sum())
 
@@ -210,22 +332,36 @@ def read_returns(path: str | os.PathLike[str], *, percent: bool = False) -> Any:
     of Kenneth French's as downloaded, or a spreadsheet export: notes above the table and further
     tables below it (such as his annual returns) are skipped, the separator may be a comma, a
     semicolon or a tab, decimal commas are understood, and dates may be written YYYYMM, YYYYMMDD,
-    YYYY or in any form pandas reads. His codes for a missing return, -99.99 and -999, become NaN.
+    YYYY or in any form pandas reads. His codes for a missing return, -99.99 and -999, become NaN. A
+    file with a broken row, or with dates written in several ways, is refused; a row without a date and
+    without any value counts as blank. The rows are returned in order of time.
 
     With ``percent`` the numbers are divided by 100, so that 1.5 becomes 0.015: aptests takes
     returns in decimals, and French's files are in percent.
     """
     check_flag(percent, "percent")
     frame, _ = read_table(pandas_module("read_returns"), os.fspath(path))
+    if not frame.index.is_monotonic_increasing:
+        frame = frame.sort_index(kind="stable")
     return frame / 100 if percent else frame
 
 
 def _has_dates(x: Any) -> bool:
-    """Whether ``x`` is a pandas object whose index is not just row numbers, or a Polars frame with
-    a date column."""
+    """Whether ``x`` is a pandas object whose index is not just row numbers (as after dropping rows),
+    or a Polars frame with a date column."""
     if hasattr(x, "iloc"):
         kind = type(x.index).__name__
-        return kind in ("DatetimeIndex", "PeriodIndex") or (kind == "Index" and len(x) > 0)
+        if kind in ("DatetimeIndex", "PeriodIndex") or x.index.dtype.kind == "M":
+            return True
+        if kind in ("RangeIndex", "MultiIndex"):
+            return False
+        if x.index.dtype.kind in "iuf":  # such as 200001 or 1990
+            return len(x) > 0 and any(a <= x.index.min() and x.index.max() <= b for a, b in DATE_RANGES)
+        return (
+            x.index.dtype.kind in "OUST"
+            and len(x) > 0
+            and bool(x.index.astype(str).str.contains(r"\d{4}").all())
+        )
     return len(_date_columns(x)) > 0
 
 
@@ -234,6 +370,13 @@ def _date_columns(x: Any) -> list[str]:
     if not hasattr(schema, "items"):
         return []
     return [str(n) for n, t in schema.items() if str(t).startswith("Date")]  # Date or Datetime
+
+
+def _polars_values(column: Any) -> Any:
+    """A Polars column as a numpy array; times with a zone as local times, not in UTC."""
+    if getattr(column.dtype, "time_zone", None):
+        column = column.dt.replace_time_zone(None)
+    return column.to_numpy()
 
 
 def _by_date(pd: Any, x: Any, name: str) -> Any:
@@ -248,7 +391,7 @@ def _by_date(pd: Any, x: Any, name: str) -> Any:
                 "frame with one date column"
             )
         out = pd.DataFrame({c: x[c].to_numpy() for c in x.columns if c != dates[0]})
-        index = pd.DatetimeIndex(x[dates[0]].to_numpy())
+        index = pd.DatetimeIndex(_polars_values(x[dates[0]]))
     else:
         out, index = x.copy(), x.index
         if isinstance(index, pd.PeriodIndex):
@@ -267,11 +410,30 @@ def _by_date(pd: Any, x: Any, name: str) -> Any:
     return out
 
 
+def _all_by_date(pd: Any, panels: Sequence[Any], names: Sequence[str]) -> list[Any]:
+    """``_by_date`` of each panel. Dates in different time zones are refused: the same period can have
+    another day in each."""
+    out = [_by_date(pd, p, n) for p, n in zip(panels, names, strict=True)]
+    zones = {}
+    for panel, name in zip(panels, names, strict=True):
+        dates = panel.index if hasattr(panel, "iloc") else panel[_date_columns(panel)[0]].dtype
+        zone = getattr(dates, "tz", None) or getattr(dates, "time_zone", None)
+        if zone is not None:
+            zones[str(zone)] = name
+    if len(zones) > 1:
+        (z1, n1), (z2, n2) = list(zones.items())[:2]
+        raise ValueError(
+            f"the dates of {n1} are in the time zone {z1} and those of {n2} in {z2}, where the same period "
+            "can fall on another day; convert them to one zone (tz_convert) or drop it (tz_localize(None))"
+        )
+    return out
+
+
 def match_dates(pd: Any, panels: Sequence[Any], names: Sequence[str]) -> list[Any]:
     """Match the rows of panels with a DatetimeIndex: by year when every panel has at most one row per
-    year (so a year dated 1 January matches one dated 31 December), by month when every panel has at
-    most one row per month (so month-end and month-start dates match), otherwise by day. Rows are
-    sorted."""
+    year (so a year dated 1 January matches one dated 31 December), else by quarter or by month when every
+    panel has at most one row in each (so month-end and month-start dates match), otherwise by day. Rows
+    are sorted."""
     gaps = [p.index.unique().sort_values().to_series().diff().median() / pd.Timedelta(days=1) for p in panels]
     short, long = int(np.argmin(gaps)), int(np.argmax(gaps))
     if min(map(len, panels)) > 2 and gaps[long] > 1.5 * gaps[short]:
@@ -280,14 +442,19 @@ def match_dates(pd: Any, panels: Sequence[Any], names: Sequence[str]) -> list[An
             f"{gaps[short]:.0f} days apart, in {names[long]} {gaps[long]:.0f} days; give all at the same "
             "frequency (if dates are day-first, such as 31/01/2000, write them as YYYY-MM-DD)"
         )
-    freq = next((f for f in ("Y", "M") if all(p.index.to_period(f).is_unique for p in panels)), None)
+    freq = next((f for f in ("Y", "Q", "M") if all(p.index.to_period(f).is_unique for p in panels)), None)
+    if freq is None and 28 < min(gaps) <= max(gaps) < 32:  # monthly but for a repeated month, refused below
+        freq = "M"
     out = []
     for panel, name in zip(panels, names, strict=True):
         panel = panel.copy()
-        panel.index = panel.index.to_period(freq) if freq else panel.index.normalize()
-        dup = panel.index[panel.index.duplicated()]
+        days = panel.index
+        panel.index = days.to_period(freq) if freq else days.normalize()
+        dup = days[panel.index.duplicated()]
         if len(dup):
-            raise ValueError(f"{name}: date {str(dup[0]).split()[0]} appears more than once")
+            same = days.normalize() == dup[0].normalize()
+            what = f"date {_day(dup[0])}" if same.sum() > 1 else f"the month of {_day(dup[0])}"
+            raise ValueError(f"{name}: {what} appears more than once")
         out.append(panel.sort_index())
     dates = out[0].index
     for panel in out[1:]:
@@ -314,18 +481,19 @@ def align(*panels: Any) -> tuple[Any, ...]:
 
     Each panel is a pandas DataFrame or Series with the dates in its index, or a Polars frame with
     one date column. Annual data (at most one row per year in every panel) are matched by year and
-    monthly data (at most one row per month) by month, so dates at the start and at the end of a year
-    or month match; other data are matched by day.
+    quarterly and monthly data (at most one row in each) by quarter or month, so dates at the start and
+    at the end of a period match; other data are matched by day.
 
     Returns the panels in the order given as pandas objects (needs pandas) with the same index,
-    sorted by date. Values are not changed and missing ones are kept. Repeated dates, panels without
-    a common date and panels of different frequencies are refused.
+    sorted by date: a PeriodIndex of the years, quarters or months, or the days. Values are not changed
+    and missing ones are kept. Repeated dates, panels without a common date, in different time zones or of
+    different frequencies are refused.
     """
     if len(panels) < 2:
         raise ValueError("align needs at least two panels")
     pd = pandas_module("align")
     names = [f"panel {i + 1}" for i in range(len(panels))]
-    return tuple(match_dates(pd, [_by_date(pd, p, n) for p, n in zip(panels, names, strict=True)], names))
+    return tuple(match_dates(pd, _all_by_date(pd, panels, names), names))
 
 
 # What check_data tries: every function that needs only test assets and factors.
@@ -437,7 +605,7 @@ def _unit_issues(x: Array, name: str, source: Any) -> list[str]:
     for cols, what in [
         (
             coded,
-            "data with -99.99 or -999 (perhaps divided by 100), codes for a missing return; make them NaN",
+            "data with codes for missing returns, such as -99.99, -999 or -99 or a hundredth; make them NaN",
         ),
         (dates, "dates, not returns; leave them out or put them in the index"),
         (rows, "row numbers (whole numbers in equal steps), not returns; leave them out"),
@@ -455,6 +623,14 @@ def _unit_issues(x: Array, name: str, source: Any) -> list[str]:
                 )
             )
             out.append(f"{name}: {label} like {what}")
+    # in percent a stock can lose 99%, so that value is refused in decimals only
+    odd = np.isin(x, (-99.9, -99.0, -88.0, -77.0, -66.0, 9999.0, 99999.0)).any(axis=0)
+    seen = kinds["coded"] + kinds["dates"] + kinds["rows"]
+    if cols := [int(j) for j in np.flatnonzero(odd) if j not in seen]:
+        out.append(
+            f"{name}: column{'s' * (len(cols) > 1)} {_listed(_columns(source, x.shape[1], cols))} "
+            f"{'have' if len(cols) > 1 else 'has'} a value such as -99, a code for missing data in many files"
+        )
     return out
 
 
@@ -481,12 +657,12 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
     cost with ``dropna=True``, returns that look like percent or gross returns, constant or
     collinear columns, and the functions that cannot run, for example because there are too few
     periods for the number of test assets. The functions are tried on the data, so their own checks
-    decide, but their results are not shown. Nothing is changed and no problem raises an error or a
-    warning: read ``issues`` and ``refused``, or print the result.
+    decide, but their results are not shown. Nothing is changed, and no problem in panels that can be
+    paired raises an error or a warning: read ``issues`` and ``refused``, or print the result.
 
     Panels with dates (see ``align``) are matched by date first, and a difference between their
-    dates is an issue. Panels that cannot be paired at all, with no common date or with different
-    numbers of rows and no dates, raise an error.
+    dates is an issue. Panels that cannot be paired, with no common date, with a date that repeats in one
+    of them only or with different numbers of rows and no dates, raise an error.
 
     An issue is something to look at, not always a mistake: a macroeconomic factor, for example,
     need not be a return in decimals.
@@ -500,20 +676,22 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
     if _has_dates(r_in) and _has_dates(f_in):
         pd = pandas_module("check_data with dated panels")
         names = ("test_assets", "factors")
-        dated = [_by_date(pd, x, n) for x, n in zip((r_in, f_in), names, strict=True)]
+        dated = _all_by_date(pd, (r_in, f_in), names)
         if dated[0].index.equals(dated[1].index):
-            r_in, f_in = dated
-            issues += _date_issues(r_in.index)
+            issues += _date_issues(dated[0].index)
+            r_in, f_in = (x.sort_index(kind="stable") for x in dated)
         else:
             r_in, f_in = match_dates(pd, dated, names)
             lost = [len(x) - len(r_in) for x in dated]
+            how = "differ" if any(lost) else "are in another order"
             issues.append(
-                f"the dates differ ({lost[0]} of {len(dated[0])} in test_assets and {lost[1]} of "
+                f"the dates {how} ({lost[0]} of {len(dated[0])} in test_assets and {lost[1]} of "
                 f"{len(dated[1])} in factors are not in both); call align(test_assets, factors) first"
             )
             index = r_in.index
             issues += _date_issues(index.to_timestamp() if hasattr(index, "to_timestamp") else index)
         start, end = _day(min(r_in.index)), _day(max(r_in.index))
+        r_in, f_in = (x.reset_index(drop=True) for x in (r_in, f_in))  # repeated dates are an issue, no error
     r, f = same_periods(r_in, f_in, "test_assets", "factors")
     (t, n), k = r.shape, f.shape[1]
     # Frames keep their column names for the messages; anything else is tried as an array.

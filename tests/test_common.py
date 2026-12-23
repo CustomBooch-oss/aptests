@@ -126,34 +126,6 @@ def test_date_and_text_columns_are_refused_rather_than_read_as_returns() -> None
     assert common.as_matrix(pl.DataFrame({"a": [1, 2], "b": [True, False]}), "x").shape == (2, 2)
 
 
-def test_every_result_prints_its_summary_and_keeps_the_dataclass_repr() -> None:
-    for res in _all_results():
-        assert str(res) == res.summary(), type(res).__name__
-        assert repr(res).startswith(type(res).__name__ + "("), type(res).__name__
-
-
-def test_estimates_have_frames_and_tables_labelled_by_name() -> None:
-    by_type = {type(res).__name__: res for res in _all_results()}
-    for name, label in [
-        ("FengGiglioXiuResult", "params"),
-        ("HJResult", "params"),
-        ("SDFResult", "params"),
-        ("SupervisedPCAResult", "risk_premia"),
-        ("ThreePassResult", "risk_premia"),
-        ("TwoPassResult", "risk_premia"),
-    ]:
-        res = by_type[name]
-        frame = res.to_frame()
-        kinds = [c for k in res.cov for c in (f"std_errors_{k}", f"tstats_{k}")]
-        assert list(frame.index) == res.names and list(frame.columns) == [label, *kinds]
-        np.testing.assert_array_equal(frame[label], getattr(res, label))
-        np.testing.assert_array_equal(frame[f"tstats_{kinds[0][11:]}"], res.tstats(kinds[0][11:]))
-        if name != "TwoPassResult":  # its table has one column of t-statistics per kind instead
-            for i, row in enumerate(res._table().splitlines()[1:]):
-                cells = row.split()
-                assert cells[0] == res.names[i] and float(cells[4]) == float(f"{res.pvalues()[i]:.3g}")
-
-
 def _wide() -> tuple[np.ndarray, np.ndarray]:
     rng = np.random.default_rng(0)
     f = 0.005 + 0.04 * rng.standard_normal((240, 2))
@@ -209,19 +181,6 @@ def test_a_polars_series_of_dates_is_refused() -> None:
     dates = pl.Series("date", pd.date_range("2000-01-31", periods=240)).cast(pl.Date)
     with pytest.raises(TypeError, match="got dates or times"):
         apt.grs(_frames()[1], dates)
-
-
-def test_results_compare_by_value_with_arrays_inside() -> None:
-    import pickle
-
-    first, second = _all_results(), _all_results()
-    for a, b in zip(first, second, strict=True):
-        assert a == b and a == pickle.loads(pickle.dumps(a)), type(a).__name__
-        assert a != "text" and a != first[first.index(a) - 1]
-    f, p = _frames()
-    assert apt.fama_macbeth(p, f) != apt.fama_macbeth(p, f, lags=3)
-    flat = p - p.mean() + 0.01  # R-squared NaN, which equals itself here
-    assert apt.fama_macbeth(flat, f) == apt.fama_macbeth(flat, f)
 
 
 def test_the_lag_chosen_automatically_is_recorded() -> None:
@@ -341,7 +300,7 @@ def _model(t: int = 240, n: int = 12) -> tuple[np.ndarray, np.ndarray]:
         ),
         (
             lambda r, f: (np.where(np.arange(len(r))[:, None] == 5, -99.99, 100 * r), 100 * f),
-            "-99.99 or -999",
+            "a code for a missing return",
         ),
         (lambda r, f: (r, 1 + f), "factors column 0 looks like gross returns.*minus its mean"),
         (lambda r, f: (np.vstack([r, r]), np.vstack([f, f])), "periods 1 and 241 have the same values"),
@@ -382,3 +341,112 @@ def test_a_constant_test_asset_is_refused_by_the_two_pass_regression() -> None:
     r, f = _model()
     with pytest.raises(ValueError, match="test_assets column 12 is constant"):
         apt.fama_macbeth(np.column_stack([r, np.full(len(r), 0.01)]), f)
+
+
+def test_two_panels_with_the_periods_in_columns_are_recognised() -> None:
+    rng = np.random.default_rng(0)
+    with pytest.raises(ValueError, match=r"3 != 10; periods go in rows.*pass both transposed"):
+        apt.grs(rng.standard_normal((10, 120)), rng.standard_normal((3, 120)))
+
+
+@pytest.mark.parametrize("lags", ["auto", "andrews", 3])
+def test_automatic_lags_are_the_same_for_returns_in_percent(lags) -> None:
+    rng = np.random.default_rng(5)
+    f, e = 0.005 + 0.04 * rng.standard_normal((240, 2)), 0.02 * rng.standard_normal((240, 7))
+    for i in range(1, 240):
+        f[i], e[i] = f[i] + 0.4 * f[i - 1], e[i] + 0.4 * e[i - 1]
+    r = 0.001 + f @ rng.uniform(0.5, 1.5, (2, 7)) + e
+
+    def results(c: float) -> list[float]:
+        ratio, gmm = apt.sharpe_ratio(c * r, lags=lags), apt.sdf_gmm(c * r, c * f, lags=lags)
+        test = apt.sharpe_test(c * r[:, 0], c * f[:, 0], lags=lags)
+        spanning = apt.huberman_kandel(c * r, c * f, robust=True, lags=lags)
+        return [*ratio.std_errors(), *gmm.tstats(), gmm.test.pvalue, test.pvalue, spanning.statistic]
+
+    np.testing.assert_allclose(results(100.0), results(1.0), rtol=1e-8)
+    one = f * np.array([1.0, 100.0])  # one factor in percent
+    for name in ("fama_macbeth", "sdf_gmm"):
+        a, b = (getattr(apt, name)(r, x, lags=lags).tstats() for x in (f, one))
+        np.testing.assert_allclose(a, b, rtol=1e-8)
+    for name in ("beta_test", "traded_premia_test"):
+        a, b = (
+            getattr(apt, name)(r, x, lags=lags, **({"robust": True} if name == "beta_test" else {}))
+            for x in (f, one)
+        )
+        np.testing.assert_allclose([x.pvalue for x in a], [x.pvalue for x in b], rtol=1e-6)
+
+
+@pytest.mark.parametrize("code", [-9999, -999, -99.99, -99, -99.9, -88, -66, 99, 999, 9999, -0.9999, -9.99])
+def test_codes_for_missing_values_are_refused_in_decimals(code):
+    """One -9999 left in the data moved a t-statistic from 1.0 to -6.5 without a word."""
+    rng = np.random.default_rng(3)
+    f = rng.normal(0.006, 0.045, (240, 2))
+    r = f @ rng.uniform(0.3, 1.2, (2, 5)) + 0.02 * rng.normal(size=(240, 5))
+    r[17, 4] = code
+    with pytest.raises(ValueError, match="column 4 has a value such as"):
+        apt.fama_macbeth(r, f)
+
+
+def test_values_that_only_look_like_codes_are_taken():
+    """A stock can lose 99%, and in percent -99 is that; a count that is mostly zero can reach 99."""
+    rng = np.random.default_rng(3)
+    f = rng.normal(0.6, 4.5, (240, 2))
+    r = f @ rng.uniform(0.3, 1.2, (2, 5)) + 2 * rng.normal(size=(240, 5))
+    r[17, 4] = -99.0
+    assert np.isfinite(apt.fama_macbeth(r, f).risk_premia).all()
+    assert any("column 4 has a value such as -99" in issue for issue in apt.check_data(r, f).issues)
+    count = np.where(rng.random(240) < 0.2, rng.integers(1, 90, 240), 0.0)
+    count[5] = 99.0
+    assert np.isfinite(apt.alphas(r, np.column_stack([f, count])).alphas).all()
+
+
+def test_results_compare_by_value_with_arrays_inside() -> None:
+    import pickle
+
+    first, second = _all_results(), _all_results()
+    for a, b in zip(first, second, strict=True):
+        assert a == b and a == pickle.loads(pickle.dumps(a)), type(a).__name__
+        assert a != "text" and a != first[first.index(a) - 1]
+    f, p = _frames()
+    assert apt.fama_macbeth(p, f) != apt.fama_macbeth(p, f, lags=3)
+    flat = p - p.mean() + 0.01  # R-squared NaN, which equals itself here
+    assert apt.fama_macbeth(flat, f) == apt.fama_macbeth(flat, f)
+
+
+def test_estimates_have_frames_and_tables_labelled_by_name() -> None:
+    by_type = {type(res).__name__: res for res in _all_results()}
+    for name, label in [
+        ("FengGiglioXiuResult", "params"),
+        ("HJResult", "params"),
+        ("SDFResult", "params"),
+        ("SupervisedPCAResult", "risk_premia"),
+        ("ThreePassResult", "risk_premia"),
+        ("TwoPassResult", "risk_premia"),
+    ]:
+        res = by_type[name]
+        frame = res.to_frame()
+        kinds = [c for k in res.cov for c in (f"std_errors_{k}", f"tstats_{k}")]
+        assert list(frame.index) == res.names and list(frame.columns) == [label, *kinds]
+        np.testing.assert_array_equal(frame[label], getattr(res, label))
+        np.testing.assert_array_equal(frame[f"tstats_{kinds[0][11:]}"], res.tstats(kinds[0][11:]))
+        if name != "TwoPassResult":  # its table has one column of t-statistics per kind instead
+            for i, row in enumerate(res._table().splitlines()[1:]):
+                cells = row.split()
+                assert cells[0] == res.names[i] and float(cells[4]) == float(f"{res.pvalues()[i]:.3g}")
+
+
+def test_every_result_prints_its_summary_and_keeps_the_dataclass_repr() -> None:
+    for res in _all_results():
+        assert str(res) == res.summary(), type(res).__name__
+        assert repr(res).startswith(type(res).__name__ + "("), type(res).__name__
+
+
+def test_repeated_dates_are_refused_but_rows_in_another_order_are_not() -> None:
+    dates = pd.date_range("2000-01-31", periods=60, freq=pd.offsets.MonthEnd())
+    rng = np.random.default_rng(0)
+    f = pd.DataFrame(0.04 * rng.standard_normal((60, 1)), dates, ["mkt"])
+    r = pd.DataFrame(f.to_numpy() + 0.02 * rng.standard_normal((60, 3)), dates)
+    back = apt.grs(r.iloc[::-1], f.iloc[::-1])
+    assert back.statistic == pytest.approx(apt.grs(r, f).statistic)
+    with pytest.raises(ValueError, match="the date 2000-01-31 appears more than once"):
+        apt.grs(pd.concat([r, r.iloc[:12]]), pd.concat([f, f.iloc[:12]]))

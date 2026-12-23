@@ -23,6 +23,7 @@ from ._common import (
     check_regressors,
     check_same_index,
     check_unique,
+    ols,
     paired,
     pandas_module,
     same_periods,
@@ -32,7 +33,7 @@ from ._common import (
 from .evaluate import _rate, _rows, _run
 from .sdf import HJResult, hj_distance
 from .spanning import AlphaResult, alphas, grs
-from .two_pass import FLAT_MEANS, TwoPassResult, _long_run, _rsquared_influence, fama_macbeth
+from .two_pass import FLAT_MEANS, TwoPassResult, _long_run, _rsquared_influence, _two_pass, fama_macbeth
 
 __all__ = [
     "ModelComparisonResult",
@@ -146,22 +147,24 @@ def rsquared_test(
 ) -> TestResult:
     r"""Test whether two factor models have the same cross-sectional \(R^2\) (Kan, Robotti and Shanken 2013).
 
-    Both models are fitted by :func:`fama_macbeth` with the same ``weighting`` and ``intercept``.
+    Both models are fitted by ``fama_macbeth`` with the same ``weighting`` and ``intercept``.
 
     **Nested models** (every column of one factor set is a column of the other): the two
-    population \(R^2\) are equal exactly when the risk premia of the extra factors are zero, so the
-    test is the Wald test of those premia with the misspecification-robust covariance, which is
-    \(\chi^2\) with one degree of freedom per extra factor.
+    population \(R^2\) are equal exactly when the extra factors have zero prices of covariance risk
+    \(\lambda = V_f^{-1}\gamma\), with \(\gamma\) the risk premia. The test is the Wald test of those
+    prices with their misspecification-robust covariance, \(\chi^2\) with one degree of freedom per
+    extra factor. A zero premium is something else when the factors are correlated: a factor can have
+    one and still raise the \(R^2\), or have a premium and not raise it.
 
     **Non-nested models**: \(z = (\hat\rho^2_1 - \hat\rho^2_2) / \mathrm{se}\), where the standard
     error comes from the influence functions of the two sample \(R^2\) (estimated betas, mean returns
     and, for GLS, the weight matrix), with ``lags`` Newey-West lags. \(z\) is standard normal when
     the \(R^2\) are equal and at least one model is misspecified. If both models price the assets
-    exactly, or the factors they do not share have zero premia in both, the statistic's
+    exactly, or the factors they do not share have zero prices in both, the statistic's
     distribution is not normal; Kan, Robotti and Shanken test those cases first.
 
     In both cases ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and
-    Vogelsang (2005) for the Newey-West lags used, which keeps its size when ``lags`` is not small
+    Vogelsang (2005) for the Newey-West lags used, which over-rejects less when ``lags`` is not small
     relative to T.
 
     A positive statistic in the non-nested case means the first model has the higher \(R^2\).
@@ -170,20 +173,19 @@ def rsquared_test(
     f1, f2, r = _pair_models(test_assets, factors1, factors2, lags, dropna)
     larger, extra = _nesting(f1, f2, "R-squared")
     if larger:
-        res = fama_macbeth(
-            test_assets,
-            (factors1, factors2)[larger - 1],
-            weighting=weighting,
-            intercept=intercept,
-            lags=lags,
-            dropna=dropna,
-        )
-        idx = np.flatnonzero(extra) + int(intercept)
+        big = (factors1, factors2)[larger - 1]
+        res, f, _, _, h = _two_pass(test_assets, big, weighting, intercept, 0, dropna)
+        fc = f - f.mean(axis=0)
+        v = fc.T @ fc / len(f)
+        prices = np.linalg.solve(v, res.risk_premia[int(intercept) :])
+        # influence of V^-1 gamma: that of gamma, less that of V times the prices
+        h = np.linalg.solve(v, (h[:, int(intercept) :] - fc * (fc @ prices)[:, None] + v @ prices).T).T
         return _wald(
-            res.risk_premia[idx],
-            res.cov["misspecification_robust"][np.ix_(idx, idx)],
+            prices[extra],
+            _long_run(h[:, extra], lags) / len(f),
             "Nested R-squared test",
-            "the extra factors have zero premia: the models have the same cross-sectional R-squared",
+            "the extra factors have zero prices of covariance risk: the models have the same "
+            "cross-sectional R-squared",
         )
     for factors in (factors1, factors2):  # fama_macbeth's input checks (identification, GLS needs T > N)
         fama_macbeth(test_assets, factors, weighting=weighting, intercept=intercept, dropna=dropna)
@@ -224,7 +226,7 @@ def sharpe_model_test(
     first; this function does not). With small Sharpe ratios and a few hundred periods the test is
     conservative. A positive statistic means the first model has the higher Sharpe ratio.
     ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
-    Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
+    Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
     """
     check_same_index(factors1, factors2, "factors1", "factors2")
     f1, f2 = paired(factors1, factors2, "factors1", "factors2", dropna)
@@ -235,14 +237,12 @@ def sharpe_model_test(
     if larger:
         big, small = (f2, f1) if larger == 2 else (f1, f2)
         t = small.shape[0]
-        x = np.hstack([np.ones((t, 1)), small])
-        coef = np.linalg.lstsq(x, big[:, extra], rcond=None)[0]
-        eps = big[:, extra] - x @ coef
+        alpha, _, eps = ols(small, big[:, extra])
         fc = small - small.mean(axis=0)
         w = 1.0 - fc @ np.linalg.solve(fc.T @ fc / t, small.mean(axis=0))  # row 1 of (X'X/T)^-1 x_t
         h = eps * w[:, None]
         return _wald(
-            coef[0],
+            alpha,
             _long_run(h, lags) / t,
             "Nested Sharpe ratio test",
             "the extra factors have zero alpha: the models have the same maximum squared Sharpe ratio",
@@ -274,7 +274,7 @@ def hj_distance_test(
 ) -> TestResult:
     r"""Test whether two linear SDF models have the same Hansen-Jagannathan distance (Kan and Robotti 2009).
 
-    Both SDFs \(m_t = \lambda'[1, f_t']'\) are fitted by :func:`hj_distance` on the same test assets
+    Both SDFs \(m_t = \lambda'[1, f_t']'\) are fitted by ``hj_distance`` on the same test assets
     (gross returns, or payoffs with ``prices``).
 
     **Nested models**: the distances are equal exactly when the SDF coefficients of the extra factors
@@ -288,7 +288,7 @@ def hj_distance_test(
     those cases first; this function does not). A positive statistic means the first model has the
     larger distance, that is, prices the assets worse.
     ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
-    Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
+    Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
     """
     test_assets, factors1, factors2 = _common_periods(test_assets, factors1, factors2, dropna)
     f1, f2, r = _pair_models(test_assets, factors1, factors2, lags, dropna)
@@ -306,7 +306,7 @@ def hj_distance_test(
             "Nested HJ distance test",
             "the extra factors have zero SDF coefficients: the models have the same HJ distance",
         )
-    q = np.ones(r.shape[1]) if prices is None else as_matrix(prices, "prices").ravel()
+    q = np.ones(r.shape[1]) if prices is None else as_matrix(np.asarray(prices), "prices").ravel()
     (v1, h1), (v2, h2) = (_hj_influence(r, f, q, fit.params) for f, fit in zip((f1, f2), fits, strict=True))
     return _z(
         v1,
@@ -406,6 +406,10 @@ def compare_models(
     The table describes the models; it does not test which is better. A larger model has the higher
     Sharpe ratio and R-squared in any sample. To test a difference use ``sharpe_model_test``,
     ``rsquared_test`` or ``hj_distance_test`` on two models.
+
+    The alphas, GRS and Sharpe ratios judge a model of traded factors (excess returns) only: with a
+    factor that is not a return, such as consumption growth, the model does not imply zero intercepts,
+    so compare such models by ``fama_macbeth`` and ``hj_distance``.
     """
     if not isinstance(models, Mapping):
         raise TypeError("models must map a name to the factors of each model, as in {'CAPM': market}")

@@ -65,8 +65,8 @@ def _betas(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array, Array, 
     b = (rc.T @ fc / t) @ v_f_inv
     e = rc - fc @ b.T
     a = fc @ v_f_inv  # T x K
-    if lags == "auto":  # the rows kron(a_t, e_t) sum to (sum a_t)(sum e_t)
-        lags = nw_bandwidth((a.sum(axis=1) * e.sum(axis=1))[:, None])
+    if lags == "auto":
+        lags = nw_bandwidth((a[:, :, None] * e[:, None, :]).reshape(t, -1))
     return b, e, v_f, a, lags
 
 
@@ -736,14 +736,23 @@ def premia_interval(
     t, sd = f.shape[0], float(f.std())
     fc = (f - f.mean())[:, 0]
     betas = fc @ r / (fc @ fc)
-    resid = (r - r.mean(axis=0) - np.outer(fc, betas)).std(axis=0)
-    centre = float(betas / resid**2 @ r.mean(axis=0) / (betas / resid**2 @ betas))
-    width = 1.0 / np.sqrt(t * (betas / resid) @ (betas / resid)) + sd / np.sqrt(t)
+    noise = (r - r.mean(axis=0) - np.outer(fc, betas)).std(axis=0)
+    noise = np.maximum(noise, 1e-8 * r.std(axis=0))  # zero when the factor is one of the test assets
+    centre = float(betas / noise**2 @ r.mean(axis=0) / (betas / noise**2 @ betas))
+    width = 1.0 / np.sqrt(t * (betas / noise) @ (betas / noise)) + sd / np.sqrt(t)
     angles = np.linspace(-np.pi / 2, np.pi / 2, 402)[1:-1]
     near = centre + width * np.tan(angles[::2])
     far = -(sd**2) / near[near != 0]
     top = 1e6 * max(sd, abs(centre))  # the statistics have settled on their limits
-    points = np.unique(np.concatenate([[-top, centre, top], sd * np.tan(angles), near, far]))
+    # The LM statistics are zero where a quadratic is, with chi2 p-values of 1: exact, as their part of
+    # the set around the premium that fits worst can be too narrow for any grid.
+    exact = []
+    if r.shape[1] > 1:
+        cross, mean, resid = fc @ r / t, r.mean(axis=0), r - r.mean(axis=0) - np.outer(fc, betas)
+        for w in (np.linalg.inv(resid.T @ resid / t), np.eye(len(mean))) if method != "ar" else ():
+            a, b = cross @ w @ mean, sd**2 * (mean @ w @ mean) - cross @ w @ cross
+            exact.append(np.roots([-a, b, sd**2 * a]).real)
+    points = np.unique(np.concatenate([[-top, centre, top], sd * np.tan(angles), near, far, *exact]))
     points = points[np.abs(points) <= top]
     ends = _crossings(accept, points)
     if accept(points[0]) >= 0:

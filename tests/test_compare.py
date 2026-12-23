@@ -49,17 +49,6 @@ def test_swapping_non_nested_models_flips_the_sign() -> None:
     assert ab.distribution == "normal"
 
 
-def test_nested_models_are_compared_by_the_wald_test_of_the_extra_premia() -> None:
-    f, r = _panel(2, 300)
-    small, large = f[:, [2]], f[:, [0, 2]]  # the extra factor is column 0 of the larger model
-    res = apt.rsquared_test(r, small, large, lags=2)
-    fit = apt.fama_macbeth(r, large, lags=2)
-    g, v = fit.risk_premia[1], fit.cov["misspecification_robust"][1, 1]
-    assert res.statistic == pytest.approx(g**2 / v, rel=1e-12)
-    assert res.df == (1.0,)
-    assert apt.rsquared_test(r, large, small, lags=2).statistic == pytest.approx(res.statistic, rel=1e-12)
-
-
 def test_nested_test_keeps_its_size_when_the_extra_factor_is_not_priced() -> None:
     rng = np.random.default_rng(3)
     b = rng.uniform(0.3, 1.5, (2, 10))
@@ -324,3 +313,81 @@ def test_with_dropna_both_models_use_the_periods_that_neither_misses() -> None:
             want = fn(data[keep], small[keep], large[keep])
             assert (got.nobs, got.n_dropped) == (238, 2), fn.__name__
             assert got.statistic == pytest.approx(want.statistic, rel=1e-10), fn.__name__
+
+
+@pytest.mark.parametrize("weighting", ["ols", "gls"])
+@pytest.mark.parametrize("intercept", [True, False])
+@pytest.mark.parametrize("lags", [0, 3])
+def test_nested_models_are_compared_by_the_extra_prices_of_covariance_risk(
+    weighting: str, intercept: bool, lags: int
+) -> None:
+    f, r = _panel(2, 300)
+    f[:, 0] += 0.7 * f[:, 2]
+    small, large = f[:, [2]], f[:, [0, 2, 1]]  # the extra factors are columns 0 and 2 of the larger model
+    options = {"weighting": weighting, "intercept": intercept, "lags": lags}
+    res = apt.rsquared_test(r, small, large, **options)
+    fit = apt.sdf_gmm(r, large, **options)  # the same prices, with a covariance derived on its own
+    b = fit.params[int(intercept) :][[0, 2]]
+    i = np.array([0, 2]) + int(intercept)
+    v = fit.cov["misspecification_robust"][np.ix_(i, i)]
+    assert res.statistic == pytest.approx(b @ np.linalg.solve(v, b), rel=1e-9)
+    assert res.df == (2.0,)
+    assert apt.rsquared_test(r, large, small, **options).statistic == pytest.approx(res.statistic, rel=1e-10)
+
+
+def test_nested_test_keeps_its_size_when_the_extra_factor_is_correlated_with_the_others() -> None:
+    rng = np.random.default_rng(5)
+    b = np.vstack([rng.normal(1, 0.5, 20), rng.normal(0.5, 0.5, 20)])
+    x = np.vstack([np.ones(20), b])
+    alpha = rng.normal(size=20)
+    alpha -= alpha @ np.linalg.pinv(x) @ x  # misspecified, by what the betas do not explain
+    p = []
+    for _ in range(300):
+        f = 0.02 + 0.04 * rng.standard_normal((250, 1))
+        f = np.hstack([f, 0.7 * f + 0.03 * rng.standard_normal((250, 1))])  # its premium is that of the first
+        r = 0.01 * alpha + f @ b + 0.04 * rng.standard_normal((250, 20))
+        p.append(apt.rsquared_test(r, f[:, :1], f).pvalue)
+    assert 0.02 < np.mean(np.asarray(p) < 0.05) < 0.09
+
+
+@pytest.mark.parametrize("which", ["sharpe", "hj"])
+def test_influence_functions_are_the_derivatives_in_the_weight_of_each_period(which: str) -> None:
+    from aptests.compare import _hj_influence, _sharpe_influence
+
+    f, r = _panel(7, 60)
+    f = f + 0.02  # a large Sharpe ratio, so that every term of the influence function counts
+    r = 1 + r
+    q = np.ones(r.shape[1])
+    y = np.hstack([np.ones((60, 1)), f])
+
+    def value(w: np.ndarray) -> float:
+        w = w / w.sum()
+        if which == "sharpe":
+            mu = w @ f
+            return float(mu @ np.linalg.solve((f - mu).T @ (w[:, None] * (f - mu)), mu))
+        d, g = r.T @ (w[:, None] * y), r.T @ (w[:, None] * r)
+        lam = np.linalg.solve(d.T @ np.linalg.solve(g, d), d.T @ np.linalg.solve(g, q))
+        e = d @ lam - q
+        return float(e @ np.linalg.solve(g, e))
+
+    if which == "sharpe":
+        v, h = _sharpe_influence(f)
+    else:
+        d, g = r.T @ y / 60, r.T @ r / 60
+        lam = np.linalg.solve(d.T @ np.linalg.solve(g, d), d.T @ np.linalg.solve(g, q))
+        v, h = _hj_influence(r, f, q, lam)
+    assert v == pytest.approx(value(np.ones(60)), rel=1e-9)
+    step = 1e-5 * np.eye(60)
+    slope = np.array([(value(1 + s) - value(1 - s)) / 2e-5 for s in step])
+    np.testing.assert_allclose(h / 60, slope, rtol=1e-5, atol=1e-7 * np.abs(slope).max())
+
+
+def test_compare_models_refuses_a_risk_free_rate_in_percent() -> None:
+    """With returns in decimals it changed the HJ distance without a word."""
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((240, 6))
+    rate = np.linspace(0.0, 0.0045, 240)
+    assert apt.compare_models(r, {"both": f}, risk_free=rate).hj_distance
+    with pytest.raises(ValueError, match="risk_free looks like a rate in percent"):
+        apt.compare_models(r, {"both": f}, risk_free=100 * rate)

@@ -11,6 +11,7 @@ import pytest
 from scipy import signal, stats
 
 import aptests as apt
+from aptests import _bootstrap
 from aptests.two_pass import _four_split, _long_run
 
 
@@ -150,8 +151,8 @@ SANDWICH = json.loads((Path(__file__).parent / "data" / "sandwich_reference.json
 
 
 @pytest.mark.parametrize("case", [k for k in SANDWICH if k != "_provenance"])
-def test_andrews_long_run_covariance_matches_r_sandwich(case: str) -> None:
-    name, kind = case.split("/")
+def test_long_run_covariances_with_automatic_lags_match_r_sandwich(case: str) -> None:
+    name, kind, kernel = case.split("/")
     x = np.loadtxt(Path(__file__).parent / "data" / f"{name}_r2.csv", delimiter=",", ndmin=2)
     if kind != "raw":
         x = signal.lfilter([1], [1, -0.6], x, axis=0)
@@ -159,7 +160,10 @@ def test_andrews_long_run_covariance_matches_r_sandwich(case: str) -> None:
         x = x[:, :1]
     expected = np.reshape(SANDWICH[case], (x.shape[1],) * 2)
     np.testing.assert_allclose(
-        _long_run(x - x.mean(axis=0), "andrews"), expected, rtol=0, atol=1e-11 * np.abs(expected).max()
+        _long_run(x - x.mean(axis=0), "andrews" if kernel == "Andrews" else "auto"),
+        expected,
+        rtol=0,
+        atol=1e-11 * np.abs(expected).max(),
     )
 
 
@@ -690,6 +694,90 @@ def test_the_finite_sample_csrt_runs_with_as_many_periods_as_assets_and_the_robu
         apt.csrt(r, f, robust=True)
 
 
+def _period_influence(statistic, f: np.ndarray, r: np.ndarray) -> np.ndarray:
+    """Each period's influence on ``statistic(f, r, weights)``, by numerical derivatives."""
+    t = len(f)
+    out = []
+    for s in range(t):
+        ends = []
+        for step in (1e-5, -1e-5):
+            w = np.full(t, (1 - step) / t)
+            w[s] += step
+            ends.append(np.atleast_1d(statistic(f, r, w)))
+        out.append((ends[0] - ends[1]) / 2e-5)
+    return np.array(out)
+
+
+def _weighted_two_pass(f, r, w, weighting: str, intercept: bool) -> tuple[np.ndarray, float, np.ndarray]:
+    """Premia, R-squared and factor means with the periods weighted by ``w``, written out."""
+    mr, mf = w @ r, w @ f
+    rc, fc = r - mr, f - mf
+    b = np.linalg.solve((fc * w[:, None]).T @ fc, (fc * w[:, None]).T @ rc).T
+    n = r.shape[1]
+    x = np.column_stack([np.ones(n), b]) if intercept else b
+    m = np.linalg.inv((rc * w[:, None]).T @ rc) if weighting == "gls" else np.eye(n)
+    gamma = np.linalg.solve(x.T @ m @ x, x.T @ m @ mr)
+    one = np.ones(n)
+    e, e0 = mr - x @ gamma, mr - one * (one @ m @ mr) / (one @ m @ one) if intercept else mr
+    return gamma, 1 - (e @ m @ e) / (e0 @ m @ e0), mf
+
+
+def _bartlett(h: np.ndarray, lags: int) -> np.ndarray:
+    h = h - h.mean(axis=0)
+    out = h.T @ h / len(h)
+    for j in range(1, lags + 1):
+        g = h[j:].T @ h[:-j] / len(h)
+        out += (1 - j / (lags + 1)) * (g + g.T)
+    return out
+
+
+@pytest.mark.parametrize("weighting", ["ols", "gls"])
+@pytest.mark.parametrize("intercept", [True, False])
+def test_every_weighting_and_intercept_agrees_with_formulas_written_out(
+    weighting: str, intercept: bool
+) -> None:
+    rng = np.random.default_rng(4)
+    t, n, lags = 90, 6, 3
+    f = np.array([0.02, -0.01]) + 0.04 * rng.standard_normal((t, 2))
+    r = (
+        0.003 * rng.standard_normal(n)
+        + f @ rng.uniform(0.3, 1.5, (2, n))
+        + 0.03 * rng.standard_normal((t, n))
+    )
+    options = {"weighting": weighting, "intercept": intercept}
+    res = apt.fama_macbeth(r, f, lags=lags, bootstrap=99, rng=1, **options)
+    even = np.full(t, 1 / t)
+    gamma, rsquared, means = _weighted_two_pass(f, r, even, **options)
+    np.testing.assert_allclose(res.risk_premia, gamma, rtol=1e-9)
+    assert res.rsquared == pytest.approx(rsquared, abs=1e-10)
+
+    h = _period_influence(lambda *a: _weighted_two_pass(*a, **options)[0], f, r)
+    np.testing.assert_allclose(res.cov["misspecification_robust"], _bartlett(h, lags) / t, rtol=1e-5)
+    h = _period_influence(lambda *a: _weighted_two_pass(*a, **options)[1], f, r)
+    assert res.rsquared_std_error == pytest.approx(np.sqrt(_bartlett(h, lags)[0, 0] / t), rel=1e-5)
+    c = int(intercept)
+    h = _period_influence(lambda *a: _weighted_two_pass(*a, **options)[0][c:] - a[2] @ a[0], f, r)
+    for j, test in enumerate(apt.traded_premia_test(r, f, lags=lags, **options)):
+        expected = (gamma[c + j] - means[j]) ** 2 / (_bartlett(h, lags)[j, j] / t)
+        assert test.statistic == pytest.approx(expected, rel=1e-5)
+
+    rc, fc = r - r.mean(axis=0), f - means  # Shanken (1992)
+    v = fc.T @ fc / t
+    b = np.linalg.solve(fc.T @ fc, fc.T @ rc).T
+    x = np.column_stack([np.ones(n), b]) if intercept else b
+    m = np.linalg.inv(rc.T @ rc / t) if weighting == "gls" else np.eye(n)
+    a = np.linalg.solve(x.T @ m @ x, x.T @ m)
+    e = rc - fc @ b.T
+    shanken = (1 + gamma[c:] @ np.linalg.solve(v, gamma[c:])) * a @ (e.T @ e / t) @ a.T
+    shanken[c:, c:] += v
+    np.testing.assert_allclose(res.cov["shanken"], shanken / t, rtol=1e-9)
+
+    need = 1 + max(3, n if weighting == "gls" else 0)
+    rows = _bootstrap.block_indices(t, 99, lags, np.random.default_rng(1), need)
+    draws = [_weighted_two_pass(f[ix], r[ix], even, **options)[0] for ix in rows]
+    np.testing.assert_allclose(res.bootstrap_draws, draws, rtol=1e-8)
+
+
 @pytest.mark.parametrize("lags", ["auto", "andrews", 3])
 def test_specification_tests_do_not_depend_on_the_order_of_the_assets(lags) -> None:
     rng = np.random.default_rng(3)
@@ -706,3 +794,61 @@ def test_specification_tests_do_not_depend_on_the_order_of_the_assets(lags) -> N
             assert two.pvalue == pytest.approx(one.pvalue, rel=1e-8) and two.lags == one.lags
         one, two = (apt.rsquared_value_test(x, f, lags=lags) for x in (r, r[:, q]))
         assert two.pvalue == pytest.approx(one.pvalue, rel=1e-6) and two.lags == one.lags
+
+
+def test_a_premium_that_equals_the_factor_mean_by_construction_is_not_rejected() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((240, 8))
+    for assets, options in ((np.hstack([r, f]), {"weighting": "gls"}), (f, {})):
+        for test in apt.traded_premia_test(assets, f, intercept=False, **options):
+            assert (test.statistic, test.pvalue) == (0.0, 1.0)
+    one = apt.traded_premia_test(np.hstack([r, f[:, :1]]), f, weighting="gls", intercept=False)
+    assert one[0].pvalue == 1.0 and 0 < one[1].pvalue < 1  # only the first factor is a test asset
+    assert all(test.statistic > 0 for test in apt.traded_premia_test(np.hstack([r, f]), f, intercept=False))
+
+
+@pytest.mark.parametrize("level", [0.0, 0.01, 0.07, 0.1, 0.33])
+def test_a_factor_that_stands_still_in_a_block_or_an_assets_life_is_refused(level: float) -> None:
+    rng = np.random.default_rng(1)
+    f = 0.04 * rng.standard_normal((120, 1))
+    f[30:60] = level
+    r = f @ rng.uniform(0.5, 1.5, (1, 8)) + 0.02 * rng.standard_normal((120, 8))
+    with pytest.raises(ValueError, match="constant within block 2"):
+        apt.four_split(r, f, n_missing=0)
+    r[:30, 0] = r[60:, 0] = np.nan
+    with pytest.raises(ValueError, match="column 0 has 30 periods with a return"):
+        apt.fama_macbeth(r, f, unbalanced=True)
+
+
+def test_the_result_explains_fixed_b_with_andrews_lags_and_repeated_factor_names() -> None:
+    rng = np.random.default_rng(2)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 5)) + 0.02 * rng.standard_normal((240, 5))
+    with pytest.raises(ValueError, match="fixed_b=True needs a number of Newey-West lags"):
+        apt.fama_macbeth(r, f, lags="andrews").wald_test(fixed_b=True)
+    pd = pytest.importorskip("pandas")
+    with pytest.raises(ValueError, match="more than one 'a'"):
+        apt.fama_macbeth(r, pd.DataFrame(f, columns=["a", "a"])).asset_frame()
+    with pytest.raises(ValueError, match="no residuals to check"):
+        apt.residual_factor_check(f @ rng.uniform(0.5, 1.5, (2, 5)), f)
+
+
+def test_an_unbalanced_period_counts_with_as_many_returns_as_coefficients() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((60, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((60, 8))
+    r[5, 3:] = np.nan  # three returns for the constant and two premia
+    r[9, 2:] = np.nan
+    assert apt.fama_macbeth(r, f, unbalanced=True).nobs == 59
+
+
+def test_numbers_are_names_when_the_columns_are_named_by_numbers() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((120, 1))
+    r = pd.DataFrame(
+        f @ rng.uniform(0.5, 1.5, (1, 6)) + 0.02 * rng.standard_normal((120, 6)), columns=range(1, 7)
+    )
+    assert apt.leave_out(r, f, groups={"g": [1, 2]}).left_out["g"].asset_names == ["3", "4", "5", "6"]
+    with pytest.raises(ValueError, match="no column 0"):
+        apt.leave_out(r, f, groups={"g": [0, 1]})

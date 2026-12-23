@@ -331,27 +331,42 @@ def _run(fn: Callable[[], R]) -> R | str:
         return str(exc)
 
 
+def _in_percent(x: Array) -> bool:
+    """Whether finite returns are in percent, not decimals: annual returns of stocks in decimals can be as
+    large, but none is below -1 and they are not typically above 1."""
+    size = float(np.median(np.abs(x)))
+    return size > 0.2 and bool(x.min() < -1.5 or size > 1.0)
+
+
 def _rate(risk_free: ArrayLike, test_assets: ArrayLike, factors: ArrayLike) -> Array:
     """The risk-free rate as a column, one rate per period of the panels."""
     check_same_index(test_assets, risk_free, "test_assets", "risk_free")
     check_same_index(factors, risk_free, "factors", "risk_free")
-    rf, t = as_panel(risk_free, "risk_free"), as_panel(test_assets, "test_assets").shape[0]
+    rf, assets = as_panel(risk_free, "risk_free"), as_panel(test_assets, "test_assets")
+    t = assets.shape[0]
     if rf.size != t or 1 not in rf.shape:
         raise ValueError(f"risk_free must be one rate per period ({t}); got shape {rf.shape}")
     check_values(rf.reshape(-1, 1), "risk_free", None)
+    known, returns = rf[np.isfinite(rf)], assets[np.isfinite(assets)]
+    # No rate in decimals reaches 0.3 a period (in percent a month it did in most decades). With every
+    # panel in percent the caller says what cannot be computed.
+    high = known.size > 0 and (np.median(np.abs(known)) > 0.2 or known.max() > 0.3)
+    if high and not (returns.size and _in_percent(returns)):
+        raise ValueError(
+            f"risk_free looks like a rate in percent (up to {known.max():.2g}), and it is added to 1 plus "
+            "returns in decimals: divide by 100"
+        )
     return rf.reshape(-1, 1)
 
 
 def _refuse_percent(x: Array, name: str, source: object = None) -> None:
     for c, label in zip(x.T, _columns(source, x.shape[1], range(x.shape[1])), strict=True):
         c = c[np.isfinite(c)]
-        size = float(np.median(np.abs(c))) if c.size else 0.0
-        # annual returns of stocks in decimals can be as large, but no return in decimals is below -1
-        if size > 0.2 and (name == "risk_free" or c.min() < -1.5):
+        if c.size and _in_percent(c):
             raise ValueError(
-                f"{name} column {label} looks like returns in percent (a typical value of {size:.2g}); "
-                "evaluate needs decimals, as it reports alphas in percent and adds 1 for gross returns: "
-                "divide by 100"
+                f"{name} column {label} looks like returns in percent (a typical value of "
+                f"{np.median(np.abs(c)):.2g}); evaluate needs decimals, as it reports alphas in percent and "
+                "adds 1 for gross returns: divide by 100"
             )
 
 
@@ -412,8 +427,6 @@ def evaluate(
     check_regressors(f, "factors", factors)
     check_lags_below(lags, f.shape[0])
     _refuse_percent(r, "test_assets", test_assets)
-    if rf is not None:
-        _refuse_percent(rf, "risk_free")
     if rf is None:
         hj: HJResult | str = "pass risk_free, as it needs gross returns"
     else:

@@ -130,6 +130,7 @@ def fixed_b_test(test: TestResult, lags: Any, nobs: int) -> TestResult:
     from ``nobs`` periods, with its p-value from the fixed-b distribution (Kiefer and Vogelsang 2005)."""
     from . import _fixed_b
 
+    _fixed_b.bandwidth(lags, nobs)  # refuses lags without a number
     normal = test.distribution == "normal"
     p = 1 if normal else int(test.df[0])
     stat = test.statistic**2 if normal else test.statistic
@@ -143,9 +144,27 @@ def check_flag(value: object, name: str) -> None:
         raise TypeError(f"{name} must be True or False, got {value!r}")
 
 
+def _check_repeats(x: object, name: str) -> None:
+    """Refuse rows whose dates repeat, which count a period twice."""
+    index: Any = getattr(x, "index", None)
+    if not getattr(index, "has_duplicates", False):
+        return
+    if not str(index.dtype).startswith(("datetime", "period")):
+        from .data import _has_dates
+
+        if not _has_dates(x):  # row numbers or other labels
+            return
+    again = str(index[index.duplicated()][0]).removesuffix(" 00:00:00")
+    raise ValueError(
+        f"{name}: the date {again} appears more than once; keep one row per period "
+        "(for a resample of the periods, use reset_index(drop=True))"
+    )
+
+
 def as_panel(x: ArrayLike, name: str) -> Array:
     """``x`` as a 2-D float array with observations in rows, missing values included."""
     refuse_lazy(x, name)
+    _check_repeats(x, name)
     bad = _non_numeric_columns(x)
     if bad:
         raise TypeError(
@@ -207,6 +226,15 @@ def _columns(source: object, n: int, which: Iterable[int]) -> list[str]:
 
 # Kenneth French's files code a missing return as -99.99 or -999; neither is a possible return.
 MISSING_CODES = (-99.99, -999.0)
+# Codes of other sources, none of them a return in any unit: runs of nines below -100%.
+_LOW_CODES = (*MISSING_CODES, -999.9, -999.99, -9999.0, -9999.99, -99999.0, -999999.0)
+# The same in a column of decimals, where +/-99 cannot be a return either: CRSP's -44 to -99 among them.
+_DECIMAL_CODES = (
+    *_LOW_CODES,
+    *(c / 100 for c in _LOW_CODES),
+    *(-44.0, -55.0, -66.0, -77.0, -88.0, -99.0, -99.9),
+    *(99.0, 99.9, 99.99, 999.0, 999.99, 9999.0, 99999.0, 999999.0),
+)
 DATE_RANGES = ((1800, 2200), (180001, 220012), (18000101, 22001231))
 ASSET_NAMES = ("test_assets", "returns", "returns1", "returns2", "benchmarks")
 _GROSS_OK: ContextVar[bool] = ContextVar("aptests_gross_ok", default=False)
@@ -247,12 +275,18 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
             good = (cnt >= 23) & (denom > 0)
             rho[good] = (da * db).sum(axis=0)[good] / denom[good]
     decimals = med_abs <= 0.2
-    low = np.flatnonzero(lo <= -0.99)  # every code, a hundredth of one included, is at most -0.9999
+    low = np.flatnonzero((lo <= -0.99) | ((hi >= 98.0) & decimals))  # no code lies between
     if len(low):
         part = v[:, low]
         hit = np.zeros(part.shape, dtype=bool)
-        for c in MISSING_CODES:
-            hit |= (np.abs(part - c) <= -1e-9 * c) | ((np.abs(part - c / 100) <= -1e-11 * c) & decimals[low])
+        for c in _DECIMAL_CODES:
+            # a count that is mostly zero can reach 99
+            can = (
+                np.ones(len(low), dtype=bool)
+                if c in _LOW_CODES
+                else decimals[low] & ((c < 0) | (med_abs[low] > 0))
+            )
+            hit |= (np.abs(part - c) <= 1e-9 * abs(c)) & can
         kinds["coded"] = [int(cols[j]) for j in low[hit.any(axis=0)]]
     rest = np.flatnonzero((lo < hi) & (~decimals | (rho > 0.95)))  # decimal returns need no more checks
     med = np.full(len(lo), np.nan)
@@ -281,8 +315,9 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
 
 
 _REFUSED = {
-    "coded": "has the value -99.99 or -999 (or a hundredth of it), Kenneth French's code for a missing "
-    "return; make those values NaN (aptests.read_returns does) and pass dropna=True",
+    "coded": "has a value such as -99.99, -999 or -99 (or a hundredth of it), a code for a missing "
+    "return; make those values NaN and pass dropna=True (aptests.read_returns does for Kenneth "
+    "French's -99.99 and -999)",
     "dates": "looks like dates, not returns; leave it out or make it the index",
     "rows": "looks like row numbers (whole numbers in equal steps), not returns; leave it out",
     "prices": "looks like prices or index levels, not returns; use their percentage changes",
@@ -337,7 +372,12 @@ def _repeated_periods(a: Array, b: Array, n1: str, n2: str) -> None:
     """Refuse two periods with the same values in every column of both panels (zero rows aside): data
     stacked twice, or copied rows."""
     rows = np.hstack([a, b])
-    if rows.shape[1] < 4:
+    t, width = rows.shape
+    # In a long sample of rounded returns two periods can agree in every column by chance.
+    columns = np.nan_to_num(rows, nan=np.pi).T
+    times = [np.unique(x, return_counts=True)[1] for x in columns]
+    agree = np.prod([(c * (c - 1.0)).sum() / max(t * (t - 1), 1) for c in times])
+    if width < 4 or t * t * agree > 1e-3:
         _repeated_runs(rows, n1, n2)
         return
     keep = np.flatnonzero(np.nan_to_num(rows, nan=0.0).any(axis=1))
@@ -356,7 +396,7 @@ def _repeated_periods(a: Array, b: Array, n1: str, n2: str) -> None:
 
 
 def _repeated_runs(rows: Array, n1: str, n2: str) -> None:
-    """``_repeated_periods`` for fewer than 4 columns, where one period can repeat by chance: runs of
+    """``_repeated_periods`` for few columns, where one period can repeat by chance: runs of
     consecutive periods holding at least 12 values, counted only when those values all differ."""
     w = -(-12 // rows.shape[1])
     if len(rows) < 2 * w:
@@ -419,6 +459,8 @@ def same_periods(r1: ArrayLike, r2: ArrayLike, n1: str, n2: str) -> tuple[Array,
         hint = ""
         if a.shape[1] == b.shape[0] or b.shape[1] == a.shape[0]:
             hint = "; periods go in rows, one column per series: was one of them transposed?"
+        elif a.shape[1] == b.shape[1] > max(a.shape[0], b.shape[0]):
+            hint = "; periods go in rows, one column per series: pass both transposed (.T)"
         raise ValueError(f"{n1} and {n2} need the same number of periods: {a.shape[0]} != {b.shape[0]}{hint}")
     return a, b
 
@@ -471,6 +513,25 @@ def _collinear_message(name: str, columns: list[int], n: int, source: object, re
     return f"{name} are collinear (or nearly): {rest} (columns involved: {which})"
 
 
+def ols(f: Array, r: Array) -> tuple[Array, Array, Array]:
+    """Intercepts (N), slopes (N x K) and residuals (T x N) of regressions of the columns of ``r`` on
+    ``[1, f]``, on centred factors: a mean that is large beside the variation would cost digits."""
+    mu, rbar = f.mean(axis=0), r.mean(axis=0)
+    coef, *_ = np.linalg.lstsq(f - mu, r - rbar, rcond=None)
+    b: Array = coef.T
+    return rbar - b @ mu, b, r - rbar - (f - mu) @ coef
+
+
+def refuse_level(f: Array, name: str, source: object = None) -> None:
+    """Refuse a column that hardly varies beside its size, for methods that cannot centre it."""
+    flat = np.flatnonzero(f.std(axis=0) <= 1e-5 * np.abs(f).max(axis=0))
+    for c in _columns(source, f.shape[1], flat):
+        raise ValueError(
+            f"{name} column {c} varies by less than a hundred thousandth of its size, too little to tell it "
+            "from the intercept: subtract its mean, or use its change or growth rate"
+        )
+
+
 def check_regressors(f: Array, name: str, source: object = None) -> None:
     """Raise if a column of ``f`` is constant or the columns are collinear (with the intercept).
     ``source``, here and below, is the panel the caller gave, for its column names."""
@@ -490,9 +551,7 @@ def check_assets(
 ) -> None:
     """Raise if a test asset is constant or exactly spanned by ``[1, f]`` or, with ``joint``, if the
     residuals of the test assets are collinear (a test asset is a combination of others and ``f``)."""
-    x = np.hstack([np.ones((r.shape[0], 1)), f])
-    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
-    e = r - x @ coef
+    e = ols(f, r)[2]
     n, sd_e = r.shape[1], e.std(axis=0)
     spanned = np.flatnonzero(sd_e <= 1e-8 * r.std(axis=0) + 1e-12 * np.abs(r).max(axis=0))
     for c in _columns(source, n, spanned):
@@ -572,6 +631,8 @@ def _same(a: Any, b: Any) -> bool:
         return a.keys() == b.keys() and all(_same(a[k], b[k]) for k in a)
     if isinstance(a, list | tuple) and type(a) is type(b):
         return len(a) == len(b) and all(map(_same, a, b))
+    if hasattr(a, "equals"):  # a pandas or Polars object
+        return type(a) is type(b) and bool(a.equals(b))
     return bool(a == b or (a != a and b != b))
 
 

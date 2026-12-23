@@ -92,6 +92,11 @@ NEEDS_INVERTIBLE_RESIDUALS = {
     "rank_test",
 }
 
+ORDERED_PERIODS = {
+    "four_split",
+    "harvey_liu",
+}
+ONE_PANEL = {"kozak_nagel_santosh"}  # given the returns and factors side by side: no second panel to mismatch
 SPANNING = {"kan_zhou_f1", "kan_zhou_f2", "huberman_kandel", "kempf_memmel", "step_down"}
 
 
@@ -142,10 +147,11 @@ def test_missing_values_mismatched_periods_and_bad_shapes_are_refused(name: str)
     r[3, 1] = np.nan
     with pytest.raises(ValueError, match="dropna"):
         CALLS[name](r, F)
-    with pytest.raises(ValueError, match="same number of periods"):
-        CALLS[name](R, F[:-1])
-    with pytest.raises(ValueError, match="1-D or 2-D"):
-        CALLS[name](R, F[:, :, None])
+    if name not in ONE_PANEL:
+        with pytest.raises(ValueError, match="same number of periods"):
+            CALLS[name](R, F[:-1])
+        with pytest.raises(ValueError, match="1-D or 2-D"):
+            CALLS[name](R, F[:, :, None])
     with pytest.raises(TypeError, match="complex"):
         CALLS[name](R.astype(complex), F)
 
@@ -160,11 +166,14 @@ def test_values_too_large_or_too_small_for_floating_point_are_refused(name: str)
     if name in SPANNING:  # benchmarks and test assets are returns, so in the same units
         with pytest.raises(ValueError, match="different units"):
             CALLS[name](R * 1e-7, F)
-    elif name == "evaluate":  # its report takes returns in decimals, which 1e6 * r is not
+    elif name.startswith("evaluate"):  # its report takes returns in decimals, which 1e6 * r is not
         with pytest.raises(ValueError, match="looks like returns in percent"):
             CALLS[name](R * 1e6, F * 1e-7)
     elif name.startswith("hj_"):  # these take gross returns, 1 + r, which 1e6 * r is not
         with pytest.raises(ValueError, match="does not look like gross returns"):
+            CALLS[name](R * 1e6, F * 1e-7)
+    elif name == "model_confidence_set":  # its losses are squared errors, about 1e12 here
+        with pytest.raises(ValueError, match="losses column 0 has values as large as"):
             CALLS[name](R * 1e6, F * 1e-7)
     else:
         _no_warnings(lambda: CALLS[name](R * 1e6, F * 1e-7))  # within the limits apart: runs
@@ -172,6 +181,8 @@ def test_values_too_large_or_too_small_for_floating_point_are_refused(name: str)
 
 @pytest.mark.parametrize("name", sorted(CALLS))
 def test_pandas_inputs_with_different_indexes_are_refused(name: str) -> None:
+    if name in ONE_PANEL:
+        pytest.skip("one panel")
     f = pd.DataFrame(F, index=pd.period_range("2000-01", periods=T, freq="M"))
     r = pd.DataFrame(R, index=pd.period_range("2000-02", periods=T, freq="M"))
     with pytest.raises(ValueError, match="different indexes"):
@@ -185,6 +196,7 @@ def test_results_are_the_same_in_percent_and_in_decimal_units() -> None:
             "hj_distance_test",
             "hj_factor_selection",
             "evaluate",
+            "evaluate choose",
             "compare_models",
             "premia_test",
             "premia_test gls_lm",
@@ -222,8 +234,10 @@ def test_results_do_not_depend_on_the_order_of_assets_or_periods(name: str, seed
     periods = rng.permutation(T)
     assets = rng.permutation(N)
     # four_split splits the periods into four consecutive blocks on purpose, and the seeded bootstrap of
-    # harvey_liu draws different periods once they are reordered
-    if name not in ("four_split", "harvey_liu"):
+    # harvey_liu draws different periods once they are reordered; so do the rolling windows of
+    # out_of_sample, the block bootstrap of the model confidence set, the consecutive folds of
+    # kozak_nagel_santosh and the autocorrelation checks of advise
+    if name not in ORDERED_PERIODS:
         np.testing.assert_allclose(
             _scalars(CALLS[name](r[periods], f[periods])), base, rtol=1e-8, atol=1e-12, err_msg=name
         )
@@ -399,3 +413,21 @@ def test_a_polars_lazyframe_is_refused_with_the_way_out() -> None:
     for call in (lambda: apt.grs(lazy, F), lambda: apt.check_data(lazy, F), lambda: apt.align(lazy, lazy)):
         with pytest.raises(TypeError, match="collect"):
             call()
+
+
+def test_a_factor_with_a_huge_level_is_exact_or_refused() -> None:
+    for level in (1e2, 1e4, 1e6, 1e8 / 2):
+        a, b = apt.alphas(R, F + level), apt.alphas(R, F)
+        np.testing.assert_allclose(a.rsquared, b.rsquared, rtol=1e-7)
+        np.testing.assert_allclose(a.alphas, b.alphas - level * b.betas.sum(axis=1), rtol=1e-6)
+        assert apt.pesaran_cd(R, F + level).statistic == pytest.approx(
+            apt.pesaran_cd(R, F).statistic, rel=1e-6
+        )
+    limit = [t(R, F + 1e4).statistic for t in (apt.grs, apt.pesaran_yamagata)]  # as the level grows
+    for level in (1e6, 1e8 / 2):
+        got = [t(R, F + level).statistic for t in (apt.grs, apt.pesaran_yamagata)]
+        assert got == pytest.approx(limit, rel=1e-4)
+    with pytest.raises(ValueError, match="subtract its mean"):
+        apt.harvey_liu(R, F + 1e6, bootstrap=99)
+    with pytest.raises(ValueError, match="subtract its mean"):
+        apt.huberman_kandel(R, F + 1e4, robust=True)

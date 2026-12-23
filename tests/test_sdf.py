@@ -317,3 +317,35 @@ def test_a_constant_added_to_a_factor_changes_only_the_constant_of_the_sdf(shift
     np.testing.assert_allclose(b.params[1:], a.params[1:], rtol=1e-6)
     np.testing.assert_allclose(b.std_errors()[1:], a.std_errors()[1:], rtol=1e-6)
     assert b.params[0] == pytest.approx(a.params[0] - shift * a.params[-1], rel=1e-6)
+
+
+def _anomalies(t: int = 600, h: int = 12, seed: int = 1) -> np.ndarray:
+    """Correlated long-short portfolio returns with small means, like characteristic portfolios."""
+    rng = np.random.default_rng(seed)
+    return (
+        0.002 * rng.standard_normal(h) + 0.02 * rng.standard_normal((t, h)) @ rng.uniform(0.1, 1, (h, h)) / 3
+    )
+
+
+def test_weighted_chi2_sf_is_zero_far_beyond_the_range_of_floats() -> None:
+    assert apt.weighted_chi2_sf(1e18, [1.0, 0.5, 1e-3]) == 0.0
+
+
+def test_dependent_moments_do_not_reach_the_andrews_covariance_through_rounding() -> None:
+    from aptests.two_pass import _long_run
+
+    rng = np.random.default_rng(0)
+    h = rng.standard_normal((120, 4)) @ rng.standard_normal((4, 7))
+    h -= h.mean(axis=0)
+    noisy = h + 1e-11 * rng.standard_normal(h.shape)  # the rounding error of another machine
+    np.testing.assert_allclose(_long_run(noisy, "andrews"), _long_run(h, "andrews"), rtol=1e-8, atol=1e-10)
+
+
+def test_weighted_chi2_sf_is_one_far_below_the_mean_however_unequal_the_weights() -> None:
+    rng = np.random.default_rng(0)
+    for _ in range(40):
+        w = np.sort(np.exp(rng.uniform(-17, 0, int(rng.integers(5, 40)))))[::-1]
+        p = np.array([apt.weighted_chi2_sf(x, w) for x in w[0] * np.logspace(-6, 2, 40)])
+        assert (np.diff(p) <= 0).all()
+        for x in w[0] * np.logspace(-6, -2, 9):  # each weighted square alone must be below x
+            assert 1 - apt.weighted_chi2_sf(x, w) <= np.prod(stats.chi2.cdf(x / w, 1)) + 1e-12

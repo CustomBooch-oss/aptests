@@ -1208,6 +1208,28 @@ def feng_giglio_xiu_rates(reps: int = 10_000) -> None:
                 check(bool(x[:, 0].mean() < 0.1), f"feng_giglio_xiu size ({kind}, T={t}, N={n})")
 
 
+def _nested_rsquared_sample(rng: np.random.Generator, alpha: np.ndarray, b: np.ndarray) -> list[bool]:
+    f = 0.02 + 0.04 * rng.standard_normal((250, 1))
+    f = np.hstack([f, 0.7 * f + 0.02 * rng.standard_normal((250, 1))])
+    r = alpha + f @ b + 0.04 * rng.standard_normal((250, 20))
+    premia = apt.fama_macbeth(r, f)
+    old = 2 * stats.norm.sf(abs(premia.tstats("misspecification_robust")[2]))
+    return [apt.rsquared_test(r, f[:, :1], f).pvalue < 0.05, bool(old < 0.05)]
+
+
+def nested_rsquared_size(reps: int = 10_000) -> None:
+    """rsquared_test with nested models when the extra factor has a premium only through its correlation (0.8)
+    with the other: the two models have the same R-squared, and miss the mean returns by the same alphas."""
+    rng = np.random.default_rng(5)
+    b = np.vstack([rng.normal(1, 0.5, 20), rng.normal(0.5, 0.5, 20)])
+    x = np.vstack([np.ones(20), b])
+    alpha = 0.01 * rng.normal(size=20)
+    alpha -= alpha @ np.linalg.pinv(x) @ x
+    size, old = np.array(samples(_nested_rsquared_sample, reps, 93, alpha, b)).mean(axis=0)
+    print(f"nested rsquared_test, {reps} samples: rejects {size:.4f}; the test of the premium {old:.4f}")
+    check(abs(size - 0.05) < 0.015, "nested rsquared_test size")
+
+
 CHECKS = (
     spanning_size,
     alpha_and_beta_rates,
@@ -1237,6 +1259,7 @@ CHECKS = (
     sdf_gmm_size,
     gmm_many_assets_size,
     fixed_b_rates,
+    nested_rsquared_size,
     harvey_liu_rates,
     feng_giglio_xiu_rates,
 )

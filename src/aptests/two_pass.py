@@ -139,6 +139,8 @@ class TwoPassResult(Estimates):
         """One row per test asset as a pandas DataFrame (needs pandas): its mean return, the mean the
         model implies (``fitted``), their difference (``pricing_errors``) and ``beta_<factor>``."""
         fitted, k = self._fitted(), self.betas.shape[1]
+        check_unique(self.names, "factors")
+        check_unique(self.asset_names, "test_assets")
         data = {
             "mean_returns": fitted + self.pricing_errors,
             "fitted": fitted,
@@ -177,16 +179,23 @@ class TwoPassResult(Estimates):
         return fixed_b_test(result, self.lags, self.nobs) if fixed_b else result
 
 
+def _sizes(h: Array) -> Array:
+    """The root mean square of each column of ``h``, or 1 for a column of zeros or rounding error."""
+    size: Array = np.sqrt((h * h).mean(axis=0))
+    return np.where(size > 1e-12 * size.max(initial=0.0), size, 1.0)
+
+
 def nw_bandwidth(h: Array) -> int:
     r"""Newey and West (1994) automatic lag for the Bartlett kernel, from the mean-zero rows of ``h``.
 
-    With \(\hat\sigma_j\) the autocovariances of \(w'h_t\) (\(w = \mathbf 1\)) up to
+    With \(\hat\sigma_j\) the autocovariances of the sum of the columns, each divided by its root mean
+    square so that their units do not matter, up to
     \(n = \lfloor 4 (T/100)^{2/9} \rfloor\), \(s_0 = \hat\sigma_0 + 2\sum_j \hat\sigma_j\),
     \(s_1 = 2\sum_j j\hat\sigma_j\) and the lag is \(\lfloor 1.1447\,|s_1/s_0|^{2/3}\,T^{1/3}\rfloor\),
     the bandwidth R's ``sandwich::bwNeweyWest`` computes without prewhitening.
     """
     t = h.shape[0]
-    x = h.sum(axis=1)
+    x = (h / _sizes(h)).sum(axis=1)
     n = int(4 * (t / 100) ** (2 / 9))
     sig = np.array([x[: t - j] @ x[j:] / t for j in range(n + 1)])
     s0 = sig[0] + 2 * sig[1:].sum()
@@ -202,8 +211,9 @@ def _andrews(h: Array) -> Array:
     automatic bandwidth of Andrews (1991) is applied to its residuals, and the VAR is put back.
 
     The bandwidth is \(1.3221\,(\hat\alpha_2 n)^{1/5}\) with \(\hat\alpha_2\) from an AR(1) for each
-    column, all with weight 1. The result is that of R's ``sandwich::lrvar(x, type = "Andrews",
-    adjust = FALSE)``, which also leaves the VAR unrestricted.
+    column, all with weight 1 after dividing each by its root mean square, so that their units do not
+    matter. The result is that of R's ``sandwich::lrvar(x, type = "Andrews", adjust = FALSE)`` for
+    columns so divided, which also leaves the VAR unrestricted.
     """
     if not np.isfinite(h).all():  # an undefined R-squared
         return np.full((h.shape[1],) * 2, np.nan)
@@ -213,7 +223,11 @@ def _andrews(h: Array) -> Array:
             f"lags='andrews' fits a VAR(1) to the {p} moments of this test and needs more than {2 * p + 1} "
             f"periods; got T={t}. Use fewer test assets, or lags='auto' or a number"
         )
-    var = np.linalg.lstsq(h[:-1], h[1:], rcond=None)[0].T
+    size = _sizes(h)
+    h = h / size
+    # Moments can be combinations of others (the pricing errors of sdf_gmm): what rounding leaves of these
+    # directions, more on some machines than on others, is not fitted.
+    var = np.linalg.lstsq(h[:-1], h[1:], rcond=1e-10)[0].T
     if np.abs(np.linalg.eigvals(var)).max() >= 1:
         raise ValueError(
             "lags='andrews': the VAR(1) fitted to the moments of this test is not stationary (persistent "
@@ -234,7 +248,7 @@ def _andrews(h: Array) -> Array:
         weights[1:] = 3 / z**2 * (np.sin(z) / z - np.cos(z))
     s = u.T @ linalg.matmul_toeplitz(weights, u)
     d = np.linalg.inv(np.eye(p) - var)
-    out: Array = d @ (s + s.T) @ d.T / (2 * t)
+    out: Array = d @ (s + s.T) @ d.T / (2 * t) * np.outer(size, size)
     return out
 
 
@@ -326,6 +340,10 @@ def fama_macbeth(
     the moments of the misspecification-robust covariance and uses it for all three. Without an
     intercept the returns should be excess returns.
 
+    The factors are taken as measured without error. Noise in a factor shrinks its betas, so its premium
+    comes out too far from zero (by half with noise of 0.7 times the factor's standard deviation), and
+    ``traded_premia_test`` then rejects; ``giglio_xiu`` allows for such noise.
+
     The misspecification-robust covariance is the variance of the influence function of
     \(\hat\gamma\) as a smooth function of sample moments (estimated betas, pricing errors and, for
     GLS, the estimated weight matrix), which is the asymptotic variance of Kan, Robotti and Shanken
@@ -394,7 +412,7 @@ def _unbalanced(
         own = present[:, i]
         x = f[own] - f[own].mean(axis=0) if own.sum() > k + 1 else np.zeros((1, k))
         betas[i], _, rank, _ = np.linalg.lstsq(x, r[own, i] if len(x) > 1 else np.zeros(1), rcond=None)
-        if rank < k:
+        if rank < k or _constant(f[own]).any():
             raise ValueError(
                 f"test_assets column {label} has {own.sum()} periods with a return, too few to estimate "
                 f"its {k} betas (more than {k + 1} are needed, in which the factors are not collinear)"
@@ -542,6 +560,7 @@ class LeaveOutResult(Result):
         number of test assets, the premia, ``tstats_<name>`` for one type of standard error (by default
         ``"misspecification_robust"``) and ``rsquared``."""
         rows = self._rows()
+        check_unique(self.full.names, "factors")
         data: dict[str, list[Any]] = {"n_assets": [len(res.asset_names) for res in rows.values()]}
         data |= {n: [res.risk_premia[j] for res in rows.values()] for j, n in enumerate(self.full.names)}
         for j, n in enumerate(self.full.names):
@@ -624,7 +643,11 @@ def leave_out(
 def _position(column: str | int, names: list[str], group: str) -> int:
     if str(column) in names:
         return names.index(str(column))
-    if isinstance(column, int | np.integer) and 0 <= column < len(names):
+    if (
+        not all(n.isdigit() for n in names)
+        and isinstance(column, int | np.integer)
+        and 0 <= column < len(names)
+    ):
         return int(column)
     raise ValueError(f"group {group!r}: test_assets has no column {column!r}")
 
@@ -659,8 +682,11 @@ def csrt(
 
     where \(y_t\) carries Shanken's correction for the estimated betas, as in Kan, Robotti and Shanken
     (2013). By default the test is Shanken's finite-sample approximation
-    \(Q (T - N + 1)/(N - P) \sim F(N - P,\ T - N + 1)\) for i.i.d. normal returns. With ``robust=True``
-    it is \(TQ \sim \chi^2(N - P)\), with \(\hat S\) robust to heteroskedasticity and (with ``lags``)
+    \(Q (T - N + 1)/(N - P) \sim F(N - P,\ T - N + 1)\) for i.i.d. normal returns, conservative with T
+    close to N (it rejected a true model 1.2% of the time at 5% with T = 27, N = 25) and a little
+    liberal with several factors in short samples (6.0% with T = 60, N = 25 and three factors). With
+    ``robust=True`` it is \(TQ \sim \chi^2(N - P)\), with \(\hat S\) robust to heteroskedasticity and
+    (with ``lags``)
     autocorrelation.
     """
     check_lags(lags)
@@ -721,7 +747,8 @@ def rsquared_value_test(
     (\(\gamma_1 = 0\)). \(T\hat R^2\) converges to \(\sum_i \xi_i \chi^2_{1,i}\), where \(\xi_i\)
     are the eigenvalues of \(H_{22}^{-1} \hat V_{22} / \hat Q_0\); \(H_{22}\) is the factor block of
     \((X'X)^{-1}\) and \(\hat V_{22}\) the misspecification-robust asymptotic covariance of
-    \(\hat\gamma_1\) evaluated under the null.
+    \(\hat\gamma_1\), at the estimated \(\hat\gamma_1\) except in the term for the estimated betas, which is
+    zero under the null.
 
     Both are robust to heteroskedasticity and, with ``lags``, autocorrelation; the p-values come
     from ``weighted_chi2_sf``.
@@ -794,9 +821,10 @@ def traded_premia_test(
     with the misspecification-robust variance of ``fama_macbeth`` extended to \(\bar f_k\)
     (Newey-West with ``lags``). Only the results for traded factors (excess returns) are
     meaningful; Lewellen, Nagel and Shanken also recommend including the factors among the test
-    assets.
-    ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
-    Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
+    assets. With GLS weights and no intercept a factor among the test assets has a premium equal to its
+    mean by construction, as has every factor with T - 1 test assets; its statistic is then 0 and its
+    p-value 1. ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang
+    (2005) for the Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
 
     Returns one result per factor, in the order of the columns of ``factors``.
     """
@@ -806,8 +834,10 @@ def traded_premia_test(
     for j, name in enumerate(column_names(factors, k, "factor")):
         i = j + int(intercept)
         h = h_mis[:, i] - (f[:, j] - f[:, j].mean())
+        if np.abs(h).max() <= 1e-7 * f[:, j].std():
+            h = np.zeros(t)  # the factor is priced by construction: what is left is rounding error
         d = float(res.risk_premia[i] - f[:, j].mean())
-        stat = d * d / (_long_run(h[:, None] - h.mean(), lags)[0, 0] / t)
+        stat = d * d / (_long_run(h[:, None] - h.mean(), lags)[0, 0] / t) if h.any() else 0.0
         out.append(
             TestResult(
                 f"Traded-factor premium test, {name}",
@@ -882,6 +912,8 @@ def residual_factor_check(
     ones = np.ones((t, 1))
     raw, res = (np.linalg.eigvalsh(residual_cov(r, x))[::-1] for x in (ones, np.hstack([ones, f])))
     k = int(n_components)
+    if res.sum() <= 1e-16 * raw.sum():
+        raise ValueError("the factors fit the test assets exactly, so there are no residuals to check")
     return ResidualFactorResult(float(res[:k].sum() / res.sum()), float(raw[:k].sum() / raw.sum()), res, k, t)
 
 
@@ -920,7 +952,7 @@ class FourSplitResult(Estimates):
         \widehat{\mathrm{Var}}(d_k) \sim \chi^2_1\) with \(d_k\) the premium minus the factor's mean
         and its variance over the bootstrap resamples of the periods, so fit ``four_split`` with
         ``bootstrap`` draws (999 is a common choice). The paper's Wald test with the first term of
-        \(\hat\Sigma_{4S}\) is not offered: it rejected true premia 21% to 59% of the time at the 5%
+        \(\hat\Sigma_{4S}\) is not offered: it rejected true premia 24% to 62% of the time at the 5%
         level in simulations with a missing factor, this test 2% to 5% (validation page). One rotation
         in ``block_premia`` far from the others signals weak instruments for the proxy (as when
         nothing is missing): the test can then reject while the standard errors are wide, so compare
@@ -978,6 +1010,9 @@ def four_split(
 ) -> FourSplitResult:
     r"""Risk premia robust to weak and missing factors: the four-split estimator (Anatolyev-Mikusheva 2022).
 
+    The returns must be excess returns: the regression has no zero-beta rate, and one that is not zero
+    goes into the premia.
+
     A two-pass regression is inconsistent when the errors share factors that the model leaves out or
     when a factor is weak. The four-split estimator (their section 5.2) splits the periods into four
     consecutive blocks (sizes differing by at most one period) and estimates the betas
@@ -986,6 +1021,12 @@ def four_split(
     for the loadings on the missing factors, by two-stage least squares across assets with the
     instruments \(\hat\beta_i^{(3)}\) and \(\hat\beta_i^{(3)} - \hat\beta_i^{(4)}\); it repeats
     this with the blocks rotated and averages the four estimates of the premia.
+
+    The proxy removes the missing factor's movements but not a large premium of its own. In simulations the
+    95% intervals covered the true premium 96% to 97% of the time when the missing factor earned no premium,
+    88% to 93% when the t-statistic of its premium (Sharpe ratio times \(\sqrt T\)) was 2.4, 79% to 89% at
+    4.9 and 73% to 85% at 11, with a bias; ``giglio_xiu`` covered 95% to 96% throughout. Use it when a
+    missing factor may be priced.
 
     ``n_missing`` is the number \(k_v\) of missing factors, at most the number of factors (0: no
     proxy); the paper takes it as known. ``proxy_weights`` is \(A\), \(k_v \times k_F\) of full
@@ -997,8 +1038,7 @@ def four_split(
     grow. Each beta uses a quarter of the periods, so intervals are wider than those of
     ``fama_macbeth`` when nothing is missing. With ``n_missing`` equal to the number of factors
     the estimator is exactly identified (as many instruments as regressors), so its estimates
-    have heavy tails: with one factor and none missing, 1% of simulated samples gave standard
-    errors over 100 times the usual.
+    have heavy tails, and some samples give standard errors a hundred times the usual.
 
     ``bootstrap`` re-estimates the premia on that many resamples of the periods (returns and factors
     together, in circular blocks of ``lags + 1``), adds the ``"bootstrap"`` covariance and percentile
@@ -1050,6 +1090,11 @@ def four_split(
     )
 
 
+def _constant(f: Array) -> Any:
+    """Which columns are constant: demeaning one that is not zero leaves rounding error."""
+    return f.std(axis=0) <= 1e-12 * np.abs(f).max(axis=0)
+
+
 def _four_split(f: Array, r: Array, a: Array, names: list[str] | None = None) -> tuple[Array, Array, Array]:
     """The four-split premia, the four block estimates and the first term of the covariance."""
     t, k = f.shape
@@ -1057,9 +1102,8 @@ def _four_split(f: Array, r: Array, a: Array, names: list[str] | None = None) ->
     betas = []
     for block, rows in enumerate(np.array_split(np.arange(t), 4), 1):
         fc, rc = f[rows] - f[rows].mean(axis=0), r[rows] - r[rows].mean(axis=0)
-        if not _full_rank(fc):
-            size = np.linalg.norm(fc, axis=0)
-            flat = [j for j in range(k) if size[j] == 0]
+        flat = [int(j) for j in np.flatnonzero(_constant(f[rows]))]
+        if flat or not _full_rank(fc):
             which = flat or list(range(k))
             labels = ", ".join((names or [f"factor_{j}" for j in range(k)])[j] for j in which)
             what = "constant" if flat else "collinear"

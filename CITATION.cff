@@ -9,8 +9,8 @@ doi: "10.5281/zenodo.24988722"
 repository-code: "https://github.com/CustomBooch-oss/aptests"
 url: "https://pypi.org/project/aptests/"
 license: MIT
-version: 1.5.3
-date-released: "2026-12-22"
+version: 1.5.4
+date-released: 2026-12-23
 keywords:
   - asset pricing
   - econometrics

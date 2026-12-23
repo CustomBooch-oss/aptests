@@ -208,3 +208,26 @@ def test_hundreds_of_restrictions_on_daily_data_are_near_the_exact_distribution(
         q.append(1 / np.linalg.inv(x.T @ x)[0, 0])
     w = optimize.brentq(lambda w: np.mean(stats.chi2.sf(w * np.array(q), p)) - 0.05, 1e-3, 1e6)
     assert _fixed_b.sf(w, p, lags, t) == pytest.approx(0.05, abs=0.02)
+
+
+@pytest.mark.parametrize("lags", [0, 3, 20])
+@pytest.mark.parametrize("nobs", [12, 60, 240])
+def test_the_critical_value_is_where_the_p_value_is_one_minus_the_level(lags: int, nobs: int) -> None:
+    from aptests._fixed_b import sf, t_critical
+
+    if lags < nobs:
+        assert sf(t_critical(0.9, lags, nobs) ** 2, 1, lags, nobs) == pytest.approx(0.1, abs=1e-8)
+
+
+def test_long_samples_with_few_lags_agree_with_every_eigenvalue_drawn() -> None:
+    from aptests._fixed_b import _eigenvalues, sf
+
+    for p, lags in ((1, 10), (4, 10), (4, 30)):  # 2,000 periods: groups of eigenvalues are Wishart draws
+        lam = _eigenvalues(2000, float(lags + 1))
+        rng = np.random.default_rng(1)
+        q = np.empty(1500)
+        for i in range(len(q)):
+            x = np.sqrt(lam)[:, None] * rng.standard_normal((len(lam), p))
+            q[i] = 1 / np.linalg.inv(x.T @ x)[0, 0]
+        w = stats.chi2.isf(0.05, p)
+        assert sf(w, p, lags, 2000) == pytest.approx(np.mean(stats.chi2.sf(w * q, p)), abs=0.002)

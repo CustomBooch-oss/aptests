@@ -172,16 +172,6 @@ def test_the_j_and_hj_tables_warn_of_over_rejection_with_many_assets_for_the_per
     assert "over-rejects unless T is many times N" not in few
 
 
-def test_returns_in_percent_are_refused_as_the_report_assumes_decimals() -> None:
-    rng = np.random.default_rng(0)
-    f = 0.04 * rng.standard_normal((180, 2))
-    r = f @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((180, 8))
-    with pytest.raises(ValueError, match=r"test_assets column .* looks like returns in percent"):
-        apt.evaluate(100 * r, 100 * f)
-    with pytest.raises(ValueError, match="risk_free column 0 looks like returns in percent"):
-        apt.evaluate(r, f, risk_free=np.full(180, 0.3))
-
-
 def test_annual_returns_in_decimals_are_not_taken_for_percent() -> None:
     rng = np.random.default_rng(0)
     f = 0.08 + 0.3 * rng.standard_normal((60, 1))
@@ -197,3 +187,15 @@ def test_annual_returns_in_decimals_are_not_taken_for_percent() -> None:
         assert np.median(np.abs(x)) < 0.4
         with pytest.raises(ValueError, match="looks like returns in percent"):
             apt.evaluate(x, rng.standard_normal((500, 1)))
+
+
+def test_evaluate_refuses_a_rate_in_percent_and_counts():
+    rng = np.random.default_rng(4)
+    f = rng.normal(0.006, 0.045, (240, 1))
+    r = f @ np.ones((1, 4)) + 0.02 * rng.normal(size=(240, 4))
+    rate = np.linspace(0.01, 0.45, 240)  # a typical rate of 0.23% a month, but also of 0.05% with this max
+    for rf in (rate, rate**3 * 4):
+        with pytest.raises(ValueError, match=r"risk_free .* in percent"):
+            apt.evaluate(r, f, risk_free=rf)
+    with pytest.raises(ValueError, match="column 3 looks like returns in percent"):
+        apt.evaluate(np.column_stack([r[:, :3], rng.integers(3, 60, 240)]), f)

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 import statsmodels.api as sm
 from scipy import stats
@@ -371,3 +372,40 @@ def test_fan_liao_yao_refuses_repeated_test_asset_names() -> None:
     r = pd.DataFrame(f @ rng.standard_normal((1, 6)) + rng.standard_normal((200, 6)), columns=list("abcdea"))
     with pytest.raises(ValueError, match="test_assets has more than one 'a'"):
         apt.fan_liao_yao(r, f)
+
+
+def test_frames_refuse_repeated_factor_names_instead_of_losing_a_column() -> None:
+    rng = np.random.default_rng(0)
+    f = pd.DataFrame(0.04 * rng.standard_normal((120, 2)), columns=["Mkt", "Mkt"])
+    r = f.to_numpy() @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((120, 6))
+    for result in (apt.alphas(r, f), apt.leave_out(r, f)):
+        with pytest.raises(ValueError, match="more than one 'Mkt'"):
+            result.to_frame()
+
+
+@pytest.mark.parametrize("n", [1, 5])
+@pytest.mark.parametrize("robust", [False, True])
+def test_huberman_kandel_when_the_benchmarks_do_span(n: int, robust: bool) -> None:
+    rng = np.random.default_rng(3)
+    x = 0.005 + 0.04 * rng.standard_normal((150, 3))
+    b = rng.uniform(-0.5, 1.0, (3, n))
+    b[2] = 1 - b[0] - b[1]
+    r = x @ b + 0.02 * rng.standard_normal((150, n))
+    res = apt.huberman_kandel(r, x, robust=robust)
+    assert 0.001 < res.pvalue < 0.999
+    if robust:
+        assert res.df == (2.0 * n,)
+        assert res.pvalue == pytest.approx(stats.chi2.sf(res.statistic, 2 * n), rel=1e-12)
+    else:
+        assert res.df == ((2, 146) if n == 1 else (2 * n, 2 * (150 - 3 - n)))
+        assert res.pvalue == pytest.approx(stats.f.sf(res.statistic, *res.df), rel=1e-12)
+
+
+def test_tables_refuse_two_assets_of_the_same_name() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.04 * rng.standard_normal((120, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 4)) + 0.02 * rng.standard_normal((120, 4))
+    r = pd.DataFrame(r, columns=["Lo", "Hi", "Lo", "Hi"])
+    for table in (apt.alphas(r, f).to_frame, apt.fama_macbeth(r, f).asset_frame):
+        with pytest.raises(ValueError, match="test_assets has more than one 'Lo'"):
+            table()

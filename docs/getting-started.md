@@ -29,7 +29,7 @@ Both must cover the same `T` periods, in the same order.
 - Use **returns** (not excess returns) for the spanning tests `huberman_kandel`, `step_down`, `kan_zhou_f2` and `kempf_memmel`. Their minimum-variance part is about portfolios whose weights sum to one, which needs raw returns.
 - Use **gross returns** (1 + return) for `hj_distance`, whose default prices are 1.
 - Give returns in **decimals or percent**. A column whose largest value is above 1e8 or below 1e-10 in size is refused, since least squares then loses digits or whole columns, and the spanning tests refuse benchmarks and test assets whose sizes differ by a factor of a million or more.
-- Data that cannot be returns is refused with a message saying what it looks like: Kenneth French's missing-value codes (-99.99, -999), date or row-number columns, prices, index levels or cumulative returns among the test assets, gross returns outside the HJ functions, and periods repeated exactly.
+- Data that cannot be returns is refused with a message saying what it looks like: missing-value codes (-99.99, -999, -9999 and, in decimals, -99 and others), date or row-number columns, prices, index levels or cumulative returns among the test assets, gross returns outside the HJ functions, and periods repeated exactly.
 - Decimals (0.01 for 1%) are the safe default; `check_data` points out returns that look like percent or gross returns. The alpha and spanning test statistics do not depend on the units, but risk premia, standard errors and the HJ distance do, so give the test assets and the factors in the same units. The HJ functions take gross returns (1 + r).
 
 Some mistakes look like valid data, so no check can catch them, and the tests then give confident, wrong answers. Check these yourself:

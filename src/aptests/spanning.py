@@ -35,8 +35,10 @@ from ._common import (
     check_unique,
     column_names,
     logdet,
+    ols,
     paired,
     pandas_module,
+    refuse_level,
     residual_cov,
     with_sample,
 )
@@ -140,7 +142,7 @@ def grs(
     with 1, 5, 10 and 25 test assets, and 5.8%, 8.5%, 13.9% and 48.3% with 4 lags (10,000 samples).
     With many test assets use each asset's robust t-test in ``alphas``, which kept its size.
     ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
-    Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
+    Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
     """
     check_lags(lags)
     if (lags or fixed_b) and not robust:
@@ -150,10 +152,7 @@ def grs(
     _check_dims(t, k, n, 1, "grs")
     check_regressors(f, "factors", factors)
     check_assets(f, r, "test_assets", "factors", test_assets)
-    x = np.hstack([np.ones((t, 1)), f])
-    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
-    alpha = coef[0]
-    e = r - x @ coef
+    alpha, _, e = ols(f, r)
     sigma = e.T @ e / t
     mu = f.mean(axis=0)
     fc = f - mu
@@ -187,7 +186,8 @@ class AlphaResult(Estimates):
     - ``unexplained_share``: \(A(\hat\alpha_i^2) / A(\hat\mu_i^2)\), the share of the
       cross-sectional variance of expected returns the model leaves unexplained, where
       \(\hat\alpha_i^2 = a_i^2 - s^2(a_i)\) and \(\hat\mu_i^2 = \bar r_i^2 - s^2(\bar r_i)\)
-      remove sampling error (with the ``"ols"`` standard errors of the alphas);
+      remove sampling error (with the ``"ols"`` standard errors of the alphas, and for \(\bar r_i\),
+      the mean return less its average over assets, the variance over time of that difference over T);
     - ``mean_rsquared``: the average R-squared.
 
     The two relative statistics are ``None`` when they cannot be estimated: with one test asset,
@@ -234,6 +234,8 @@ class AlphaResult(Estimates):
         if kind is not None or confidence_level is not None:
             return self._one_kind(kind, confidence_level)
         pd = pandas_module()
+        check_unique(self.factor_names, "factors")
+        check_unique(self.names, "test_assets")
         data: dict[str, Array] = {"alphas": self.alphas}
         for kind in ("ols", "robust"):
             data[f"std_errors_{kind}"] = self.std_errors(kind)
@@ -288,9 +290,7 @@ def alphas(
         raise ValueError(f"alphas needs T > K + 1 periods; got T={t}, K={k}")
     check_regressors(f, "factors", factors)
     check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
-    x = np.hstack([np.ones((t, 1)), f])
-    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
-    a, e = coef[0], r - x @ coef
+    a, betas, e = ols(f, r)
     mu = f.mean(axis=0)
     fc = f - mu
     omega = fc.T @ fc / t
@@ -312,7 +312,7 @@ def alphas(
     return AlphaResult(
         names=column_names(test_assets, n, "asset"),
         alphas=a,
-        betas=coef[1:].T,
+        betas=betas,
         rsquared=rsq,
         cov=cov,
         mean_absolute_alpha=float(np.abs(a).mean()),
@@ -395,6 +395,7 @@ def huberman_kandel(
     if robust:
         if t <= 2 * n:  # the covariance of the 2N restrictions has rank T - 1 at most
             raise ValueError(f"huberman_kandel with robust=True needs T > 2N; got T={t}, N={n}")
+        refuse_level(r1, "benchmarks", benchmarks)
         x = np.hstack([np.ones((t, 1)), r1])
         sxx_inv = np.linalg.inv(x.T @ x / t)
         theta = sxx_inv @ (x.T @ r2 / t)  # (K+1, N)
@@ -499,12 +500,10 @@ def pesaran_yamagata(
         raise ValueError(f"pesaran_yamagata needs T - K - 1 > 4; got {v}")
     check_regressors(f, "factors", factors)
     check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
-    x = np.hstack([np.ones((t, 1)), f])
-    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
-    e = r - x @ coef
+    alpha, _, e = ols(f, r)
     s2 = (e * e).sum(axis=0) / v
-    xtx_inv00 = np.linalg.inv(x.T @ x)[0, 0]
-    tstat = coef[0] / np.sqrt(s2 * xtx_inv00)
+    mu, fc = f.mean(axis=0), f - f.mean(axis=0)
+    tstat = alpha / np.sqrt(s2 * (1.0 / t + mu @ np.linalg.solve(fc.T @ fc, mu)))
     rho2 = 0.0
     if n > 1:
         corr = np.atleast_2d(np.corrcoef(e, rowvar=False))
@@ -610,22 +609,26 @@ def fan_liao_yao(
     where \(\hat S = \{j : |\hat\alpha_j| > \hat v_j^{1/2} \log(\log T) \sqrt{\log N}\}\) and
     \(\hat\Sigma_u\) is the residual covariance (divided by \(T\)) with its correlations thresholded
     at \(c \sqrt{\log N / T}\) with \(c\) = ``threshold_c``, ``thresholding`` ``"soft"`` (as in
-    the paper's simulations) or ``"hard"``. The paper leaves \(c\) to the user; the default 1 kept
-    the size near 5% in its simulation design and variants (scripts/validation.py), where the
+    the paper's simulations) or ``"hard"``, which is unreliable in samples of this size: with the default
+    \(c\) it rejected a true null 29% of the time at N = 100, T = 240 with independent residuals and 63%
+    with correlations of 0.4 in blocks of 5 assets (``"soft"``: 12% and 6%). The paper leaves \(c\) to
+    the user; with ``"soft"`` the default 1 kept the size near 5% in its simulation design and variants
+    at \(T = 300\) and more (scripts/validation.py), where the
     smallest \(c\) that keeps \(\hat\Sigma_u\) positive definite, the POET rule, rejected a true
     null almost always when \(N > T\).
 
-    \(J_0\) is zero under the null with probability tending to one, so \(J\) has the standard normal
-    limit of \(J_{wald}\), one-sided; under sparse alternatives, a few large alphas, \(J_0\) adds the
-    power the quadratic test lacks. The test assumes residuals that are not autocorrelated and a
-    sparse residual covariance. It needs \(T\) of several hundred: the residual variances are divided
-    by \(T\), as in the paper. In simulations with independent errors and three factors, a 5% test
-    rejected a true null 48% of the time with \(T = 60\) and 100 test assets, 22% with \(T = 120\),
-    27% with \(T = 120\) and 300 test assets, 15% with \(T = 200\) and 11% with \(T = 300\)
-    (10,000 samples); ``pesaran_yamagata`` rejected 5.2% to 5.8% of the same samples. At \(T = 500\)
-    the default is conservative (size about 2.5%). The formulas are the paper's; the authors'
-    replication code differs (finite-sample corrections and another threshold), as the validation
-    page sets out.
+    \(J_0\) is zero under the null with probability tending to one, so \(J\) has the standard normal limit
+    of \(J_{wald}\), one-sided; under sparse alternatives, a few large alphas, \(J_0\) adds the power the
+    quadratic test lacks. The test assumes residuals that are not autocorrelated and a sparse residual
+    covariance: with a factor as volatile as the residuals missing from the model, even one without a
+    premium, it rejected a true null 27% of the time (N = 100, T = 480). It needs \(T\) of several
+    hundred: the residual variances are divided by \(T\), as in the paper. In simulations with independent
+    errors and three factors, a 5% test rejected a true null 48% of the time with \(T = 60\) and 100 test
+    assets, 22% with \(T = 120\), 27% with \(T = 120\) and 300 test assets, 15% with \(T = 200\) and 11%
+    with \(T = 300\) (10,000 samples); ``pesaran_yamagata`` rejected 5.2% to 5.8% of the same samples. At
+    \(T = 500\) the default is conservative (size about 2.5%). The formulas are the paper's; the authors'
+    replication code differs (finite-sample corrections and another threshold), as the validation page
+    sets out.
     """
     if thresholding not in ("soft", "hard"):
         raise ValueError(f'thresholding must be "soft" or "hard"; got {thresholding!r}')
@@ -642,11 +645,9 @@ def fan_liao_yao(
         raise ValueError(f"fan_liao_yao needs T > K + 1 and T >= 3; got T = {t}, K = {k}")
     check_regressors(f, "factors", factors)
     check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
-    x = np.hstack([np.ones((t, 1)), f])
-    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
-    alpha, e = coef[0], r - x @ coef
-    fbar = f.mean(axis=0)
-    a = float(1.0 - fbar @ np.linalg.solve(f.T @ f / t, fbar))
+    alpha, _, e = ols(f, r)
+    fbar, fc = f.mean(axis=0), f - f.mean(axis=0)
+    a = float(1.0 / (1.0 + fbar @ np.linalg.solve(fc.T @ fc / t, fbar)))  # the a of the docstring
     s2 = (e * e).mean(axis=0)
     sd = np.sqrt(s2)
     corr = (e.T @ e / t) / np.outer(sd, sd)
@@ -704,9 +705,7 @@ def pesaran_cd(test_assets: ArrayLike, factors: ArrayLike, *, dropna: bool = Fal
         raise ValueError(f"pesaran_cd needs T > K + 2; got T={t}, K={k}")
     check_regressors(f, "factors", factors)
     check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
-    x = np.hstack([np.ones((t, 1)), f])
-    coef, *_ = np.linalg.lstsq(x, r, rcond=None)
-    e = r - x @ coef
+    e = ols(f, r)[2]
     z = e / np.sqrt((e * e).sum(axis=0))
     pairs = (float((z.sum(axis=1) ** 2).sum()) - n) / 2  # the sum of the correlations over i < j
     stat = float(np.sqrt(2 * t / (n * (n - 1))) * pairs)

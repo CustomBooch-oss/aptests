@@ -433,7 +433,17 @@ def test_check_gives_no_numpy_warning_when_every_test_asset_value_is_missing(tmp
     )
     with warnings.catch_warnings():
         warnings.simplefilter("error", RuntimeWarning)
-        try:
-            main(["check", str(a), str(b)])
-        except SystemExit:
-            pass
+        assert main(["check", str(a), str(b)]) == 1
+
+
+def test_lags_and_seed_reach_the_tests(tmp_path: Path) -> None:
+    a, b, r, f, rf = _files(tmp_path)
+    lagged = apt.evaluate(
+        pd.DataFrame(r - rf[:, None], columns=[f"p{i}" for i in range(6)]),
+        pd.DataFrame(f, columns=["Mkt-RF", "SMB"]),
+        risk_free=rf,
+        lags=4,
+        bootstrap=99,
+        rng=7,
+    )
+    assert _report(a, b, "--lags", "4", "--bootstrap", "99", "--seed", "7") == lagged.summary() + "\n"

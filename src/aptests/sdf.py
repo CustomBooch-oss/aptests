@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
-from scipy import integrate, stats
+from scipy import integrate, optimize, stats
 
 from . import _bootstrap
 from ._common import (
@@ -62,12 +62,30 @@ def _ruben_cdf(x: float, w: Array, terms: int = 400) -> float | None:
     return None
 
 
+def _far_tail(x: float, w: Array) -> float:
+    """P(sum of w_i chi2(1) > x) for x above the mean, or P(sum < x) for x below it, to about ten digits
+    where it is small (the largest weight is 1).
+
+    The inversion integral of the moment generating function is taken along a parabola through its saddle
+    point, on which the integrand falls like a normal density, so an even sum converges to the last digits;
+    Imhof's integral along the imaginary axis has an absolute error of about 1e-15 instead."""
+    ends = (1e-9 / x, 0.5 * (1.0 - 1e-15)) if x > w.sum() else (-(0.5 * w.size + 2.0) / x, -1e-9 / x)
+    c = optimize.brentq(lambda s: float((w / (1.0 - 2.0 * w * s)).sum()) - 1.0 / s - x, *ends)
+    scale = 1.0 / np.sqrt(np.sum(2.0 * w**2 / (1.0 - 2.0 * w * c) ** 2) + 1.0 / c**2)
+    step = 0.05
+    t = step * np.arange(180)
+    s = c + 1j * scale * t + t**2 / x
+    y = np.exp(-s * x - 0.5 * np.log(1.0 - 2.0 * w[:, None] * s).sum(axis=0)) / s * (1j * scale + 2.0 * t / x)
+    return abs(float(step * (y.imag.sum() - 0.5 * y.imag[0]) / np.pi))
+
+
 def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
     r"""Survival function of a weighted sum of independent \(\chi^2_1\) variables (Imhof 1961).
 
     Returns \(P\left(\sum_i w_i Z_i^2 > x\right)\) for independent standard normal \(Z_i\) and
-    weights \(w_i \ge 0\): exactly for equal weights, by Ruben's (1962) series in the lower tail,
-    and otherwise by Imhof's (1961) inversion.
+    weights \(w_i \ge 0\): exactly for equal weights, by Ruben's (1962) series or Imhof's (1961) inversion
+    in the middle, and where the probability on either side is below 1% by a sum along a contour through
+    the saddle point, which keeps its relative accuracy however small that probability is.
     """
     w = as_numbers(weights, "weights").ravel()
     if w.size == 0 or not np.all(np.isfinite(w)) or np.any(w < 0.0):
@@ -85,6 +103,12 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
     lower = _ruben_cdf(x, w)
     if lower is not None and lower < 0.5:  # small x, where Imhof's integral converges slowly
         return 1.0 - lower
+    if stats.chi2.sf(x, w.size) == 0.0:  # an upper bound, as no weight is above 1
+        return 0.0
+    if x != w.sum():
+        tail = _far_tail(x, w)
+        if tail < 0.01:  # where its error is below 1e-8 of the probability
+            return tail if x > w.sum() else 1.0 - tail
 
     # sin(theta(u)) with theta = a(u) - x u / 2 and a(u) = sum(arctan(w u)) / 2, which is smooth.
     def a(u: float) -> float:
@@ -108,8 +132,8 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
     tail_sin = integrate.quad(
         lambda u: np.cos(a(u)) / rho_u(u), split, np.inf, epsabs=1e-13, weight="sin", wvar=0.5 * x
     )[0]
-    value = head + tail_cos - tail_sin
-    return float(min(1.0, max(0.0, 0.5 + value / np.pi)))
+    value = 0.5 + (head + tail_cos - tail_sin) / np.pi
+    return float(min(1.0, max(0.0, value)))
 
 
 @dataclass(frozen=True, eq=False)
@@ -196,7 +220,7 @@ def hj_distance(
     n = r.shape[1]
     if n <= k + 1:
         raise ValueError(f"hj_distance needs N > K + 1 test assets; got N={n}, K={k}")
-    q = np.ones(n) if prices is None else as_matrix(prices, "prices").ravel()
+    q = np.ones(n) if prices is None else as_matrix(np.asarray(prices), "prices").ravel()
     check_order(prices, "prices", column_names(test_assets, n, "asset"), "test_assets")
     if q.shape != (n,):
         raise ValueError(f"prices must have one entry per asset ({n})")
@@ -405,6 +429,7 @@ def hj_factor_selection(
     """
     check_level(confidence_level)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    check_order(prices, "prices", column_names(test_assets, r.shape[1], "asset"), "test_assets")
     names = column_names(factors, f.shape[1], "factor")
     if len(set(names)) < len(names):
         raise ValueError(f"the factors need distinct names to be told apart; got {', '.join(names)}")

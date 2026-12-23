@@ -303,10 +303,19 @@ def test_check_data_tells_missing_codes_dates_and_prices_from_returns_in_percent
     def about(words: str) -> str:
         return next(i for i in text if words in i)
 
-    assert "b" in about("codes for a missing return") and "c" in about("codes for a missing return")
+    assert "b" in about("codes for missing returns") and "c" in about("codes for missing returns")
     assert "d" in about("index levels")
     assert "e" in about("dates, not returns")
     assert "b" in about("percent, not decimals")
+
+
+def _stock_panel(t: int = 6, n: int = 9, k: int = 2) -> tuple[np.ndarray, np.ndarray]:
+    """Stock returns and characteristics with missing values and tied characteristics."""
+    rng = np.random.default_rng(31)
+    r = 0.01 + 0.1 * rng.standard_normal((t, n))
+    c = rng.integers(0, 4, (t, n, k)).astype(float)  # few values, so many ties
+    r[2, 3] = c[1, 5, 0] = c[4, 0, 1] = np.nan
+    return r, c
 
 
 def test_read_returns_reads_dates_saved_as_floats_and_refuses_dates_that_could_be_day_first(
@@ -348,7 +357,7 @@ def test_read_returns_reads_daily_dates_month_first_or_day_first_as_a_later_day_
     assert [(d.month, d.day) for d in apt.read_returns(uk).index] == [(2, 1), (2, 13), (3, 1)]
     mixed = tmp_path / "mixed.csv"  # one row in another format does not switch the check off
     mixed.write_text("date,a\nJan 2000,1\n05/02/2000,2\n06/02/2000,3\n", encoding="utf-8")
-    with pytest.raises(ValueError, match="read differently day-first and month-first"):
+    with pytest.raises(ValueError, match="written in several ways"):
         apt.read_returns(mixed)
 
 
@@ -358,6 +367,23 @@ def test_align_matches_years_dated_at_their_start_with_years_dated_at_their_end(
     b = pd.DataFrame({"m": [0.08, 0.1, -0.2, 0.1, 0.03]}, index=years + pd.offsets.YearEnd(0))
     x, m = apt.align(a, b)
     assert len(x) == 5 and x.index.equals(m.index)
+
+
+def _stocks(months: int = 24) -> tuple[np.ndarray, np.ndarray, pd.PeriodIndex]:
+    """Returns of 12 stocks that last month's characteristic predicts, the characteristic, and the dates."""
+    rng = np.random.default_rng(0)
+    c = rng.standard_normal((months, 12))
+    r = 0.01 * rng.standard_normal((months, 12))
+    r[1:] += 0.03 * c[:-1]
+    return r, c, pd.period_range("2000-08", periods=months, freq="M")
+
+
+def _long(x: np.ndarray, dates, name: str, ids=None) -> pd.DataFrame:
+    n = x.shape[1]
+    ids = range(n) if ids is None else ids
+    return pd.DataFrame(
+        {"date": np.repeat(np.asarray(dates, dtype=object), n), "asset": [*ids] * len(x), name: x.ravel()}
+    )
 
 
 @pytest.mark.parametrize("style", ["%b-%y", "%m/%d/%y"])
@@ -390,6 +416,53 @@ def test_a_broken_row_does_not_end_the_table(tmp_path: Path, change, message: st
     path.write_text("\n".join(lines), encoding="utf-8")
     with pytest.raises(ValueError, match=message):
         apt.read_returns(path)
+
+
+@pytest.mark.parametrize("zone", ["Asia/Tokyo", "Europe/London", "America/New_York"])
+def test_polars_dates_with_a_time_zone_are_matched_by_local_time(zone: str) -> None:
+    r, f = _frames()
+    local = _month_start(r).tz_localize(zone)
+    polars = pl.DataFrame({"date": local.index.tz_convert("UTC").tz_localize(None), "A": r["A"].to_numpy()})
+    polars = polars.with_columns(pl.col("date").dt.replace_time_zone("UTC").dt.convert_time_zone(zone))
+    a, b = apt.align(polars, f)
+    assert len(a) == 240
+    np.testing.assert_array_equal(a["A"], r["A"])
+    np.testing.assert_array_equal(b, f)
+
+
+def test_one_extra_row_in_a_month_is_refused_not_matched_by_day() -> None:
+    r, f = _frames()
+    trading = r.set_axis(pd.date_range("2000-01-31", periods=240, freq=pd.offsets.BusinessMonthEnd()))
+    assert len(apt.align(trading, f)[0]) == 240
+    extra = pd.concat([trading, trading.iloc[[50]].set_axis([pd.Timestamp("2004-03-15")])])
+    with pytest.raises(ValueError, match=r"panel 1: the month of 2004-03-(15|31) appears more than once"):
+        apt.align(extra, f)
+
+
+def test_check_data_takes_frames_whose_rows_were_filtered() -> None:
+    r, f = (x.reset_index(drop=True) for x in _frames())
+    keep = np.arange(240) % 7 != 0
+    res = apt.check_data(r[keep], f[keep])
+    assert res.nobs == keep.sum() and res.start is None
+    labels = [f"t{i}" for i in range(240)]
+    assert apt.check_data(r.set_axis(labels), f.set_axis(labels)).nobs == 240
+    months = MONTHS.year * 100 + MONTHS.month
+    dated = apt.check_data(r.set_axis(months)[3:], f.set_axis(months)[:-2])
+    assert dated.nobs == 235 and dated.start == "2000-04"
+
+
+def test_a_header_name_with_a_digit_a_windows_file_and_dots_for_missing_values_are_read(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "r.csv"
+    path.write_bytes("date1,Société\n2000-01,0.01\n2000-02,.\n2000-03,-\n2000-04,0.02\n".encode("cp1252"))
+    frame = apt.read_returns(path)
+    assert list(frame.columns) == ["Société"] and frame["Société"].isna().tolist() == [
+        False,
+        True,
+        True,
+        False,
+    ]
 
 
 _STYLES = ["%d%b%Y", "%d-%b-%Y", "%d %b %Y", '"%b %d, %Y"', "%Y-%m-%dT%H:%M:%SZ", "%Y%m", "%B %Y"]
@@ -432,6 +505,23 @@ def test_footnotes_and_annual_tables_after_the_monthly_one_are_left_out(tmp_path
         assert len(apt.read_returns(path)) == 60
 
 
+def test_check_data_pairs_row_numbers_and_multi_indexes_by_position() -> None:
+    r, f = _frames()
+    for index in (
+        pd.RangeIndex(1900, 2140),  # rows 1900 to 2139 of a longer frame
+        pd.MultiIndex.from_product([range(2000, 2020), range(1, 13)]),
+    ):
+        assert apt.check_data(r.set_axis(index), f.set_axis(index)).nobs == 240
+
+
+def test_align_matches_event_days_by_day_with_two_in_a_month() -> None:
+    days = pd.to_datetime(
+        ["2000-02-02", "2000-03-21", "2000-05-16", "2000-12-19", "2001-01-03", "2001-01-31"]
+    )
+    events = pd.DataFrame({"x": np.arange(6.0)}, index=days)
+    assert len(apt.align(events, events * 2)[0]) == 6
+
+
 def test_october_written_with_a_dot_is_not_read_as_january(tmp_path: Path) -> None:
     path = tmp_path / "r.csv"
     path.write_text(
@@ -439,8 +529,10 @@ def test_october_written_with_a_dot_is_not_read_as_january(tmp_path: Path) -> No
     )
     assert apt.read_returns(path).index.month.tolist() == list(range(1, 13))
     path.write_text("date,x\n" + "".join(f"2000.{m},0.0{m % 9}\n" for m in range(1, 13)), encoding="utf-8")
+    assert apt.read_returns(path).index.month.tolist() == list(range(1, 13))
+    codes = pd.Index([2000 + m / 10 if m < 10 else 2000 + m / 100 for m in range(1, 13)])  # as numbers
     with pytest.raises(ValueError, match="can be January or October"):
-        apt.read_returns(path)
+        data._dates(pd, codes, "r.csv")
 
 
 def test_a_first_header_with_a_digit_beside_numeric_names_is_a_header(tmp_path: Path) -> None:
@@ -457,7 +549,325 @@ def test_a_file_without_a_header_is_refused_in_unusual_date_styles_too(tmp_path:
         apt.read_returns(path)
 
 
+def test_a_month_written_1_alone_is_refused_and_read_as_october_beside_two_digit_months() -> None:
+    for dates in (["2000.1"], ["2000.1", "2001.1", "2002.1"]):
+        with pytest.raises(ValueError, match="can be January or October"):
+            data._dates(pd, pd.Index(dates), "r.csv")
+    for dates in (["2000.09", "2000.1"], ["2000.1", "2000.11"]):
+        assert 10 in data._dates(pd, pd.Index(dates), "r.csv").month
+
+
 def test_january_beside_october_in_text_dates_is_read() -> None:
     text = [f"{2000 + m // 12}.{m % 12 + 1}" for m in range(24)]
     frame = pd.DataFrame({"x": np.arange(24.0)}, index=text)
     assert apt.align(frame, frame)[0].index.month.tolist() == [*range(1, 13)] * 2
+
+
+UNUSUAL = ["%A, %B {d}, %Y", "%a {d} %b %Y", "%m/%d/%Y 12:00 AM", "%Y-%b-%d", "%Y %b", "{d}. %B %Y", "{q}Q%Y"]
+
+
+def _unusual_lines(style: str, start: str = "1999-01-31") -> list[str]:
+    dates = pd.date_range(start, periods=30, freq=pd.offsets.QuarterEnd() if "{q}" in style else MONTHS.freq)
+    r = np.random.default_rng(3).normal(0.01, 0.04, (30, 2)).round(4)
+    labels = [d.strftime(style.replace("{d}", str(d.day)).replace("{q}", str(d.quarter))) for d in dates]
+    return ["Date,A,B"] + [f'"{d}",{a},{b}' for d, (a, b) in zip(labels, r, strict=True)]
+
+
+@pytest.mark.parametrize("style", UNUSUAL)
+@pytest.mark.parametrize("row", [1, 2, 15])
+def test_a_broken_row_is_refused_in_unusual_date_styles_too(tmp_path: Path, style: str, row: int) -> None:
+    lines = _unusual_lines(style)
+    path = tmp_path / "r.csv"
+    path.write_text("\n".join(lines))
+    try:
+        assert len(apt.read_returns(path)) == 30
+    except ValueError as error:  # a form that pandas cannot read is refused as such
+        assert "cannot read the dates" in str(error)
+    lines[row] += ",0.01"
+    path.write_text("\n".join(lines))
+    with pytest.raises(ValueError, match="fields but the header has"):
+        apt.read_returns(path)
+    lines = _unusual_lines(style)
+    path.write_text("\n".join([*lines[:15], "revised", *lines[15:]]))
+    with pytest.raises(ValueError, match="'revised' interrupts the table"):
+        apt.read_returns(path)
+
+
+@pytest.mark.parametrize("style", ["%b %Y", "%d %b %Y", "%B %d, %Y"])
+def test_dates_that_start_in_may_are_read(tmp_path: Path, style: str) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text("\n".join(_unusual_lines(style, "1999-05-31")))
+    assert (
+        apt.read_returns(path).index.to_period("M").equals(pd.period_range("1999-05", periods=30, freq="M"))
+    )
+
+
+def test_notes_a_spreadsheet_padded_with_empty_cells_are_left_out(tmp_path: Path) -> None:
+    r, _ = _frames()
+    rows = r.to_csv(index_label="Date").splitlines()
+    rows[3] = str(r.index[2].date()) + "," * 6  # a month without any return is no note
+    path = tmp_path / "r.csv"
+    notes = ["Monthly returns" + "," * 6, "," * 6, "In decimals" + "," * 6]
+    path.write_text("\n".join([*notes, *rows, "," * 6, "Source: a database" + "," * 6]))
+    assert (apt.read_returns(path).index == r.index).all()
+    path.write_text("\n".join([*rows[:50], "A note" + "," * 6, "Another" + "," * 6, *rows[50:]]))
+    with pytest.raises(ValueError, match="interrupts the table"):
+        apt.read_returns(path)
+
+
+def test_quarter_starts_are_matched_with_quarter_ends() -> None:
+    r, f = _frames()
+    r, f = r.iloc[2::3], f.iloc[2::3]
+    starts = f.set_axis(f.index.to_period("Q").to_timestamp())
+    assert apt.align(r, starts)[1].to_numpy() == pytest.approx(f.to_numpy())
+
+
+def test_daily_dates_with_a_utc_stamp_are_read_and_year_month_codes_are_not_years(tmp_path: Path) -> None:
+    r, _ = _frames()
+    path = tmp_path / "r.csv"
+    r.tz_localize("UTC").to_csv(path)
+    back = apt.read_returns(path)
+    assert back.index.tz is None and (back.index == r.index).all()
+    r.set_axis(r.index.strftime("%y%m").astype(int) + 6300).to_csv(path)
+    with pytest.raises(ValueError, match="four-digit years"):
+        apt.read_returns(path)
+
+
+def test_two_days_that_agree_by_chance_are_not_a_repeat() -> None:
+    rng = np.random.default_rng(1)
+    f = rng.normal(0, 0.01, (10_000, 4)).round(3)
+    r = (f @ np.ones((4, 1)) + rng.normal(0, 0.01, (10_000, 1))).round(3)
+    r[700], f[700] = r[31], f[31]
+    assert apt.alphas(r, f).nobs == 10_000
+    with pytest.raises(ValueError, match="same values"):
+        apt.alphas(np.vstack([r, r]), np.vstack([f, f]))
+
+
+def test_panels_in_different_time_zones_are_refused_not_shifted_by_a_day() -> None:
+    days = pd.date_range("2000-03-28", periods=40, freq="D", tz="Asia/Tokyo")
+    a = pd.DataFrame({"a": np.arange(40.0)}, days)
+    b = a.set_axis(days.tz_convert("UTC"))
+    with pytest.raises(ValueError, match="time zone Asia/Tokyo and those of panel 2 in UTC"):
+        apt.align(a, b)
+    polars = pl.DataFrame({"date": days.tz_localize(None), "a": np.arange(40.0)})
+    polars = polars.with_columns(pl.col("date").dt.replace_time_zone("Asia/Tokyo"))
+    with pytest.raises(ValueError, match="time zone"):
+        apt.align(polars, b)
+    for x, y in ((a, polars), (a, a.tz_localize(None))):  # one zone, or dates without one
+        np.testing.assert_array_equal(*apt.align(x, y))
+
+
+@pytest.mark.parametrize("dates", [("102010", "112010"), ("10312010", "11302010")])
+def test_dates_with_the_month_first_and_no_separator_are_not_years(tmp_path: Path, dates: tuple) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text(f"date,a\n{dates[0]},0.01\n{dates[1]},0.02\n")
+    with pytest.raises(ValueError, match="write them as YYYYMM"):
+        apt.read_returns(path)
+
+
+def test_a_second_line_of_names_or_notes_with_commas_are_refused_not_guessed(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    table = "2000-01-31,1.5,2.5\n2000-02-29,1.0,2.0\n"
+    for top in (",SPX Index,NDX Index\n,PX_LAST,PX_LAST\n", "Returns, monthly, all\ndate,a,b\n"):
+        path.write_text(top + table)
+        with pytest.raises(ValueError):
+            apt.read_returns(path)
+
+
+@pytest.mark.parametrize("last", ["200004", "20", "2.5", "-0.5", "NA,-0.638,1.2", "200004,1.5,2,3"])
+def test_a_broken_last_row_is_refused_not_dropped(tmp_path: Path, last: str) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text(f"date,a\n200001,1.5\n200002,2.5\n200003,3.5\n{last}\n")
+    with pytest.raises(ValueError, match="fields but the header has 2"):
+        apt.read_returns(path)
+
+
+@pytest.mark.parametrize(
+    "dates",
+    [
+        ["20150709", "31.12.2015"],
+        ["31/12/2015", "2015-07-09"],
+        ["200201", "200202", "2002.03"],
+        ["May 2015", "2015-07-09", "12/31/2015"],
+        ["200901", "200902", "2010-07-31"],
+        ["2009-01-31", "200902"],
+        ["200901", "20090228"],
+        ["200901", "Feb 2009"],
+        ["31.10.1967", "1967.11.30"],
+    ],
+)
+def test_dates_written_in_several_ways_are_refused_not_swapped(dates: list[str]) -> None:
+    with pytest.raises(ValueError, match="written in several ways"):
+        data._dates(pd, pd.Index(dates), "r.csv")
+
+
+def test_thinly_traded_assets_that_agree_by_chance_are_not_a_repeat() -> None:
+    rng = np.random.default_rng(0)
+    r = np.where(rng.random((1500, 15)) < 0.8, 0.0, rng.normal(0, 0.01, (1500, 15)).round(3))
+    f = rng.normal(0, 0.01, (1500, 1)).round(3)
+    r[900], f[900] = r[100], f[100]
+    assert apt.alphas(r, f).nobs == 1500
+
+
+@pytest.mark.parametrize("style", ["%d-%b-%Y", "%b %Y", "%d%b%Y", "%B %d %Y", "%d.%m.%Y"])
+def test_a_last_line_cut_within_its_date_is_refused_and_a_footnote_is_not(tmp_path: Path, style: str) -> None:
+    dates = pd.date_range("2000-01-31", periods=9, freq=MONTHS.freq).strftime(style)
+    rows = [f"{d},{x}" for d, x in zip(dates, np.arange(9) / 100, strict=True)]
+    path = tmp_path / "r.csv"
+    for length in range(1, len(dates[-1])):
+        path.write_text("\n".join(["date,a", *rows[:-1], dates[-1][:length]]))
+        with pytest.raises(ValueError):
+            apt.read_returns(path)
+    path.write_text("\n".join(["date,a", *rows, "", "Source: a database"]))
+    assert len(apt.read_returns(path)) == 9
+
+
+def test_abbreviated_months_with_and_without_a_point_are_one_style() -> None:
+    dates = data._dates(pd, pd.Index(["Apr. 2000", "May 2000", "Jun. 2000"]), "r.csv")
+    assert dates.month.tolist() == [4, 5, 6]
+
+
+def test_two_notes_with_as_many_commas_are_not_the_table(tmp_path: Path) -> None:
+    path = tmp_path / "F-F_Research_Data_Factors_daily.csv"  # the notes of his daily factors in 2026
+    path.write_text(
+        "This file was created by using the 202610 CRSP database.\n"
+        "The Tbill return is the simple daily rate that, over the number of trading days\n"
+        "compounds to 1-month TBill rate. The 1-month TBill rate data are from Ibbotson, then ICE BofA.\n\n"
+        ",Mkt-RF,SMB,HML,RF\n19260701,    0.09,   -0.23,   -0.28,    0.01\n"
+        "19260702,    0.45,   -0.34,   -0.03,    0.01\n\nCopyright 2026 Eugene F. Fama\n"
+    )
+    res = apt.read_returns(path, percent=True)
+    assert res.shape == (2, 4) and list(res) == ["Mkt-RF", "SMB", "HML", "RF"]
+
+
+def test_a_table_whose_first_date_is_blank_is_not_skipped_for_the_next_one(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text(
+        ",A,B\n,0.01,0.02\n200002,0.01,0.02\n\nAnnual\n,A,B,C\n2000,0.1,0.2,0.3\n2001,0.1,0.2,0.3\n"
+    )
+    with pytest.raises(ValueError):
+        apt.read_returns(path)
+
+
+@pytest.mark.parametrize("sep", [";", "\t"])
+@pytest.mark.parametrize("notes", [0, 3, 9])
+@pytest.mark.parametrize("rows", [2, 3, 30])
+def test_the_separator_is_that_of_the_table_whatever_the_notes(
+    tmp_path: Path, sep: str, notes: int, rows: int
+) -> None:
+    lines = ["Returns, monthly, in percent", "Source: internal", "Version 1,5"] * 3
+    dates = pd.date_range("2000-01-31", periods=rows, freq=MONTHS.freq).strftime("%Y-%m")
+    table = ["date" + sep + "A", *(f"{d}{sep}{i},5" for i, d in enumerate(dates))]
+    path = tmp_path / "r.csv"
+    path.write_text("\n".join([*lines[:notes], *table]))
+    assert apt.read_returns(path)["A"].tolist() == [i + 0.5 for i in range(rows)]
+    path.write_text("\n".join([*lines[:notes], *table, f"-0,80{sep}0,10{sep}0,40"]))
+    with pytest.raises(ValueError, match="fields but the header has 2"):
+        apt.read_returns(path)
+
+
+def test_a_missing_first_value_beside_an_unusual_date_does_not_skip_the_table(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    first = "Date,A\nFri 31 Dec 1999,\nMon 31 Jan 2000,0.02\n"
+    path.write_text(first + "\nAnnual\nDate,A\nFri 31 Dec 1999,0.5\nSun 31 Dec 2000,0.6\n")
+    res = apt.read_returns(path)
+    assert res["A"].isna().tolist() == [True, False] and res["A"].iloc[1] == 0.02
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        "date,a\n20030411\n20030418,0.1\n\nAnnual\ndate,a\n1990,1.5\n1991,1.5\n",  # not the annual table
+        "date\ta\n1963-01-31\t1.5\t-0,23\n1963-02-28\t-0,38\n",  # not a file with commas
+        "date;a\n2000-01-31;0.1\n2000-02-29;0.2\nnan\n",
+        "date;a;b\n2000-01-31;1;2\n-4;-2\n",
+        "date,a\n-289.3\n2000-02-29,1\n\nAnnual\ndate,a\n1990,1.5\n1991,1.5\n",
+    ],
+)
+def test_a_damaged_short_table_is_refused(tmp_path: Path, content: str) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text(content)
+    with pytest.raises(ValueError):
+        apt.read_returns(path)
+
+
+def test_a_lone_quote_is_a_broken_row(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text('date,a\n2000-01-31,0.1\n"\n2000-02-29,0.2\n')
+    with pytest.raises(ValueError):
+        apt.read_returns(path)
+
+
+def test_years_far_from_now_are_refused(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    for odd in ("Jul 0201", "Jul 2999"):
+        path.write_text(f"date,a\nJun 2001,0.1\n{odd},0.2\n")
+        with pytest.raises(ValueError, match="four-digit years"):
+            apt.read_returns(path)
+
+
+def test_prices_labelled_by_numbers_in_the_order_of_the_assets_are_accepted() -> None:
+    r, f = _frames()
+    r = 1 + r.set_axis([10112, 10111, 10110, 10109, 10108, 10107], axis=1)
+    prices = pd.Series(1.0, index=r.columns)
+    assert apt.hj_distance(r, f, prices=prices).distance == apt.hj_distance(r, f).distance
+
+
+def test_decimal_years_are_refused_not_read_as_january() -> None:
+    for years in (["1995.00", "1995.25", "1995.50"], ["1995.08", "1995.17"], ["1995.5", "1996.5", "1997.5"]):
+        with pytest.raises(ValueError, match="decimal years"):
+            data._dates(pd, pd.Index(years), "r.csv")
+
+
+def test_a_second_table_that_goes_on_where_the_first_ends_is_refused(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    rows = [[f"{y}{m:02d},0.0{m % 9}" for m in range(1, 13)] for y in (2001, 2002)]
+    path.write_text("\n".join(["date,a", *rows[0], "", "Second part", "date,a", *rows[1]]))
+    with pytest.raises(ValueError, match="goes on from 200201"):
+        apt.read_returns(path)
+    path.write_text("\n".join(["date,a", *rows[1], "", "Equal weights", "date,a", *rows[0], *rows[1]]))
+    assert len(apt.read_returns(path)) == 12  # another table of the same months, as in French's files
+
+
+def test_repeated_dates_are_refused_by_the_tests_and_quarters_are_not_read_as_months(tmp_path: Path) -> None:
+    r, f = _frames()
+    both = [
+        pd.concat([x.iloc[:60], x.iloc[48:].round(3)]).sort_index() for x in (r, f)
+    ]  # overlapping downloads
+    with pytest.raises(ValueError, match="the date 2004-01-31 appears more than once"):
+        apt.grs(*both)
+    codes = [x.set_axis(x.index.strftime("%Y%m").astype(int), axis=0) for x in both]
+    with pytest.raises(ValueError, match="the date 200401 appears more than once"):
+        apt.grs(*codes)
+    assert any("appears more than once" in x for x in apt.check_data(*both).issues)
+    apt.grs(*(x.reset_index(drop=True) for x in both))
+    quarters = [f"{y}-{q}" for y in range(1980, 1990) for q in (1, 2, 3, 4)]
+    with pytest.raises(ValueError, match="quarters or months"):
+        data._dates(pd, pd.Index(quarters), "r.csv")
+    for form in ("{}m{}", "{}M{:02d}", "{}-M{:02d}"):  # Stata, EViews and SDMX
+        months = pd.Index([form.format(y, m) for y in (1980, 1981) for m in range(1, 13)])
+        assert data._dates(pd, months, "r.csv").month.tolist() == [*range(1, 13)] * 2
+
+
+def test_a_quote_that_is_not_closed_does_not_take_in_the_rows_after_it(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    for rows in ('1999-12-31,"0.1\n2000-12-31,0.2\n', '1999-12-31,"\n2000-12-31,"0.2"\n2001-12-31,0.3\n'):
+        path.write_text("date,a\n" + rows)
+        with pytest.raises(ValueError):
+            apt.read_returns(path)
+
+
+@pytest.mark.parametrize("form", ["{y}Q{q}", "{y}q{q}", "{y}-Q{q}", "{q}Q{y}"])
+def test_quarters_are_read_in_every_form_that_names_them(form: str) -> None:
+    quarters = pd.Index([form.format(y=y, q=q) for y in range(2000, 2004) for q in (1, 2, 3, 4)])
+    dates = data._dates(pd, quarters, "r.csv")
+    assert dates.to_period("Q").equals(pd.period_range("2000Q1", periods=16, freq="Q"))
+
+
+def test_a_month_code_is_not_read_as_a_second() -> None:
+    with pytest.raises(ValueError, match="cannot read the dates"):
+        data._dates(pd, pd.Index(["M1 2000", "M2 2000", "M3 2000"]), "r.csv")
+    assert data._dates(pd, pd.Index(["2000-01-31 16:00", "2000-02-29 16:00"]), "r.csv").hour.tolist() == [
+        16,
+        16,
+    ]

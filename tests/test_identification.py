@@ -226,7 +226,7 @@ def test_kleibergen_statistics_split_the_factor_ar_statistic() -> None:
     t, k, n = 200, 1, 8
 
     def raw(method: str) -> float:
-        res = apt.premia_test(r, f, [0.5], method=method, intercept=False)
+        res = apt.premia_test(r, f, [0.5], method=method, factor_means="fixed", intercept=False)
         scale = {
             "grs_far": (t - k - n) / ((t - k - 1) * n),
             "jgls": (t - n) / ((t - k - 1) * (n - k)),
@@ -259,7 +259,12 @@ def test_exact_kleibergen_tests_keep_their_size_however_weak_the_factor(scale: f
     # T close to N, where the chi-square versions over-reject and the exact F versions should not
     draws = [_iid_priced(s, 40, 20, scale, 0.5) for s in range(1500)]
     for method in ["grs_far", "jgls", "fm_lm"]:
-        p = np.array([apt.premia_test(r, f, [0.5], method=method, intercept=False).pvalue for f, r in draws])
+        p = np.array(
+            [
+                apt.premia_test(r, f, [0.5], method=method, factor_means="fixed", intercept=False).pvalue
+                for f, r in draws
+            ]
+        )
         assert 0.035 < np.mean(p < 0.05) < 0.065, method
 
 
@@ -268,7 +273,9 @@ def test_clr_and_gls_lm_reject_a_wrong_premium_that_ar_misses_with_many_assets()
     for s in range(200):
         f, r = _iid_priced(s, 240, 25, 1.0, 0.5)
         for m in p:
-            p[m].append(apt.premia_test(r, f, [0.6], method=m, intercept=False).pvalue < 0.05)
+            p[m].append(
+                apt.premia_test(r, f, [0.6], method=m, factor_means="fixed", intercept=False).pvalue < 0.05
+            )
     assert np.mean(p["gls_lm"]) > np.mean(p["grs_far"]) + 0.3  # about 0.83 against 0.27
     assert np.mean(p["clr"]) > np.mean(p["grs_far"]) + 0.3
 
@@ -529,7 +536,10 @@ def test_premia_interval_solves_the_quadratic_of_grs_far_for_every_shape_of_set(
         f = unit * (rng.choice([0, 0.1, 1]) + rng.standard_normal((t, 1)))
         r = f @ (rng.choice([0, 0.05, 1]) * rng.standard_normal((1, n))) + unit * rng.standard_normal((t, n))
         r += unit * rng.choice([0, 0.2]) * rng.standard_normal(n)
-        exact, got = _grs_far_set(f, r), apt.premia_interval(r, f, method="grs_far").intervals
+        exact, got = (
+            _grs_far_set(f, r),
+            apt.premia_interval(r, f, method="grs_far", factor_means="fixed").intervals,
+        )
         assert got.shape == exact.shape, seed
         np.testing.assert_allclose(got, exact, rtol=1e-7, atol=1e-9 * unit)
         shapes.add((len(exact), int(np.isinf(exact).sum())))
@@ -595,9 +605,43 @@ def test_equal_beta_and_premia_errors_name_the_test_assets_as_given() -> None:
         apt.premia_test(r.iloc[:4, :3], f[:4], [0.005], intercept=True)
 
 
+def test_the_interval_gives_no_warning_when_the_factor_is_a_test_asset() -> None:
+    for seed in range(40):  # its residual is exactly zero in some of these samples
+        rng = np.random.default_rng(seed)
+        f = np.round(0.005 + 0.04 * rng.standard_normal((60, 1)), 4)
+        r = np.hstack([f, f * [0.8, 1.2] + 0.02 * rng.standard_normal((60, 2))])
+        res = apt.premia_interval(r, f, intercept=False)
+        for end in res.intervals[np.isfinite(res.intervals)]:
+            assert apt.premia_test(r, f, [end], intercept=False).pvalue == pytest.approx(0.05, abs=1e-6)
+
+
 def test_andrews_lags_with_almost_as_many_assets_as_periods_are_refused_not_negative() -> None:
     for seed in range(20):  # the statistic was up to 1e19 in size, and negative with p = 1 in some samples
         rng = np.random.default_rng(seed)
         r, f = 0.03 * rng.standard_normal((60, 40)), 0.04 * rng.standard_normal((60, 1))
         with pytest.raises(ValueError, match="lags='andrews'"):
             apt.rank_test(r, f, lags="andrews")
+
+
+@pytest.mark.parametrize("means", ["fixed", "estimated"])
+def test_premia_interval_finds_the_narrow_part_of_a_set_around_the_worst_premium(means: str) -> None:
+    g = np.random.default_rng(0)
+    f = g.normal(0.006, 0.045, (240, 1))
+    beta = np.r_[1, 2, 3, g.normal(1, 0.3, 6)]  # an index fund, two leveraged ones and six portfolios
+    r = f @ beta[None] + g.normal(size=(240, 9)) * np.r_[[0.004] * 3, np.full(6, 0.025)]
+    sets = apt.premia_interval(r, f, method="gls_lm", factor_means=means).intervals
+    assert len(sets) == 2 and sets[0][1] - sets[0][0] < 0.002
+    for low, high in sets:
+        for x, inside in ((low, True), (high, True), (low, False), (high, False)):
+            step = (1 if (x == low) == inside else -1) * 1e-3 * (high - low)
+            p = apt.premia_test(r, f, [x + step], method="gls_lm", factor_means=means).pvalue
+            assert (p > 0.05) == inside
+
+
+def test_the_lm_tests_run_with_as_many_assets_as_factors_after_the_intercept() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((120, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 3)) + 0.02 * rng.standard_normal((120, 3))
+    for method in ("gls_lm", "fm_lm"):
+        res = apt.premia_test(r, f, [0.004, 0.004], method=method)
+        assert np.isfinite(res.statistic) and res.df[0] == 2
