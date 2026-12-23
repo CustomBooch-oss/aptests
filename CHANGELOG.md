@@ -21,6 +21,7 @@ Added:
 - `adjust_pvalues(n_tests=...)`: adjusts the best few p-values for all the tests that were run; `tests_frame(names=...)` labels the rows
 - the summaries of `alphas`, `sharpe_ratio`, `deflated_sharpe` and `romano_wolf` print the 20 assets with the largest t-statistics when there are more than 40
 - `pesaran_cd(robust=True)`: valid when volatility moves in common, where the published statistic rejects a true null 15% to 30% of the time at 5%. `advise` uses it. The docstrings of `four_split`, `fan_liao_yao` and `fama_macbeth` now say what a priced missing factor, any missing factor and a noisily measured factor do to them, with rates (`unstated_assumptions`)
+- docs: four pages with code to copy, on real data: the GRS test, Fama-MacBeth regression, useless factors, and coming from R or Stata, with the numbers R and Stata's manual give; three are also notebooks (`notebooks/`, written by `scripts/notebooks.py`). The validation page says how error is told from simulation noise
 
 Changed (`scripts/changes_in_2_0.py` prints the before-and-after figures quoted here and below, with either version installed):
 
@@ -31,7 +32,7 @@ Changed (`scripts/changes_in_2_0.py` prints the before-and-after figures quoted 
 - `fama_macbeth(bootstrap=...)` with OLS weights, `out_of_sample` and `feng_giglio_xiu` are 4 to 8 times as fast with hundreds of test assets, with the same results
 - the modules import only from layers below them (date parsing, long-run covariances, the LASSO path, input checks and results each have their own); names are imported from `aptests` as before
 
-Fixed (besides every fix of 1.5.1, 1.5.2 and 1.5.3, below):
+Fixed (besides every fix of 1.5.1 to 1.5.4, below):
 
 - `evaluate` with `lags="auto"`, `"llsw"` or `choose=True` gives in its header the number of lags each test used, not just `auto`
 - `kozak_nagel_santosh(n_factors=...)` uses the LASSO path of 1.5.2 (see there)
@@ -86,6 +87,32 @@ Fixed (besides every fix of 1.5.1, 1.5.2 and 1.5.3, below):
 - `alphas().to_frame()` and `leave_out().to_frame()` refuse repeated factor names, of which they kept one column; the summary of `model_confidence_set` prints a level of 0.975 as 97.5%, not 98%; `evaluate`'s header also names the tests for which `lags="auto"` chose 0
 - `lags="andrews"` in `sdf_gmm`: the moments of its J test are combinations of one another, and what rounding left of them was fitted on some machines (macOS), which then refused the data
 - `weighted_chi2_sf` returns 0 far beyond the range of floats instead of a SciPy error, and 1 far below the mean, where it could return 0.5 for weights that differ by a factor of millions
+
+## 1.5.4 (2026-12-23)
+
+Fixed. These gave wrong results without a word, and are in earlier releases too:
+
+- `rsquared_test` with nested models tested the risk premia of the extra factors, which says whether the R-squared are equal only if the factors are uncorrelated; it now tests their prices of covariance risk \(V_f^{-1}\gamma\), as in Kan, Robotti and Shanken (2013). With an extra factor whose correlation with the other is 0.8 it rejected a true null in 96% of samples at the 5% level (now 4%). **Rerun any nested comparison made with an earlier version**
+- `lags="auto"` and `"andrews"` depended on units: the rules add up moments that can be in different units (a premium and an intercept, two factors, a mean and a square), so `sharpe_ratio`, `sharpe_test`, `sdf_gmm` and `huberman_kandel(robust=True)` gave other results for returns in percent than in decimals, and the other tests with `lags` when one factor was rescaled. Each moment is now divided by its root mean square first. Results with these two options change in every function with `lags`; those with a number of lags do not. `"andrews"` in `sdf_gmm` no longer fails on some data as not stationary
+- codes for missing data other than Kenneth French's are refused among returns and factors: -9999 in any unit, and in decimals -99, -99.9, CRSP's -44 to -88, 99, 999 and hundredths such as -9.99. One -9999 left in 240 months moved a t-statistic from 1.0 to -6.5. In percent, where a stock can lose 99%, `check_data` reports a -99 instead
+- `feng_giglio_xiu`: in the LASSO path a control that had just left could come back at once through rounding, with the wrong sign, and every smaller penalty was then wrong (one of ten paths with correlated controls, mostly at penalties too small to be chosen). With controls that are exact combinations of others (a full set of month dummies) cross-validation leaves out the penalties so small that the LASSO is not defined, and a given `penalty` as small is refused. Controls that share a name are refused, as `selection_frequency` kept one of them
+- the p-values of `hj_distance` with about 500 or more test assets, and `weighted_chi2_sf` with as many weights, could be 0, 0.5 or 1 whatever the statistic: a product over the weights overflowed
+- `premia_interval` with `"gls_lm"` could leave out the narrow part of the set around the premium that fits worst, when some test assets track the factor closely (index and leveraged funds)
+- `evaluate` and `compare_models` refuse a risk-free rate in percent beside returns in decimals also when its typical value is below 0.2; `compare_models` did not check, and its HJ distance was wrong. `evaluate` takes a high yearly rate in decimals beside returns as large, and refuses test assets whose typical size is above 1 (counts, volumes)
+- frames in which a date appears more than once are refused: two downloads joined with an overlap counted its periods twice
+- `read_returns` and the command line: a broken row or a note inside the table is refused in every date style, where reading stopped there and used the rows above; a last row that is cut off or lacks its date, a column of dates written in several ways (`200901` beside `2010-07-31` became September 2001), dates written `102010`, and quotes that are not closed are refused. `read_returns` returns the rows in order of time
+- `align` and `check_data` refuse panels in different time zones, which they matched by each panel's local day, so that rows could be paired a day apart; `align` matches quarters dated at their start with quarters dated at their end, and dates them as quarters; `read_returns` drops the time zone of dates such as `2000-01-31T00:00Z`
+- `leave_out` and `harvey_liu(baseline=...)` take a number as a column's name when the columns are named by numbers that could be positions too, such as 1 to 25: `[0, 1]` left out one column of two
+- `harvey_liu` selects at a p-value of exactly 0.1 with `confidence_level=0.9`, which rounding error decided
+- `traded_premia_test` gives a statistic of 0 (p = 1) where a factor's premium equals its mean by construction; the p-value was made of rounding error
+- `four_split` and `fama_macbeth(unbalanced=True)` refuse a factor that is constant over a block or an asset's own periods; at most levels other than 0 rounding error passed for variation and gave betas such as -4e14
+- `harvey_liu` refuses a constant test asset, whose rounding error took over the statistic, factors constant or collinear over an asset's own periods, and `market_values` with the columns in another order; `hj_factor_selection` refuses `prices` in another order than the test assets, which it paired by position
+- `sdf_gmm` refuses a copy of a test asset, which counted in the degrees of freedom of its J test
+- `giglio_xiu` never uses more components than the test assets allow, not counting copies and portfolios of others
+- regressions on factors whose level is very large beside their variation (from about a million times) keep their digits
+- `alphas().to_frame()`, `asset_frame()` and `leave_out().to_frame()` refuse repeated names, of which they kept one column
+
+Also: Treasury bill returns among test assets or benchmarks are no longer refused as a price level; `residual_factor_check` refuses factors that fit the test assets exactly, and `harvey_liu` and `huberman_kandel(robust=True)` factors that vary by less than a hundred thousandth of their size; `weighted_chi2_sf` keeps about ten digits however small the p-value is; long samples of rounded returns are no longer refused as repeated data because two periods agree by chance; `harvey_liu` takes one name as `baseline`.
 
 ## 1.5.3 (2026-12-22)
 

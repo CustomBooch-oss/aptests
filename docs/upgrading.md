@@ -7,9 +7,9 @@ Most code runs unchanged. These changes can alter a result or stop a call; the [
 | Call | What changes | To get the 1.x result |
 | :--- | :--- | :--- |
 | `premia_test`, `premia_confidence_set`, `premia_interval` with `method="grs_far"`, `"gls_lm"` or `"fm_lm"` | the sampling error of the factor means now counts, without which a true premium of a traded factor was rejected up to 25% of the time at 5% | `factor_means="fixed"` |
-| `rsquared_test` with nested models | tests the prices of covariance risk of the extra factors, not their premia; the old test was wrong with correlated factors | none: do not use it |
+| `rsquared_test` with nested models (already in 1.5.4) | tests the prices of covariance risk of the extra factors, not their premia; the old test was wrong with correlated factors | none: do not use it |
 | `feng_giglio_xiu(lags=...)` with a priced factor | standard errors are smaller; the test of a zero loading is unaffected | none |
-| `lags="auto"` and `"andrews"` in `sharpe_ratio`, `sharpe_test`, `sdf_gmm` and `huberman_kandel(robust=True)`, among others | the number of lags no longer depends on the units of the returns | pass the number of lags |
+| `lags="auto"` and `"andrews"` in `sharpe_ratio`, `sharpe_test`, `sdf_gmm` and `huberman_kandel(robust=True)`, among others (already in 1.5.4) | the number of lags no longer depends on the units of the returns | pass the number of lags |
 
 ## Calls that need a change
 

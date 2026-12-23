@@ -52,6 +52,8 @@ aptests report portfolios.csv factors.csv --percent --risk-free RF --total-retur
 
 `read_returns`, `align` and `check_data` read your own files, match them by date and look for problems first: see [from raw files to a checked result](https://custombooch-oss.github.io/aptests/from-raw-files/).
 
+Short answers with code to copy, on real data and as notebooks that run in the browser: [GRS test in Python](https://custombooch-oss.github.io/aptests/how-to/grs-test-python/), [Fama-MacBeth regression in Python](https://custombooch-oss.github.io/aptests/how-to/fama-macbeth-python/), [is my factor useless?](https://custombooch-oss.github.io/aptests/how-to/useless-factor/) and [coming from R or Stata](https://custombooch-oss.github.io/aptests/coming-from-r-or-stata/).
+
 ## Know before you use it
 
 - **Rows are paired by position.** Frames from pandas must have equal indexes, or aptests raises an error; arrays and Polars frames must already be in the same order. `align` matches panels by date.

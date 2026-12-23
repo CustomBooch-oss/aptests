@@ -17,6 +17,32 @@ What the simulations say about use:
 - The robust, large-sample versions over-reject when N is not small relative to T, some of them badly. Use them with long samples, or with the bootstrap where it is offered.
 - The other methods that need care are named in each chapter.
 
+## Error or noise: how a difference is judged
+
+Two figures that should agree seldom agree to every digit. What counts as an error depends on where the figures come from.
+
+**Calculations have no noise.** The same data must give the same statistic, so a comparison with another implementation or a formula has a fixed tolerance, stated in the chapters and often `1e-9`: room for rounding and nothing else. A larger difference is an error in one of the two, or a difference in definition, such as dividing by T or by T - 1, and is explained in the text.
+
+**Simulations have noise of a known size.** A rejection rate \(p\) from \(n\) independent samples has a standard error of \(\sqrt{p(1-p)/n}\):
+
+| Samples | Standard error of a 5% rate | Three standard errors |
+|---|---|---|
+| 1,000 | 0.69 points | 2.1 points |
+| 2,000 | 0.49 points | 1.5 points |
+| 10,000 | 0.22 points | 0.7 points |
+
+The rules for a figure in these pages that is computed again:
+
+1. **Same number of samples: no difference is allowed.** The seeds are fixed, so the figure must be the same as printed. If it is not, the calculation has changed, however small the difference, or a new version of a library draws other random numbers.
+2. **Another number of samples: up to three standard errors is noise.** The standard error is that of the smaller run. Chance alone goes past three about once in 370 figures, so with hundreds of figures a few will.
+3. **Past three standard errors, or in doubt: run it in full.** The check is repeated with the number of samples behind the printed figure, and rule 1 decides. No figure is changed before the cause is known: if the code is wrong, the code is corrected and gets a test; if the figure is out of date, the figure is.
+
+Three is a convention, not a law. Two would raise a false alarm for one figure in 22, and a much higher limit would miss real errors; since rule 3 settles the doubtful cases, the limit decides only when to look closer. Where samples share random draws, as in `four_split_rates`, the noise is larger than the formula says, and only the full run counts.
+
+An example of each, from December 2026. With 2,025 samples `four_split_rates` gave a coverage of 97.0% where the table says 95.8%; the full run gave 95.8% again, so that was noise. With 1,000 samples `feng_giglio_xiu_rates` rejected 7.3% of the time where the table said 4.2%, almost five standard errors; the full run gave 6.0%. The table was out of date: it had been made before a correction to how rounding could let a control into the selection. The code was right, and the table was replaced.
+
+**A rate far from 5% is not an error in the code.** Many tests are approximations that reject too often in short samples, and a correct program shows it. Whether the program is right is judged by the comparisons above; whether the test suits the data, by its size.
+
 ## Strength of the evidence, function by function
 
 The checks differ in strength. Each function is placed by the strongest kind of evidence that covers the method as a whole, not one special case of it:

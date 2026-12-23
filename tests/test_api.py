@@ -288,7 +288,8 @@ def test_markdown_files_have_no_runs_of_blank_lines() -> None:
     root = Path(__file__).parents[1]
     for path in [*root.glob("*.md"), *(root / "docs").rglob("*.md")]:
         text = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
-        assert "\n\n\n" not in text and "\r" not in text, path.name
+        prose = re.sub(r"^```python\n.*?^```$", "code", text, flags=re.S | re.M)  # code has them
+        assert "\n\n\n" not in prose and "\r" not in text, path.name
 
 
 def test_every_public_function_has_a_one_sentence_summary() -> None:
