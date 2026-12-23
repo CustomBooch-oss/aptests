@@ -101,6 +101,34 @@ def test_ordinary_characteristics_are_taken(name: str) -> None:
     assert np.isfinite(apt.characteristic_premia(r, c[:, :, None]).premia).all()
 
 
+def test_options_that_expire_worthless_are_returns() -> None:
+    """A return of -100% is a gross return of 0, and a whole basket can have it on many days."""
+    for seed in range(5):
+        rng = np.random.default_rng(seed)
+        market = _market(rng, 1000, 252)
+        pay = (
+            np.maximum(market - rng.uniform(0.0, 0.004, 6), 0.0)
+            / 0.004
+            * np.exp(0.2 * rng.standard_normal((1000, 6)))
+        )
+        options = pay - 1
+        assert (options == -1).all(axis=1).mean() > 0.2
+        apt.sharpe_ratio(options)
+        apt.grs(options, market)
+        apt.hj_distance(1 + options, market)
+
+
+def test_treasury_bills_of_1980_in_percent_and_counts_are_taken() -> None:
+    rng = np.random.default_rng(0)
+    market = 100 * _market(rng, 72, 12)
+    bills = 0.85 + 0.12 * np.sin(np.arange(72) / 9)[:, None] + 0.02 * rng.standard_normal((72, 1))
+    stocks = market + 3 * rng.standard_normal((72, 4))
+    assert np.isfinite(apt.kempf_memmel(np.column_stack([stocks, bills]), market).statistic)
+    assert np.isfinite(apt.grs(np.column_stack([stocks, bills]), market).statistic)
+    claims = np.round(205_000 + 4_000 * rng.standard_normal((30, 1)))  # not the months 204903 to 206208
+    assert np.isfinite(apt.alphas(stocks[:30], claims).alphas).all()
+
+
 def _data() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     rng = np.random.default_rng(1)
     market = _market(rng, 360, 12)
@@ -132,6 +160,7 @@ MISTAKES: dict[str, Callable[[np.ndarray, np.ndarray, np.ndarray], object]] = {
     "quiet assets in percent beside decimals": lambda r, f, b: apt.huberman_kandel(
         100 * _assets(np.random.default_rng(3), "bonds", f, 12), np.column_stack([f, r[:, :1]])
     ),
+    "basis points beside decimals": lambda r, f, b: apt.huberman_kandel(10_000 * r, f),
     "decimals beside percent": lambda r, f, b: apt.kempf_memmel(r, 100 * f),
     "percent in evaluate": lambda r, f, b: apt.evaluate(100 * r, 100 * f),
     "a rate in percent": lambda r, f, b: apt.evaluate(r, f, risk_free=100 * b),

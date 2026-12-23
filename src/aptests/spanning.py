@@ -77,11 +77,13 @@ def _spanning_inputs(benchmarks: ArrayLike, test_assets: ArrayLike, dropna: bool
     # Percent beside decimals. Treasury bills alone are as small beside stocks, but never negative, and
     # short bonds in percent exceed 0.5 at times, which returns in decimals seldom do.
     big, small = (r1, r2) if s1 > s2 else (r2, r1)
-    mixed = 20 < apart < 5000 and in_percent(big) and -0.5 <= small.min() < 0 and small.max() <= 0.5
+    mixed = (
+        apart > 20 and in_percent(big) and big.min() < 0 and -0.5 <= small.min() < 0 and small.max() <= 0.5
+    )
     if mixed or apart > 1e6:  # the tests lose the alphas at 1e8 (residuals cancel to zero)
         raise ValueError(
             f"benchmarks (largest value {s1:.3g} in size) and test_assets ({s2:.3g}) look like returns in "
-            "different units; give both in decimals or both in percent"
+            "different units; give both in decimals (or in percent, unless one is as quiet as cash)"
         )
     check_regressors(r1, "benchmarks", benchmarks)
     if r2.shape[0] > r1.shape[1] + r2.shape[1]:

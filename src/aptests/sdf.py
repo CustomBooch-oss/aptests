@@ -137,12 +137,14 @@ def hj_distance(
         )
     check_regressors(f, "factors", factors)
     med = np.median(r, axis=0)
-    off = np.flatnonzero((r.min(axis=0) <= 0) | (med < 0.5) | (med > 2))
+    # an option that expires worthless returns 0; a price or a net return is seldom in these bounds
+    low = r.min(axis=0)
+    off = np.flatnonzero((low < 0) | ((low > 0) & (med < 0.1)) | (med > 5))
     if prices is None and off.size:
         raise ValueError(
             f"test_assets column {column_labels(test_assets, n, off[:1])[0]} does not look like gross "
-            "returns (positive, around 1), but with prices left out hj_distance prices every asset at 1, as "
-            "gross returns: pass 1 + r (excess returns: 1 + r + risk_free, returns in percent: 1 + r / 100)"
+            "returns (not negative, around 1), but with prices left out hj_distance prices every asset at 1, "
+            "as gross returns: pass 1 + r (excess returns: 1 + r + risk_free, in percent: 1 + r / 100)"
         )
     centre = f.mean(axis=0)  # fitted on centred factors: a large mean would make the matrices singular
     y = np.hstack([np.ones((t, 1)), f - centre])

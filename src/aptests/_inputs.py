@@ -250,11 +250,20 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
     rate = np.maximum(np.abs(lo), np.abs(hi)) <= most
     for j in rest:
         col = int(cols[j])
-        if not decimals[j] and whole[j] and any(a0 <= lo[j] and hi[j] <= b0 for a0, b0 in DATE_RANGES):
+        steps = np.diff(v[np.isfinite(v[:, j]), j])
+        in_time = (steps >= 0).all() or (steps <= 0).all()  # a count of 205,000 is not May of 2050
+        ranges = any(a0 <= lo[j] and hi[j] <= b0 for a0, b0 in DATE_RANGES)
+        if not decimals[j] and whole[j] and in_time and ranges:
             kinds["dates"].append(col)
-        elif whole[j] and len(step := np.diff(v[np.isfinite(v[:, j]), j])) >= 2 and (step == step[0]).all():
+        elif whole[j] and len(steps) >= 2 and (steps == steps[0]).all():
             kinds["rows"].append(col)
-        elif not decimals[j] and lo[j] > 0 and 0.8 < med[j] < 1.25 and sd[j] < 0.25 * med[j]:
+        elif (
+            not decimals[j]
+            and lo[j] > 0
+            and 0.8 < med[j] < 1.25
+            and sd[j] < 0.25 * med[j]
+            and not (rho[j] > 0.8 and sd[j] > 0.05)  # Treasury bills in percent about 1980
+        ):
             kinds["gross"].append(col)
         elif not decimals[j] and lo[j] > 0 and med[j] > 2 and rho[j] > 0.9 and not rate[j]:
             kinds["prices"].append(col)
@@ -331,7 +340,8 @@ def _repeated_periods(a: Array, b: Array, n1: str, n2: str) -> None:
     if width < 4 or t * t * agree > 1e-3:
         _repeated_runs(rows, n1, n2)
         return
-    keep = np.flatnonzero(np.nan_to_num(rows, nan=0.0).any(axis=1))
+    # periods of one value throughout do not count: no trade, or every option worthless
+    keep = np.flatnonzero(np.ptp(np.nan_to_num(rows, nan=0.0), axis=1) > 0)
     _, group, counts = np.unique(
         np.nan_to_num(rows[keep], nan=np.pi), axis=0, return_inverse=True, return_counts=True
     )

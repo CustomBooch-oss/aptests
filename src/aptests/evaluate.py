@@ -407,7 +407,8 @@ def evaluate(
 
     ``test_assets`` and ``factors`` are excess returns in decimals (non-traded factors work, but then
     the alpha tests do not test the model); test assets in percent are refused, as
-    the report gives alphas in percent and adds 1 for gross returns, and so is a risk-free rate that exceeds
+    the report gives alphas in percent and adds 1 for gross returns (quiet ones, typically below 0.2, cannot
+    be told from decimals), and so is a risk-free rate that exceeds
     0.3 in some period (a lower one in percent cannot be told from decimals). The report holds:
 
     - ``alphas``: each test asset's alpha, with the Fama and French (2015) summary statistics;
