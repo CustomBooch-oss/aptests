@@ -1,0 +1,121 @@
+"""Data as people have them: every ordinary dataset is taken, every common mistake is refused.
+
+The checks on what the data look like (units, codes, levels) are rules of thumb, and tuning one for a case has
+broken another. ``CLASSES`` are crossed with frequencies and units, on which nothing may be refused;
+``MISTAKES`` are slips that change results, each of which must be. APTESTS_REALISTIC sets the datasets of each
+kind (default 3).
+"""
+
+from __future__ import annotations
+
+import os
+from collections.abc import Callable
+
+import numpy as np
+import pytest
+
+import aptests as apt
+
+PERIODS = {"daily": (1500, 252), "weekly": (600, 52), "monthly": (360, 12), "annual": (60, 1)}
+# mean and volatility a year in decimals, and the share of periods without a trade
+CLASSES = {
+    "stocks": (0.08, 0.35, 0.0),
+    "microcaps": (0.12, 0.8, 0.0),
+    "thinly traded": (0.05, 0.5, 0.7),
+    "portfolios": (0.07, 0.18, 0.0),
+    "bonds": (0.02, 0.06, 0.0),
+    "short bonds": (0.01, 0.015, 0.0),
+    "currencies": (0.0, 0.09, 0.0),
+    "crypto": (0.4, 0.9, 0.0),
+    "levered funds": (0.15, 0.55, 0.0),
+    "rounded": (0.07, 0.2, 0.0),
+}
+
+
+def _market(rng: np.random.Generator, t: int, year: int) -> np.ndarray:
+    return 0.06 / year + 0.16 / np.sqrt(year) * rng.standard_t(5, (t, 1)) / np.sqrt(5 / 3)
+
+
+def _assets(rng: np.random.Generator, kind: str, market: np.ndarray, year: int, n: int = 6) -> np.ndarray:
+    """Total returns of ``n`` assets of a class, none below -100%."""
+    mean, volatility, idle = CLASSES[kind]
+    own = volatility / np.sqrt(year) * rng.standard_t(5, (len(market), n)) / np.sqrt(5 / 3)
+    x = mean / year + rng.uniform(0.1, 1.0, n) * volatility / 0.32 * market + 0.8 * own
+    x[rng.random(x.shape) < idle] = 0.0
+    return np.maximum(np.round(x, 4) if kind == "rounded" else x, -0.97)
+
+
+def _bill(rng: np.random.Generator, t: int, year: int) -> np.ndarray:
+    """A Treasury bill's return: positive, small and slow-moving."""
+    x = np.empty(t)
+    x[0] = 0.04
+    for i in range(1, t):
+        x[i] = abs(x[i - 1] + 0.1 / year * (0.04 - x[i - 1]) + 0.012 / np.sqrt(year) * rng.standard_normal())
+    return x[:, None] / year
+
+
+@pytest.mark.parametrize("unit", [1, 100], ids=["decimals", "percent"])
+@pytest.mark.parametrize("frequency", PERIODS)
+@pytest.mark.parametrize("kind", CLASSES)
+def test_ordinary_returns_are_taken_in_either_unit(kind: str, frequency: str, unit: int) -> None:
+    t, year = PERIODS[frequency]
+    for seed in range(int(os.environ.get("APTESTS_REALISTIC", "3"))):
+        rng = np.random.default_rng([seed, len(kind), t])
+        market = _market(rng, t, year)
+        x = _assets(rng, kind, market, year)
+        factors = np.column_stack([market, _assets(rng, "portfolios", market, year, 2)])
+        bill = _bill(rng, t, year)
+        apt.grs(unit * x, unit * factors)
+        apt.fama_macbeth(unit * x, unit * factors)
+        apt.sharpe_ratio(unit * x)
+        apt.huberman_kandel(unit * x, unit * factors)
+        apt.huberman_kandel(unit * x, unit * np.column_stack([factors, bill]))
+        apt.hj_distance(1 + x + bill, factors)
+        if (kind, frequency) == ("short bonds", "annual"):
+            continue  # yearly bill rates are many times their returns, like prices or another unit
+        apt.kempf_memmel(unit * np.column_stack([x, bill]), unit * factors)
+        apt.compare_models(unit * x, {"one": unit * factors[:, :1]}, risk_free=unit * bill)
+        if unit == 1:
+            apt.evaluate(x, factors, risk_free=bill)
+
+
+def _data() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(1)
+    market = _market(rng, 360, 12)
+    return _assets(rng, "portfolios", market, 12), market, _bill(rng, 360, 12)
+
+
+def _with(x: np.ndarray, value: float) -> np.ndarray:
+    x = x.copy()
+    x[17, 2] = value
+    return x
+
+
+MISTAKES: dict[str, Callable[[np.ndarray, np.ndarray, np.ndarray], object]] = {
+    "a code of -99.99": lambda r, f, b: apt.grs(_with(r, -99.99), f),
+    "a code of -999 in percent": lambda r, f, b: apt.grs(_with(100 * r, -999.0), 100 * f),
+    "a code of -9999": lambda r, f, b: apt.grs(_with(r, -9999.0), f),
+    "a code of -99": lambda r, f, b: apt.grs(_with(r, -99.0), f),
+    "prices": lambda r, f, b: apt.grs(100 * np.cumprod(1 + r, axis=0), f),
+    "log prices": lambda r, f, b: apt.grs(np.log(100 * np.cumprod(1 + r, axis=0)), f),
+    "gross returns": lambda r, f, b: apt.grs(1 + r, f),
+    "gross factors": lambda r, f, b: apt.grs(r, 1 + f),
+    "net returns in the HJ distance": lambda r, f, b: apt.hj_distance(r, f),
+    "a column of dates": lambda r, f, b: apt.grs(
+        np.column_stack([[100 * y + m for y in range(1990, 2020) for m in range(1, 13)], r]), f
+    ),
+    "a column of row numbers": lambda r, f, b: apt.grs(np.column_stack([np.arange(360), r]), f),
+    "the data twice": lambda r, f, b: apt.grs(np.vstack([r, r]), np.vstack([f, f])),
+    "percent in evaluate": lambda r, f, b: apt.evaluate(100 * r, 100 * f),
+    "a rate in percent": lambda r, f, b: apt.evaluate(r, f, risk_free=100 * b),
+    "a rate in percent beside models": lambda r, f, b: apt.compare_models(r, {"one": f}, risk_free=100 * b),
+    "a copied asset": lambda r, f, b: apt.grs(np.column_stack([r, r[:, 0]]), f),
+    "a transposed panel": lambda r, f, b: apt.grs(r.T, f),
+    "a missing value": lambda r, f, b: apt.grs(_with(r, np.nan), f),
+}
+
+
+@pytest.mark.parametrize("mistake", MISTAKES)
+def test_common_mistakes_are_refused(mistake: str) -> None:
+    with pytest.raises(ValueError):
+        MISTAKES[mistake](*_data())

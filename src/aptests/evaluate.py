@@ -27,6 +27,7 @@ from ._common import (
     check_same_index,
     check_values,
     paired,
+    typical_size,
     with_sample,
 )
 from .bayes import BayesAlphaResult, bayes_alpha_test
@@ -334,7 +335,7 @@ def _run(fn: Callable[[], R]) -> R | str:
 def _in_percent(x: Array) -> bool:
     """Whether finite returns are in percent, not decimals: annual returns of stocks in decimals can be as
     large, but none is below -1 and they are not typically above 1."""
-    size = float(np.median(np.abs(x)))
+    size = typical_size(x)
     return size > 0.2 and bool(x.min() < -1.5 or size > 1.0)
 
 
@@ -349,9 +350,10 @@ def _rate(risk_free: ArrayLike, test_assets: ArrayLike, factors: ArrayLike) -> A
     check_values(rf.reshape(-1, 1), "risk_free", None)
     known, returns = rf[np.isfinite(rf)], assets[np.isfinite(assets)]
     # A monthly rate in percent reached 0.3 in most decades, far above typical returns in decimals. A yearly
-    # rate in decimals can too with high inflation, but then returns are as large.
+    # rate in decimals can too with high inflation, but then returns are as large. Typical returns above 0.2
+    # are in percent themselves, or yearly.
     high = known.size > 0 and (np.median(np.abs(known)) > 0.2 or known.max() > 0.3)
-    if high and returns.size and known.max() > 3 * np.median(np.abs(returns)):
+    if high and returns.size and known.max() > (3 if (size := typical_size(returns)) <= 0.2 else 10) * size:
         raise ValueError(
             f"risk_free looks like a rate in percent (up to {known.max():.2g}), and it is added to 1 plus "
             "returns in decimals: divide by 100"

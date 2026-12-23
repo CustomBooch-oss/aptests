@@ -240,6 +240,12 @@ ASSET_NAMES = ("test_assets", "returns", "returns1", "returns2", "benchmarks")
 _GROSS_OK: ContextVar[bool] = ContextVar("aptests_gross_ok", default=False)
 
 
+def typical_size(x: Array) -> float:
+    """The median size of the returns in ``x`` that are not zero, as those of days without a trade are."""
+    moved = np.abs(x[np.isfinite(x) & (x != 0)])
+    return float(np.median(moved)) if moved.size else 0.0
+
+
 def column_kinds(x: Array) -> dict[str, list[int]]:
     """The columns of ``x`` that look like something other than returns in decimals: missing-value
     codes, dates, row numbers, prices or index levels, persistent levels (cumulative returns, log
@@ -297,8 +303,8 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
         med[rest] = np.median(part, axis=0) if full else np.nanmedian(part, axis=0)
         whole[rest] = ((part == np.round(part)) | ~np.isfinite(part)).all(axis=0)
     # A Treasury bill is as persistent as a level, but small: below 5%, or beside the other columns.
-    others = med_abs[rho <= 0.95]
-    most = max(0.05, 2 * float(np.median(others))) if len(others) else 0.05
+    others = np.array([typical_size(v[:, j]) for j in np.flatnonzero(rho <= 0.95)]) if len(rest) else med_abs
+    most = max(0.05, 5 * float(np.median(others))) if len(others) else 0.05
     rate = np.maximum(np.abs(lo), np.abs(hi)) <= most
     for j in rest:
         col = int(cols[j])
@@ -308,7 +314,7 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
             kinds["rows"].append(col)
         elif not decimals[j] and lo[j] > 0 and 0.8 < med[j] < 1.25 and sd[j] < 0.25 * med[j]:
             kinds["gross"].append(col)
-        elif not decimals[j] and lo[j] > 0 and med[j] > 2 and rho[j] > 0.9:
+        elif not decimals[j] and lo[j] > 0 and med[j] > 2 and rho[j] > 0.9 and not rate[j]:
             kinds["prices"].append(col)
         elif rho[j] > 0.95 and not rate[j]:
             kinds["levels"].append(col)
