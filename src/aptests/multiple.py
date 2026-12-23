@@ -11,7 +11,15 @@ from numpy.typing import ArrayLike
 
 from . import _bootstrap
 from ._base import Array, Lags, check_integer, check_lags, check_level, pandas_module
-from ._inputs import as_numbers, check_assets, check_regressors, check_returns, column_names, paired
+from ._inputs import (
+    as_numbers,
+    check_assets,
+    check_regressors,
+    check_returns,
+    check_unique,
+    column_names,
+    paired,
+)
 from ._regression import ols
 from ._results import Result, TestResult, shortened
 from ._sample import with_sample
@@ -192,6 +200,8 @@ def romano_wolf(
     f, r = paired(given, test_assets, "factors", "test_assets", dropna)
     f = f[:, :0] if factors is None else f
     t, k, n = len(f), f.shape[1], r.shape[1]
+    names = column_names(test_assets, n, "asset")
+    check_unique(names, "test_assets")
     if t < k + 3:
         raise ValueError(f"romano_wolf needs T >= K + 3 periods; got T={t}, K={k}")
     if k:
@@ -233,6 +243,4 @@ def romano_wolf(
     p = np.empty(n)
     p[order] = np.maximum.accumulate((1 + (largest >= stat[order]).sum(axis=0)) / (bootstrap + 1))
     single = (1 + (draws >= stat).sum(axis=0)) / (bootstrap + 1)
-    return RomanoWolfResult(
-        column_names(test_assets, n, "asset"), alpha, real, p, single, alternative, bootstrap
-    )
+    return RomanoWolfResult(names, alpha, real, p, single, alternative, bootstrap)

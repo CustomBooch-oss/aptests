@@ -283,8 +283,9 @@ def rank_test(
 
     The statistic is the Kleibergen and Paap (2006) rank test of \(B\) (N x K, ``intercept=False``)
     or of the betas of \(N - 1\) return differences, which removes the \(\mathbf 1_N\) column
-    (``intercept=True``). With \(\Theta = \hat\Sigma^{-1/2} \hat B \hat V_f^{1/2}\) and its singular
-    value decomposition \(U S V'\), let \(U_2\) hold the last \(N - K + 1\) left singular vectors and
+    (``intercept=True``; \(N\) then stands for \(N - 1\) from here on). With
+    \(\Theta = \hat\Sigma^{-1/2} \hat B \hat V_f^{1/2}\) and its singular value decomposition
+    \(U S V'\), let \(U_2\) hold the last \(N - K + 1\) left singular vectors and
     \(v_K\) the last right singular vector. Then
 
     \[ \text{KP} = T\, \lambda' \hat\Omega^{-1} \lambda \sim \chi^2_{N-K+1}, \qquad
@@ -293,7 +294,7 @@ def rank_test(
     where \(\hat\Omega\) is the robust (Newey-West with ``lags``) asymptotic covariance of
     \(\sqrt T \lambda\). Under homoskedastic errors it reduces to the Cragg and Donald (1997)
     statistic \(T s_K^2\), with \(s_K\) the smallest singular value of \(\Theta\). For one factor
-    and ``intercept=False`` it equals the ``beta_test(robust=True)`` statistic.
+    it equals the statistic of ``beta_test(robust=True)``, with ``null="equal"`` if ``intercept=True``.
 
     The robust covariance is what keeps the test valid when the residual variance moves with the
     factors, but with many test assets the \(\chi^2\) p-values over-reject in samples of usual

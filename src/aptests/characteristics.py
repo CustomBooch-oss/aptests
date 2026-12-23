@@ -11,7 +11,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from . import _bootstrap
 from ._base import Array, Lags, check_integer, check_lags, check_lags_below, pandas_module
-from ._dates import parse_dates, polars_values
+from ._dates import day_label, parse_dates, polars_values
 from ._hac import llsw_lags, long_run, nw_bandwidth
 from ._inputs import (
     _floats,
@@ -108,6 +108,11 @@ def _stock_frames(
         raise TypeError(
             f"the {date} columns of returns and {label} are of different types: give dates"
         ) from None
+    if len(dates) > 2 and not len(r.index.intersection(c.index)):
+        raise ValueError(
+            f"returns and {label} share no {date}, such as {day_label(r.index[0])} and "
+            f"{day_label(c.index[0])}: date both alike, for example at the end of the month"
+        )
     # characteristics after the last return, or before the last date ahead of the first, price nothing
     dates = dates[dates <= r.index.max()]
     early = dates[dates < r.index.min()]

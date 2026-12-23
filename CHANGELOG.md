@@ -65,6 +65,7 @@ Fixed (besides every fix of 1.5.1, 1.5.2 and 1.5.3, below):
 - regressions on factors whose level is very large beside their variation (from about a million times) keep their digits, as the factors are centred first; `harvey_liu` and `huberman_kandel(robust=True)` refuse such factors
 - frames in which a date appears more than once are refused: two downloads joined with an overlap counted its periods twice
 - frames whose dates are not in order of time are refused: `out_of_sample` predicted the past from the future on frames with the newest period first, and shuffled rows changed results with lags or a bootstrap (dates as text or as numbers such as 200001 count too); `read_returns` returns the rows in order of time
+- `feng_giglio_xiu` refuses controls that share a name: `selection_frequency` kept one of them
 - the LASSO path of `feng_giglio_xiu` and `kozak_nagel_santosh(n_factors=...)`: a control that had just left the path could come back at once through rounding, with the wrong sign, and every smaller penalty was then wrong. It happened in one of ten paths with correlated controls, mostly at penalties too small to be chosen
 - `feng_giglio_xiu` refuses controls that are exact combinations of others where the LASSO path stops short of a penalty; it used the last selection it had reached
 - `premia_interval` with `"gls_lm"` could leave out the narrow part of the set around the premium that fits worst, when some test assets track the factor closely (index and leveraged funds); the zeros of the statistic are now found exactly

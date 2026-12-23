@@ -16,6 +16,7 @@ from ._hac import long_run
 from ._inputs import (
     check_regressors,
     check_returns,
+    check_unique,
     column_labels,
     column_names,
     paired,
@@ -469,6 +470,7 @@ def feng_giglio_xiu(
     g, h = both[:, :d], both[:, d:]
     names = column_names(factors, d, "factor")
     control_names = column_names(controls, h.shape[1], "control")
+    check_unique(control_names, "controls")
     check_regressors(g, "factors", factors)
     flat = h.std(axis=0) <= 1e-12 * np.abs(h).max(axis=0)
     if flat.any():

@@ -108,7 +108,7 @@ mcs.included  # the models in the 95% set
 
 Kenneth French's 25 size/book-to-market portfolios, 1963-07 to 2023-12, `lags=3`:
 
-- The first three five-factor columns against all five (nested): OLS chi2(2) = 5.96, p = 0.051; GLS 5.74, p = 0.057.
+- The first three five-factor columns against all five (nested): OLS chi2(2) = 3.92, p = 0.14; GLS 2.98, p = 0.23. (The 1.x test, of the premia instead of the prices of covariance risk, gave 5.96 and p = 0.051 with OLS.)
 - FF3 against market plus momentum (non-nested): OLS z = 1.52, p = 0.13; GLS z = 1.46, p = 0.15.
 - Sample OLS R-squared: FF3 0.63, market plus momentum 0.25. A large gap in sample R-squared is not significant with 25 portfolios.
 - Maximum Sharpe ratio, first three five-factor columns against all five (nested): chi2(2) = 31.6, p = 1e-7, so RMW and CMA raise the attainable Sharpe ratio. FF3 against market plus momentum: z = -0.50, p = 0.62.

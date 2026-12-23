@@ -593,3 +593,15 @@ def test_every_knot_of_the_lasso_path_meets_the_optimality_conditions() -> None:
                 gradient = x.T @ (y - x @ b) / n
                 assert np.abs(gradient).max() < alpha * (1 + 1e-5), seed
                 assert np.abs(gradient - alpha * np.sign(b))[b != 0].max(initial=0.0) < 1e-5 * alpha, seed
+
+
+def test_controls_and_strategies_of_the_same_name_are_refused() -> None:
+    """The selection frequencies are looked up by name: of two controls named mkt one was lost."""
+    rng = np.random.default_rng(0)
+    g, h = 0.04 * rng.standard_normal((240, 1)), 0.04 * rng.standard_normal((240, 4))
+    r = h @ rng.uniform(0.5, 1.5, (4, 30)) + 0.02 * rng.standard_normal((240, 30))
+    with pytest.raises(ValueError, match="controls has more than one 'mkt'"):
+        apt.feng_giglio_xiu(r, g, pd.DataFrame(h, columns=["mkt", "smb", "hml", "mkt"]), rng=0)
+    twice = pd.DataFrame(r[:, :3], columns=["s1", "s2", "s1"])
+    with pytest.raises(ValueError, match="test_assets has more than one 's1'"):
+        apt.romano_wolf(twice, h, rng=0)

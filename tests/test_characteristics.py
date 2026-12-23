@@ -419,3 +419,12 @@ def test_dates_and_stocks_can_be_index_levels() -> None:
         pd.testing.assert_frame_equal(
             apt.sort_portfolios(ret.set_index(keys), size.set_index(keys), n_portfolios=5), expected
         )
+
+
+def test_returns_and_characteristics_dated_at_other_days_of_the_month_are_refused() -> None:
+    r, c, _ = _stocks()
+    end = pd.date_range("2001-01-31", periods=len(r), freq=pd.offsets.MonthEnd())
+    start = end - pd.offsets.MonthBegin()
+    for call in (apt.sort_portfolios, apt.characteristic_portfolios, apt.characteristic_premia):
+        with pytest.raises(ValueError, match="share no date, such as 2001-01-31"):
+            call(_long(r, "ret", end), _long(c[:, :, 0], "size", start))

@@ -13,7 +13,7 @@ aptests report portfolios.csv factors.csv --percent --risk-free RF --total-retur
 
 ## What it accepts, and what it refuses
 
-`read_returns` reads files by the same rules.
+`read_returns` reads files by the same rules, but leaves a date that appears twice to `align` and `check_data`.
 
 - **The first table in the file.** Notes above it and further tables below it are skipped, so for French's files the command reads the first table: monthly, value-weighted returns. Blank lines are ignored.
 - **Nothing in between.** A comment inside the table, or a dated row with too few or too many fields, is refused.

@@ -97,7 +97,7 @@ Every test returns a `TestResult` with the same fields:
 | `nobs`, `n_dropped` | the periods used, and those that `dropna=True` left out |
 | `lags` | the Newey-West lags used (the number chosen with `lags="auto"`, or `"andrews"`; `None` for a test without lags) |
 
-`fama_macbeth`, `hj_distance` and `bayes_alpha_test` return richer result objects, described in their guides. Each prints a readable report (`print(result)`, or `result.summary()` for the text). They also record `nobs`, `n_dropped` and `lags`.
+`fama_macbeth`, `hj_distance` and `bayes_alpha_test` return richer result objects, described in their guides. Each prints a readable report (`print(result)`, or `result.summary()` for the text). They also record `nobs`, `n_dropped` and, where the function takes them, `lags`.
 
 **Results as tables.** These return pandas DataFrames with labelled rows:
 

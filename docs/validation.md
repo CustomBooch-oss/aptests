@@ -59,7 +59,7 @@ A grade describes the evidence, not the method: a C function is not known to be 
 | `monotonicity_test` | B | the published p-values for size and book-to-market portfolios, from an independent version it equals; size; new in 2.0 |
 | `grs_power` | C | rejection rates in samples with the same noncentrality; new in 2.0 |
 | `sharpe_ratio` | C | closed form; coverage |
-| `rank_test` | C | equals the robust `beta_test` with one factor; invariances; bootstrap size |
+| `rank_test` | C | equals the robust `beta_test` with one factor (`null="equal"` with an intercept); invariances; bootstrap size |
 | `premia_interval`, `premia_confidence_set` | C | exact ends of the GRS-FAR set; every point checked against `premia_test` |
 | `traded_premia_test` | C | numerical influence functions |
 | `rsquared_test` | C | independent delta-method calculation; jackknife |
