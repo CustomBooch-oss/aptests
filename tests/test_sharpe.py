@@ -157,6 +157,19 @@ def test_with_the_minimum_periods_the_probability_is_95_percent() -> None:
     assert np.isinf(apt.deflated_sharpe(-x, 10).minimum_periods).all()
 
 
+@pytest.mark.parametrize("trials", [1, 100])
+def test_the_minimum_periods_allow_for_less_luck_in_a_longer_sample(trials: int) -> None:
+    """Without the trials' variance the best by luck falls with T: a ratio below it can still be enough."""
+    z = np.random.default_rng(0).standard_normal(100)
+    x = 0.2 + (z - z.mean()) / z.std()
+    got = apt.deflated_sharpe(x, trials)
+    assert trials == 1 or got.expected_maximum[0] > got.sharpe_ratios[0]
+    need = got.minimum_periods[0]
+    spread = 1 - stats.skew(x) * 0.2 + (stats.kurtosis(x) + 2) / 4 * 0.2**2
+    best = 0.0 if trials == 1 else independent.deflated_sharpe(x, trials, 1 / need)[0]
+    assert stats.norm.cdf((0.2 - best) * np.sqrt((need - 1) / spread)) == pytest.approx(0.95, abs=1e-9)
+
+
 def test_deflated_sharpe_takes_missing_values_and_refuses_bad_options() -> None:
     x = 0.03 * np.random.default_rng(0).standard_normal((100, 2))
     x[:10, 1] = np.nan

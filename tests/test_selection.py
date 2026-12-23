@@ -576,3 +576,20 @@ def test_a_baseline_number_is_a_name_when_the_factors_are_named_by_numbers() -> 
     with pytest.raises(ValueError, match="baseline factor 0 is not a column"):
         apt.harvey_liu(r, f, baseline=[0], bootstrap=99, rng=0)
     assert apt.harvey_liu(r, f.to_numpy(), baseline=[0], bootstrap=99, rng=0).baseline == ["factor_0"]
+
+
+def test_every_knot_of_the_lasso_path_meets_the_optimality_conditions() -> None:
+    """A column that had just left came back at once through rounding, with the wrong sign."""
+    from aptests._lasso import lars_path
+
+    for seed in range(150):
+        rng = np.random.default_rng(seed)
+        n, p, k = int(rng.choice([30, 120])), int(rng.choice([20, 50, 100])), int(rng.choice([2, 4, 10]))
+        x = rng.standard_normal((n, k)) @ rng.standard_normal((k, p)) + 0.5 * rng.standard_normal((n, p))
+        y = x[:, :3] @ rng.standard_normal(3) + rng.standard_normal(n)
+        x, y = (x - x.mean(axis=0)) / x.std(axis=0), y - y.mean()
+        for alpha, b in zip(*lars_path(x, y), strict=True):
+            if alpha > 1e-6 * np.abs(x.T @ y).max() / n:
+                gradient = x.T @ (y - x @ b) / n
+                assert np.abs(gradient).max() < alpha * (1 + 1e-5), seed
+                assert np.abs(gradient - alpha * np.sign(b))[b != 0].max(initial=0.0) < 1e-5 * alpha, seed

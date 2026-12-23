@@ -408,3 +408,14 @@ def test_stock_panels_of_other_shapes_are_refused() -> None:
     dates = pd.date_range("2001-01-31", periods=len(r), freq=pd.offsets.MonthEnd())
     with pytest.raises(TypeError, match="both as long frames"):
         apt.characteristic_premia(r, _long(c[:, :, 0], "size", dates))
+
+
+def test_dates_and_stocks_can_be_index_levels() -> None:
+    r, c, _ = _stocks()
+    dates = pd.date_range("2001-01-31", periods=len(r), freq=pd.offsets.MonthEnd())
+    ret, size = _long(r, "ret", dates), _long(c[:, :, 0], "size", dates)
+    expected = apt.sort_portfolios(ret, size, n_portfolios=5)
+    for keys in (["date", "asset"], ["asset", "date"], ["date"], ["asset"]):
+        pd.testing.assert_frame_equal(
+            apt.sort_portfolios(ret.set_index(keys), size.set_index(keys), n_portfolios=5), expected
+        )

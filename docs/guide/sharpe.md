@@ -38,7 +38,7 @@ print(apt.deflated_sharpe(strategy, 100))
 
 - `n_trials` counts every variant tried, not only those reported. The formula takes the trials as independent, so many variants of one idea count as fewer.
 - `sharpe_variance` is the variance of the Sharpe ratios (per period) across the trials. Give it if you have them. The default 1/T is the variance when none has any skill, and is too small when the trials differ in their true ratios.
-- `minimum_periods` says how long a sample would have to be for 95% at the same ratio.
+- `minimum_periods` says how long a sample would have to be for 95% at the same ratio. Without `sharpe_variance` it allows for the luck that shrinks as the sample grows.
 
 The returns are taken as independent over time. With the return series of all the trials, prefer [`romano_wolf`](multiple-testing.md#many-signals-against-a-benchmark-romano_wolf), which needs neither the count nor these approximations.
 

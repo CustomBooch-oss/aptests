@@ -68,10 +68,12 @@ def lars_path(x: Array, y: Array) -> tuple[Array, Array]:
         gamma, enter, drop = c / aa, -1, -1
         inactive = np.setdiff1d(np.arange(p), active + sorted(excluded))
         if inactive.size and len(active) < min(n - 1, p):
+            # The column that just left is still tied, up to rounding: that is no reason to enter again.
+            left = np.array([j == dropped or copy_of_dropped(int(j)) for j in inactive])
             for num, den in ((c - corr[inactive], aa - a[inactive]), (c + corr[inactive], aa + a[inactive])):
                 with np.errstate(divide="ignore", invalid="ignore"):
                     g = np.where(np.abs(den) > 1e-15, num / den, np.inf)
-                g[g <= tiny / top] = np.inf
+                g[(g <= tiny / top) | (left & (num <= 1e-6 * c))] = np.inf
                 k = int(np.argmin(g))
                 if g[k] < gamma:
                     gamma, enter = float(g[k]), int(inactive[k])

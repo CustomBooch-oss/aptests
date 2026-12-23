@@ -53,9 +53,14 @@ def _wide(pd: Any, x: Any, name: str, date: str, asset: str) -> Any:
     """A long pandas or Polars frame as a pandas frame with columns (value column, asset) by date."""
     refuse_lazy(x, name)
     frame = x if hasattr(x, "iloc") else pd.DataFrame({c: polars_values(x[c]) for c in x.columns})
+    named = [c for c in (date, asset) if c in getattr(frame.index, "names", ()) and c not in frame.columns]
+    if named:  # as after set_index or groupby
+        frame = frame.reset_index(level=named)
     missing = [c for c in (date, asset) if c not in frame.columns]
     if missing:
-        raise ValueError(f"{name} has no column {listed(missing)}; name the columns with date and asset")
+        raise ValueError(
+            f"{name} has no column {listed(missing)}; name the columns (or index levels) with date and asset"
+        )
     for column in (date, asset):
         if frame[column].isna().any():
             row = int(frame[column].isna().argmax())

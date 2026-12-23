@@ -7,7 +7,7 @@ from typing import Any, ClassVar
 
 import numpy as np
 from numpy.typing import ArrayLike
-from scipy import stats
+from scipy import optimize, stats
 
 from ._base import Array, Lags, check_flag, check_integer, check_lags, check_level, pandas_module
 from ._hac import llsw_lags, long_run, nw_bandwidth
@@ -178,8 +178,8 @@ class DeflatedSharpeResult(Result):
     One entry per series: ``sharpe_ratios`` (per period), ``expected_maximum``, the Sharpe ratio expected of
     the best of ``n_trials`` strategies without any skill, ``probabilities``, the deflated Sharpe ratio of
     Bailey and López de Prado (2014), that is, the probability that the true ratio exceeds that maximum,
-    and ``minimum_periods``, how many periods it would take to be 95% sure of that at the estimated ratio
-    (infinite when the ratio does not exceed the maximum).
+    and ``minimum_periods``, the length of sample for which that probability would be 0.95 at the estimated
+    ratio (infinite when no length would do).
     """
 
     names: list[str]
@@ -276,9 +276,22 @@ def deflated_sharpe(
             raise ValueError(f"returns column {names[i]} takes only two values; no spread to judge it by")
         best = _expected_maximum(n_trials) * np.sqrt(1 / t if sharpe_variance is None else sharpe_variance)
         ahead = sr - best
-        need = 1.0 + spread * (stats.norm.ppf(0.95) / ahead) ** 2 if ahead > 0 else np.inf
+        need = _periods_needed(sr, spread, n_trials, sharpe_variance)
         out[:, i] = sr, best, stats.norm.cdf(ahead * np.sqrt((t - 1) / spread)), need
     return DeflatedSharpeResult(names, out[0], out[1], out[2], out[3], n_trials, nobs, len(x) - nobs)
+
+
+def _periods_needed(sr: float, spread: float, trials: int, variance: float | None) -> float:
+    """The length of sample at which the probability of ``deflated_sharpe`` is 0.95. The expected maximum
+    falls with it when it rests on the variance 1/T of trials without skill."""
+    best, z = _expected_maximum(trials), float(stats.norm.ppf(0.95)) * np.sqrt(spread)
+    if variance is not None:
+        ahead = sr - best * np.sqrt(variance)
+        return float(1.0 + (z / ahead) ** 2) if ahead > 0 else np.inf
+    if sr <= 0:
+        return np.inf
+    most = 2.0 + 1.001 * ((best + z) / sr) ** 2
+    return float(optimize.brentq(lambda t: (sr - best / np.sqrt(t)) * np.sqrt(t - 1.0) - z, 1.0, most))
 
 
 def _expected_maximum(m: int) -> float:
