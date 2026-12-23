@@ -605,3 +605,16 @@ def test_controls_and_strategies_of_the_same_name_are_refused() -> None:
     twice = pd.DataFrame(r[:, :3], columns=["s1", "s2", "s1"])
     with pytest.raises(ValueError, match="test_assets has more than one 's1'"):
         apt.romano_wolf(twice, h, rng=0)
+
+
+def test_a_set_of_dummies_among_the_controls_changes_nothing_that_is_chosen() -> None:
+    """Month dummies add up to a constant: the LASSO is not unique at small penalties, which are left out."""
+    rng = np.random.default_rng(8)
+    h, g = 0.03 * rng.standard_normal((240, 12)), 0.04 * rng.standard_normal((240, 1))
+    r = 0.002 + h[:, :3] @ rng.normal(0.8, 0.4, (3, 60)) + 0.03 * rng.standard_normal((240, 60))
+    options = {"folds": 5, "repeats": 2, "rng": 2}
+    alone = apt.feng_giglio_xiu(r, g, h, **options)
+    months = np.column_stack([h, np.eye(12)[np.arange(240) % 12]])
+    with_months = apt.feng_giglio_xiu(r, g, months, **options)
+    assert with_months.selected == alone.selected
+    np.testing.assert_allclose(with_months.params, alone.params, rtol=1e-10)

@@ -19,6 +19,7 @@ from ._inputs import (
     check_unique,
     column_labels,
     column_names,
+    numbered,
     paired,
     refuse_level,
     same_periods,
@@ -289,7 +290,7 @@ def harvey_liu(
 
 
 def _position(b: str | int, names: list[str]) -> int:
-    if isinstance(b, str) or all(n.isdigit() for n in names):  # a number is then a name, not a position
+    if isinstance(b, str) or numbered(names):
         if str(b) not in names:
             raise ValueError(f"baseline factor {b!r} is not a column of factors ({', '.join(names)})")
         return names.index(str(b))

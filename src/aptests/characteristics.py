@@ -88,6 +88,31 @@ def _long_values(x: Any, name: str) -> Array:
         return _floats(x)
 
 
+def _refuse_odd_dates(counts: NDArray[np.int_], dates: Any, date: str) -> None:
+    """Refuse a date with the returns of a few stocks only, or none, between dates with many: a delisting in
+    the middle of the month, say. It would count as a period of its own, and the periods around it would
+    pair returns with the wrong characteristics."""
+    near = np.pad(counts, 30)  # the most stocks on the 30 dates before and after each
+    before = np.array([near[i : i + 30].max() for i in range(len(counts))])
+    after = np.array([near[i + 31 : i + 61].max() for i in range(len(counts))])
+    after[-1] = counts[-2] if len(counts) > 1 else 0  # nothing follows the last
+    odd = 4 * counts < np.minimum(before, after)
+    if hasattr(dates, "to_period") and len(dates) > 2:  # a DatetimeIndex
+        gaps = np.diff(dates.to_numpy()) / np.timedelta64(1, "D")
+        if np.median(gaps) >= 20:  # monthly data or longer: one date a month
+            same = np.diff(12 * np.asarray(dates.year) + np.asarray(dates.month)) == 0
+            pairs = np.flatnonzero(same & (counts[1:] + counts[:-1] > 0))
+            odd[[i if counts[i] <= counts[i + 1] else i + 1 for i in pairs]] = True
+    odd[0] = odd[0] and counts[0] > 0  # characteristics can start before the returns
+    if odd.any():
+        i = int(np.argmax(odd))
+        raise ValueError(
+            f"returns has {counts[i]} stock{'s' * int(counts[i] != 1)} on {day_label(dates[i])}, against "
+            f"{max(before[i], after[i])} on a {date} near it: a {date} of a few stocks counts as a period of "
+            "its own. Give every stock of a period the same date, a delisting return that of its month"
+        )
+
+
 def _stock_frames(
     pd: Any, returns: Any, characteristics: Any, date: str, asset: str, label: str
 ) -> tuple[Array, Array, Any, Any, list[str]]:
@@ -123,6 +148,7 @@ def _stock_frames(
         raise ValueError(f"returns and {label} share no {asset}, such as {given[0]!r} and {known[0]!r}")
     stocks = given.union(known)
     r = r[values[0]].reindex(index=dates, columns=stocks)
+    _refuse_odd_dates(r.notna().to_numpy().sum(axis=1), dates, date)
     cube = np.stack([_long_values(c[n].reindex(index=dates, columns=stocks), n) for n in names], axis=-1)
     return _long_values(r, "returns"), cube, dates, stocks, names
 

@@ -127,6 +127,11 @@ class Lasso(NamedTuple):
     x_mean: Array
     y_mean: float
 
+    def lowest(self) -> float:
+        """The smallest penalty the path reaches, 0 when it ends at least squares."""
+        least = float(self.alphas.min())
+        return least * (1 - 1e-9) if least > 1e-9 * self.alphas.max() else 0.0
+
     @classmethod
     def fit(cls, x: Array, y: Array, weights: Array) -> Lasso:
         sd = x.std(axis=0)
@@ -168,7 +173,10 @@ def cross_validated_lasso(
             train = np.setdiff1d(np.arange(t), test)
             xa, ya = design(train)
             xb, yb = design(test)
-            err += ((Lasso.fit(xa, ya, weights).predict(xb, grid) - yb) ** 2).mean(axis=1)
+            fold = Lasso.fit(xa, ya, weights)
+            on = grid >= fold.lowest()  # with collinear controls the path stops short of small penalties
+            err[on] += ((fold.predict(xb, grid[on]) - yb) ** 2).mean(axis=1)
+            err[~on] = np.inf
         # the largest of equally good penalties, such as those that keep no control, equal up to rounding
         best[i] = grid[int(np.argmax(err <= err.min() * (1 + 1e-10)))]
     return float(np.exp(np.log(best).mean())), best

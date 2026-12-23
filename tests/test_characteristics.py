@@ -428,3 +428,32 @@ def test_returns_and_characteristics_dated_at_other_days_of_the_month_are_refuse
     for call in (apt.sort_portfolios, apt.characteristic_portfolios, apt.characteristic_premia):
         with pytest.raises(ValueError, match="share no date, such as 2001-01-31"):
             call(_long(r, "ret", end), _long(c[:, :, 0], "size", start))
+
+
+@pytest.mark.parametrize("stocks", [3, 80])
+@pytest.mark.parametrize("day", ["2002-03-15", "2002-04-02"])
+def test_a_delisting_dated_within_the_month_is_refused_not_taken_for_a_period(stocks: int, day: str) -> None:
+    """It gave a period of its own, and the return of the month became zero."""
+    r, c, _ = _stocks(n=stocks)
+    dates = pd.date_range("2001-01-31", periods=len(r), freq=pd.offsets.MonthEnd())
+    ret, size = _long(r, "ret", dates), _long(c[:, :, 0], "size", dates)
+    late = ret[ret["date"] == "2002-03-31"].index[0]
+    assert len(apt.characteristic_portfolios(ret, size)) == len(r) - 1
+    ret.loc[late, "date"] = pd.Timestamp(day)
+    for call in (apt.characteristic_portfolios, apt.sort_portfolios, apt.characteristic_premia):
+        with pytest.raises(ValueError, match=rf"returns has 1 stock on {day}, against \d+ on a date near it"):
+            call(ret, size)
+
+
+def test_stocks_can_enter_and_leave_quickly_and_periods_can_be_days_or_years() -> None:
+    rng = np.random.default_rng(3)
+    r, c = 0.1 * rng.standard_normal((40, 200)), rng.standard_normal((40, 200))
+    for t in range(40):
+        r[t, 5 * (t + 1) :] = np.nan  # from 5 stocks to 200
+    for freq in (pd.offsets.MonthEnd(), pd.offsets.BDay(), pd.offsets.YearEnd(), pd.offsets.Week()):
+        dates = pd.date_range("1960-01-29", periods=40, freq=freq)
+        for step in (1, -1):  # and back
+            got = apt.characteristic_portfolios(_long(r[::step], "ret", dates), _long(c, "size", dates))
+            np.testing.assert_allclose(
+                got.to_numpy(), apt.characteristic_portfolios(r[::step], c[:, :, None]), atol=1e-12
+            )

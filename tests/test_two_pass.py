@@ -866,3 +866,13 @@ def test_the_premia_of_a_resample_are_those_of_its_rows(intercept: bool) -> None
     for ix in rng.integers(0, 120, (20, 120)):
         fast = _ols_premia(f, r, np.bincount(ix, minlength=120) / 120, intercept)
         np.testing.assert_allclose(fast, _estimates(f[ix], r[ix], "ols", intercept)[-1], rtol=1e-9)
+
+
+def test_tickers_that_are_numbers_leave_numbers_to_mean_positions() -> None:
+    rng = np.random.default_rng(1)
+    f = 0.04 * rng.standard_normal((120, 1))
+    r = f + 0.02 * rng.standard_normal((120, 6))
+    frame = pd.DataFrame(r, columns=["1101", "2330", "2412", "2317", "1301", "2881"])
+    by_position = apt.leave_out(frame, f, groups={"first two": [0, 1]})
+    by_name = apt.leave_out(frame, f, groups={"first two": ["1101", "2330"]})
+    pd.testing.assert_frame_equal(by_position.to_frame(), by_name.to_frame())

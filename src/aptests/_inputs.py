@@ -518,6 +518,12 @@ def column_names(x: object, n: int, prefix: str) -> list[str]:
     return [f"{prefix}_{i}" for i in range(n)]
 
 
+def numbered(names: list[str]) -> bool:
+    """Whether the columns are named by numbers such as 1 to 25, which could be positions as well: a number
+    then means the name. With tickers such as 2330 a small number can only be a position."""
+    return all(n.isdigit() for n in names) and min(map(int, names)) <= len(names)
+
+
 def check_unique(labels: list[str], what: str) -> None:
     """Raise if a label repeats, where results are looked up by it."""
     for label in labels:
@@ -542,10 +548,10 @@ def risk_free_column(risk_free: ArrayLike, test_assets: ArrayLike, factors: Arra
         raise ValueError(f"risk_free must be one rate per period ({t}); got shape {rf.shape}")
     check_values(rf.reshape(-1, 1), "risk_free", None)
     known, returns = rf[np.isfinite(rf)], assets[np.isfinite(assets)]
-    # No rate in decimals reaches 0.3 a period (in percent a month it did in most decades). With every
-    # panel in percent the caller says what cannot be computed.
+    # A monthly rate in percent reached 0.3 in most decades, far above typical returns in decimals. A yearly
+    # rate in decimals can too with high inflation, but then returns are as large.
     high = known.size > 0 and (np.median(np.abs(known)) > 0.2 or known.max() > 0.3)
-    if high and not (returns.size and in_percent(returns)):
+    if high and returns.size and known.max() > 3 * np.median(np.abs(returns)):
         raise ValueError(
             f"risk_free looks like a rate in percent (up to {known.max():.2g}), and it is added to 1 plus "
             "returns in decimals: divide by 100"
