@@ -106,7 +106,7 @@ def lasso_at(alphas: Array, coefs: Array, grid: Array) -> Array:
     between the knots of the path."""
     if alphas.min() > 1e-9 * alphas.max() and grid.min() < alphas.min() * (1 - 1e-9):  # it ends at zero
         raise ValueError(
-            "the LASSO is not defined at a penalty this small: some controls are exact combinations of others, "
+            "the LASSO is not defined at a penalty this small: some controls are combinations of others, "
             "or as many are selected as there are test assets; use a larger penalty or fewer controls"
         )
     order = np.argsort(alphas, kind="stable")

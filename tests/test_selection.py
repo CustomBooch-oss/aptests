@@ -496,7 +496,7 @@ def test_controls_that_are_combinations_of_others_are_refused_where_the_path_sto
     h[:, 11] = h[:, 0] + h[:, 1]
     g = 0.005 + 0.04 * rng.standard_normal((300, 1))
     r = 0.005 + np.hstack([g, h]) @ rng.uniform(-1, 1, (13, 60)) + 0.02 * rng.standard_normal((300, 60))
-    with pytest.raises(ValueError, match="controls are exact combinations of others"):
+    with pytest.raises(ValueError, match="controls are combinations of others"):
         apt.feng_giglio_xiu(r, g, h, penalty=(1e-9, 1e-9, 1e-9))
     apt.feng_giglio_xiu(r, g, h[:, :11], penalty=(1e-9, 1e-9, 1e-9))
     assert apt.feng_giglio_xiu(r, g, h, penalty=(1.0, 1.0, 1.0)).selected == []  # above where it stops
