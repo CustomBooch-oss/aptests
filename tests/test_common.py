@@ -450,3 +450,40 @@ def test_repeated_dates_are_refused_but_rows_in_another_order_are_not() -> None:
     assert back.statistic == pytest.approx(apt.grs(r, f).statistic)
     with pytest.raises(ValueError, match="the date 2000-01-31 appears more than once"):
         apt.grs(pd.concat([r, r.iloc[:12]]), pd.concat([f, f.iloc[:12]]))
+
+
+def _bill(t: int, seed: int = 0) -> np.ndarray:
+    """A monthly Treasury bill return: positive, small and as persistent as a price."""
+    rng = np.random.default_rng(seed)
+    x = np.empty(t)
+    x[0] = 0.004
+    for i in range(1, t):
+        x[i] = 0.004 + 0.98 * (x[i - 1] - 0.004) + 0.0004 * rng.standard_normal()
+    return np.abs(x)
+
+
+@pytest.mark.parametrize("unit", [1, 100])
+def test_a_treasury_bill_is_a_return_and_a_cumulative_return_is_not(unit: int) -> None:
+    rng = np.random.default_rng(2)
+    f = unit * 0.04 * rng.standard_normal((360, 2))
+    r = f @ rng.uniform(0.3, 1.2, (2, 4)) + unit * 0.02 * rng.standard_normal((360, 4))
+    bill = unit * _bill(360)
+    assert np.corrcoef(bill[1:], bill[:-1])[0, 1] > 0.95
+    assert np.isfinite(apt.grs(np.column_stack([r, bill]), f).statistic)
+    assert np.isfinite(apt.huberman_kandel(r, np.column_stack([f, bill])).statistic)
+    level = np.cumsum(r[:, 0])
+    with pytest.raises(ValueError, match=r"column 4 (moves like a level|looks like prices)"):
+        apt.grs(np.column_stack([r, level]), f)
+
+
+def test_a_thinly_traded_stock_in_percent_can_lose_9_99_or_44_percent() -> None:
+    rng = np.random.default_rng(3)
+    f = rng.normal(0.0, 1.0, (500, 1))
+    r = f + 2 * rng.standard_normal((500, 3))
+    r[rng.random(500) < 0.7, 0] = 0.0  # seven days in ten without a trade
+    r[7, 0], r[9, 0] = -9.99, -44.0
+    assert np.isfinite(apt.alphas(r, f).alphas).all()
+    in_decimals = r / 100
+    in_decimals[7, 0] = -99.0
+    with pytest.raises(ValueError, match="column 0 has a value such as"):
+        apt.alphas(in_decimals, f / 100)

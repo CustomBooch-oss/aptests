@@ -279,13 +279,12 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
     if len(low):
         part = v[:, low]
         hit = np.zeros(part.shape, dtype=bool)
+        moved = np.sort(np.where(np.isfinite(part) & (part != 0), np.abs(part), np.inf), axis=0)
+        count = np.isfinite(moved).sum(axis=0)  # a thinly traded stock in percent is mostly zero
+        small = decimals[low] & (moved[np.maximum(count - 1, 0) // 2, np.arange(len(low))] <= 0.2)
         for c in _DECIMAL_CODES:
             # a count that is mostly zero can reach 99
-            can = (
-                np.ones(len(low), dtype=bool)
-                if c in _LOW_CODES
-                else decimals[low] & ((c < 0) | (med_abs[low] > 0))
-            )
+            can = np.ones(len(low), dtype=bool) if c in _LOW_CODES else small & ((c < 0) | (med_abs[low] > 0))
             hit |= (np.abs(part - c) <= 1e-9 * abs(c)) & can
         kinds["coded"] = [int(cols[j]) for j in low[hit.any(axis=0)]]
     rest = np.flatnonzero((lo < hi) & (~decimals | (rho > 0.95)))  # decimal returns need no more checks
@@ -297,6 +296,10 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
         sd[rest] = part.std(axis=0) if full else np.nanstd(part, axis=0)
         med[rest] = np.median(part, axis=0) if full else np.nanmedian(part, axis=0)
         whole[rest] = ((part == np.round(part)) | ~np.isfinite(part)).all(axis=0)
+    # A Treasury bill is as persistent as a level, but small: below 5%, or beside the other columns.
+    others = med_abs[rho <= 0.95]
+    most = max(0.05, 2 * float(np.median(others))) if len(others) else 0.05
+    rate = np.maximum(np.abs(lo), np.abs(hi)) <= most
     for j in rest:
         col = int(cols[j])
         if not decimals[j] and whole[j] and any(a0 <= lo[j] and hi[j] <= b0 for a0, b0 in DATE_RANGES):
@@ -307,7 +310,7 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
             kinds["gross"].append(col)
         elif not decimals[j] and lo[j] > 0 and med[j] > 2 and rho[j] > 0.9:
             kinds["prices"].append(col)
-        elif rho[j] > 0.95:
+        elif rho[j] > 0.95 and not rate[j]:
             kinds["levels"].append(col)
         elif not decimals[j]:
             kinds["percent"].append(col)

@@ -533,7 +533,6 @@ def sdf_gmm(
     if weighting == "gls":
         if t <= n:
             raise ValueError(f"GLS weights need T > N to invert the return covariance; got T={t}, N={n}")
-        check_returns(r, "test_assets", test_assets)
     d = rc.T @ fc / t
     x = np.hstack([np.ones((n, 1)), d]) if intercept else d
     size = np.abs(x).max(axis=0)
@@ -543,6 +542,8 @@ def sdf_gmm(
             + (" with the intercept" if intercept else "")
             + ", so b is not identified (see rank_test)"
         )
+    if t > n:  # a copy of an asset would count in the degrees of freedom of the J test
+        check_returns(r, "test_assets", test_assets)
     w = np.linalg.inv(rc.T @ rc / t) if weighting == "gls" else np.eye(n)
     h_inv = np.linalg.inv(x.T @ w @ x)
     params = h_inv @ x.T @ w @ r.mean(axis=0)

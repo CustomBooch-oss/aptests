@@ -19,11 +19,12 @@ Fixed. These gave wrong results without a word, and are in earlier releases too:
 - `traded_premia_test` gives a statistic of 0 (p = 1) where a factor's premium equals its mean by construction; the p-value was made of rounding error
 - `four_split` and `fama_macbeth(unbalanced=True)` refuse a factor that is constant over a block or an asset's own periods; at most levels other than 0 rounding error passed for variation and gave betas such as -4e14
 - `harvey_liu` refuses a constant test asset, whose rounding error took over the statistic, factors constant or collinear over an asset's own periods, and `market_values` with the columns in another order; `hj_factor_selection` refuses `prices` in another order than the test assets, which it paired by position
+- `sdf_gmm` refuses a copy of a test asset, which counted in the degrees of freedom of its J test
 - `giglio_xiu` never uses more components than the test assets allow, not counting copies and portfolios of others
 - regressions on factors whose level is very large beside their variation (from about a million times) keep their digits
 - `alphas().to_frame()`, `asset_frame()` and `leave_out().to_frame()` refuse repeated names, of which they kept one column
 
-Also: `residual_factor_check` refuses factors that fit the test assets exactly, and `harvey_liu` and `huberman_kandel(robust=True)` factors that vary by less than a hundred thousandth of their size; `weighted_chi2_sf` keeps about ten digits however small the p-value is; long samples of rounded returns are no longer refused as repeated data because two periods agree by chance; `harvey_liu` takes one name as `baseline`.
+Also: Treasury bill returns among test assets or benchmarks are no longer refused as a price level; `residual_factor_check` refuses factors that fit the test assets exactly, and `harvey_liu` and `huberman_kandel(robust=True)` factors that vary by less than a hundred thousandth of their size; `weighted_chi2_sf` keeps about ten digits however small the p-value is; long samples of rounded returns are no longer refused as repeated data because two periods agree by chance; `harvey_liu` takes one name as `baseline`.
 
 ## 1.5.3 (2026-12-22)
 
