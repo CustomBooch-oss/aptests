@@ -14,7 +14,15 @@ from numpy.typing import ArrayLike
 
 from . import _bootstrap, report
 from ._base import Array, Lags, check_lags, check_lags_below
-from ._inputs import as_panel, check_regressors, column_labels, paired, risk_free_column, select_rows
+from ._inputs import (
+    as_panel,
+    check_regressors,
+    column_labels,
+    in_percent,
+    paired,
+    risk_free_column,
+    select_rows,
+)
 from ._results import Result, TestResult, value_or_reason
 from ._sample import with_sample
 from .advise import AdviceResult, advise
@@ -375,15 +383,11 @@ class Evaluation(Result):
 def _refuse_percent(x: Array, name: str, source: object = None) -> None:
     for c, label in zip(x.T, column_labels(source, x.shape[1], range(x.shape[1])), strict=True):
         c = c[np.isfinite(c)]
-        size = float(np.median(np.abs(c))) if c.size else 0.0
-        # annual returns of stocks in decimals can be as large, but no return in decimals is below -1 or
-        # typically above 1, and no risk-free rate reaches 0.3 (in percent a month it did in most decades)
-        rate = name == "risk_free"
-        if (size > 0.2 and (rate or c.min() < -1.5 or size > 1.0)) or (rate and c.max() > 0.3):
+        if c.size and in_percent(c):
             raise ValueError(
-                f"{name} column {label} looks like returns in percent (a typical value of {size:.2g}); "
-                "evaluate needs decimals, as it reports alphas in percent and adds 1 for gross returns: "
-                "divide by 100"
+                f"{name} column {label} looks like returns in percent (a typical value of "
+                f"{np.median(np.abs(c)):.2g}); evaluate needs decimals, as it reports alphas in percent and "
+                "adds 1 for gross returns: divide by 100"
             )
 
 
@@ -468,8 +472,6 @@ def evaluate(
     check_regressors(f, "factors", factors)
     check_lags_below(lags, f.shape[0])
     _refuse_percent(r, "test_assets", test_assets)
-    if rf is not None:
-        _refuse_percent(rf, "risk_free")
     if rf is None:
         hj: HJResult | str = "pass risk_free, as it needs gross returns"
     else:

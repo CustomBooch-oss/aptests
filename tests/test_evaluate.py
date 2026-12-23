@@ -181,7 +181,7 @@ def test_returns_in_percent_are_refused_as_the_report_assumes_decimals() -> None
     r = f @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((180, 8))
     with pytest.raises(ValueError, match=r"test_assets column .* looks like returns in percent"):
         apt.evaluate(100 * r, 100 * f)
-    with pytest.raises(ValueError, match="risk_free column 0 looks like returns in percent"):
+    with pytest.raises(ValueError, match="risk_free looks like a rate in percent"):
         apt.evaluate(r, f, risk_free=np.full(180, 0.3))
 
 

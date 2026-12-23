@@ -43,7 +43,7 @@ Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). [RELEASI
   | `lags` | Newey-West lags (an integer, 0 = none, `"auto"` or `"llsw"`), or `"andrews"` | `0` (`"auto"` in `model_confidence_set`, a block bootstrap) |
   | `fixed_b` | p-values from the fixed-b distribution for the lags used (Kiefer and Vogelsang 2005) | `False` |
   | `dropna` | drop periods with missing values instead of raising | `False` |
-  | `bootstrap` | number of bootstrap draws (integer, 0 = no bootstrap) | `0` (`999` in `harvey_liu` and `model_confidence_set`, bootstrap tests) |
+  | `bootstrap` | number of bootstrap draws (integer, 0 = no bootstrap) | `0` (`999` in `harvey_liu`, `romano_wolf`, `monotonicity_test` and `model_confidence_set`, bootstrap tests) |
   | `draws` | length of a Markov chain (Gibbs sampler) | function-specific (`10_000` in `bryzgalova_huang_julliard`) |
   | `date`, `asset` | the columns of a long frame (one row per stock and date) that hold the date and the stock | `"date"`, `"asset"` |
   | `rng` | an integer seed or a NumPy `Generator` for the bootstrap (SPEC 7, as in scipy) | `None` |

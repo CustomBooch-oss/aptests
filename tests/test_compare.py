@@ -380,3 +380,14 @@ def test_influence_functions_are_the_derivatives_in_the_weight_of_each_period(wh
     step = 1e-5 * np.eye(60)
     slope = np.array([(value(1 + s) - value(1 - s)) / 2e-5 for s in step])
     np.testing.assert_allclose(h / 60, slope, rtol=1e-5, atol=1e-7 * np.abs(slope).max())
+
+
+def test_compare_models_refuses_a_risk_free_rate_in_percent() -> None:
+    """With returns in decimals it changed the HJ distance without a word."""
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((240, 6))
+    rate = np.linspace(0.0, 0.0045, 240)
+    assert apt.compare_models(r, {"both": f}, risk_free=rate).hj_distance
+    with pytest.raises(ValueError, match="risk_free looks like a rate in percent"):
+        apt.compare_models(r, {"both": f}, risk_free=100 * rate)
