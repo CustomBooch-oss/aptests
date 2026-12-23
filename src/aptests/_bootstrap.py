@@ -30,7 +30,7 @@ def block_lags(x: Array) -> int:
     r"""Lags (block length less one) for a circular block bootstrap of the columns of ``x``, by Politis and
     White (2004) with the correction of Patton, Politis and White (2009): the largest over the columns.
 
-    As in Patton's code and R's ``np::b.star``: \(\hat m\) is the first lag that starts
+    As in R's ``np::b.star`` (Patton's own code truncates the sample for each lag and does not round): \(\hat m\) is the first lag that starts
     \(K_T = \max(5, \lceil\log_{10} T\rceil)\) autocorrelations in a row below
     \(1.96\sqrt{\log_{10} T / T}\), looking up to \(\lceil\sqrt T\rceil + K_T\) lags (else the last
     significant lag, else 1); with \(M = 2\hat m\) at most that many lags, the flat-top weights
