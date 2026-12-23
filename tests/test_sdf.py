@@ -349,3 +349,25 @@ def test_weighted_chi2_sf_is_one_far_below_the_mean_however_unequal_the_weights(
         assert (np.diff(p) <= 0).all()
         for x in w[0] * np.logspace(-6, -2, 9):  # each weighted square alone must be below x
             assert 1 - apt.weighted_chi2_sf(x, w) <= np.prod(stats.chi2.cdf(x / w, 1)) + 1e-12
+
+
+@pytest.mark.parametrize("size", [(300, 250), (900, 600), (2500, 1500)])
+def test_weighted_chi2_with_hundreds_of_weights_is_the_convolution_of_two_chi_squares(
+    size: tuple[int, int],
+) -> None:
+    """With 1,000 weights it returned 0.5 whatever x was, and hj_distance that p-value for as many stocks."""
+    from scipy import integrate, stats
+
+    n1, n2 = size
+    weights = np.r_[np.ones(n1), np.full(n2, 0.4)]
+    mean, sd = weights.sum(), np.sqrt(2 * (weights**2).sum())
+    for k in (-2.0, -0.5, 0.0, 0.7, 1.6, 4.0):
+        x = mean + k * sd
+        low, high = stats.chi2.ppf([1e-15, 1 - 1e-15], n2)
+        exact = integrate.quad(
+            lambda y, x=x: stats.chi2.sf(x - 0.4 * y, n1) * stats.chi2.pdf(y, n2),
+            *(low, high),
+            epsabs=1e-13,
+            limit=400,
+        )[0]
+        assert apt.weighted_chi2_sf(x, weights) == pytest.approx(exact, abs=1e-11)

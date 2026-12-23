@@ -612,3 +612,17 @@ def test_a_set_of_dummies_among_the_controls_changes_nothing_that_is_chosen() ->
     with_months = apt.feng_giglio_xiu(r, g, months, **options)
     assert with_months.selected == alone.selected
     np.testing.assert_allclose(with_months.params, alone.params, rtol=1e-10)
+
+
+def test_collinear_controls_run_or_are_refused_in_words() -> None:
+    rng = np.random.default_rng(0)
+    for seed in range(40):
+        rng = np.random.default_rng(seed)
+        h = 0.03 * rng.standard_normal((60, 2))
+        h = np.column_stack([h, h.sum(axis=1)])
+        g = 0.04 * rng.standard_normal((60, 1))
+        r = h @ rng.normal(0.5, 0.5, (3, 12)) + 0.03 * rng.standard_normal((60, 12))
+        try:
+            apt.feng_giglio_xiu(r, g, h, folds=5, repeats=2, rng=seed)
+        except ValueError as error:
+            assert "zero-size" not in str(error)
