@@ -175,7 +175,8 @@ def cross_validated_lasso(
             xb, yb = design(test)
             fold = Lasso.fit(xa, ya, weights)
             on = grid >= fold.lowest()  # with collinear controls the path stops short of small penalties
-            err[on] += ((fold.predict(xb, grid[on]) - yb) ** 2).mean(axis=1)
+            if on.any():
+                err[on] += ((fold.predict(xb, grid[on]) - yb) ** 2).mean(axis=1)
             err[~on] = np.inf
         # the largest of equally good penalties, such as those that keep no control, equal up to rounding
         best[i] = grid[int(np.argmax(err <= err.min() * (1 + 1e-10)))]

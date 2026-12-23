@@ -46,6 +46,31 @@ def _far_tail(x: float, w: Array) -> float:
     return abs(float(step * (y.imag.sum() - 0.5 * y.imag[0]) / np.pi))
 
 
+def _imhof(x: float, w: Array) -> float | None:
+    """Imhof's inversion integral by Gauss-Legendre quadrature in pieces of at most one oscillation and half a
+    unit (the largest weight is 1), up to where the integrand is below 1e-16: near rounding error with many
+    weights. ``None`` with few, whose integrand falls too slowly."""
+
+    def fall(u: float) -> float:
+        return 0.25 * float(np.log1p((w * u) ** 2).sum()) - 37.0
+
+    per_unit = max(x / (2.0 * np.pi), 2.0)
+    most = 20_000 / per_unit
+    if fall(most) < 0:
+        return None
+    top = float(optimize.brentq(fall, 0.0, most))
+    edges = np.linspace(0.0, top, int(np.ceil(top * per_unit)) + 33)
+    nodes, weights = np.polynomial.legendre.leggauss(16)
+    half, total = 0.5 * (edges[1] - edges[0]), 0.0
+    for left in np.array_split(edges[:-1], 1 + 16 * len(edges) * w.size // 2_000_000):  # to save memory
+        u = (left[:, None] + half * (1.0 + nodes)).ravel()
+        wu = np.outer(u, w)
+        y = np.sin(0.5 * np.arctan(wu).sum(axis=1) - 0.5 * x * u) / u
+        y *= np.exp(-0.25 * np.log1p(wu * wu).sum(axis=1))
+        total += half * float((y.reshape(-1, 16) @ weights).sum())
+    return 0.5 + total / np.pi
+
+
 def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
     r"""Survival function of a weighted sum of independent \(\chi^2_1\) variables (Imhof 1961).
 
@@ -77,27 +102,31 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
         if tail < 0.01:  # where its error is below 1e-8 of the probability
             return tail if x > w.sum() else 1.0 - tail
 
+    value = _imhof(x, w)
+    if value is not None:
+        return float(min(1.0, max(0.0, value)))
+
     # sin(theta(u)) with theta = a(u) - x u / 2 and a(u) = sum(arctan(w u)) / 2, which is smooth.
     def a(u: float) -> float:
         return 0.5 * float(np.arctan(w * u).sum())
 
-    def rho_u(u: float) -> float:
-        return u * float(np.prod((1.0 + (w * u) ** 2) ** 0.25))
+    def decay(u: float) -> float:  # by logarithms, as the product overflows with hundreds of weights
+        return float(np.exp(-0.25 * np.log1p((w * u) ** 2).sum())) / u
 
     def full(u: float) -> float:
         if u == 0.0:
             return 0.5 * (float(w.sum()) - x)
-        return float(np.sin(a(u) - 0.5 * x * u)) / rho_u(u)
+        return float(np.sin(a(u) - 0.5 * x * u)) * decay(u)
 
     # Head by plain quadrature over a few oscillations; the tail is a Fourier integral
-    # (QUADPACK QAWF) of the smooth factors sin(a)/(u rho) and cos(a)/(u rho).
+    # (QUADPACK QAWF) of the smooth factors sin(a) and cos(a) times the decay.
     split = 8.0 * np.pi / x
     head = integrate.quad(full, 0.0, split, limit=500, epsabs=1e-13, epsrel=1e-11)[0]
     tail_cos = integrate.quad(
-        lambda u: np.sin(a(u)) / rho_u(u), split, np.inf, epsabs=1e-13, weight="cos", wvar=0.5 * x
+        lambda u: np.sin(a(u)) * decay(u), split, np.inf, epsabs=1e-13, weight="cos", wvar=0.5 * x
     )[0]
     tail_sin = integrate.quad(
-        lambda u: np.cos(a(u)) / rho_u(u), split, np.inf, epsabs=1e-13, weight="sin", wvar=0.5 * x
+        lambda u: np.cos(a(u)) * decay(u), split, np.inf, epsabs=1e-13, weight="sin", wvar=0.5 * x
     )[0]
     value = 0.5 + (head + tail_cos - tail_sin) / np.pi
     return float(min(1.0, max(0.0, value)))

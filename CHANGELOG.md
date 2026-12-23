@@ -68,6 +68,7 @@ Fixed (besides every fix of 1.5.1, 1.5.2 and 1.5.3, below):
 - `feng_giglio_xiu` refuses controls that share a name: `selection_frequency` kept one of them
 - the LASSO path of `feng_giglio_xiu` and `kozak_nagel_santosh(n_factors=...)`: a control that had just left the path could come back at once through rounding, with the wrong sign, and every smaller penalty was then wrong. It happened in one of ten paths with correlated controls, mostly at penalties too small to be chosen
 - `feng_giglio_xiu` with controls that are exact combinations of others (a full set of month dummies): cross-validation leaves out the penalties so small that the LASSO is not defined, and a given `penalty` as small is refused; it used the last selection it had reached
+- the p-values of `hj_distance` with about 500 or more test assets, and `weighted_chi2_sf` with as many weights, could be 0, 0.5 or 1 whatever the statistic: a product over the weights overflowed
 - `premia_interval` with `"gls_lm"` could leave out the narrow part of the set around the premium that fits worst, when some test assets track the factor closely (index and leveraged funds); the zeros of the statistic are now found exactly
 - `bryzgalova_huang_julliard` with no more test assets than coefficients started from a variance that was rounding error, so the same `rng` gave other draws on another machine
 - `kozak_nagel_santosh(pcs=True)` gives the principal components the same signs on every machine (loadings with a positive sum); LAPACK's signs differ between libraries, and so did the signs of the coefficients
