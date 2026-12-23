@@ -437,8 +437,8 @@ def feng_giglio_xiu(
     \(\tfrac{1}{2n}\lVert y - Xb\rVert^2 + \alpha\sum_j w_j|b_j|\) with standardised \(X\).
 
     The t-test needs many fewer controls than test assets. In the validation design with T = 480 it
-    rejected a true loading 5% to 6% of the time at the 5% level with 50 controls and 200 assets, but
-    13% with 100 controls and 100 assets, where its standard error was about a quarter too small.
+    rejected a true loading 5% to 7% of the time at the 5% level with 50 controls and 200 assets, but
+    14% with 100 controls and 100 assets, where its standard error was about a quarter too small.
 
     It also needs many test assets, or betas that differ a lot: Theorem 2 lets their number grow, and the
     standard error leaves out the noise of the assets' own returns in the mean returns. With 5 controls,

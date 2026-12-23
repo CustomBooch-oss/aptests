@@ -51,14 +51,14 @@
 
     | T | N | Controls | Factor | Double: size | Single: size | Double: bias | Single: bias | Spread | Mean standard error |
     |---|---|---|---|---|---|---|---|---|---|
-    | 480 | 200 | 50 | redundant | 6.1% | 5.2% | -0.07 | +0.34 | 2.43 | 2.30 |
-    | 480 | 200 | 50 | useless | 4.9% | 3.6% | -0.04 | +0.10 | 2.28 | 2.27 |
-    | 480 | 200 | 50 | useful | 6.2% | 6.9% | +0.04 | -1.04 | 2.46 | 2.33 |
-    | 240 | 100 | 50 | redundant | 8.3% | 4.2% | +0.11 | +0.86 | 3.96 | 3.43 |
-    | 240 | 100 | 50 | useless | 5.0% | 3.2% | +0.16 | +0.37 | 3.40 | 3.36 |
-    | 240 | 100 | 50 | useful | 8.7% | 4.0% | +0.27 | -0.52 | 4.03 | 3.47 |
-    | 480 | 100 | 100 | redundant | 13.2% | 8.6% | -0.16 | +0.41 | 3.12 | 2.38 |
-    | 480 | 100 | 100 | useless | 6.7% | 4.3% | -0.24 | -0.06 | 2.50 | 2.32 |
-    | 480 | 100 | 100 | useful | 13.3% | 11.0% | -0.23 | -1.10 | 3.16 | 2.40 |
+    | 480 | 200 | 50 | redundant | 6.3% | 6.5% | -0.08 | +0.53 | 2.44 | 2.30 |
+    | 480 | 200 | 50 | useless | 5.1% | 4.0% | -0.02 | +0.14 | 2.29 | 2.26 |
+    | 480 | 200 | 50 | useful | 6.5% | 6.8% | +0.03 | -0.81 | 2.46 | 2.32 |
+    | 240 | 100 | 50 | redundant | 9.0% | 6.0% | +0.12 | +1.09 | 3.99 | 3.42 |
+    | 240 | 100 | 50 | useless | 5.6% | 3.8% | +0.20 | +0.44 | 3.46 | 3.33 |
+    | 240 | 100 | 50 | useful | 9.0% | 4.7% | +0.27 | -0.17 | 4.06 | 3.45 |
+    | 480 | 100 | 100 | redundant | 13.6% | 11.0% | -0.17 | +0.57 | 3.14 | 2.37 |
+    | 480 | 100 | 100 | useless | 7.4% | 5.2% | -0.22 | +0.00 | 2.55 | 2.31 |
+    | 480 | 100 | 100 | useful | 13.7% | 11.7% | -0.24 | -0.82 | 3.18 | 2.39 |
 
-    As in the paper, the first selection alone biases the estimate of a useful factor (by a quarter of its loading here) and double selection removes the bias. The standard error, which accounts for the time-series sampling of the covariances only, understates the spread as the number of controls approaches the number of assets: with 100 of each the test rejected 13% of the time. Over-rejection there did not depend on how many controls were selected (10% to 23% across samples selecting under 10 to over 40, 700 samples).
+    As in the paper, the first selection alone biases the estimate of a useful factor (by a fifth of its loading here with T = 480) and double selection removes the bias. The standard error, which accounts for the time-series sampling of the covariances only, understates the spread as the number of controls approaches the number of assets: with 100 of each the test rejected 14% of the time.
