@@ -528,3 +528,21 @@ def test_sdf_gmm_refuses_a_copy_of_an_asset() -> None:
     r = f @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((240, 8))
     with pytest.raises(ValueError, match="test_assets are collinear"):
         apt.sdf_gmm(np.column_stack([r, r[:, 0]]), f)
+
+
+def test_kns_sparse_sdf_takes_the_weakest_penalty_when_a_portfolio_leaves_the_path_and_returns() -> None:
+    from sklearn.linear_model import lars_path
+
+    g = np.random.default_rng(421)
+    h = int(g.integers(5, 16))
+    x = 0.005 + 0.03 * g.standard_normal((60, 3)) @ g.standard_normal((3, h))
+    x = x + 0.02 * g.standard_normal((60, h))
+    res = apt.kozak_nagel_santosh(x, n_factors=3, kappa=0.5)
+    mu, s = x.mean(axis=0), np.cov(x, rowvar=False)
+    d, q = np.linalg.eigh(s)
+    stacked = np.vstack([(q * np.sqrt(d)) @ q.T, np.sqrt(res.gamma) * np.eye(h)])
+    y = np.concatenate([q @ ((q.T @ mu) / np.sqrt(d)), np.zeros(h)])
+    path = lars_path(stacked, y, method="lasso")[2].T
+    first, last = np.flatnonzero((path != 0).sum(axis=1) == 3)[[0, -1]]
+    assert np.abs(path[first] - path[last]).max() > 0.05 * np.abs(path[last]).max()
+    np.testing.assert_allclose(res.params, path[last], atol=1e-8 * np.abs(path[last]).max())

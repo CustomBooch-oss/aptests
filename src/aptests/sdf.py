@@ -531,9 +531,10 @@ def _moments(x: Array) -> tuple[Array, Array]:
 
 
 def _kns_fit(mu: Array, sigma: Array, gamma: float, n_factors: int | None) -> Array:
-    """Eq. 22 of Kozak, Nagel and Santosh (2020) or, with ``n_factors``, eq. 28 at the L1 penalty
-    where that many coefficients are nonzero: a LASSO on Sigma^(1/2) and Sigma^(-1/2) mu, stacked on
-    sqrt(gamma) I and zeros for the L2 penalty (Zou and Hastie 2005), solved by LARS."""
+    """Eq. 22 of Kozak, Nagel and Santosh (2020) or, with ``n_factors``, eq. 28 at the last step
+    of the L1 path where that many coefficients are nonzero: a LASSO on Sigma^(1/2) and
+    Sigma^(-1/2) mu, stacked on sqrt(gamma) I and zeros for the L2 penalty (Zou and Hastie 2005),
+    solved by LARS."""
     h = len(mu)
     if n_factors is None:
         out: Array = np.linalg.solve(sigma + gamma * np.eye(h), mu)
@@ -545,7 +546,8 @@ def _kns_fit(mu: Array, sigma: Array, gamma: float, n_factors: int | None) -> Ar
     _, coefs = lars_path(x, y)
     counts = (coefs != 0).sum(axis=1)
     at = np.flatnonzero(counts == n_factors)
-    b: Array = coefs[at[0]] if at.size else coefs[np.flatnonzero(counts <= n_factors)[-1]]
+    # a column can leave the path and return: the last step with that many is the weakest penalty
+    b: Array = coefs[at[-1]] if at.size else coefs[np.flatnonzero(counts <= n_factors)[-1]]
     return b
 
 
@@ -577,7 +579,8 @@ def kozak_nagel_santosh(
     \(\kappa\) is the root expected maximum squared Sharpe ratio per period: it shrinks most the
     coefficients of the principal components of low variance. With ``n_factors``, an L1 penalty is added
     (their eq. 28, \(\min_b (\bar\mu - \Sigma b)'\Sigma^{-1}(\bar\mu - \Sigma b) + \gamma b'b +
-    \gamma_1 \sum_j |b_j|\)) at the weakest strength that leaves ``n_factors`` coefficients nonzero; with
+    \gamma_1 \sum_j |b_j|\)) at the last step of the LASSO path (the weakest penalty) with ``n_factors``
+    coefficients nonzero, or in the rare case that no step has that many, the last with fewer; with
     ``pcs=True`` the portfolios are first rotated into their principal components (of the whole
     sample), on which sparsity works best in the paper.
 
