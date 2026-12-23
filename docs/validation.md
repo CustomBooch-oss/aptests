@@ -2,10 +2,11 @@
 
 Every method is checked against something outside aptests itself: another implementation, a closed form, a published result or a simulation where the truth is known. Fast versions of these checks run in `tests/` on every commit. A planted-mistake check backs these tests: changing one operator, comparison or constant at a time (3,023 changes) in the statistical modules, every change that moved a result on fresh random calls is caught by a test, apart from ties. The full-size simulations are in [`scripts/validation.py`](https://github.com/CustomBooch-oss/aptests/blob/main/scripts/validation.py), under the function names given in each chapter, with fixed seeds.
 
-Three kinds of tests guard every function, beside the checks listed by function below:
+Four kinds of tests guard the functions, beside the checks listed by function below:
 
 - **Written twice.** `tests/independent.py` holds second versions of some thirty methods, written from the papers' formulas without reading aptests' code, many by another route (the delta method on sample moments with numerical derivatives). They agree with aptests to between five and nine digits on panels with normal, heteroskedastic, autocorrelated and fat-tailed errors.
 - **Random calls.** `tests/test_random_calls.py` calls every function that takes returns with random data and options: a few times on each commit, 1,000 times each week. Each call must give a finite result that is the same to the last digit for arrays and data frames and on a second call, or a clear refusal.
+- **Realistic data, both ways.** `tests/test_realistic_data.py` crosses ten asset classes (from microcaps to short bonds) with four frequencies and both units, with Treasury bills among the assets and benchmarks: nothing may be refused. Twenty common mistakes, such as codes for missing values, prices, and percent beside decimals, must be.
 - **30-digit arithmetic.** `tests/test_high_precision.py` compares the results where rounding matters most with mpmath: p-values down to 1e-99, conditional and fixed-b p-values, and nearly collinear data.
 
 The chapters follow the kinds of methods. Each gives the checks against outside references first and then the simulations: the design, the null hypothesis, the number of samples and the rejection rates. "Size" is the rejection rate of a true null and should be near 5% at the 5% level; "power" is the rejection rate of a false one. With 10,000 samples the Monte Carlo standard error of a 5% rate is 0.2 points, and of any rate at most 0.5 points.

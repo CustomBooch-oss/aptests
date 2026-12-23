@@ -497,7 +497,8 @@ def characteristic_premia(
 
     In each period the returns of the stocks are regressed on a constant and their characteristics at the
     end of the period before; the premia are the averages of the slopes over time, and their standard
-    errors come from the variation of the slopes (Newey-West with ``lags``). A premium says how much the
+    errors come from the variation of the slopes (Newey-West with ``lags``; the variance divides by T, not
+    T - 1). A premium says how much the
     expected return rises with one unit of the characteristic, the others held fixed. Unlike the betas of
     ``fama_macbeth``, characteristics are observed, so no correction for estimated regressors is needed.
 
