@@ -88,7 +88,7 @@ def parse_dates(pd: Any, index: Any, path: str, where: str = "first column") -> 
     except (ValueError, TypeError):
         raise ValueError(
             f"{path}: cannot read the dates in the {where} (first value {text[0]!r}); "
-            "write them as YYYYMM, YYYY-MM-DD or similar, with four-digit years"
+            "write them as YYYYMM, YYYY-MM-DD or similar, with four-digit years and, if any, one UTC offset"
         ) from None
     if ambiguous:
         raise ValueError(

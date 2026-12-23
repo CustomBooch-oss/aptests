@@ -768,7 +768,7 @@ class ResidualFactorResult(Result):
     ``share`` is the fraction of the residual variation (the trace of the residual covariance)
     explained by its largest ``n_components`` eigenvalues, the FACCHECK of Kleibergen and Zhan
     (2015); ``raw_share`` is the same fraction for the demeaned returns themselves. ``eigenvalues``
-    are those of the residual covariance, in descending order.
+    are those of the residual covariance (over T), in descending order.
     """
 
     share: float

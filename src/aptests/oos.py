@@ -109,7 +109,8 @@ def out_of_sample(
     ``compare_models``. Each period \(t\) after the first ``window`` periods, each model is estimated on
     the ``window`` periods before \(t\) (all of them with ``expanding=True``): the betas
     \(\hat\beta\) of the test assets (time-series regressions with an intercept), the factor premia
-    \(\hat\lambda\) (the factors' means) and the tangency weights \(\hat w = \hat\Sigma_f^{-1}\hat\lambda\).
+    \(\hat\lambda\) (the factors' means) and the tangency weights \(\hat w = \hat\Sigma_f^{-1}\hat\lambda\),
+    with \(\hat\Sigma_f\) the factors' covariance over the number of periods in the window.
     In period \(t\) it is then judged on data it has not seen:
 
     - ``sharpe_ratios``: the Sharpe ratio of the tangency portfolio's returns \(\hat w' f_t\), as in

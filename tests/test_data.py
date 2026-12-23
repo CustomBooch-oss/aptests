@@ -716,3 +716,10 @@ def test_a_date_split_over_two_columns_is_explained(tmp_path: Path) -> None:
     path.write_text("\n".join(["year,month,R_F,R_MKT", *rows]) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match=r"split between the first column and 'month'.*such as 196701"):
         apt.read_returns(path)
+
+
+def test_dates_with_two_utc_offsets_are_refused_naming_the_offset(tmp_path: Path) -> None:
+    file = tmp_path / "r.csv"
+    file.write_text("Date,A\n2020-01-31 16:00:00-05:00,0.01\n2020-04-30 16:00:00-04:00,0.02\n")
+    with pytest.raises(ValueError, match="one UTC offset"):
+        apt.read_returns(file)

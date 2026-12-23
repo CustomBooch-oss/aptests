@@ -384,7 +384,7 @@ class ModelComparisonResult(Result):
         lines.append(
             "A|a|: mean absolute alpha; A|r|: that of the mean returns less their average;\n"
             "unexpl.: share of their variance unexplained, less sampling error (can be outside 0 to 1);\n"
-            "Sharpe: the highest of the factors, per period"
+            "Sharpe: the highest any mix of the factors attains, per period"
         )
         return "\n".join(lines)
 

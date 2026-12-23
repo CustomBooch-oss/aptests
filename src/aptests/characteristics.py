@@ -193,7 +193,7 @@ def characteristic_portfolios(
       column per characteristic, each known at the end of its date (needs pandas). Rows are matched
       by date and asset. Returns a pandas DataFrame indexed by date, from the second date, with one
       column per characteristic. Periods follow the sorted dates of both frames, so a date missing
-      from the data is skipped, not a gap.
+      from both is skipped, not a gap: the next return is then paired with older characteristics.
     """
     if hasattr(returns, "columns") or hasattr(characteristics, "columns"):
         pd = pandas_module("characteristic_portfolios with frames")
@@ -301,7 +301,8 @@ def sort_portfolios(
       Row t of ``characteristic``, ``market_values`` and ``breakpoint_stocks`` must be known at the end
       of period t. Returns an array of periods - 1 rows and one column per portfolio.
     - Long pandas or Polars frames, one row per stock and date with the columns ``date`` and ``asset`` and
-      one more column with the values. Returns a pandas DataFrame indexed by date, from the second date,
+      one more column with the values. A date missing from both ``returns`` and ``characteristic`` is
+      skipped, not a gap. Returns a pandas DataFrame indexed by date, from the second date,
       with columns ``"1"`` (lowest) to ``"n"``.
 
     The last column minus the first is the return of the long-short portfolio. ``monotonicity_test`` tests
@@ -507,7 +508,8 @@ def characteristic_premia(
 
     Input takes the two forms of ``characteristic_portfolios``: arrays, ``returns`` periods x stocks and
     ``characteristics`` periods x stocks x characteristics with NaN for missing values, where row t is
-    known at the end of period t; or long pandas or Polars frames, one row per stock and date. A stock
+    known at the end of period t; or long pandas or Polars frames, one row per stock and date, where a
+    date missing from both frames is skipped, not a gap. A stock
     enters a period's regression when it has the return and every characteristic.
     """
     check_lags(lags)

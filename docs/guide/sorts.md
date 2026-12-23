@@ -18,7 +18,7 @@ portfolios = apt.sort_portfolios(returns, signal, n_portfolios=5, market_values=
 print(portfolios.mean(axis=0).round(4))  # from the lowest to the highest signal
 ```
 
-Row t of the characteristic must be known at the end of period t. It sorts the stocks whose returns of period t + 1 the portfolio earns, so there is one period fewer in the result. Accounting data are known months after the period they describe: shift them before the call. Long pandas or Polars frames with one row per stock and date work as in [`characteristic_portfolios`](characteristics.md#from-stocks-to-portfolios-characteristic_portfolios).
+Row t of the characteristic must be known at the end of period t. It sorts the stocks whose returns of period t + 1 the portfolio earns, so there is one period fewer in the result. Accounting data are known months after the period they describe: shift them before the call. Long pandas or Polars frames with one row per stock and date work as in [`characteristic_portfolios`](characteristics.md#from-stocks-to-portfolios-characteristic_portfolios). A month missing from both frames is skipped, so the next month's returns are sorted on a characteristic two months old: check that no month is missing.
 
 ## Choices in a sort: `sort_portfolios`
 
