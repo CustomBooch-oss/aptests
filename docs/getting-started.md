@@ -30,7 +30,7 @@ Both must cover the same `T` periods, in the same order.
 - Use **gross returns** (1 + return) for `hj_distance`, whose default prices are 1.
 - Give returns in **decimals or percent** (`evaluate` takes decimals only). A column whose largest value is above 1e8 or below 1e-10 in size is refused, since least squares then loses digits or whole columns, and the spanning tests refuse benchmarks and test assets whose sizes differ by a factor of a million or more.
 - Data that cannot be returns is refused with a message saying what it looks like: missing-value codes (-99.99, -999, -9999 and, in decimals, -99 and others), date or row-number columns, prices, index levels or cumulative returns among the test assets, gross returns outside the HJ functions, and periods repeated exactly.
-- Decimals (0.01 for 1%) are the safe default; `check_data` points out returns that look like percent or gross returns. The alpha and spanning test statistics do not depend on the units, but risk premia, standard errors and the HJ distance do, so give the test assets and the factors in the same units. The HJ functions take gross returns (1 + r).
+- Decimals (0.01 for 1%) are the safe default; `check_data` points out returns that look like percent or gross returns. The alpha and spanning test statistics do not depend on the units when both panels have the same ones, but risk premia, standard errors and the HJ distance do, so give the test assets and the factors in the same units. The HJ functions take gross returns (1 + r).
 
 Some mistakes look like valid data, so no check can catch them, and the tests then give confident, wrong answers. Check these yourself:
 
@@ -95,7 +95,7 @@ Every test returns a `TestResult` with the same fields:
 | `df` | its degrees of freedom |
 | `null` | the null hypothesis in words, e.g. `"alpha = 0"` |
 | `nobs`, `n_dropped` | the periods used, and those that `dropna=True` left out |
-| `lags` | the Newey-West lags used (the number chosen with `lags="auto"`, or `"andrews"`; `None` for a test without lags) |
+| `lags` | the Newey-West lags used (the number chosen with `lags="auto"`, or `"andrews"`; `None` for a function without that option) |
 
 `fama_macbeth`, `hj_distance` and `bayes_alpha_test` return richer result objects, described in their guides. Each prints a readable report (`print(result)`, or `result.summary()` for the text). They also record `nobs`, `n_dropped` and, where the function takes them, `lags`.
 

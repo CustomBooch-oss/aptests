@@ -12,7 +12,7 @@ Everything listed in the [API reference](api.md): the functions and result class
 - **Minor (1.x):** new functions, new keyword-only options with defaults that keep the old behaviour, new result attributes.
 - **Major (2.0):** removing or renaming anything public, changing a default, or changing what a function returns.
 
-Before anything public is removed, it is deprecated for at least one minor release, with a `DeprecationWarning` that names the replacement.
+Before anything public is removed, it is deprecated for at least one minor release, with a `DeprecationWarning` that names the replacement. Version 2.0 makes one smaller change without a warning before it: `conf_int` takes `confidence_level` by keyword only (see [upgrading](upgrading.md)).
 
 ## What is not covered
 

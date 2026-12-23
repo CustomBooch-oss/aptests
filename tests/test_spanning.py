@@ -468,3 +468,20 @@ def test_grs_power_is_the_integral_of_a_noncentral_chi_square_over_the_other(
     assert apt.grs_power(t, n, k, total, factor_sharpe_ratio=own) == pytest.approx(expected, abs=1e-8)
     assert apt.grs_power(t, n, k, total) > apt.grs_power(t, n, k, total, factor_sharpe_ratio=own)
     assert apt.grs_power(t, n, k, 0.0) == pytest.approx(0.05)
+
+
+@pytest.mark.parametrize("test", [apt.huberman_kandel, apt.kempf_memmel, apt.kan_zhou_f2, apt.step_down])
+def test_percent_beside_decimals_is_refused_in_the_spanning_tests(test) -> None:
+    """The test assets in percent alone took a true null from p = 0.14 to 3e-211."""
+    rng = np.random.default_rng(0)
+    f = 0.01 + 0.04 * rng.standard_normal((240, 2))
+    r = f @ np.array([[0.3, 0.6], [0.7, 0.4]]) + 0.02 * rng.standard_normal((240, 2))
+    first = test(r, f)
+    both = test(100 * r, 100 * f)
+    for a, b in zip(*(x if isinstance(x, tuple) else (x,) for x in (first, both)), strict=True):
+        assert a.pvalue == pytest.approx(b.pvalue, rel=1e-6)
+    for args in ((100 * r, f), (r, 100 * f)):
+        with pytest.raises(ValueError, match="different units"):
+            test(*args)
+    bills = 0.003 + 0.0005 * rng.standard_normal((240, 1))  # small, but in decimals as well
+    test(r, bills)

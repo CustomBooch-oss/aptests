@@ -58,6 +58,11 @@ def _wide(pd: Any, x: Any, name: str, date: str, asset: str) -> Any:
     if named:  # as after set_index or groupby
         frame = frame.reset_index(level=named)
     missing = [c for c in (date, asset) if c not in frame.columns]
+    if len(missing) == 2 and hasattr(x, "iloc"):
+        raise ValueError(
+            f"{name} has neither a column {date!r} nor {asset!r}: give long frames, one row per stock and "
+            "date (name the columns with date and asset), or arrays of periods x stocks (.to_numpy())"
+        )
     if missing:
         raise ValueError(
             f"{name} has no column {listed(missing)}; name the columns (or index levels) with date and asset"
@@ -208,6 +213,8 @@ def characteristic_portfolios(
             f"returns of stock {coded[0]} (counted from 0) hold a code for a missing value, such as -99.99, "
             "-999 or -99: replace it with NaN"
         )
+    for k in range(c.shape[2]):
+        _check_codes(c[:, :, k], f"characteristic {k}")
     held = np.isfinite(r[1:])
     empty = np.flatnonzero(~held.any(axis=1))
     if empty.size:
@@ -240,11 +247,27 @@ def _stock_panel(x: Any, name: str, shape: tuple[int, ...] | None = None) -> Arr
     return a
 
 
+# Runs of nines that files put for a missing characteristic, whatever its unit.
+_CODES = (-99.0, -99.9, -99.99, -999.0, -999.9, -999.99, -9999.0, -9999.99, -99999.0, -999999.0)
+
+
 def _check_stock_returns(r: Array) -> None:
     if coded := column_kinds(r)["coded"]:
         raise ValueError(
             f"returns of stock {coded[0]} (counted from 0) hold a code for a missing value, such as -99.99, "
             "-999 or -99: replace it with NaN"
+        )
+
+
+def _check_codes(c: Array, name: str) -> None:
+    """Refuse a characteristic whose lowest value is a code for a missing one, far below all others: its
+    stocks would rank lowest."""
+    known = c[np.isfinite(c)]
+    low = float(known.min(initial=0.0))
+    if low in _CODES and not (known[known != low] <= low / 3).any():
+        raise ValueError(
+            f"{name} has the value {low:g} {int((known == low).sum())} times and no other near it, a code "
+            "for a missing value in many files: replace it with NaN"
         )
 
 
@@ -306,6 +329,11 @@ def sort_portfolios(
                     f"{name} must have one column besides {date} and {asset}, not {len(columns)}"
                 )
             frame = frame[columns[0]].reindex(index=dates, columns=stocks)
+            if (none := np.flatnonzero(frame[:-1].isna().all(axis=1))).size:
+                raise ValueError(
+                    f"{name} has no value for any of these stocks on {day_label(dates[none[0]])} "
+                    f"({none.size} such dates): give it on every {date} of the characteristic"
+                )
             wide[name] = _marks(frame) if name == "breakpoint_stocks" else _long_values(frame, name)
         out = sort_portfolios(r, cube[:, :, 0], n_portfolios=n_portfolios, **wide)
         return pd.DataFrame(out, index=dates[1:], columns=[str(i + 1) for i in range(n_portfolios)])
@@ -313,6 +341,7 @@ def sort_portfolios(
     r = _stock_panel(returns, "returns")
     c = _stock_panel(characteristic, "characteristic", r.shape)[:-1]
     _check_stock_returns(r)
+    _check_codes(c, "characteristic")
     known = np.isfinite(c)
     held = known & np.isfinite(r[1:])
     weights = np.ones_like(c)
@@ -496,6 +525,8 @@ def characteristic_premia(
     if np.isinf(c).any():
         raise ValueError("characteristics must be finite numbers or NaN")
     _check_stock_returns(r)
+    for j in range(c.shape[2]):
+        _check_codes(c[:, :, j], f"characteristic {names[j] if names else j}")
     k = c.shape[2]
     names = names or [f"characteristic_{i}" for i in range(k)]
     use = np.isfinite(r[1:]) & np.isfinite(c[:-1]).all(axis=2)

@@ -30,6 +30,7 @@ from ._inputs import (
     check_regressors,
     check_unique,
     column_names,
+    in_percent,
     paired,
     refuse_level,
 )
@@ -72,7 +73,10 @@ def _sigmas(r1: Array, r2: Array) -> tuple[float, float, float, float]:
 def _spanning_inputs(benchmarks: ArrayLike, test_assets: ArrayLike, dropna: bool) -> tuple[Array, Array]:
     r1, r2 = paired(benchmarks, test_assets, "benchmarks", "test_assets", dropna)
     s1, s2 = np.abs(r1).max(), np.abs(r2).max()
-    if max(s1, s2) > 1e6 * min(s1, s2):  # the tests lose the alphas at 1e8 (residuals cancel to zero)
+    apart = max(s1, s2) / max(min(s1, s2), 1e-300)
+    # Percent beside decimals. Treasury bills alone are as small beside stocks, but pass in decimals.
+    mixed = 50 < apart < 5000 and in_percent(r1 if s1 > s2 else r2)
+    if mixed or apart > 1e6:  # the tests lose the alphas at 1e8 (residuals cancel to zero)
         raise ValueError(
             f"benchmarks (largest value {s1:.3g} in size) and test_assets ({s2:.3g}) look like returns in "
             "different units; give both in decimals or both in percent"

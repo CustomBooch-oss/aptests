@@ -235,10 +235,17 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
         if dated[0].index.equals(dated[1].index):
             issues += _date_issues(dated[0].index)
             r_in, f_in = (x.sort_index(kind="stable") for x in dated)
+            given: tuple[Any, Any] = (test_assets, factors)
+            ways = [type(x.index).__name__ if hasattr(x, "iloc") else "" for x in given]
+            if all(ways) and ways[0] != ways[1]:
+                issues.append(
+                    f"the dates of test_assets and factors are of different types ({ways[0]} and {ways[1]}), "
+                    "which the tests refuse; call align(test_assets, factors) first"
+                )
         else:
             r_in, f_in = match_dates(pd, dated, names)
             lost = [len(x) - len(r_in) for x in dated]
-            how = "differ" if any(lost) else "are in another order"
+            how = "differ" if any(lost) else "are in another order or of another type"
             issues.append(
                 f"the dates {how} ({lost[0]} of {len(dated[0])} in test_assets and {lost[1]} of "
                 f"{len(dated[1])} in factors are not in both); call align(test_assets, factors) first"

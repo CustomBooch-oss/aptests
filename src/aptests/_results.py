@@ -23,8 +23,8 @@ class TestResult:
 
     ``nobs`` is the number of periods the test used and ``n_dropped`` the number that ``dropna=True``
     left out. ``lags`` are the Newey-West lags used: with ``lags="auto"`` or ``"llsw"`` the number chosen,
-    ``"andrews"`` for that option, whose kernel has no number of lags, and ``None`` for a test without
-    lags.
+    ``"andrews"`` for that option, whose kernel has no number of lags, and ``None`` for a function without
+    that option.
     """
 
     __test__ = False  # not a pytest test class

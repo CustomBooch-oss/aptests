@@ -458,3 +458,33 @@ def test_stocks_can_enter_and_leave_quickly_and_periods_can_be_days_or_years() -
             np.testing.assert_allclose(
                 got.to_numpy(), apt.characteristic_portfolios(r[::step], c[:, :, None]), atol=1e-12
             )
+
+
+@pytest.mark.parametrize("code", [-999.0, -99.99, -99.0, -9999.0])
+def test_codes_for_missing_characteristics_are_refused_unless_other_values_are_near(
+    code: float,
+) -> None:
+    """Stocks with -999 ranked lowest: a premium of 0.4% a month became zero."""
+    r, c, _ = _stocks()
+    coded = np.where(np.isnan(c), code, c)
+    with pytest.raises(ValueError, match=r"characteristic has the value -.* a code for a missing value"):
+        apt.sort_portfolios(r, coded[:, :, 0])
+    for call in (apt.characteristic_portfolios, apt.characteristic_premia):
+        with pytest.raises(ValueError, match="characteristic 0 has the value -"):
+            call(r, coded)
+    earnings = -0.5 * code * c  # earnings in millions, say, where -999 is a value like others
+    earnings[3, 5, 0] = code
+    assert np.isfinite(apt.characteristic_premia(r, earnings).premia).all()
+
+
+def test_market_values_on_other_dates_and_wide_frames_are_explained() -> None:
+    r, c, value = _stocks()
+    dates = pd.date_range("2001-01-31", periods=len(r), freq=pd.offsets.MonthEnd())
+    ret, size = _long(r, "ret", dates), _long(c[:, :, 0], "size", dates)
+    june = _long(value, "me", dates)
+    june = june[june["date"].dt.month == 6]
+    with pytest.raises(ValueError, match=r"market_values has no value .* on 2001-01-31 \(\d+ such dates\)"):
+        apt.sort_portfolios(ret, size, market_values=june)
+    wide = pd.DataFrame(r, dates)
+    with pytest.raises(ValueError, match=r"neither a column 'date' nor 'asset'.*to_numpy"):
+        apt.sort_portfolios(wide, pd.DataFrame(c[:, :, 0], dates))

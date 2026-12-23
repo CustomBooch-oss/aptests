@@ -199,6 +199,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         fail("aptests reads CSV files with pandas: pip install pandas")
     lags = _report_lags(args) if args.command == "report" else 0
     assets, factors, risk_free = _load(pd, args)
+    if risk_free is not None and not args.total_returns:
+        print(
+            "aptests: taking the test assets as excess returns; if they are total returns, as in Kenneth "
+            "French's portfolio files, add --total-returns",
+            file=sys.stderr,
+        )
     if args.total_returns:
         assets = assets.sub(risk_free, axis=0)
     try:

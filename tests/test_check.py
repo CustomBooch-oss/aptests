@@ -205,3 +205,13 @@ def test_repeated_dates_are_refused_by_the_tests_and_quarters_are_not_read_as_mo
     for form in ("{}m{}", "{}M{:02d}", "{}-M{:02d}"):  # Stata, EViews and SDMX
         months = pd.Index([form.format(y, m) for y in (1980, 1981) for m in range(1, 13)])
         assert _dates.parse_dates(pd, months, "r.csv").month.tolist() == [*range(1, 13)] * 2
+
+
+def test_dates_of_different_types_are_an_issue() -> None:
+    """The tests refuse them, and check_data found nothing."""
+    rng = np.random.default_rng(0)
+    dates = pd.date_range("2001-01-31", periods=60, freq=pd.offsets.MonthEnd())
+    f = pd.DataFrame(0.04 * rng.standard_normal((60, 1)), dates)
+    r = pd.DataFrame(f.to_numpy() + 0.02 * rng.standard_normal((60, 3)), dates.strftime("%Y-%m-%d"))
+    assert any("of different types" in issue for issue in apt.check_data(r, f).issues)
+    assert not apt.check_data(*apt.align(r, f)).issues
