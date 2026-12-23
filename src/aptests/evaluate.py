@@ -348,10 +348,10 @@ def _rate(risk_free: ArrayLike, test_assets: ArrayLike, factors: ArrayLike) -> A
         raise ValueError(f"risk_free must be one rate per period ({t}); got shape {rf.shape}")
     check_values(rf.reshape(-1, 1), "risk_free", None)
     known, returns = rf[np.isfinite(rf)], assets[np.isfinite(assets)]
-    # No rate in decimals reaches 0.3 a period (in percent a month it did in most decades). With every
-    # panel in percent the caller says what cannot be computed.
+    # A monthly rate in percent reached 0.3 in most decades, far above typical returns in decimals. A yearly
+    # rate in decimals can too with high inflation, but then returns are as large.
     high = known.size > 0 and (np.median(np.abs(known)) > 0.2 or known.max() > 0.3)
-    if high and not (returns.size and _in_percent(returns)):
+    if high and returns.size and known.max() > 3 * np.median(np.abs(returns)):
         raise ValueError(
             f"risk_free looks like a rate in percent (up to {known.max():.2g}), and it is added to 1 plus "
             "returns in decimals: divide by 100"

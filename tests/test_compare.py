@@ -391,3 +391,13 @@ def test_compare_models_refuses_a_risk_free_rate_in_percent() -> None:
     assert apt.compare_models(r, {"both": f}, risk_free=rate).hj_distance
     with pytest.raises(ValueError, match="risk_free looks like a rate in percent"):
         apt.compare_models(r, {"both": f}, risk_free=100 * rate)
+
+
+def test_a_yearly_rate_in_decimals_can_exceed_30_percent() -> None:
+    rng = np.random.default_rng(1)
+    f = 0.1 + 0.4 * rng.standard_normal((40, 1))
+    r = f @ np.ones((1, 5)) + 0.2 * rng.standard_normal((40, 5))
+    rate = np.r_[np.full(10, 0.45), np.full(30, 0.08)]  # high inflation, then not
+    assert apt.compare_models(r, {"one": f}, risk_free=rate).hj_distance
+    with pytest.raises(ValueError, match="risk_free looks like a rate in percent"):
+        apt.compare_models(r, {"one": f}, risk_free=100 * rate)

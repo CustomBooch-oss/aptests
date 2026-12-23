@@ -868,6 +868,12 @@ def column_names(x: object, n: int, prefix: str) -> list[str]:
     return [f"{prefix}_{i}" for i in range(n)]
 
 
+def numbered(names: list[str]) -> bool:
+    """Whether the columns are named by numbers such as 1 to 25, which could be positions as well: a number
+    then means the name. With tickers such as 2330 a small number can only be a position."""
+    return all(n.isdigit() for n in names) and min(map(int, names)) <= len(names)
+
+
 def check_unique(labels: list[str], what: str) -> None:
     """Raise if a label repeats, where results are looked up by it."""
     for label in labels:

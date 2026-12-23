@@ -27,6 +27,7 @@ from ._common import (
     check_unique,
     check_values,
     column_names,
+    numbered,
     paired,
     pandas_module,
     refuse_level,
@@ -291,7 +292,7 @@ def harvey_liu(
 
 
 def _position(b: str | int, names: list[str]) -> int:
-    if isinstance(b, str) or all(n.isdigit() for n in names):  # a number is then a name, not a position
+    if isinstance(b, str) or numbered(names):
         if str(b) not in names:
             raise ValueError(f"baseline factor {b!r} is not a column of factors ({', '.join(names)})")
         return names.index(str(b))
@@ -485,6 +486,11 @@ class _Lasso(NamedTuple):
     x_mean: Array
     y_mean: float
 
+    def lowest(self) -> float:
+        """The smallest penalty the path reaches, 0 when it ends at least squares."""
+        least = float(self.alphas.min())
+        return least * (1 - 1e-9) if least > 1e-9 * self.alphas.max() else 0.0
+
     @classmethod
     def fit(cls, x: Array, y: Array, weights: Array) -> _Lasso:
         sd = x.std(axis=0)
@@ -526,7 +532,10 @@ def _cross_validated(
             train = np.setdiff1d(np.arange(t), test)
             xa, ya = design(train)
             xb, yb = design(test)
-            err += ((_Lasso.fit(xa, ya, weights).predict(xb, grid) - yb) ** 2).mean(axis=1)
+            fold = _Lasso.fit(xa, ya, weights)
+            on = grid >= fold.lowest()  # with collinear controls the path stops short of small penalties
+            err[on] += ((fold.predict(xb, grid[on]) - yb) ** 2).mean(axis=1)
+            err[~on] = np.inf
         # the largest of equally good penalties, such as those that keep no control, equal up to rounding
         best[i] = grid[int(np.argmax(err <= err.min() * (1 + 1e-10)))]
     return float(np.exp(np.log(best).mean())), best
@@ -546,8 +555,7 @@ class FengGiglioXiuResult(Estimates):
     inference the paper shows is biased. ``penalties`` are the LASSO penalties of the first, second
     and variance (equation 10) selections, and ``selection_frequency`` how often each control was
     selected (in either step) at the penalties chosen by each random split of the cross-validation:
-    how stable the selection is. ``folds`` and ``repeats`` are those of the cross-validation (``None`` with
-    given penalties).
+    how stable the selection is.
     """
 
     params: Array
@@ -560,8 +568,6 @@ class FengGiglioXiuResult(Estimates):
     penalties: tuple[float, float, float]
     selection_frequency: dict[str, float]
     control_names: list[str]
-    folds: int | None = None
-    repeats: int | None = None
     nobs: int | None = None
     n_dropped: int = 0
     lags: int | str | None = None
@@ -761,6 +767,4 @@ def feng_giglio_xiu(
         penalties,
         frequency,
         control_names,
-        None if penalty is not None else int(folds),
-        None if penalty is not None else int(repeats),
     )

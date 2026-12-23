@@ -28,6 +28,7 @@ from ._common import (
     check_values,
     column_names,
     fixed_b_test,
+    numbered,
     paired,
     pandas_module,
     record_lag,
@@ -643,11 +644,7 @@ def leave_out(
 def _position(column: str | int, names: list[str], group: str) -> int:
     if str(column) in names:
         return names.index(str(column))
-    if (
-        not all(n.isdigit() for n in names)
-        and isinstance(column, int | np.integer)
-        and 0 <= column < len(names)
-    ):
+    if not numbered(names) and isinstance(column, int | np.integer) and 0 <= column < len(names):
         return int(column)
     raise ValueError(f"group {group!r}: test_assets has no column {column!r}")
 

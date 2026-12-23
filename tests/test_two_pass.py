@@ -852,3 +852,13 @@ def test_numbers_are_names_when_the_columns_are_named_by_numbers() -> None:
     assert apt.leave_out(r, f, groups={"g": [1, 2]}).left_out["g"].asset_names == ["3", "4", "5", "6"]
     with pytest.raises(ValueError, match="no column 0"):
         apt.leave_out(r, f, groups={"g": [0, 1]})
+
+
+def test_tickers_that_are_numbers_leave_numbers_to_mean_positions() -> None:
+    rng = np.random.default_rng(1)
+    f = 0.04 * rng.standard_normal((120, 1))
+    r = f + 0.02 * rng.standard_normal((120, 6))
+    frame = pd.DataFrame(r, columns=["1101", "2330", "2412", "2317", "1301", "2881"])
+    by_position = apt.leave_out(frame, f, groups={"first two": [0, 1]})
+    by_name = apt.leave_out(frame, f, groups={"first two": ["1101", "2330"]})
+    pd.testing.assert_frame_equal(by_position.to_frame(), by_name.to_frame())

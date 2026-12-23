@@ -121,7 +121,7 @@ def bayes_alpha_test(
             raise ValueError("the factors have zero mean, so sharpe_multiple sets no prior; pass k instead")
         with np.errstate(over="ignore"):
             max_sharpe = float(sharpe_multiple * np.sqrt(sh2))
-            k = (max_sharpe**2 - sh2) / n
+            k = (max_sharpe * max_sharpe - sh2) / n  # ** would raise on overflow
         if not np.isfinite(k):
             raise ValueError(
                 f"sharpe_multiple = {sharpe_multiple:g} is too large: the prior variance overflows"

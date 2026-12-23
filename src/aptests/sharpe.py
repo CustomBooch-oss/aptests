@@ -159,7 +159,7 @@ def sharpe_test(
     kernel with an automatic bandwidth, and a studentised bootstrap for small samples; here the
     bandwidth is ``lags``. ``returns1`` and ``returns2`` are excess returns over the same periods.
     ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
-    Newey-West lags used, which keeps its size when ``lags`` is not small relative to T.
+    Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
     """
     check_lags(lags)
     a, b = paired(returns1, returns2, "returns1", "returns2", dropna)
