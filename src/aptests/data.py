@@ -188,7 +188,7 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
             f"{path}: column(s) {', '.join(map(repr, text))} are not numbers; the first column "
             "must hold the dates and every other column one return series"
             + "; delete the % signs and give the returns as percent (percent=True, or --percent)"
-            * all(frame[c].dropna().astype(str).str.fullmatch(r"\s*-?[\d.]+\s*%\s*").all() for c in text)
+            * all(frame[c].dropna().astype(str).str.fullmatch(r"\s*[-+]?[\d.]+\s*%\s*").all() for c in text)
         )
     split = [c for c in frame.columns[:1] if c.lower() in ("month", "quarter")]
     if split and frame.index.has_duplicates:  # as in the q-factor files: 1967, 1

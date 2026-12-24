@@ -71,7 +71,7 @@ If the true ratios were equal, a gap this large would turn up 4.6% of the time: 
 
 ## Are the returns autocorrelated?
 
-Returns of small, thinly traded stocks and of hedge funds carry over from one month to the next, which makes the plain standard error too small. `lags="auto"` allows for that:
+Returns of small, thinly traded stocks and of hedge funds often carry over from one month to the next, which can make the plain standard error too small. `lags="auto"` allows for that, and chooses 13 months here:
 
 ```python
 print(apt.sharpe_test(small_value, market, lags="auto"))
@@ -81,7 +81,7 @@ print(apt.sharpe_test(small_value, market, lags="auto"))
 Ledoit-Wolf Sharpe ratio test: 1.562 ~ normal, p = 0.118 (null: SR_1 = SR_2)
 ```
 
-The difference is no longer significant.
+The difference is no longer significant at 5%. The answer depends on the lags: p is 0.044 with one and 0.076 with six. Evidence that comes and goes with such a choice is weak.
 
 ## Was it picked because it looks good?
 
@@ -96,7 +96,7 @@ print(apt.adjust_pvalues(pvalues)[4])  # Holm's method
 0.9355458280523605
 ```
 
-Nothing is left of the evidence. For one strategy chosen after many trials, `apt.deflated_sharpe(returns, n_trials)` gives the chance that its true ratio is above what the best of that many would reach by luck.
+Nothing is left of the evidence. Holm's method is strict when the portfolios move together, as these do, but the milder `method="bh"` gives 0.19. If you know only how many strategies were tried, not their returns, `apt.deflated_sharpe(returns, n_trials)` answers a different question: is the ratio above what the best of that many would reach with no skill at all? It does not compare it with the market.
 
 ## The same number by hand
 
