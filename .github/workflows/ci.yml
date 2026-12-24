@@ -45,6 +45,9 @@ jobs:
 
   coverage:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # signs in to Codecov: no stored token
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -58,6 +61,13 @@ jobs:
           OPENBLAS_NUM_THREADS: "1"
           COVERAGE_CORE: sysmon
       - run: coverage report  # fails below the share set in pyproject.toml
+      - run: coverage xml
+      - if: github.event_name == 'push'  # pull requests from forks cannot sign in
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
+        with:
+          use_oidc: true
+          files: coverage.xml
+          disable_search: true
 
   lint:
     runs-on: ubuntu-latest
