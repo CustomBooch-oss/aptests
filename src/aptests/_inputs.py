@@ -105,11 +105,8 @@ def _check_order(x: object, name: str) -> None:
 def as_panel(x: ArrayLike, name: str) -> Array:
     """``x`` as a 2-D float array with observations in rows, missing values included."""
     refuse_lazy(x, name)
-    if isinstance(x, list | tuple):
-        try:
-            x = np.asarray(x)
-        except ValueError as err:
-            raise ValueError(f"{name} must have rows of equal length") from err
+    if isinstance(x, list | tuple) and len({np.size(row) for row in x}) > 1:
+        raise ValueError(f"{name} must have rows of equal length")
     _check_order(x, name)
     bad = _non_numeric_columns(x)
     if bad:
