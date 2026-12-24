@@ -88,7 +88,8 @@ def giglio_xiu(
     \(\bar R'\bar R / (NT)\) and \(\phi = \tfrac12 \mathrm{median}(\lambda)(\log N + \log T)
     (N^{-1/2} + T^{-1/2})\), the median over the 20 largest (at least 1). The
     asymptotics need many test assets: use hundreds, such as several of Kenneth French's portfolio sets
-    together.
+    together. In short samples the zero-beta rate comes out somewhat too high and its test rejects too
+    often: 7% of the time at the 5% level with 100 assets and T = 120.
     """
     check_lags(lags)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)

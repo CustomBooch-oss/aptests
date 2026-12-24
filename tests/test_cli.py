@@ -220,6 +220,7 @@ def test_report_command_reads_french_missing_codes_as_missing(tmp_path: Path, ca
             lambda f: f.assign(p="1.5%"),
             "one return series; delete the % signs and give the returns as percent",
         ),
+        (lambda f: f.assign(p="1,5"), "every other column one return series\n"),
         (lambda f: pd.concat([f, f.iloc[[7]]]), "date 2000-09-01 appears more than once"),
         (lambda f: f.set_axis([f"day {i}" for i in range(len(f))]), "cannot read the dates"),
         (

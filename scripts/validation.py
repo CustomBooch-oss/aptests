@@ -993,33 +993,39 @@ def rsquared_value_size(reps: int = 10_000) -> None:
         check(bool(0.03 < one < 0.07 and 0.03 < zero < 0.07), f"rsquared_value_test size (T={t})")
 
 
-def _gx_sample(rng: np.random.Generator) -> tuple[bool, float, float]:
+def _gx_sample(rng: np.random.Generator, t: int) -> tuple[bool, float, float, bool, float]:
     lam = np.array([0.006, 0.003, 0.004])
     beta = rng.uniform(0.2, 1.5, (3, 100))
-    v = 0.04 * rng.standard_normal((600, 3))
-    r = 0.001 + lam @ beta + v @ beta + 0.03 * rng.standard_normal((600, 100))
+    v = 0.04 * rng.standard_normal((t, 3))
+    r = 0.001 + lam @ beta + v @ beta + 0.03 * rng.standard_normal((t, 100))
     eta = np.array([1.0, -0.5, 0.0])
-    g = v @ eta + 0.01 * rng.standard_normal(600)
+    g = v @ eta + 0.01 * rng.standard_normal(t)
     truth = float(eta @ lam)
     res = apt.giglio_xiu(r, g)
-    lo, hi = res.conf_int()[1]
-    return bool(lo <= truth <= hi), res.risk_premia[1] - truth, apt.fama_macbeth(r, g).risk_premia[1] - truth
+    (lo0, hi0), (lo, hi) = res.conf_int()
+    fm = apt.fama_macbeth(r, g).risk_premia[1] - truth
+    zero_beta = bool(lo0 <= 0.001 <= hi0), res.risk_premia[0] - 0.001
+    return bool(lo <= truth <= hi), res.risk_premia[1] - truth, fm, *zero_beta
 
 
 def giglio_xiu_coverage(reps: int = 10_000) -> None:
     """giglio_xiu when the model leaves out factors: 100 assets on three latent factors (premia 0.6%, 0.3% and
-    0.4%, sd 4%, betas from U(0.2, 1.5)), errors with sd 3%, T = 600, and one observed factor, the first
-    latent factor minus half the second plus noise with sd 1%. Its premium is 0.45%. Coverage of
-    the 95% interval and bias, beside the bias of fama_macbeth on the observed factor alone."""
-    out = samples(_gx_sample, reps, 38)
-    cover, gx, fm = (np.array(x, float) for x in zip(*out, strict=True))
-    print(f"giglio_xiu, omitted factors and a noisy proxy, T=600, N=100, {reps} samples:")
-    print(
-        f"  coverage {cover.mean():.4f}  bias {1e4 * gx.mean():.2f} bp (sd {1e4 * gx.std():.2f}); "
-        f"fama_macbeth bias {1e4 * fm.mean():.2f} bp (sd {1e4 * fm.std():.2f})",
-        flush=True,
-    )
-    check(bool(0.92 < cover.mean() < 0.975), "giglio_xiu coverage with omitted factors")
+    0.4%, sd 4%, betas from U(0.2, 1.5)), errors with sd 3%, T = 600 and 120, and one observed factor, the
+    first latent factor minus half the second plus noise with sd 1%. Its premium is 0.45%. Coverage of
+    the 95% interval and bias, beside the bias of fama_macbeth on the observed factor alone, and the same
+    for the zero-beta rate of 0.1%."""
+    for t in (600, 120):
+        out = samples(_gx_sample, reps, 38, t)
+        cover, gx, fm, cover0, gx0 = (np.array(x, float) for x in zip(*out, strict=True))
+        print(f"giglio_xiu, omitted factors and a noisy proxy, T={t}, N=100, {reps} samples:")
+        print(
+            f"  coverage {cover.mean():.4f}  bias {1e4 * gx.mean():.2f} bp (sd {1e4 * gx.std():.2f}); "
+            f"fama_macbeth bias {1e4 * fm.mean():.2f} bp (sd {1e4 * fm.std():.2f})\n"
+            f"  zero-beta rate: coverage {cover0.mean():.4f}  bias {1e4 * gx0.mean():.2f} bp "
+            f"(sd {1e4 * gx0.std():.2f})",
+            flush=True,
+        )
+        check(bool(0.92 < cover.mean() < 0.975), f"giglio_xiu coverage with omitted factors (T={t})")
 
 
 def _corollary3_sample(rng: np.random.Generator) -> tuple[bool, bool]:
