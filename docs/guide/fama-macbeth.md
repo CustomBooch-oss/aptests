@@ -209,7 +209,7 @@ print(res.n_components, res.n_selected)
 - **Settings:** left out, they are chosen by three-fold cross-validation, without random numbers. The fit is flat once every factor has been found, so aptests takes the fewest components within one standard error of the best; Giglio, Xiu and Zhang take the best. An extra component costs little; one too few brings the bias back.
 - **`res.rsquared`:** each factor's share of variance that the components explain. A low value means that the test assets barely hedge the factor, so its premium is the premium of a small part of it.
 
-In 10,000 simulations in the paper's design with a weak factor (1,000 assets, 240 periods, errors with autocorrelation 0.8), the bias of the weak factor's premium of 40 basis points was -5 basis points, against -34 with ordinary principal components. The t-tests of the weak factor over-reject somewhat there, 9.3% at the 5% level, and those of the two strong factors do not (5.0% and 5.4%). With errors that are not autocorrelated, all four are between 4.7% and 5.5% (see [How it is validated](../validation.md)).
+In 10,000 simulations in the paper's design with a weak factor (1,000 assets, 240 periods, errors with autocorrelation 0.8), the bias of the weak factor's premium of 40 basis points was -5 basis points, against -34 with ordinary principal components. The t-tests of the weak factor and of value over-reject somewhat there, 9.1% and 7.0% at the 5% level, and those of the market and size do not (4.9% and 5.5%). With errors that are not autocorrelated, all four are between 4.9% and 5.5% (see [How it is validated](../validation.md)).
 
 ## Does the model miss a factor? `omitted_factor_check`
 
