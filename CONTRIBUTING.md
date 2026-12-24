@@ -9,6 +9,8 @@ pip install -e ".[test]" --group lint --group docs
 ruff check . && ruff format --check . && mypy src && pytest -n auto && mkdocs build --strict
 ```
 
+After a change to a function that takes seconds, run `python scripts/benchmark.py`: it judges the answer, speed and memory of the slower functions against a kept standard, and logs every run in `logs/`.
+
 With uv, `uv sync` sets up the same environment (the `dev` group). `pre-commit install` runs the formatter and the linter before each commit, if you like. `tests/test_api.py` enforces most of the conventions below, `tests/test_random_calls.py` calls a new function with random data and options without a change there, and a new method also gets a second version, written from the paper, in `tests/independent.py`.
 
 Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). [RELEASING.md](RELEASING.md) describes how a version is published.

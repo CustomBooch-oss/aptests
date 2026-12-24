@@ -1,0 +1,87 @@
+{
+ "advise_daily": {
+  "answer": 5.0,
+  "time": 18.25545605,
+  "memory": 54.026589
+ },
+ "beta_test_bootstrap_daily": {
+  "answer": 611725.713,
+  "time": 11.36140316,
+  "memory": 60.762245
+ },
+ "beta_test_bootstrap_200_assets": {
+  "answer": 472410.225,
+  "time": 24.85231826,
+  "memory": 94.244825
+ },
+ "rank_test_bootstrap": {
+  "answer": 12531.3947,
+  "time": 26.22266131,
+  "memory": 4.6005
+ },
+ "fama_macbeth_bootstrap_daily": {
+  "answer": 0.0003661420147,
+  "time": 41.9498586,
+  "memory": 70.48108
+ },
+ "leave_out": {
+  "answer": 0.004626770435,
+  "time": 28.29670913,
+  "memory": 4.456625
+ },
+ "harvey_liu": {
+  "answer": 0.002,
+  "time": 186.4227575,
+  "memory": 5.759778
+ },
+ "feng_giglio_xiu_lasso": {
+  "answer": 2.438425448,
+  "time": 29.89723306,
+  "memory": 1.56242
+ },
+ "kozak_nagel_santosh_lasso": {
+  "answer": 0.8963172751,
+  "time": 82.85761289,
+  "memory": 0.852622
+ },
+ "supervised_pca": {
+  "answer": 0.01404504377,
+  "time": 13.36451837,
+  "memory": 4.448277
+ },
+ "bayesian_factor_selection": {
+  "answer": 0.01100377019,
+  "time": 21.45792546,
+  "memory": 1.330389
+ },
+ "fixed_b_first_call": {
+  "answer": 0.9653146587,
+  "time": 315.7679396,
+  "memory": 123.382469
+ },
+ "romano_wolf_500_signals": {
+  "answer": -0.0798949822,
+  "time": 8.940542337,
+  "memory": 68.286118
+ },
+ "model_confidence_set_daily": {
+  "answer": 0.0,
+  "time": 22.44137591,
+  "memory": 241.986198
+ },
+ "check_data_daily": {
+  "answer": 0.01389756105,
+  "time": 102.860068,
+  "memory": 29.793284
+ },
+ "evaluate_daily": {
+  "answer": 0.7144220394,
+  "time": 50.9801682,
+  "memory": 17.950497
+ },
+ "characteristic_premia_1000_stocks": {
+  "answer": -4.040268835e-05,
+  "time": 7.330903881,
+  "memory": 26.325528
+ }
+}
