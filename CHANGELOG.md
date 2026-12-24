@@ -21,7 +21,7 @@ Added:
 - `adjust_pvalues(n_tests=...)`: adjusts the best few p-values for all the tests that were run; `tests_frame(names=...)` labels the rows
 - the summaries of `alphas`, `sharpe_ratio`, `deflated_sharpe` and `romano_wolf` print the 20 assets with the largest t-statistics when there are more than 40
 - `pesaran_cd(robust=True)`: valid when volatility moves in common, where the published statistic rejects a true null 15% to 28% of the time at 5%. `advise` uses it. The docstrings of `four_split`, `fan_liao_yao` and `fama_macbeth` now say what a priced missing factor, any missing factor and a noisily measured factor do to them, with rates (`unstated_assumptions`)
-- docs: four pages with code to copy, on real data: the GRS test, Fama-MacBeth regression, useless factors, and coming from R or Stata, with the numbers R and Stata's manual give; three are also notebooks (`notebooks/`, written by `scripts/notebooks.py`). The validation page says how error is told from simulation noise
+- docs: five pages with code to copy, on real data: the GRS test, Fama-MacBeth regression, useless factors, comparing two Sharpe ratios, and coming from R or Stata, with the numbers R and Stata's manual give; four are also notebooks (`notebooks/`, written by `scripts/notebooks.py`). The validation page says how error is told from simulation noise
 
 Changed (`scripts/changes_in_2_0.py` prints the before-and-after figures quoted here and below, with either version installed):
 
@@ -30,6 +30,7 @@ Changed (`scripts/changes_in_2_0.py` prints the before-and-after figures quoted 
 - arrays in results cannot be written to (copy one to change it), and `AdviceResult` keeps its own copy of the data. Writing to `kappa_grid` of `kozak_nagel_santosh` changed the grid of every later call
 - `conf_int` takes `confidence_level` as a keyword only, as every other option: `conf_int("robust", confidence_level=0.9)`
 - `fama_macbeth(bootstrap=...)` with OLS weights, `out_of_sample` and `feng_giglio_xiu` are 4 to 8 times as fast with hundreds of test assets, with the same results
+- `beta_test(robust=True, bootstrap=...)`, and so `advise`, takes far less memory with hundreds of test assets: under 100 MB instead of 1.3 GB with 200 assets and 999 draws
 - the modules import only from layers below them (date parsing, long-run covariances, the LASSO path, input checks and results each have their own); names are imported from `aptests` as before
 
 Fixed since 1.5.4 (the fixes of 1.5.1 to 1.5.4 are under those versions):

@@ -28,6 +28,7 @@ nav:
       - GRS test in Python: how-to/grs-test-python.md
       - Fama-MacBeth regression in Python: how-to/fama-macbeth-python.md
       - "Is my factor useless?": how-to/useless-factor.md
+      - Compare two Sharpe ratios: how-to/sharpe-ratio-test-python.md
       - Coming from R or Stata: coming-from-r-or-stata.md
   - Guides:
       - Alpha tests (GRS and friends): guide/alpha-tests.md

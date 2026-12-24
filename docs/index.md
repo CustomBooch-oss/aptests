@@ -30,7 +30,7 @@ print(result.statistic, result.pvalue)
 
 New here? Start with [Getting started](getting-started.md), then [From raw files to a checked result](from-raw-files.md) and [Which test do I need?](choosing-a-test.md). Testing a factor of your own? Follow the [tutorial](tutorial-new-factor.md).
 
-Short answers with code to copy, on real data: [GRS test in Python](how-to/grs-test-python.md), [Fama-MacBeth regression in Python](how-to/fama-macbeth-python.md), [is my factor useless?](how-to/useless-factor.md) and [coming from R or Stata](coming-from-r-or-stata.md).
+Short answers with code to copy, on real data: [GRS test in Python](how-to/grs-test-python.md), [Fama-MacBeth regression in Python](how-to/fama-macbeth-python.md), [is my factor useless?](how-to/useless-factor.md), [comparing two Sharpe ratios](how-to/sharpe-ratio-test-python.md) and [coming from R or Stata](coming-from-r-or-stata.md).
 
 ## Why use it
 

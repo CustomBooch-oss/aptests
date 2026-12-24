@@ -98,16 +98,16 @@ def _wald_draws(e: Array, a: Array, z: Array, j: int, signs: Array) -> Array:
     m = z.shape[1]
     d = a[:, j] ** 2
     ze = (z[:, :, None] * e[:, None, :]).reshape(t, m * n)  # rows: vec(z_t e_t')
-    x = (signs @ ze).reshape(-1, m, n)
-    px = np.swapaxes((signs @ (ze * d[:, None])).reshape(-1, m, n), 1, 2) @ x
-    s = (
-        (e * d[:, None]).T @ e
-        - px
-        - np.swapaxes(px, 1, 2)
-        + np.swapaxes(x, 1, 2) @ ((z * d[:, None]).T @ z) @ x
-    ) / t
-    b = signs @ (a[:, j : j + 1] * e) / t
-    out: Array = t * np.sum(b * np.linalg.solve(s, b[:, :, None])[:, :, 0], axis=1)
+    dze, ede, zdz, ae = ze * d[:, None], (e * d[:, None]).T @ e, (z * d[:, None]).T @ z, a[:, j : j + 1] * e
+    out = np.empty(len(signs))
+    size = max(1, 2_000_000 // n**2)  # draws at a time: each takes several N x N matrices
+    for i in range(0, len(signs), size):
+        w = signs[i : i + size]
+        x = (w @ ze).reshape(-1, m, n)
+        px = np.swapaxes((w @ dze).reshape(-1, m, n), 1, 2) @ x
+        s = (ede - px - np.swapaxes(px, 1, 2) + np.swapaxes(x, 1, 2) @ zdz @ x) / t
+        b = w @ ae / t
+        out[i : i + size] = t * np.sum(b * np.linalg.solve(s, b[:, :, None])[:, :, 0], axis=1)
     return out
 
 
