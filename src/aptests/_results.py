@@ -54,7 +54,8 @@ class TestResult:
         dist = self.distribution
         if self.df:
             dist += "(" + ", ".join(f"{d:g}" for d in self.df) + ")"
-        exact = self.distribution in ("F", "chi2", "normal")  # a simulated p-value can be 0
+        # a simulated p-value can be 0
+        exact = self.distribution in ("F", "chi2", "normal", "weighted chi2")
         p = "p < 1e-300" if exact and self.pvalue == 0 else f"p = {self.pvalue:.3g}"
         return (
             f"{self.name}: {self.statistic:.4g} ~ {dist}, {p} "
@@ -140,8 +141,8 @@ class Estimates(Result):
     def _kind(self, kind: str | None) -> str:
         if kind is not None and not isinstance(kind, str):
             raise TypeError(
-                f"kind is the name of a type of standard error ({', '.join(self.cov)}), got {kind!r}; "
-                "give a confidence level as confidence_level=..."
+                f"kind is the name of a type of standard error ({', '.join(self.cov)}), got {kind!r}"
+                + "; give a confidence level as confidence_level=..." * isinstance(kind, float)
             )
         return kind or (next(iter(self.cov)) if len(self.cov) == 1 else self._default_kind)
 

@@ -10,7 +10,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 
 from . import _bootstrap
-from ._base import Array, Lags, check_flag, check_lags, check_level, pandas_module
+from ._base import Array, Lags, check_flag, check_lags, check_level, check_rng, pandas_module
 from ._inputs import (
     _check_finite,
     as_panel,
@@ -273,6 +273,7 @@ def model_confidence_set(
     check_level(confidence_level)
     check_lags(lags)
     check_flag(dropna, "dropna")
+    check_rng(rng)
     if method not in ("range", "max"):
         raise ValueError(f"method must be 'range' or 'max', got {method!r}")
     _bootstrap.check_draws(bootstrap)

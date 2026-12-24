@@ -64,9 +64,9 @@ _MANY_ASSETS = (
 @dataclass(frozen=True, eq=False)
 class Evaluation(Result):
     """Results of ``evaluate``. Each test's result is under the name of its function (``grs``,
-    ``fama_macbeth``, ...); a test that could not run on these data holds the reason as a string. With
-    ``choose=True``, ``advice`` is what ``advise`` found and ``chosen`` holds the result of every test it
-    recommends, by function name."""
+    ``fama_macbeth``, ...; ``equal_beta_test`` is ``beta_test(null="equal")``); a test that could not run
+    on these data holds the reason as a string. With ``choose=True``, ``advice`` is what ``advise`` found
+    and ``chosen`` holds the result of every test it recommends, by function name."""
 
     nobs: int
     n_factors: int

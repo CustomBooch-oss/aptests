@@ -447,3 +447,28 @@ def test_a_factor_with_a_huge_level_is_exact_or_refused() -> None:
         apt.harvey_liu(R, F + 1e6, bootstrap=99)
     with pytest.raises(ValueError, match="subtract its mean"):
         apt.huberman_kandel(R, F + 1e4, robust=True)
+
+
+@pytest.mark.parametrize(
+    ("call", "error", "message"),
+    [
+        (lambda: apt.fama_macbeth(R, F, bootstrap=99, rng=1.5), TypeError, "rng must be .* got 1.5"),
+        (lambda: apt.model_confidence_set(np.abs(R), rng=-1), ValueError, "rng must be .* got -1"),
+        (lambda: apt.grs([["a", "b"]] * 60, F[:60]), TypeError, "test_assets must be numbers"),
+        (
+            lambda: apt.grs([[0.1, 0.2], [0.3]], F[:2]),
+            ValueError,
+            "test_assets must have rows of equal length",
+        ),
+        (lambda: apt.advise(R, F, dropna="no"), TypeError, "dropna must be True or False"),
+        (lambda: apt.fama_macbeth(R, F, weighting="wls"), ValueError, "'ols' or 'gls', got 'wls'"),
+        (
+            lambda: apt.monotonicity_test(np.full((60, 3), np.nan), dropna=True),
+            ValueError,
+            "no period has complete data in returns$",
+        ),
+    ],
+)
+def test_messages_name_the_argument_and_the_value(call, error, message) -> None:
+    with pytest.raises(error, match=message):
+        call()

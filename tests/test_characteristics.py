@@ -531,3 +531,11 @@ def test_market_values_must_cover_every_date_but_the_last() -> None:
     pd.testing.assert_frame_equal(without_last, expected)
     with pytest.raises(ValueError, match=f"market_values has no value .* on {dates[-2]:%Y-%m-%d}"):
         apt.sort_portfolios(ret, size, market_values=caps[caps["date"] != dates[-2]])
+
+
+def test_monotonicity_test_takes_nullable_columns_with_missing_values() -> None:
+    x = np.random.default_rng(0).normal(0.01, 0.05, (120, 4))
+    x[3, 0] = np.nan
+    nullable = pd.DataFrame(x).astype("Float64")
+    options = {"bootstrap": 99, "rng": 1, "dropna": True}
+    assert apt.monotonicity_test(nullable, **options) == apt.monotonicity_test(x, **options)

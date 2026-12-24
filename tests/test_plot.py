@@ -67,9 +67,9 @@ def test_the_bars_of_the_alpha_plot_are_the_confidence_intervals() -> None:
     np.testing.assert_allclose(bars, res.conf_int(), rtol=1e-10)
 
 
-@pytest.mark.parametrize("n", [1, 6])
-def test_new_figures_hold_long_names_and_axis_labels(n) -> None:
-    names = [f"A long portfolio name, momentum {i}" for i in range(n)]
+@pytest.mark.parametrize(("n", "length"), [(1, 30), (6, 30), (6, 90)])
+def test_new_figures_hold_long_names_and_axis_labels(n, length) -> None:
+    names = ["n" * length + str(i) for i in range(n)]
     res = apt.alphas(pytest.importorskip("pandas").DataFrame(R[:, :n], columns=names), F)
     for ax in (res.plot(), apt.fama_macbeth(R, F).plot()):
         ax.figure.canvas.draw()

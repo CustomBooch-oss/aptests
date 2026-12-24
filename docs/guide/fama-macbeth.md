@@ -236,5 +236,5 @@ where \(\Sigma_F^*\) is the factor covariance, bordered by zeros for the interce
 
 ## Relation to linearmodels
 
-- `linearmodels.asset_pricing.LinearFactorModel` gives the same \(\hat\gamma\). With `fit(cov_type="robust")` its `cov` and `risk_premia_tstats` equal those of `"misspecification_robust"`. Its `risk_premia_se`, and everything with `debiased=True`, has the standard errors times \(\sqrt{T/(T-K-1)}\).
+- `linearmodels.asset_pricing.LinearFactorModel` gives the same \(\hat\gamma\). With `fit(debiased=False)` its standard errors equal `"misspecification_robust"`; by default (`debiased=True`) they are larger by the factor \(\sqrt{T/(T-K-1)}\).
 - `linearmodels.panel.FamaMacBeth`, given estimated betas, gives the classic `"fama_macbeth"` errors (times \(\sqrt{T/(T-1)}\)). It is designed for regressors observed each period, such as firm characteristics.

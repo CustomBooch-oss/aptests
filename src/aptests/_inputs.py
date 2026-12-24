@@ -105,6 +105,11 @@ def _check_order(x: object, name: str) -> None:
 def as_panel(x: ArrayLike, name: str) -> Array:
     """``x`` as a 2-D float array with observations in rows, missing values included."""
     refuse_lazy(x, name)
+    if isinstance(x, list | tuple):
+        try:
+            x = np.asarray(x)
+        except ValueError as err:
+            raise ValueError(f"{name} must have rows of equal length") from err
     _check_order(x, name)
     bad = _non_numeric_columns(x)
     if bad:
@@ -126,7 +131,10 @@ def as_panel(x: ArrayLike, name: str) -> Array:
     dtype: Any = getattr(x, "dtype", None)
     if getattr(dtype, "kind", "f") in "mM" or (hasattr(dtype, "is_temporal") and dtype.is_temporal()):
         raise TypeError(f"{name} must be numbers, got dates or times")
-    a = _floats(x)
+    try:
+        a = _floats(x)
+    except (TypeError, ValueError) as err:
+        raise TypeError(f"{name} must be numbers: {err}") from err
     if a.ndim == 1:
         a = a[:, None]
     if a.ndim != 2:
@@ -251,7 +259,9 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
     for j in rest:
         col = int(cols[j])
         steps = np.diff(v[np.isfinite(v[:, j]), j])
+        months = v[np.isfinite(v[:, j]), j] // (100 if hi[j] > 1e7 else 1) % 100  # of 200001 or 20000131
         in_time = (steps >= 0).all() or (steps <= 0).all()  # a count of 205,000 is not May of 2050
+        in_time |= lo[j] > 1e5 and ((months >= 1) & (months <= 12)).all()
         ranges = any(a0 <= lo[j] and hi[j] <= b0 for a0, b0 in DATE_RANGES)
         if not decimals[j] and whole[j] and in_time and ranges:
             kinds["dates"].append(col)
@@ -442,7 +452,8 @@ def paired(
     if dropna:
         keep = np.isfinite(a).all(axis=1) & np.isfinite(b).all(axis=1)
         if not keep.any():
-            raise ValueError(f"no period has complete data in both {n1} and {n2}")
+            both = f"both {n1} and {n2}" if n2 else n1
+            raise ValueError(f"no period has complete data in {both}")
         a, b = a[keep], b[keep]
     if record is not None:
         record.kept.append(a.shape[0])

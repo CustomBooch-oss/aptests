@@ -402,7 +402,7 @@ def sdf_gmm(
     n = r.shape[1]
     p = k + int(intercept)
     if weighting not in ("ols", "gls"):
-        raise ValueError("weighting must be 'ols' or 'gls'")
+        raise ValueError(f"weighting must be 'ols' or 'gls', got {weighting!r}")
     if n <= p:
         raise ValueError(f"sdf_gmm needs more test assets than parameters: N={n} <= {p}")
     check_lags(lags)

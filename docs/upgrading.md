@@ -8,7 +8,7 @@ Most code runs unchanged. These changes can alter a result or stop a call; the [
 | :--- | :--- | :--- |
 | `premia_test`, `premia_confidence_set`, `premia_interval` with `method="grs_far"`, `"gls_lm"` or `"fm_lm"` | the sampling error of the factor means now counts, without which a true premium of a traded factor was rejected up to 25% of the time at 5% | `factor_means="fixed"` |
 | `rsquared_test` with nested models (already in 1.5.4) | tests the prices of covariance risk of the extra factors, not their premia; the old test was wrong with correlated factors | none: do not use it |
-| `feng_giglio_xiu(lags=...)` with a priced factor | standard errors are smaller; the test of a zero loading is unaffected | none |
+| `feng_giglio_xiu` with a priced factor | standard errors are smaller, most of all with `lags`; the test of a zero loading is unaffected | none |
 | `lags="auto"` and `"andrews"` in `sharpe_ratio`, `sharpe_test`, `sdf_gmm` and `huberman_kandel(robust=True)`, among others (already in 1.5.4) | the number of lags no longer depends on the units of the returns | pass the number of lags |
 
 ## Calls that need a change
@@ -17,6 +17,5 @@ Most code runs unchanged. These changes can alter a result or stop a call; the [
 - Arrays in results cannot be written to. Copy one first: `premia = result.risk_premia.copy()`.
 - Frames with a date index must be in order of time, without repeated dates. `align` sorts them. For a resample of the periods, call `reset_index(drop=True)` first.
 - More data that cannot be returns is refused, such as codes for missing values like -9999 or -99 in decimals (already in 1.5.4).
-- `huberman_kandel`, `kempf_memmel`, `kan_zhou_f2` and `step_down` refuse benchmarks and test assets in different units (one in percent, the other in decimals).
-- `lags="andrews"` needs more than twice as many periods as the test has moments; use a number of lags or `"auto"` in shorter samples.
+- `huberman_kandel`, `kempf_memmel`, `kan_zhou_f1`, `kan_zhou_f2` and `step_down` refuse benchmarks and test assets in different units (one in percent, the other in decimals).
 - Modules inside the package have moved. Import names from `aptests` itself, not from `aptests.two_pass` and the like, which were never public.

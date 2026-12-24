@@ -389,7 +389,7 @@ def two_pass_estimates(
     n = r.shape[1]
     p = k + int(intercept)
     if weighting not in ("ols", "gls"):
-        raise ValueError("weighting must be 'ols' or 'gls'")
+        raise ValueError(f"weighting must be 'ols' or 'gls', got {weighting!r}")
     if n < p:
         raise ValueError(
             f"fama_macbeth needs at least as many test assets as parameters: N={n} < {p} (the test assets "
@@ -670,7 +670,7 @@ def rsquared_value_test(
     from ``weighted_chi2_sf``.
     """
     if null not in ("one", "zero"):
-        raise ValueError("null must be 'one' or 'zero'")
+        raise ValueError(f"null must be 'one' or 'zero', got {null!r}")
     check_lags(lags)
     res = fama_macbeth(test_assets, factors, dropna=dropna)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)

@@ -11,7 +11,7 @@ from typing import Any, ParamSpec, TypeVar
 
 import numpy as np
 
-from ._base import check_flag
+from ._base import check_flag, check_rng
 from ._results import Result, TestResult, fixed_b_test
 
 P = ParamSpec("P")
@@ -50,6 +50,7 @@ def with_sample(function: Callable[P, T]) -> Callable[P, T]:
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
         for name in flags:
             check_flag(kwargs.get(name), name)
+        check_rng(kwargs.get("rng"))
         if kwargs.get("fixed_b") and kwargs.get("lags") == "andrews":
             raise ValueError(
                 "fixed_b=True needs a number of Newey-West lags (an integer or 'auto'); lags='andrews' uses "

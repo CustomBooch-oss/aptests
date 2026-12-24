@@ -117,6 +117,7 @@ def advise(
     ``run()`` on the result runs the recommended tests. Constant or collinear test assets are refused.
     """
     check_flag(traded, "traded")
+    check_flag(dropna, "dropna")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors", factors)
     check_assets(f, r, "test_assets", "factors", test_assets, joint=False)

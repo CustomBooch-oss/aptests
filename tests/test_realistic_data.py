@@ -125,6 +125,9 @@ def test_treasury_bills_of_1980_in_percent_and_counts_are_taken() -> None:
     stocks = market + 3 * rng.standard_normal((72, 4))
     assert np.isfinite(apt.kempf_memmel(np.column_stack([stocks, bills]), market).statistic)
     assert np.isfinite(apt.grs(np.column_stack([stocks, bills]), market).statistic)
+    shuffled = rng.permutation([100.0 * y + m for y in range(2000, 2003) for m in range(1, 13)])[:30, None]
+    with pytest.raises(ValueError, match="looks like dates"):
+        apt.alphas(0.05 * rng.standard_normal((30, 2)), shuffled)
     claims = np.round(205_000 + 4_000 * rng.standard_normal((30, 1)))  # not the months 204903 to 206208
     assert np.isfinite(apt.alphas(stocks[:30], claims).alphas).all()
 

@@ -165,7 +165,7 @@ def beta_test(
     Returns one result per factor, in the order of the columns of ``factors``.
     """
     if null not in ("zero", "equal"):
-        raise ValueError("null must be 'zero' or 'equal'")
+        raise ValueError(f"null must be 'zero' or 'equal', got {null!r}")
     check_lags(lags)
     _bootstrap.check_draws(bootstrap)
     if (lags or bootstrap or fixed_b) and not robust:

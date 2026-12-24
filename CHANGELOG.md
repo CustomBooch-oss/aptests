@@ -26,7 +26,7 @@ Added:
 Changed (`scripts/changes_in_2_0.py` prints the before-and-after figures quoted here and below, with either version installed):
 
 - `premia_test`, `premia_confidence_set` and `premia_interval`: `factor_means` defaults to `None`, which is `"estimated"` for `"grs_far"`, `"gls_lm"`, `"jgls"` and `"fm_lm"`, and `"fixed"` for `"jfm"` and `"clr"`, which have no correction. With a traded factor the old default over-rejected a true premium (GLS-LM and CLR 25% at the 5% level, validation page); the new one rejects 4.3% to 5.6% with the methods it covers (`"clr"` still over-rejects). Results of `"grs_far"`, `"gls_lm"` and `"fm_lm"` change unless `factor_means="fixed"` is passed, which gives the 1.x results; `"ar"`, `"jgls"`, `"jfm"` and `"clr"` are unchanged.
-- `feng_giglio_xiu`: the terms of the variance are centred at their mean, as in the paper's proof of Theorem 1 (Theorem 2 is printed without it). With `lags`, each lag added \(\hat\lambda_g\hat\lambda_g'\), so the standard error of a priced factor was too large: 1.86 against an actual spread of 1.38 with 12 lags and a loading of 8 (T = 480), now 1.29. The test of a zero loading is unaffected
+- `feng_giglio_xiu`: the terms of the variance are centred at their mean, as in the paper's proof of Theorem 1 (Theorem 2 is printed without it). With `lags`, each lag added \(\hat\lambda_g\hat\lambda_g'\), so the standard error of a priced factor was too large: 1.86 against an actual spread of 1.38 with 12 lags and a loading of 8 (T = 480), now 1.29. Without `lags` it falls too, by less. The test of a zero loading is unaffected
 - arrays in results cannot be written to (copy one to change it), and `AdviceResult` keeps its own copy of the data. Writing to `kappa_grid` of `kozak_nagel_santosh` changed the grid of every later call
 - `conf_int` takes `confidence_level` as a keyword only, as every other option: `conf_int("robust", confidence_level=0.9)`
 - `fama_macbeth(bootstrap=...)` with OLS weights, `out_of_sample` and `feng_giglio_xiu` are 4 to 8 times as fast with hundreds of test assets, with the same results
@@ -35,13 +35,12 @@ Changed (`scripts/changes_in_2_0.py` prints the before-and-after figures quoted 
 Fixed since 1.5.4 (the fixes of 1.5.1 to 1.5.4 are under those versions):
 
 - frames whose dates are not in order of time are refused: shuffled rows, or the newest period first, changed results with lags or a bootstrap (dates as text or as numbers such as 200001 count too)
-- `huberman_kandel`, `kempf_memmel`, `kan_zhou_f2` and `step_down` refuse one panel in percent beside the other in decimals, which took a true null from p = 0.14 to 3e-211
+- `huberman_kandel`, `kempf_memmel`, `kan_zhou_f1`, `kan_zhou_f2` and `step_down` refuse one panel in percent beside the other in decimals, which took a true null from p = 0.14 to 3e-211
 - data that were refused and are taken: options that expire worthless in `hj_distance` (a gross return of 0) and baskets of them that do on the same days; whole-number factors such as 205,000 claims, which passed for dates
-- `lags="andrews"` needs more than twice as many periods as moments: with fewer their covariance cannot be inverted, and `rank_test` could give a statistic of -1e17 with p = 1
-- `supervised_pca` gives its latent factors the same signs in every order of the test assets
+- `supervised_pca` gives its latent factors the same signs in every order of the test assets, so some have the opposite sign to 1.5.4; the premia of the observed factors do not change
 - `evaluate`: the header gives the number of lags each test used, 0 included; the notes name only tests in the table, give the HJ test's own rejection rates, and say that the intercepts test a model of traded factors only; `to_markdown` keeps a column name with a line break on one row
 - the result of `feng_giglio_xiu` holds `folds` and `repeats`; `--factor-columns` takes a quoted name with a comma
-- a p-value too small for a float prints as `p < 1e-300`, not `p = 0`; the table of `leave_out` shows factor names in full (two with the same first 18 characters looked alike); `conf_int(0.9)` says to use `confidence_level`
+- a p-value of an F, normal or chi-square statistic that is too small for a float prints as `p < 1e-300`, not `p = 0`; the table of `leave_out` shows factor names in full (two with the same first 18 characters looked alike); `conf_int(0.9)` says to use `confidence_level`
 - figures drawn by `.plot()` no longer cut off axis labels and asset names, and can be seen in a dark style
 - `read_returns` names the index `date` when the file has no name for it (it was `Unnamed: 0`), and says what to do with cells such as `1.5%`
 

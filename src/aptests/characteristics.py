@@ -16,6 +16,7 @@ from ._hac import llsw_lags, long_run, nw_bandwidth
 from ._inputs import (
     _floats,
     as_numbers,
+    as_panel,
     check_regressors,
     check_returns,
     column_kinds,
@@ -422,7 +423,7 @@ def monotonicity_test(
     if method not in ("conservative", "patton_timmermann"):
         raise ValueError(f"method must be 'conservative' or 'patton_timmermann', got {method!r}")
     check_lags(lags)
-    x, _ = paired(returns, np.zeros((len(as_numbers(returns, "returns")), 1)), "returns", "", dropna, False)
+    x, _ = paired(returns, np.zeros((len(as_panel(returns, "returns")), 1)), "returns", "", dropna, False)
     if x.shape[1] < 2:
         raise ValueError("monotonicity_test needs at least two portfolios, in the columns of returns")
     check_returns(x, "returns", returns, joint=False)

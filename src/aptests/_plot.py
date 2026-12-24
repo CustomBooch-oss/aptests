@@ -43,7 +43,8 @@ def dots(values: Array, names: list[str], xlabel: str, ax: Any, half_width: Arra
     plt = _pyplot()
     with plt.rc_context(STYLE):
         if ax is None:
-            size = (4.5, 1.0 + 0.22 * len(values))
+            wide = min(0.08 * max(0, max(map(len, names)) - 25), 6.0)  # room for long names
+            size = (4.5 + wide, 1.0 + 0.22 * len(values))
             ax = plt.figure(figsize=size, layout="constrained").add_subplot()
         ink = plt.rcParams["text.color"]
         y = np.arange(len(values))[::-1]

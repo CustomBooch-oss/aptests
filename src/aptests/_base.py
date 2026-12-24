@@ -24,6 +24,16 @@ def check_flag(value: object, name: str) -> None:
         raise TypeError(f"{name} must be True or False, got {value!r}")
 
 
+def check_rng(rng: Any) -> None:
+    """Raise unless ``numpy.random.default_rng`` takes ``rng``; its own message does not name the option."""
+    try:
+        np.random.default_rng(rng)
+    except (TypeError, ValueError) as err:
+        raise type(err)(
+            f"rng must be a non-negative integer, a numpy Generator or None, got {rng!r}"
+        ) from err
+
+
 Lags = int | Literal["auto", "andrews", "llsw"]
 
 
