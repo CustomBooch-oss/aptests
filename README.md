@@ -4,7 +4,14 @@
 
 **Asset-pricing tests in Python.** Give it the excess returns of test assets and factors. It tests whether the factors price the assets, estimates risk premia with standard errors that hold when the model is wrong, finds useless and weak factors, compares models, and says which of many signals survive multiple testing.
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/CustomBooch-oss/aptests/blob/main/notebooks/grs-test-python.ipynb) Try it in your browser on 60 years of real returns, with nothing to install. More notebooks: [Fama-MacBeth](https://colab.research.google.com/github/CustomBooch-oss/aptests/blob/main/notebooks/fama-macbeth-python.ipynb), [useless factors](https://colab.research.google.com/github/CustomBooch-oss/aptests/blob/main/notebooks/useless-factor.ipynb), [comparing Sharpe ratios](https://colab.research.google.com/github/CustomBooch-oss/aptests/blob/main/notebooks/sharpe-ratio-test-python.ipynb).
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/CustomBooch-oss/aptests/blob/main/)
+
+The button lists four notebooks. Each runs in the browser on 60 years of real returns, with nothing to install:
+
+- [GRS test](https://colab.research.google.com/github/CustomBooch-oss/aptests/blob/main/notebooks/grs-test-python.ipynb): do the CAPM and the three-factor model price 25 portfolios, and which portfolios do they miss?
+- [Fama-MacBeth regression](https://colab.research.google.com/github/CustomBooch-oss/aptests/blob/main/notebooks/fama-macbeth-python.ipynb): factor risk premia with four kinds of standard errors side by side
+- [Is my factor useless?](https://colab.research.google.com/github/CustomBooch-oss/aptests/blob/main/notebooks/useless-factor.ipynb): random numbers get a t-statistic of 4.2, and a one-line test finds them out
+- [Compare two Sharpe ratios](https://colab.research.google.com/github/CustomBooch-oss/aptests/blob/main/notebooks/sharpe-ratio-test-python.ipynb): is one strategy really better than another, or lucky?
 
 The [validation page](https://custombooch-oss.github.io/aptests/validation/) shows how often the tests reject a true null in realistic samples, measured by simulation, and the documentation says where a published test rejects too often.
 
