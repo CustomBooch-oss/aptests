@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 (unreleased)
+## 2.0.0 (2026-12-24)
 
 Added:
 
@@ -73,12 +73,15 @@ Also: Treasury bill returns among test assets or benchmarks are no longer refuse
 
 ## 1.5.3 (2026-12-22)
 
-Fixed. All four gave wrong results without a word and are in earlier releases too:
+Fixed. All but the last gave wrong results without a word, and all are in earlier releases too:
 
 - `fixed_b=True` in joint tests (`grs`, `beta_test`, `premia_test`, the Wald tests): p-values were too small with many restrictions and more than 200 periods, because only the 200 largest eigenvalues of the reference distribution were drawn. A test whose exact p-value is 0.05 got 0.036 with 25 restrictions and T = 300, and 0.0007 with 100. They are now exact without lags (Hotelling's test) and use every eigenvalue with lags; with 200 periods or fewer nothing changes beyond simulation error, and t-tests change within it. The first call with 100 restrictions takes some seconds, and up to a minute with thousands of periods
 - `csrt(robust=True)` and `rsquared_value_test(null="one")` with `lags="auto"` or `"andrews"`: the result depended on the order of the test assets, as the lags were chosen in an arbitrary basis of the portfolios orthogonal to the betas. Over 30 orders of the same 25 assets the lags ran from 0 to 12 and the p-value from 0.48 to 0.69. Other values of `lags` are unaffected
 - `read_returns`, `align`, `check_data` and the command line refuse dates with two-digit years (`Jul-63`, `1/31/65`): pandas puts the year 63 in 2063 or reads it as a day, so months were dropped or put out of order. `2000.10` is read as October; it became January, as pandas reads the column as numbers
 - `read_returns` and the command line refuse a table interrupted by a dated row with too many fields, a quoted date or a month's name, or by comment lines: they stopped reading there and used the rows above
+- `feng_giglio_xiu`: the same data as an array and as a data frame could give other controls and estimates, as rounding error decided between equally good penalties and whether a control that enters exactly at the chosen one is in. Arrays and data frames now give the same digits in every function
+- `lags="andrews"` needs more than twice as many periods as moments: with fewer their covariance cannot be inverted, and `rank_test` could give a statistic of -1e17 with p = 1
+- `evaluate` and the `report` command take annual returns in decimals: a column counts as percent only if it also holds a value below -1.5, which no return in decimals can have (1.5.2 refused any column with a typical size above 0.2). The message names the column
 
 ## 1.5.2 (2026-12-22)
 
