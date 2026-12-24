@@ -49,7 +49,7 @@ The test assets cancel out of this comparison (Barillas and Shanken 2018), so th
 
 ## Which factors belong in the SDF: `bryzgalova_huang_julliard`
 
-Bryzgalova, Huang and Julliard (2023) give each candidate factor a posterior probability of belonging in the SDF, and average the SDF over all \(2^K\) models by those probabilities. Their prior shrinks a factor's price of risk in proportion to how little it correlates with the test assets, so a weak or useless factor cannot earn a large price of risk by its near-zero betas, as it can in two-pass regressions.
+Bryzgalova, Huang and Julliard (2023) give each candidate factor a posterior probability of belonging in the SDF, and average the SDF over all \(2^K\) models, each weighted by its own posterior probability. Their prior shrinks a factor's price of risk in proportion to how little it correlates with the test assets, so a weak or useless factor cannot earn a large price of risk by its near-zero betas, as it can in two-pass regressions.
 
 ```python
 zoo = np.hstack([factors, 0.04 * rng.standard_normal((T, 2))])  # three factors and two useless ones

@@ -13,11 +13,11 @@ factors = 0.005 + 0.04 * rng.standard_normal((T, 3))
 betas = rng.uniform(0.3, 1.5, (3, N))
 portfolios = 0.002 * rng.standard_normal(N) + factors @ betas + 0.03 * rng.standard_normal((T, N))
 
-print(apt.rsquared_test(portfolios, factors[:, :2], factors))  # nested: is the third factor's premium zero?
+print(apt.rsquared_test(portfolios, factors[:, :2], factors))  # nested: is the third's price of risk zero?
 print(apt.rsquared_test(portfolios, factors[:, [0]], factors[:, [1]]))  # non-nested: same R-squared?
 ```
 
-Each model is fitted by `fama_macbeth` with the same `weighting` ("ols" or "gls") and `intercept`. Its R-squared is \(\rho^2 = 1 - Q / Q_0\), where \(Q = e'We\) is the weighted sum of squared pricing errors and \(Q_0\) is the same for a model with only a constant. Models whose factors span the same space raise `ValueError`.
+Each model is fitted by `fama_macbeth` with the same `weighting` ("ols" or "gls") and `intercept`. Its R-squared is \(\rho^2 = 1 - Q / Q_0\), where \(Q = e'We\) is the weighted sum of squared pricing errors and \(Q_0\) is the same for a model with only a constant (with `intercept=False`, with nothing). Models whose factors span the same space raise `ValueError`.
 
 ## Nested models
 
@@ -93,7 +93,7 @@ print(mcs)
 mcs.included  # the models in the 95% set
 ```
 
-`apt.model_confidence_set` takes any losses, one column per model, lower being better, such as squared forecast errors. `method="range"` (the default) compares every pair of models, `"max"` each model with the average. Standard errors come from a circular block bootstrap with blocks chosen from the losses (`lags="auto"`). It gives the same p-values as the arch package given the same draws. With autocorrelated losses it drops a model as good as the best more often than the level allows (10% to 15% at 90% in the validation simulations; arch's MCS too), so read a borderline exclusion with care.
+`apt.model_confidence_set` takes any losses, one column per model, lower being better, such as squared forecast errors. `method="range"` (the default) compares every pair of models, `"max"` each model with the average. Standard errors come from a circular block bootstrap with blocks chosen from the losses (`lags="auto"`). It gives the same p-values as the arch package given the same draws. With autocorrelated losses it drops a model as good as the best more often than the level allows (10% to 15% of the time with `confidence_level=0.9` in the validation simulations; arch's MCS too), so read a borderline exclusion with care.
 
 ## What has been checked
 

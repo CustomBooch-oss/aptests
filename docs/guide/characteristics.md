@@ -21,7 +21,7 @@ returns[1:] += chars[:-1] @ premia / 3  # last month's characteristics predict t
 portfolios = apt.characteristic_portfolios(returns, chars)  # (T - 1) x L
 ```
 
-Row t of the characteristics must be known at the end of period t; it weights the returns of period t + 1. With long data, such as a returns file and a characteristics file with one row per stock and month, pass two frames that have a date column and a stock column, and the rows are matched on both. Every stock of a period needs the same date: a delisting return goes on the date of its month, not on the day of the delisting. Characteristics that come out less often than the returns, such as quarterly accounting data beside monthly returns, must be carried forward to every date first; a period in which nobody has a characteristic is refused:
+Row t of the characteristics must be known at the end of period t; it weights the returns of period t + 1. With long data, such as a returns file and a characteristics file with one row per stock and month, pass two frames that have a date column and a stock column, and the rows are matched on both. Every stock of a period needs the same date: a delisting return goes on the date of its month, not on the day of the delisting. A stock without a return in the next period is left out, so include delisting returns. Characteristics that come out less often than the returns, such as quarterly accounting data beside monthly returns, must be carried forward to every date first; a period in which nobody has a characteristic is refused:
 
 ```python
 dates = pd.date_range("1990-01-31", periods=T, freq=pd.offsets.MonthEnd())
@@ -50,7 +50,7 @@ res.sdf  # the SDF, one value per period
 
 - **`kappa=None`** chooses \(\kappa\) among 100 values from 0.001 to 10 by cross-validation. The periods are cut into `folds` consecutive blocks (3, as in the paper), and each value is scored by how well \(\hat b\) estimated without a block prices that block's mean returns (`res.cross_validated_rsquared`, against `res.kappa_grid`). Pass an array to choose from other values, or one number to use it as given.
 - **`n_factors`** adds an L1 penalty, at the strength that leaves that many coefficients nonzero (the elastic net of their eq. 28). With **`pcs=True`** the portfolios are first rotated into their principal components. The paper finds that a few principal components price the anomalies, but a few characteristics do not. The sparse estimator has no standard errors.
-- **The market**: the paper removes each portfolio's market exposure first. Regress each portfolio on the market return and keep the residual plus the mean before the call.
+- **The market**: the paper removes each portfolio's market exposure first. Before the call, regress each portfolio on the market return and subtract its beta times that return.
 - **The cross-validated R-squared of the chosen \(\kappa\) is biased upwards**, because the same data chose it. Judge the SDF on later data.
 
 ## Validation

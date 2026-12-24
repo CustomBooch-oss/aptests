@@ -28,7 +28,7 @@ The result also holds the betas, each regression's R-squared and the summary sta
 
 - `mean_absolute_alpha`, \(A|a_i|\);
 - `relative_mean_absolute_alpha`, \(A|a_i| / A|\bar r_i|\): the alphas against the spread in mean returns there is to explain;
-- `unexplained_share`, \(A(\hat\alpha_i^2)/A(\hat\mu_i^2)\): the share of the cross-sectional variance of expected returns the model leaves unexplained, with \(\hat\alpha_i^2 = a_i^2 - s^2(a_i)\) and \(\hat\mu_i^2 = \bar r_i^2 - s^2(\bar r_i)\) removing sampling error, so it is akin to \(1 - R^2\) of expected returns on the model's;
+- `unexplained_share`, \(A(\hat\alpha_i^2)/A(\hat\mu_i^2)\): the share of the cross-sectional variance of expected returns the model leaves unexplained, with \(\hat\alpha_i^2 = a_i^2 - s^2(a_i)\) and \(\hat\mu_i^2 = \bar r_i^2 - s^2(\bar r_i)\) removing sampling error, so it is akin to \(1 - R^2\) of expected returns on the model's (it can be slightly negative when the alphas are no larger than their sampling error);
 - `mean_rsquared`.
 
 On Kenneth French's 25 size/book-to-market portfolios over Fama and French's sample (July 1963 to December 2013), the three-factor model gives \(A|a_i|\) = 0.098% a month, a relative value of 0.53 and an unexplained share of 0.41; the five-factor model 0.094%, 0.51 and 0.28. Fama and French report 0.102%, 0.54 and 0.38, and 0.094%, 0.50 and 0.23. French's data have been revised since: the GRS statistics on the same months are 3.57 and 3.12, against the 3.62 and 2.84 in their Table 5.
@@ -58,7 +58,7 @@ print(apt.grs(mispriced, factors).pvalue)  # tiny: the model is rejected
 
 **Assumptions.** The F distribution is exact when the residuals are i.i.d. normal and homoskedastic. It needs \(T > N + K\); with \(N\) close to \(T\) the test loses power fast.
 
-**Reading the result.** The numerator \(\hat\alpha'\hat\Sigma^{-1}\hat\alpha\) is the squared Sharpe ratio a mean-variance investor gains by adding the test assets to the factors. GRS is that gain relative to the factors' own squared Sharpe ratio (\(1 + \hat\mu'\hat\Omega^{-1}\hat\mu\)), scaled to an F statistic.
+**Reading the result.** The numerator \(\hat\alpha'\hat\Sigma^{-1}\hat\alpha\) is the squared Sharpe ratio a mean-variance investor gains by adding the test assets to the factors. GRS is that gain relative to one plus the factors' own squared Sharpe ratio (\(1 + \hat\mu'\hat\Omega^{-1}\hat\mu\)), scaled to an F statistic.
 
 `kan_zhou_f1` is the same statistic, reached through the spanning framework.
 
@@ -99,7 +99,7 @@ print(apt.pesaran_yamagata(stocks + 0.004, factors).pvalue)  # 0.4% a month of a
 
 ## A few mispriced assets among many: `fan_liao_yao`
 
-Tests built on the sum of squared alphas, such as `pesaran_yamagata`, spread their power over all \(N\) alphas. When only a few assets are mispriced, those alphas are lost among the others. Fan, Liao and Yao (2015) add a screening term \(J_0\) to the standardized Wald statistic \(J_{wald}\): it adds up the squared t-statistics of the alphas that exceed \(\log(\log T)\sqrt{\log N}\), a level that estimation noise almost never reaches. Under the null no alpha passes, so \(J = J_0 + J_{wald}\) has the null distribution of \(J_{wald}\); one large alpha is enough to reject.
+Tests built on the sum of squared alphas, such as `pesaran_yamagata`, spread their power over all \(N\) alphas. When only a few assets are mispriced, those alphas are lost among the others. Fan, Liao and Yao (2015) add a screening term \(J_0\) to the standardized Wald statistic \(J_{wald}\): it is \(\sqrt N\) times the sum of the squared t-statistics of the alphas that exceed \(\log(\log T)\sqrt{\log N}\), a level that estimation noise almost never reaches. Under the null no alpha passes, so \(J = J_0 + J_{wald}\) has the null distribution of \(J_{wald}\); one large alpha is enough to reject.
 
 ```python
 rng = np.random.default_rng(2)
@@ -110,7 +110,7 @@ print(apt.fan_liao_yao(stocks, factors).test.pvalue)  # 0.47: no alpha
 
 stocks[:, :2] += 0.012  # two mispriced stocks, 1.2% a month
 res = apt.fan_liao_yao(stocks, factors)
-print(res.test.pvalue, res.screened)  # 0.0, ['asset_0']: rejected, through the screen
+print(res.test.pvalue, res.screened)  # 0.0, ['asset_0']: rejected, one of the two passes the screen
 print(res.wald.pvalue, apt.pesaran_yamagata(stocks, factors).pvalue)  # 0.12 and 0.22: not rejected
 ```
 
@@ -133,7 +133,7 @@ print(apt.pesaran_cd(stocks, factors[:, :1]))  # without the second factor: reje
 
 It works when \(N\) exceeds \(T\). In 10,000 simulated samples it rejected independent residuals 4.6% to 6.2% of the time at the 5% level. The correlations are added with their signs, so a missing factor on which some assets load positively and others negatively can go unnoticed: in the same simulations it found a missing factor with positive loadings at least 92% of the time, and one whose loadings average zero only 4% to 12% of the time. [`residual_factor_check`](fama-macbeth.md#is-a-high-r-squared-real-residual_factor_check) measures what both kinds leave behind.
 
-On French's 25 portfolios the statistic is 135 for the CAPM, 36 for the three-factor model and 21 for the five-factor model: each model leaves less in common, and all leave a great deal.
+On French's 25 portfolios, July 1963 to December 2023, the statistic is 135 for the CAPM, 36 for the three-factor model and 21 for the five-factor model: each model leaves less in common, and all leave a great deal.
 
 ## Which to report
 

@@ -16,5 +16,7 @@ Most code runs unchanged. These changes can alter a result or stop a call; the [
 - `result.conf_int("robust", 0.9)` is now `result.conf_int("robust", confidence_level=0.9)`.
 - Arrays in results cannot be written to. Copy one first: `premia = result.risk_premia.copy()`.
 - Frames with a date index must be in order of time, without repeated dates. `align` sorts them. For a resample of the periods, call `reset_index(drop=True)` first.
-- More data that cannot be returns is refused, such as codes for missing values like -9999 or -99 in decimals.
+- More data that cannot be returns is refused, such as codes for missing values like -9999 or -99 in decimals (already in 1.5.4).
+- `huberman_kandel`, `kempf_memmel`, `kan_zhou_f2` and `step_down` refuse benchmarks and test assets in different units (one in percent, the other in decimals).
+- `lags="andrews"` needs more than twice as many periods as the test has moments; use a number of lags or `"auto"` in shorter samples.
 - Modules inside the package have moved. Import names from `aptests` itself, not from `aptests.two_pass` and the like, which were never public.

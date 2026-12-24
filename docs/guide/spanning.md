@@ -6,7 +6,7 @@ A set of benchmark assets **spans** a set of test assets if adding the test asse
 
 and define \(\delta = \mathbf 1_N - \beta' \mathbf 1_K\). Spanning means \(\alpha = 0\) **and** \(\delta = 0\) (Huberman and Kandel 1987):
 
-- \(\alpha = 0\): the test assets add nothing to the **tangency** portfolio (the means are spanned);
+- \(\alpha = 0\): the test assets add nothing to the **tangency** portfolio for a riskless rate of zero (the means are spanned);
 - \(\delta = 0\): the test assets add nothing to the **global minimum-variance** portfolio.
 
 Use returns, not excess returns, when the frontier itself is the question (for example, does adding emerging markets help a developed-markets investor?).

@@ -593,7 +593,7 @@ def kozak_nagel_santosh(
     cross-validated R-squared is biased upwards: judge the SDF on later data.
 
     The paper first removes from each portfolio its exposure to the market (regress each on the market
-    return and keep the residual plus the mean); do so before the call to follow it. Needs more periods
+    return and subtract its beta times that return); do so before the call to follow it. Needs more periods
     in each estimation sample than portfolios.
     """
     check_flag(pcs, "pcs")

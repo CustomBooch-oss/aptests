@@ -68,9 +68,10 @@ gross = 1 + assets + rf[:, None]
 for f in [old, factors]:
     hj = apt.hj_distance(gross, f)
     print(" + ".join(f.columns), apt.grs(assets, f).pvalue, hj.distance, hj.test.pvalue)
+print(apt.hj_distance_test(gross, old, factors))  # is the difference more than chance?
 ```
 
-Both tests reject the two-factor model and not the three-factor model, and the HJ distance falls by about a third when the new factor is added.
+Both tests reject the two-factor model and not the three-factor model, and the HJ distance falls by about a third when the new factor is added. One model rejected and the other not does not show that the second is better: `hj_distance_test` tests the difference itself, and finds it here.
 
 ## 4. What is its premium?
 

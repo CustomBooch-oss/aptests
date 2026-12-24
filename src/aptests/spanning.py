@@ -190,8 +190,8 @@ def grs_power(
 
     Every argument can be an array, and the result has their common shape. A test that seldom rejects says
     little when it does not: with 120 months and 25 assets, a missing annual Sharpe ratio of 0.5 beside a
-    market of 0.4 is found about one time in ten. The formula assumes normal residuals, and power falls with
-    more test assets unless they add to the Sharpe ratio.
+    market of 0.4 (0.64 together) is found about one time in ten. The formula assumes normal residuals, and
+    power falls with more test assets unless they add to the Sharpe ratio.
     """
     check_level(confidence_level)
     t, n, k, total, own = (
