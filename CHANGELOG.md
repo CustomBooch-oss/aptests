@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.1.0 (unreleased)
+## 2.0.1 (unreleased)
 
 - faster, with the same results up to rounding (about ten digits; the same selections and random draws): `harvey_liu` 4 times as fast with 200 test assets and 20 candidates; `leave_out`, `kozak_nagel_santosh(n_factors=...)`, `bryzgalova_huang_julliard` and the bootstrap of `rank_test` with 200 assets 1.6 to 1.8 times, `feng_giglio_xiu` with 50 controls 1.4 times; the input checks of long daily panels take half as long
 - the bootstrap of `beta_test(robust=True)` with `lags` works on blocks of periods instead of rerunning the regressions: with 15,000 days and 25 assets 0.2 seconds instead of 6, and `advise` on autocorrelated daily data 0.4 seconds instead of 13. The bootstraps that resample periods (`fama_macbeth`, `romano_wolf`, `model_confidence_set`, `monotonicity_test` and others) are 1.3 to 3 times as fast on daily data

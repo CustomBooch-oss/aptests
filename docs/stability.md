@@ -8,7 +8,7 @@ Everything listed in the [API reference](api.md): the functions and result class
 
 ## What a release may change
 
-- **Patch (1.0.x):** bug fixes only. A fix may change a number when the old one was wrong; the changelog says which, and why.
+- **Patch (1.0.x):** bug fixes, and speed or memory improvements that leave the results the same up to the last digits. A fix may change a number when the old one was wrong; the changelog says which, and why.
 - **Minor (1.x):** new functions, new keyword-only options with defaults that keep the old behaviour, new result attributes.
 - **Major (2.0):** removing or renaming anything public, changing a default, or changing what a function returns.
 
