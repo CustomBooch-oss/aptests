@@ -470,7 +470,9 @@ def test_factor_means_default_to_estimated_except_for_the_methods_without_a_corr
     for method in ("grs_far", "gls_lm", "jgls", "fm_lm"):
         default = apt.premia_test(r, f, [0.005], method=method)
         assert default == apt.premia_test(r, f, [0.005], method=method, factor_means="estimated")
-        assert default != apt.premia_test(r, f, [0.005], method=method, factor_means="fixed")
+        fixed = apt.premia_test(r, f, [0.005], method=method, factor_means="fixed")
+        # the error of the factor means lies along the betas, where JGLS does not look
+        assert (default.statistic == pytest.approx(fixed.statistic, rel=1e-9)) == (method == "jgls")
     for method in ("jfm", "clr"):
         default = apt.premia_test(r, f, [0.005], method=method)
         assert default == apt.premia_test(r, f, [0.005], method=method, factor_means="fixed")
