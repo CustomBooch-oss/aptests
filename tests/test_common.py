@@ -516,3 +516,18 @@ def test_a_thinly_traded_stock_in_percent_can_lose_9_99_or_44_percent() -> None:
     in_decimals[7, 0] = -99.0
     with pytest.raises(ValueError, match="column 0 has a value such as"):
         apt.alphas(in_decimals, f / 100)
+
+
+@pytest.mark.parametrize(("big", "kind"), [(0.4, []), (0.41, ["percent"])])
+def test_a_median_size_of_exactly_the_limit_is_decimals(big: float, kind: list[str]) -> None:
+    # 12 values of 0 and 12 of `big`: the median is half of `big`, 0.2 when `big` is 0.4
+    rng = np.random.default_rng(0)
+    x = rng.permutation(np.r_[np.zeros(12), np.full(12, big)]) * rng.choice([-1.0, 1.0], 24)
+    assert inputs.column_kinds(x[:, None])["percent"] == ([0] if kind else [])
+
+
+@pytest.mark.parametrize(("condition", "refused"), [(0.9e5, False), (1.1e5, True)])
+def test_collinear_columns_are_found_by_a_condition_number_of_1e5(condition: float, refused: bool) -> None:
+    q = np.linalg.qr(np.random.default_rng(1).standard_normal((300, 3)))[0]
+    z = q * np.sqrt(300) * np.array([1.0, 1.0, 1 / condition])
+    assert (inputs._collinear(z) is not None) is refused

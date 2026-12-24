@@ -1,87 +1,117 @@
 {
  "advise_daily": {
   "answer": 5.0,
-  "time": 18.25545605,
-  "memory": 54.026589
+  "time": 15.01475082,
+  "memory": 54.026086
  },
  "beta_test_bootstrap_daily": {
   "answer": 611725.713,
-  "time": 11.36140316,
-  "memory": 60.762245
+  "time": 15.07677779,
+  "memory": 60.762083
  },
  "beta_test_bootstrap_200_assets": {
   "answer": 472410.225,
-  "time": 24.85231826,
-  "memory": 94.244825
+  "time": 28.89685593,
+  "memory": 94.244671
  },
  "rank_test_bootstrap": {
   "answer": 12531.3947,
-  "time": 26.22266131,
-  "memory": 4.6005
+  "time": 13.61131087,
+  "memory": 3.877598
  },
  "fama_macbeth_bootstrap_daily": {
   "answer": 0.0003661420147,
-  "time": 41.9498586,
-  "memory": 70.48108
+  "time": 18.98849097,
+  "memory": 48.875584
  },
  "leave_out": {
   "answer": 0.004626770435,
-  "time": 28.29670913,
-  "memory": 4.456625
+  "time": 11.21908231,
+  "memory": 4.439839
  },
  "harvey_liu": {
   "answer": 0.002,
-  "time": 186.4227575,
-  "memory": 5.759778
+  "time": 18.72574166,
+  "memory": 39.609222
  },
  "feng_giglio_xiu_lasso": {
   "answer": 2.438425448,
-  "time": 29.89723306,
-  "memory": 1.56242
+  "time": 27.80380301,
+  "memory": 1.142571
  },
  "kozak_nagel_santosh_lasso": {
   "answer": 0.8963172751,
-  "time": 82.85761289,
-  "memory": 0.852622
+  "time": 54.81151494,
+  "memory": 0.452002
  },
  "supervised_pca": {
   "answer": 0.01404504377,
-  "time": 13.36451837,
-  "memory": 4.448277
+  "time": 12.01986741,
+  "memory": 4.400627
  },
  "bayesian_factor_selection": {
   "answer": 0.01100377019,
-  "time": 21.45792546,
-  "memory": 1.330389
+  "time": 22.56891225,
+  "memory": 0.832604
  },
  "fixed_b_first_call": {
   "answer": 0.9653146587,
-  "time": 315.7679396,
-  "memory": 123.382469
+  "time": 344.6158958,
+  "memory": 123.381647
  },
  "romano_wolf_500_signals": {
   "answer": -0.0798949822,
-  "time": 8.940542337,
-  "memory": 68.286118
+  "time": 8.803631383,
+  "memory": 65.888858
  },
  "model_confidence_set_daily": {
   "answer": 0.0,
-  "time": 22.44137591,
-  "memory": 241.986198
+  "time": 16.53072963,
+  "memory": 55.245262
  },
  "check_data_daily": {
   "answer": 0.01389756105,
-  "time": 102.860068,
-  "memory": 29.793284
+  "time": 97.24442806,
+  "memory": 29.4303
  },
  "evaluate_daily": {
   "answer": 0.7144220394,
-  "time": 50.9801682,
-  "memory": 17.950497
+  "time": 31.29753121,
+  "memory": 17.948506
  },
  "characteristic_premia_1000_stocks": {
   "answer": -4.040268835e-05,
-  "time": 7.330903881,
-  "memory": 26.325528
+  "time": 5.46127168,
+  "memory": 20.987656
+ },
+ "harvey_liu_daily": {
+  "answer": 0.005,
+  "time": 45.4890333,
+  "memory": 73.607632
+ },
+ "feng_giglio_xiu_daily": {
+  "answer": 3.339005772,
+  "time": 50.92202903,
+  "memory": 12.386278
+ },
+ "premia_interval_daily": {
+  "answer": 0.006474703663,
+  "time": 57.91401601,
+  "memory": 17.593044
+ },
+ "out_of_sample_daily": {
+  "answer": 0.2159029563,
+  "time": 5.788459599,
+  "memory": 8.589952
+ },
+ "four_split_bootstrap_daily": {
+  "answer": 0.0003801141019,
+  "time": 73.24244797,
+  "memory": 35.752319
+ },
+ "simple_tests_daily": {
+  "answer": 0.7198970541,
+  "time": 2.621602054,
+  "memory": 17.909477
  }
 }

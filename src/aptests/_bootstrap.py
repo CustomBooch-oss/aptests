@@ -112,9 +112,10 @@ class Resamples:
         for start in self.starts:
             yield ((start[:, None] + np.arange(self.block)) % self.t).ravel()[: self.t]
 
-    def counts(self) -> Iterator[Array]:
-        """How often each period is in each resample (draws x T), for some resamples at a time."""
-        size, each = max(1, 1_000_000 // self.t), iter(self)
+    def counts(self, size: int = 0) -> Iterator[Array]:
+        """How often each period is in each resample (draws x T), for ``size`` resamples at a time (by default
+        as many as fit in 8 MB)."""
+        size, each = size or max(1, 1_000_000 // self.t), iter(self)
         for _ in range(0, len(self), size):
             yield np.array([np.bincount(ix, minlength=self.t) for ix in islice(each, size)], dtype=np.float64)
 

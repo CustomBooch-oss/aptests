@@ -285,6 +285,44 @@ def _kp(f: Array, r: Array, lags: Lags, closest: bool = True) -> tuple[float, Ar
     return stat, b_null, e
 
 
+def _kp_draws(f: Array, e: Array, b_null: Array, signs: Array) -> Array:
+    """``_kp`` (without lags) of ``f`` and the sample ``f b_null' + w e`` for each row ``w`` of ``signs``
+    (draws x T, of signs), without forming the sample: only ``w`` changes between draws, and the moments
+    that depend on it are linear in ``w`` or need ``X = Z'(w e)`` only, with ``Z`` an orthonormal basis of
+    ``[1, f - f_bar]``. The residuals of the regression on ``[1, f]`` are ``e* = w e - Z X``, so with
+    ``w`` of signs (``w^2 = 1``) the betas are ``b_null + (w e)' a / T``, their residual covariance
+    ``(e'e - X'X) / T`` and the covariance of the moments, with ``s = a c`` for the combination ``c`` of
+    the factors' weights the statistic takes, ``sum_t s_t^2 e*_t e*_t'`` = ``M(c) - Y'X - X'Y + X' R X``,
+    ``M = sum_t s_t^2 e_t e_t'`` (quadratic in ``c``, so formed from the ``K (K+1) / 2`` products of
+    the columns of ``a``), ``Y = sum_t s_t^2 w_t z_t e_t'`` and ``R = sum_t s_t^2 z_t z_t'``."""
+    t, k = f.shape
+    fc = f - f.mean(axis=0)
+    v_f = fc.T @ fc / t
+    a = fc @ np.linalg.inv(v_f)
+    right = _sym_power(v_f, 0.5)
+    z = np.linalg.qr(np.column_stack([np.ones(t), fc]))[0]
+    ee = e.T @ e
+    pairs = [(i, j) for i in range(k) for j in range(i + 1)]
+    m_ij = {p: e.T @ (a[:, [p[0]]] * a[:, [p[1]]] * e) for p in pairs}
+    out = np.empty(len(signs))
+    for d, w in enumerate(signs):
+        x = (z.T * w) @ e
+        b = b_null + ((a.T * w) @ e).T / t
+        left = _sym_power((ee - x.T @ x) / t, -0.5)
+        theta = left @ b @ right
+        u, _, vt = np.linalg.svd(theta, full_matrices=True)
+        u2, v_k = u[:, k - 1 :], vt[-1]
+        lam = u2.T @ theta @ v_k
+        c = right @ v_k
+        s2 = (a @ c) ** 2
+        m = sum(m_ij[p] * c[p[0]] * c[p[1]] * (1 + (p[0] != p[1])) for p in pairs)
+        y = (z.T * (s2 * w)) @ e
+        sigma = m - y.T @ x - x.T @ y + x.T @ ((z.T * s2) @ z) @ x
+        q = u2.T @ left
+        out[d] = t * lam @ np.linalg.solve(q @ sigma @ q.T / t, lam)
+    return out
+
+
 @with_sample
 def rank_test(
     test_assets: ArrayLike,
@@ -352,7 +390,10 @@ def rank_test(
     assert b_null is not None
     base = (f - f.mean(axis=0)) @ b_null.T
     signs = _bootstrap.sign_weights(t, bootstrap, lags, np.random.default_rng(rng))
-    draws = np.array([_kp(f, base + e * w[:, None], lags, closest=False)[0] for w in signs])
+    if lags == 0:
+        draws = _kp_draws(f, e, b_null, signs)
+    else:
+        draws = np.array([_kp(f, base + e * w[:, None], lags, closest=False)[0] for w in signs])
     p = _bootstrap.pvalue(stat, draws)
     return TestResult("Kleibergen-Paap rank test", stat, p, _bootstrap.label("wild", bootstrap), (), null)
 

@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, ClassVar, Literal
+from typing import Any, ClassVar, Literal, NamedTuple
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -25,7 +25,7 @@ from ._inputs import (
     same_periods,
     unbalanced_panels,
 )
-from ._lasso import Lasso, cross_validated_lasso
+from ._lasso import Lasso, covariance_folds, cross_validated_lasso, series_folds
 from ._results import Estimates, Result
 from ._sample import with_sample
 
@@ -90,6 +90,49 @@ class HarveyLiuResult(Result):
         return pd.DataFrame(rows)
 
 
+class _Sums(NamedTuple):
+    """The sums over the periods that a block of resamples' statistics need, for ``f1 = [1, factors]``.
+    ``mult`` holds each resample's count of every period (resamples x T); sums run over the periods
+    with a return, weighted by the counts."""
+
+    yf: Array  # resamples x assets x columns of f1: sum of mult * y * f1
+    yy: Array  # resamples x assets: sum of mult * y^2
+    n_obs: Array  # resamples x assets: sum of mult
+    distinct: Array  # resamples x assets: the periods with mult > 0
+    ff: Array  # resamples x (assets or 1) x pairs of columns (see _pairs): sum of mult * f1_i * f1_j
+    value: Array | None  # resamples x assets: sum of mult * market value
+
+
+def _pairs(k: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The pairs of ``k`` columns, each once: their first and second column, and the place of every pair."""
+    i, j = np.triu_indices(k)
+    at = np.empty((k, k), dtype=int)
+    at[i, j] = at[j, i] = np.arange(len(i))
+    return i, j, at
+
+
+def _sums(mult: Array, y: Array, present: Array, f1: Array, value: Array | None = None) -> _Sums:
+    """The sums of a block of resamples. They are linear in ``mult``, so matrix products form them for the
+    whole block. Every model and candidate set is made of columns of ``f1``, so the same sums serve every
+    step of the search: a statistic then takes algebra of the size of the model and the assets, with no
+    pass over the periods."""
+
+    def each(columns: Array, a: Array) -> Array:
+        """The sum over the periods of ``mult * a[:, i] * columns[:, c]`` (resamples x assets i x c)."""
+        return np.stack([(mult * c) @ a for c in columns.T], axis=2)
+
+    i, j, _ = _pairs(f1.shape[1])
+    products = f1[:, i] * f1[:, j]
+    return _Sums(
+        each(f1, y),
+        mult @ (y * y),
+        mult @ present,
+        (mult > 0) @ present,
+        (mult @ products)[:, None] if present.all() else each(products, present),
+        None if value is None else mult @ value,
+    )
+
+
 def _intercepts(
     y: Array,
     present: Array,
@@ -105,39 +148,51 @@ def _intercepts(
     is 0. ``mult`` counts each period's repeats in the sample (a resample's, with no copy of the panel).
     Shifting a regressor by a constant moves only the intercept, by the slope times the shift."""
     t, k = base.shape[0], base.shape[1] + 1
-    x = np.hstack([np.ones((t, 1)), base])
-    n, j = y.shape[1], cand.shape[1]
-    mult = np.ones(t) if mult is None else mult
-    mx, mc = x * mult[:, None], cand * mult[:, None]
-    counts = mult @ present
-    xy, yy, yc = y.T @ mx, mult @ (y * y), y.T @ mc
-    if present.all():  # every asset has every period: the cross-products are the same for all
-        xx = np.broadcast_to(x.T @ mx, (n, k, k)).copy()
-        xc = np.broadcast_to(mx.T @ cand, (n, k, j))
-        cc = mult @ cand**2
-    else:
-        pm = present * mult[:, None]
-        xx = (pm.T @ (x[:, :, None] * x[:, None, :]).reshape(t, -1)).reshape(n, k, k)
-        xc = (pm.T @ (x[:, :, None] * cand[:, None, :]).reshape(t, -1)).reshape(n, k, j)
-        cc = pm.T @ cand**2
+    f1 = np.hstack([np.ones((t, 1)), base, cand])
+    sums = _sums(np.ones((1, t)) if mult is None else mult[None], y, present, f1)
+    a, se, plus, good = _fit(sums, np.arange(k), np.arange(k, f1.shape[1]), ok[None], shift)
+    return a[0], se[0], plus[0], good[0]
+
+
+def _fit(
+    sums: _Sums, model: np.ndarray, cand: np.ndarray, ok: np.ndarray, shift: Array | None
+) -> tuple[Array, Array, Array, np.ndarray]:
+    """``_intercepts`` for every resample of ``sums`` at once (a leading axis), the regressors being the
+    columns ``model`` of f1 and the candidates its columns ``cand``."""
+    xy, yc, yy, counts = sums.yf[:, :, model], sums.yf[:, :, cand], sums.yy, sums.n_obs
     ok = ok.copy()
-    xx[~ok] = np.eye(k)  # placeholders, left out of the statistic
-    coef = np.linalg.solve(xx, xy[:, :, None])[:, :, 0]
-    resid = np.maximum(yy - (coef * xy).sum(axis=1), 0.0)
-    inv00 = np.linalg.solve(xx, np.broadcast_to(np.eye(k)[:, :1], (n, k, 1)))[:, 0, 0]
+    # The products of the regressors have one entry on the asset axis when every asset has the same periods,
+    # and are then factorised once for all assets.
+    ff = sums.ff
+    if ff.shape[1] == 1 and not (ok == ok[:, :1]).all():
+        ff = np.broadcast_to(ff, (*yy.shape, ff.shape[2]))
+    alike, k, at = ff.shape[1] == 1, len(model), _pairs(sums.yf.shape[2])[2]
+    xx = ff[:, :, at[model[:, None], model]]
+    xc = ff[:, :, at[model[:, None], cand]]
+    xx[~ok[:, :1] if alike else ~ok] = np.eye(k)  # placeholders, left out of the statistic
+    if alike:
+        coef = np.swapaxes(np.linalg.solve(xx[:, 0], np.swapaxes(xy, 1, 2)), 1, 2)
+        explained = coef @ xc[:, 0]
+    else:
+        coef = np.linalg.solve(xx, xy[..., None])[..., 0]
+        explained = (coef[:, :, None, :] @ xc)[:, :, 0, :]
+    resid = np.maximum(yy - (coef * xy).sum(axis=-1), 0.0)
+    first = np.zeros((*xx.shape[:2], k, 1))
+    first[:, :, 0] = 1.0
+    solved = np.linalg.solve(xx, np.concatenate([first, xc], axis=3))  # the first column of the inverse, and
+    inv00, proj = solved[:, :, 0, 0], solved[:, :, :, 1:]  # the candidates' slopes on the baseline regressors
     se = np.sqrt(resid / np.maximum(counts - k, 1) * inv00)
     # The augmented fits by partitioned regression: the candidate's slope is its cross-product with y
     # over its sum of squares, both after the baseline regressors.
-    proj = np.linalg.solve(xx, xc)
     with np.errstate(divide="ignore", invalid="ignore"):
-        slope = (yc - np.einsum("nkj,nk->nj", xc, coef)) / (cc - np.einsum("nkj,nkj->nj", xc, proj))
-    plus = coef[:, :1] - proj[:, 0, :] * slope
+        slope = (yc - explained) / (ff[:, :, at[cand, cand]] - (xc * proj).sum(axis=2))
+    plus = coef[..., :1] - proj[:, :, 0, :] * slope
     if not np.isfinite(plus[ok]).all():
         raise np.linalg.LinAlgError("Singular matrix")  # a candidate spanned by the baseline regressors
     if shift is not None:
         plus = plus + slope * shift
     ok &= resid > 1e-12 * yy  # not constant or spanned: its fit is exact up to rounding
-    return coef[:, 0], se, plus, ok
+    return coef[..., 0], se, plus, ok
 
 
 def _null_shift(present: Array, base: Array, cand: Array) -> Array:
@@ -271,24 +326,45 @@ def harvey_liu(
     lags = _bootstrap.auto_lags(lags, bootstrap, f)  # the factors: returns may be missing
     draws = _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng), most + 4)
 
-    def stats(ix: np.ndarray | None, model: list[int], cand: Array, shift: Array | None = None) -> Array:
-        mult = np.ones(t) if ix is None else np.bincount(ix, minlength=t).astype(float)
-        enough = (mult > 0) @ present >= len(model) + 6
-        a, s, plus, ok = _intercepts(y, present, f[:, model], cand, enough, shift, mult)
-        if ok.sum() < 2:
+    f1 = np.column_stack([np.ones(t), f])
+    # numbers in the sums of one resample, and the resamples taken at a time
+    pairs = f1.shape[1] * (f1.shape[1] + 1) // 2
+    size = y.shape[1] * (f1.shape[1] + 4) + (1 if present.all() else y.shape[1]) * pairs
+    block = max(1, min(500_000 // t, 1_000_000 // size))
+
+    def draw_sums() -> Iterator[_Sums]:
+        for counts in draws.counts(block):
+            yield _sums(counts, y, present, f1, w)
+
+    def stats(sums: _Sums, model: list[int], cand: list[int], shift: Array | None = None) -> Array:
+        enough, value = sums.distinct >= len(model) + 6, sums.value
+        cols = np.array([0, *(1 + np.array(model, dtype=int))])
+        a, s, plus, ok = _fit(sums, cols, 1 + np.array(cand), enough, shift)
+        if (ok.sum(axis=1) < 2).any():
             raise ValueError(
                 "too few test assets have enough periods with a return for the scaled intercepts"
             )
-        weight = None if w is None else mult @ w
-        return _statistics(a, s, plus, ok, weight, method)
+        return np.array(
+            [
+                _statistics(a[i], s[i], plus[i], ok[i], None if value is None else value[i], method)
+                for i in range(len(a))
+            ]
+        )
+
+    whole = _sums(np.ones((1, t)), y, present, f1, w)
+    # The sums of all the draws are kept for the next steps if under 100 MB, else formed again at each step.
+    kept = list(draw_sums()) if 8 * bootstrap * size < 1e8 else None
 
     model, steps, singles, pvalues, selected = list(base), [], [], [], []
     threshold = round(1.0 - confidence_level, 12)  # 1 - 0.9 is below 0.1
     while candidates:
         cand = f[:, candidates]
-        real = stats(None, model, cand)
         null = _null_shift(present, f[:, model], cand)
-        boot = _bootstrap.resample(draws, partial(stats, model=list(model), cand=cand, shift=null))
+        real = stats(whole, model, candidates)[0]
+        try:
+            boot = np.concatenate([stats(sums, model, candidates, null) for sums in kept or draw_sums()])
+        except (np.linalg.LinAlgError, ValueError) as err:
+            raise ValueError(_bootstrap.DEGENERATE) from err
         steps.append({names[j]: float(v) for j, v in zip(candidates, real, strict=True)})
         singles.append({names[j]: _bootstrap.pvalue(-real[i], -boot[:, i]) for i, j in enumerate(candidates)})
         best = int(np.argmin(real))
@@ -526,11 +602,17 @@ def feng_giglio_xiu(
     def projects(rows: np.ndarray, j: int) -> tuple[Array, Array]:  # equation (10)
         return hc[rows], gc[rows, j]
 
-    designs: list[Any] = [means, *(partial(tracks, j=j) for j in range(d))]
-    series: list[Any] = [partial(projects, j=j) for j in range(d)]
+    # With few periods beside the controls a training covariance matrix is nearly rank deficient, and
+    # rounding decides the path: those keep to the rows, whose arithmetic the published results have.
+    fast = t >= 20 * h.shape[1]
+    designs: list[tuple[Any, Any]] = [
+        (means, partial(covariance_folds, r, hc, None)),
+        *((partial(tracks, j=j), partial(covariance_folds, r, hc, gc[:, j])) for j in range(d)),
+    ]
+    series = [(partial(projects, j=j), partial(series_folds, hc, gc[:, j])) for j in range(d)]
     ones = np.ones(h.shape[1])
 
-    def chosen(design: Any, w: Array, which: int) -> tuple[list[int], np.ndarray]:
+    def chosen(design: Any, shortcut: Any, w: Array, which: int) -> tuple[list[int], np.ndarray]:
         """The controls a LASSO selects, and the selections at each split's penalty."""
         x, y = design(np.arange(t))
         fit = Lasso.fit(x, y, w)
@@ -538,7 +620,7 @@ def feng_giglio_xiu(
             alphas = np.array([penalty[which]])
             pick = alphas
         else:
-            mean, each = cross_validated_lasso(design, t, w, folds, repeats, gen)
+            mean, each = cross_validated_lasso(design, t, w, folds, repeats, gen, shortcut if fast else None)
             alphas, pick = np.array([mean]), each
             used.append(mean)
         up = 1 + 1e-10  # at the penalty where a control enters, rounding error would decide whether it is in
@@ -546,15 +628,15 @@ def feng_giglio_xiu(
         return [int(j) for j in np.flatnonzero(np.abs(fit.beta(alphas * up)[0]) > 0)], nonzero
 
     used: list[float] = []
-    first, freq = chosen(designs[0], weights, 0)
+    first, freq = chosen(*designs[0], weights, 0)
     second: list[int] = []
-    for design in designs[1:]:
-        sel, more = chosen(design, weights, 1)
+    for tracked in designs[1:]:
+        sel, more = chosen(*tracked, weights, 1)
         second += sel
         freq = freq | more
     variance: list[int] = []
-    for design in series:
-        variance += chosen(design, ones, 2)[0]
+    for projected in series:
+        variance += chosen(*projected, ones, 2)[0]
     selected = sorted(set(first) | set(second))
     mean_r = r.mean(axis=0)
     cg, ch = cov(g, np.arange(t)), cov(h, np.arange(t))

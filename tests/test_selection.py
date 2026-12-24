@@ -7,9 +7,9 @@ import pandas as pd
 import pytest
 
 import aptests as apt
-from aptests import _bootstrap, _lasso
+from aptests import _bootstrap, _lasso, selection
 from aptests._lasso import _GRID
-from aptests.selection import _intercepts, _null_shift
+from aptests.selection import _fit, _intercepts, _null_shift, _sums
 
 T, N = 240, 20
 
@@ -659,3 +659,79 @@ def test_a_resample_as_counts_of_periods_equals_one_with_its_rows_copied(missing
     keep = ix[present[ix, 4] > 0]
     x = np.column_stack([np.ones(len(keep)), f[keep], cand[keep, 1] - shift[4, 1]])
     assert np.isclose(counted[2][4, 1], np.linalg.lstsq(x, y[keep, 4], rcond=None)[0][0], rtol=1e-10)
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_a_block_of_resamples_gives_each_resamples_statistics(missing) -> None:
+    rng = np.random.default_rng(1)
+    f = rng.normal(size=(60, 4))
+    y = f[:, :2] @ rng.normal(size=(2, 6)) + rng.normal(size=(60, 6))
+    present = (rng.random((60, 6)) > 0.2 * missing).astype(float)
+    y *= present
+    mult = np.stack([np.bincount(rng.integers(0, 60, 60), minlength=60) for _ in range(5)]).astype(float)
+    sums = _sums(mult, y, present, np.column_stack([np.ones(60), f]))
+    shift, ok = rng.normal(size=(6, 2)), np.ones((5, 6), dtype=bool)
+    block = _fit(sums, np.array([0, 1, 2]), np.array([3, 4]), ok, shift)
+    for i in range(5):
+        alone = _intercepts(y, present, f[:, :2], f[:, 2:], ok[i], shift, mult[i])
+        for a, b in zip(alone, block, strict=True):
+            np.testing.assert_allclose(a, b[i], rtol=1e-10)
+
+
+def test_cross_validation_from_sums_over_folds_chooses_what_passes_over_the_periods_choose(
+    monkeypatch,
+) -> None:
+    rng = np.random.default_rng(2)
+    t = 300
+    h = 1e3 + 0.04 * rng.normal(size=(t, 8))  # a large level beside the variation
+    g = 0.04 * rng.normal(size=(t, 1)) + 0.3 * h[:, :1]
+    r = (
+        1e2
+        + g @ rng.uniform(0.5, 1.5, (1, 20))
+        + h[:, :3] @ rng.normal(size=(3, 20))
+        + rng.normal(size=(t, 20))
+    )
+    fast = apt.feng_giglio_xiu(r, g, h, rng=0, repeats=3)
+    by_rows = selection.cross_validated_lasso
+    monkeypatch.setattr(selection, "cross_validated_lasso", lambda *a: by_rows(*a[:6]))
+    slow = apt.feng_giglio_xiu(r, g, h, rng=0, repeats=3)
+    assert fast.penalties == slow.penalties and fast.selected == slow.selected
+    assert fast.selection_frequency == slow.selection_frequency
+
+
+def test_folds_from_sums_and_triangles_are_those_of_the_rows_also_with_a_rare_dummy() -> None:
+    """A dummy that is one in a single period is constant in the training data when that period is held out:
+    the sums over the other periods then leave rounding error, which must not become a regressor."""
+    rng = np.random.default_rng(0)
+    t = 2500
+    h = 0.04 * rng.standard_normal((t, 5))
+    h[:, 1:3] = 0.0
+    h[[70, 1900], [1, 2]] = 1.0
+    h[:, 4] += 30.0  # a large level
+    g = 0.04 * rng.standard_normal(t) + 0.3 * h[:, 0]
+    r = np.column_stack([g, h - h.mean(axis=0)]) @ rng.uniform(
+        0.2, 1.3, (6, 20)
+    ) + 0.03 * rng.standard_normal((t, 20))
+    hc, gc, weights = h - h.mean(axis=0), g - g.mean(), np.array([1.0, 2.0, 1.0, 0.5, 1.0])
+
+    def cov(a: np.ndarray, rows: np.ndarray) -> np.ndarray:
+        x = a[rows] - a[rows].mean(axis=0)
+        return (r[rows] - r[rows].mean(axis=0)).T @ x / len(rows)
+
+    groups = np.array_split(rng.permutation(t), 10)
+    designs = [
+        (lambda q: (cov(h, q), r[q].mean(axis=0)), _lasso.covariance_folds(r, hc, None, groups, weights)),
+        (lambda q: (cov(h, q), cov(g, q)), _lasso.covariance_folds(r, hc, gc, groups, weights)),
+        (lambda q: (hc[q], gc[q]), _lasso.series_folds(hc, gc, groups, weights)),
+    ]
+    for design, folds in designs:
+        for test, (fold, error) in zip(groups, folds, strict=True):
+            slow = _lasso.Lasso.fit(*design(np.setdiff1d(np.arange(t), test)), weights)
+            grid = slow.alphas[0] * _GRID
+            np.testing.assert_allclose(
+                fold.beta(grid), slow.beta(grid), rtol=1e-7, atol=1e-9 * abs(slow.beta(grid)).max()
+            )
+            x, y = design(test)
+            np.testing.assert_allclose(
+                error(grid), ((slow.predict(x, grid) - y) ** 2).mean(axis=1), rtol=1e-8
+            )

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterator, Sequence
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -141,12 +142,17 @@ class Lasso(NamedTuple):
 
     @classmethod
     def fit(cls, x: Array, y: Array, weights: Array) -> Lasso:
-        sd = x.std(axis=0)
+        xm, ym = x.mean(axis=0), float(y.mean())
+        return cls.centred(x - xm, y - ym, xm, ym, weights)
+
+    @classmethod
+    def centred(cls, x: Array, y: Array, x_mean: Array, y_mean: float, weights: Array) -> Lasso:
+        """``fit`` for regressors and a target whose means are taken off."""
+        sd = np.sqrt((x * x).mean(axis=0))
         sd[sd == 0] = 1.0
         scale = sd * weights
-        xm, ym = x.mean(axis=0), float(y.mean())
-        alphas, coefs = lars_path((x - xm) / scale, y - ym)
-        return cls(alphas, coefs, scale, xm, ym)
+        alphas, coefs = lars_path(x / scale, y)
+        return cls(alphas, coefs, scale, x_mean, y_mean)
 
     def beta(self, grid: Array) -> Array:
         """Coefficients on the original x at each penalty (len(grid) x p)."""
@@ -163,27 +169,98 @@ class Lasso(NamedTuple):
 _GRID = np.logspace(0, -3, 100)  # penalties tried, as shares of the smallest that selects nothing
 
 
+# For each group of periods held out: the LASSO of the others, and its mean squared error on the group at
+# every penalty.
+Fold = tuple[Lasso, Callable[[Array], Array]]
+
+
+def _fold(train: tuple[Array, Array], test: tuple[Array, Array], weights: Array) -> Fold:
+    fit = Lasso.fit(*train, weights)
+    return fit, lambda grid: ((fit.predict(test[0], grid) - test[1]) ** 2).mean(axis=1)
+
+
+def covariance_folds(
+    r: Array, x: Array, y: Array | None, groups: list[np.ndarray], weights: Array
+) -> Iterator[Fold]:
+    """Folds of the LASSO of ``cov(r, y)``, or of the mean of ``r`` for ``y = None``, on ``cov(r, x)``, both
+    over the periods of the fold (assets are the observations). The sums of a group are formed once and
+    those of the other periods are the totals less them. ``x`` and ``y`` are centred over all periods,
+    and ``r`` here, so that this loses no digits."""
+    a = x if y is None else np.column_stack([x, y])
+    mean = r.mean(axis=0)
+    r = r - mean
+    parts = [(r[g].T @ a[g], r[g].sum(axis=0), a[g].sum(axis=0), (a[g] ** 2).sum(axis=0)) for g in groups]
+    total = [sum(part[i] for part in parts) for i in range(4)]
+    t = len(r)
+
+    def design(sums: Sequence[Array], n: int) -> tuple[Array, Array]:
+        cross, sum_r, sum_a, squares = sums
+        cov = cross / n - np.outer(sum_r, sum_a) / n**2
+        # A series that is constant in these periods, such as a dummy for others, leaves the rounding error
+        # of the totals, not zero, which the LASSO would scale up.
+        cov[:, squares - sum_a**2 / n <= 1e-13 * total[3]] = 0.0
+        return (cov, mean + sum_r / n) if y is None else (cov[:, :-1], cov[:, -1])
+
+    for g, part in zip(groups, parts, strict=True):
+        rest = [whole - own for whole, own in zip(total, part, strict=True)]
+        yield _fold(design(rest, t - len(g)), design(part, len(g)), weights)
+
+
+def series_folds(x: Array, y: Array, groups: list[np.ndarray], weights: Array) -> Iterator[Fold]:
+    """Folds of the LASSO of ``y`` on ``x`` over the periods. The LASSO needs the periods only through inner
+    products, which the triangle of a QR decomposition of ``[1, x, y]`` keeps: each group is reduced to
+    its triangle once, and the training data are the triangles of the other groups. With the column of
+    ones first, a triangle's first row holds the means and the others the centred data."""
+    p = x.shape[1]
+    data = np.column_stack([np.ones(len(x)), x, y])
+    triangles = [np.linalg.qr(data[g], mode="r") for g in groups]
+    for i, g in enumerate(groups):
+        n = len(x) - len(g)
+        train = np.linalg.qr(np.vstack([q for k, q in enumerate(triangles) if k != i]), mode="r")
+        means, rest = train[0, 1:] / train[0, 0], train[1:, 1:]
+        # A series that is constant in these periods, such as a dummy for others, leaves rounding error.
+        rest[:, np.abs(rest).max(axis=0) <= 1e-12 * np.abs(train[:, 1:]).max(axis=0)] = 0.0
+        rest = rest * np.sqrt(len(rest) / n)  # so that means over its rows are means over the periods
+        fit = Lasso.centred(rest[:, :p], rest[:, p], means[:p], float(means[p]), weights)
+
+        def error(grid: Array, fit: Lasso = fit, test: Array = triangles[i], n: int = len(g)) -> Array:
+            b = fit.beta(grid)
+            miss = np.outer(test[:, 0], fit.y_mean - b @ fit.x_mean) + test[:, 1:-1] @ b.T - test[:, -1:]
+            out: Array = (miss**2).sum(axis=0) / n
+            return out
+
+        yield fit, error
+
+
 def cross_validated_lasso(
-    design: Any, t: int, weights: Array, folds: int, repeats: int, rng: np.random.Generator
+    design: Any,
+    t: int,
+    weights: Array,
+    folds: int,
+    repeats: int,
+    rng: np.random.Generator,
+    fast: Callable[[list[np.ndarray], Array], Iterator[Fold]] | None = None,
 ) -> tuple[float, Array]:
     """The penalty chosen by ``folds``-fold cross-validation over the periods, averaged in logs
     over ``repeats`` random splits as in Feng, Giglio and Xiu (2020), and each split's choice.
-    ``design(rows)`` gives the regressors and the target estimated from those periods."""
+    ``design(rows)`` gives the regressors and the target estimated from those periods; ``fast``, if given,
+    the same folds (``covariance_folds`` or ``series_folds``) without a pass over the periods for each."""
     x, y = design(np.arange(t))
     full = Lasso.fit(x, y, weights)
+
+    def by_rows(groups: list[np.ndarray], weights: Array) -> Iterator[Fold]:
+        for test in groups:
+            yield _fold(design(np.setdiff1d(np.arange(t), test)), design(test), weights)
+
     grid = full.alphas[0] * _GRID
     best = np.empty(repeats)
     for i in range(repeats):
         groups = np.array_split(rng.permutation(t), folds)
         err = np.zeros(len(grid))
-        for test in groups:
-            train = np.setdiff1d(np.arange(t), test)
-            xa, ya = design(train)
-            xb, yb = design(test)
-            fold = Lasso.fit(xa, ya, weights)
+        for fold, error in (fast or by_rows)(groups, weights):
             on = grid >= fold.lowest()  # with collinear controls the path stops short of small penalties
             if on.any():
-                err[on] += ((fold.predict(xb, grid[on]) - yb) ** 2).mean(axis=1)
+                err[on] += error(grid[on])
             err[~on] = np.inf
         # the largest of equally good penalties, such as those that keep no control, equal up to rounding
         best[i] = grid[int(np.argmax(err <= err.min() * (1 + 1e-10)))]

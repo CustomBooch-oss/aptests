@@ -105,6 +105,36 @@ def bayesian_factor_selection() -> Callable[[], float]:
     return lambda: float(apt.bryzgalova_huang_julliard(r, f, draws=2_000, rng=0).risk_prices[0])
 
 
+def harvey_liu_daily() -> Callable[[], float]:
+    r, f = panel(15_000, 25, 15)
+    return lambda: float(apt.harvey_liu(r, f, bootstrap=199, rng=0).pvalues[0])
+
+
+def feng_giglio_xiu_daily() -> Callable[[], float]:
+    r, f = panel(15_000, 25, 13)
+    return lambda: float(apt.feng_giglio_xiu(r, f[:, :1], f[:, 1:], rng=0).params[0])
+
+
+def premia_interval_daily() -> Callable[[], float]:
+    r, f = panel(15_000, 25, 1)
+    return lambda: float(apt.premia_interval(r, f, lags="auto").intervals[0, 1])
+
+
+def out_of_sample_daily() -> Callable[[], float]:
+    r, f = panel(15_000, 25)
+    return lambda: float(apt.out_of_sample(r, {"one": f[:, :1], "all": f}).sharpe_ratios[1])
+
+
+def four_split_bootstrap_daily() -> Callable[[], float]:
+    r, f = panel(15_000, 25)
+    return lambda: float(apt.four_split(r, f, bootstrap=199, rng=0).std_errors("bootstrap")[0])
+
+
+def simple_tests_daily() -> Callable[[], float]:
+    r, f = panel(15_000, 25)
+    return lambda: apt.grs(r, f).statistic + float(apt.fama_macbeth(r, f).risk_premia[1])
+
+
 def fixed_b_first_call() -> Callable[[], float]:
     r, f = panel(600, 60)
 
@@ -151,7 +181,13 @@ PROBLEMS = {
         fama_macbeth_bootstrap_daily,
         leave_out,
         harvey_liu,
+        harvey_liu_daily,
         feng_giglio_xiu_lasso,
+        feng_giglio_xiu_daily,
+        premia_interval_daily,
+        out_of_sample_daily,
+        four_split_bootstrap_daily,
+        simple_tests_daily,
         kozak_nagel_santosh_lasso,
         supervised_pca,
         bayesian_factor_selection,

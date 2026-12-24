@@ -676,3 +676,15 @@ def test_the_anderson_rubin_curve_is_the_statistic_computed_from_the_periods(lag
     curve = _ar_curve(f, r, lags)
     for gamma in (-1e4, -0.3, -0.01, 0.0, 0.004, 0.02, 1.0, 1e4):
         np.testing.assert_allclose(curve(gamma), _ar(f, r, np.array([gamma]), lags), rtol=1e-9)
+
+
+def test_rank_test_bootstrap_draws_equal_those_of_the_resampled_data() -> None:
+    from aptests import identification
+
+    f, r = _panel(7, 150, _betas(7, 6, 2))
+    r = r[:, :-1] - r[:, -1:]
+    _, b_null, e = identification._kp(f, r, 0)
+    signs = _bootstrap.sign_weights(150, 20, 0, np.random.default_rng(1))
+    base = (f - f.mean(axis=0)) @ b_null.T
+    each = [identification._kp(f, base + e * w[:, None], 0, closest=False)[0] for w in signs]
+    np.testing.assert_allclose(identification._kp_draws(f, e, b_null, signs), each, rtol=1e-10)

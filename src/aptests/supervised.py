@@ -44,9 +44,10 @@ def _components(r: Array, g: Array, p: int, q: int) -> _Fit:
     weights, betas = np.zeros((n, p)), np.zeros((n, p))
     latent, gamma, selected = np.zeros((p, t)), np.zeros(p), []
     # what the components span exactly is left as rounding error, which must not be correlated
+    square = np.empty_like(x)  # for the squares and the products taken out of ``x``: no new array each round
     floor, floor_g = (1e-10 * np.sqrt((y**2).sum(axis=1)) for y in (x, gc))
     for k in range(p):
-        sd = np.sqrt((x**2).sum(axis=1))
+        sd = np.sqrt(np.square(x, out=square).sum(axis=1))
         sd_g = np.sqrt((left_over**2).sum(axis=1))
         corr = np.abs(x @ (left_over.T / np.where(sd_g > floor_g, sd_g, np.inf))).max(axis=1)
         corr = corr / np.where(sd > floor, sd, np.inf)
@@ -63,7 +64,7 @@ def _components(r: Array, g: Array, p: int, q: int) -> _Fit:
         weights[pick, k], latent[k] = left / scale, v / scale
         betas[:, k] = x @ latent[k] / t
         gamma[k] = betas[pick, k] @ mean[pick] / (betas[pick, k] @ betas[pick, k])
-        x = x - np.outer(betas[:, k], latent[k])
+        x -= np.multiply.outer(betas[:, k], latent[k], out=square)  # ``x`` is ours, not the caller's
         mean = mean - betas[:, k] * gamma[k]
         left_over = left_over - np.outer(left_over @ latent[k] / t, latent[k])
         selected.append(pick)

@@ -2,11 +2,17 @@
 
 ## 2.0.1 (unreleased)
 
-- faster, with the same results up to rounding (about ten digits; the same selections and random draws): `harvey_liu` 4 times as fast with 200 test assets and 20 candidates; `leave_out`, `kozak_nagel_santosh(n_factors=...)`, `bryzgalova_huang_julliard` and the bootstrap of `rank_test` with 200 assets 1.6 to 1.8 times, `feng_giglio_xiu` with 50 controls 1.4 times; the input checks of long daily panels take half as long
+Faster, and mostly in less memory, with the same results up to rounding (eight digits or more; the same selections, random draws and refusals). Seconds for 15,000 days and 25 assets unless stated:
+
+- every function checks its data in a fraction of the time, so that simple tests such as `grs`, `fama_macbeth` and `sharpe_ratio` are 2 to 4 times as fast, also in small samples
+- `harvey_liu`: 0.9 instead of about 70 with 15 candidates and 199 draws; 2.3 instead of 64 for 600 months, 200 assets, 20 candidates and 999 draws
+- `feng_giglio_xiu`: 0.8 instead of 6.7 with 12 controls; about twice as fast for 600 months
+- `rank_test(bootstrap=...)` without lags, `leave_out`, `supervised_pca`, `kozak_nagel_santosh(n_factors=...)` and, with 200 assets, `bryzgalova_huang_julliard`: 1.5 to 6 times as fast
 - the bootstrap of `beta_test(robust=True)` with `lags` works on blocks of periods instead of rerunning the regressions: with 15,000 days and 25 assets 0.2 seconds instead of 6, and `advise` on autocorrelated daily data 0.4 seconds instead of 13. The bootstraps that resample periods (`fama_macbeth`, `romano_wolf`, `model_confidence_set`, `monotonicity_test`, `hj_distance`) are 1.5 to 4 times as fast on daily data and take about a quarter of the memory
 - `premia_interval` and `premia_confidence_set` go through the periods once instead of once for every premium: with 15,000 days and 25 assets 0.1 seconds instead of 6, and 0.1 instead of 17 with 20 lags
 - `out_of_sample` updates its moving windows instead of starting each from its first period: with 15,000 days 0.2 seconds instead of 8. A window in which the factors are nearly collinear, or vary far less than before, is still computed from its own periods
 - a bootstrap draw equal to the statistic, which happens in samples of a few periods, counts as at least as large on every machine; rounding could decide
+- `bryzgalova_huang_julliard` says that a test asset is nearly a combination of the others instead of raising numpy's "Matrix is not positive definite"
 
 ## 2.0.0 (2026-12-24)
 

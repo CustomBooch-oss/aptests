@@ -9,7 +9,7 @@ from functools import wraps
 from typing import Any
 
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 
 from ._base import Array, pandas_module
 from ._dates import DATE_RANGES, has_dates, parse_dates
@@ -143,15 +143,18 @@ def as_panel(x: ArrayLike, name: str) -> Array:
 
 def check_size(a: Array, name: str, source: object = None) -> None:
     """Refuse a column whose largest finite value is above 1e8 or below 1e-10 in size (zeros aside)."""
+    _refuse_size(np.where(np.isfinite(a), np.abs(a), 0.0).max(axis=0), a.shape[1], name, source)
+
+
+def _refuse_size(size: Array, n: int, name: str, source: object) -> None:
     # Outside these sizes least squares drops the intercept or a column without a word (stress tests
     # lost it at 1e12 and 1e-14) and squares overflow.
-    size = np.where(np.isfinite(a), np.abs(a), 0.0).max(axis=0)
     off = np.flatnonzero((size > 1e8) | ((size > 0) & (size < 1e-10)))
     if off.size:
         j = int(off[0])
         how = "as large as" if size[j] > 1 else "no larger than"
         raise ValueError(
-            f"{name} column {column_labels(source, a.shape[1], [j])[0]} has values {how} {size[j]:.3g} in "
+            f"{name} column {column_labels(source, n, [j])[0]} has values {how} {size[j]:.3g} in "
             "size; "
             "aptests needs values such as returns in decimals or percent, so each column's largest value "
             "must be between 1e-10 and 1e8 in size: rescale it"
@@ -193,6 +196,39 @@ def typical_size(x: Array) -> float:
     return float(np.median(moved)) if moved.size else 0.0
 
 
+def _median_at_most(a: Array, cut: float, full: bool) -> NDArray[np.bool_]:
+    """``median(a, axis=0) <= cut`` for non-negative ``a`` (NaN ignored unless ``full``, when none is), from a
+    count of the values up to ``cut``: the median of ``m`` values is at most ``cut`` when more than half
+    of them are, and is not when fewer than half are. Only an even ``m`` with exactly half of them up to
+    ``cut`` needs the median itself (the mean of the two middle values), taken for those columns."""
+    m = a.shape[0] if full else np.isfinite(a).sum(axis=0)
+    up = (a <= cut).sum(axis=0)
+    # odd m: the middle value is up to cut; even m: both middle values are
+    out: NDArray[np.bool_] = 2 * up > m
+    tie = np.flatnonzero((2 * up == m) & (m % 2 == 0))
+    if len(tie):
+        out[tie] = (np.median(a[:, tie], axis=0) if full else np.nanmedian(a[:, tie], axis=0)) <= cut
+    return out
+
+
+def _lag_correlation(a: Array, b: Array) -> Array | None:
+    """The correlation of each column of ``a`` with that of ``b`` (no NaN) from sums of squares and
+    products, which are several times cheaper than centring both arrays, or ``None`` when that is not sure
+    to leave every comparison with 0.8, 0.9 and 0.95 unchanged. The centred sums lose the digits that
+    ``cond`` (the raw second moments over the centred ones) takes: each sum of ``t`` terms is off by at most
+    ``t`` times the rounding unit times its size, so the correlation is off by less than ``tol``."""
+    t = len(a)
+    sa, sb = a.sum(axis=0), b.sum(axis=0)
+    saa, sbb = np.einsum("ij,ij->j", a, a), np.einsum("ij,ij->j", b, b)
+    caa, cbb = saa - sa * sa / t, sbb - sb * sb / t
+    with np.errstate(all="ignore"):
+        cond = np.sqrt(saa * sbb / (caa * cbb))
+        rho = (np.einsum("ij,ij->j", a, b) - sa * sb / t) / np.sqrt(caa * cbb)
+        tol = 16 * t * np.finfo(float).eps * cond
+        near = np.abs(rho[:, None] - np.array([0.8, 0.9, 0.95])) <= tol[:, None]
+    return rho if bool(np.all((caa > 0) & (cbb > 0) & ~near.any(axis=1))) else None
+
+
 def column_kinds(x: Array) -> dict[str, list[int]]:
     """The columns of ``x`` that look like something other than returns in decimals: missing-value
     codes, dates, row numbers, prices or index levels, persistent levels (cumulative returns, log
@@ -213,13 +249,14 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
     with np.errstate(all="ignore"):
         if full:
             lo, hi = v.min(axis=0), v.max(axis=0)
-            med_abs = np.median(np.abs(v), axis=0)
         else:
             lo, hi = np.nanmin(v, axis=0), np.nanmax(v, axis=0)
-            med_abs = np.nanmedian(np.abs(v), axis=0)
+        decimals = _median_at_most(np.abs(v), 0.2, full)
         if v.shape[0] >= 24:  # first-order autocorrelation, over consecutive periods with both values
             a, b = v[1:], v[:-1]
-            if full:  # every pair counts: the same sums without the masks
+            if full and (fast := _lag_correlation(a, b)) is not None:
+                rho = fast
+            elif full:  # every pair counts: the same sums without the masks
                 cnt = np.full(v.shape[1], len(a))
                 da, db = a - a.sum(axis=0) / cnt, b - b.sum(axis=0) / cnt
             else:
@@ -228,10 +265,10 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
                 a, b = np.where(pair, a, 0.0), np.where(pair, b, 0.0)
                 ma, mb = a.sum(axis=0) / np.maximum(cnt, 1), b.sum(axis=0) / np.maximum(cnt, 1)
                 da, db = np.where(pair, a - ma, 0.0), np.where(pair, b - mb, 0.0)
-            denom = np.sqrt((da * da).sum(axis=0) * (db * db).sum(axis=0))
-            good = (cnt >= 23) & (denom > 0)
-            rho[good] = (da * db).sum(axis=0)[good] / denom[good]
-    decimals = med_abs <= 0.2
+            if not (full and fast is not None):
+                denom = np.sqrt((da * da).sum(axis=0) * (db * db).sum(axis=0))
+                good = (cnt >= 23) & (denom > 0)
+                rho[good] = (da * db).sum(axis=0)[good] / denom[good]
     low = np.flatnonzero((lo <= -0.99) | ((hi >= 98.0) & decimals))  # no code lies between
     if len(low):
         part = v[:, low]
@@ -239,9 +276,10 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
         moved = np.sort(np.where(np.isfinite(part) & (part != 0), np.abs(part), np.inf), axis=0)
         count = np.isfinite(moved).sum(axis=0)  # a thinly traded stock in percent is mostly zero
         small = decimals[low] & (moved[np.maximum(count - 1, 0) // 2, np.arange(len(low))] <= 0.2)
+        med_low = np.median(np.abs(part), axis=0) if full else np.nanmedian(np.abs(part), axis=0)
         for c in _DECIMAL_CODES:
             # a count that is mostly zero can reach 99
-            can = np.ones(len(low), dtype=bool) if c in _LOW_CODES else small & ((c < 0) | (med_abs[low] > 0))
+            can = np.ones(len(low), dtype=bool) if c in _LOW_CODES else small & ((c < 0) | (med_low > 0))
             hit |= (np.abs(part - c) <= 1e-9 * abs(c)) & can
         kinds["coded"] = [int(cols[j]) for j in low[hit.any(axis=0)]]
     rest = np.flatnonzero((lo < hi) & (~decimals | (rho > 0.95)))  # decimal returns need no more checks
@@ -254,7 +292,9 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
         med[rest] = np.median(part, axis=0) if full else np.nanmedian(part, axis=0)
         whole[rest] = ((part == np.round(part)) | ~np.isfinite(part)).all(axis=0)
     # A Treasury bill is as persistent as a level, but small: below 5%, or beside the other columns.
-    others = np.array([typical_size(v[:, j]) for j in np.flatnonzero(rho <= 0.95)]) if len(rest) else med_abs
+    others: Array = np.array(
+        [typical_size(v[:, j]) for j in np.flatnonzero(rho <= 0.95)] if len(rest) else []
+    )
     most = max(0.05, 5 * float(np.median(others))) if len(others) else 0.05
     rate = np.maximum(np.abs(lo), np.abs(hi)) <= most
     for j in rest:
@@ -349,10 +389,12 @@ def _repeated_periods(a: Array, b: Array, n1: str, n2: str) -> None:
         _repeated_runs(rows, n1, n2)
         return
     times = []
-    for x in np.nan_to_num(rows, nan=np.pi).T:
-        times.append(np.unique(x, return_counts=True)[1])
-        if len(times[-1]) == t:  # no two periods agree in this column, so none agrees in every column
+    for x in rows.T:
+        srt = np.sort(np.nan_to_num(x, nan=np.pi))
+        step = srt[1:] != srt[:-1]
+        if step.all():  # no two periods agree in this column, so none agrees in every column
             return
+        times.append(np.diff(np.flatnonzero(np.r_[True, step, True])))  # the counts np.unique gives
     agree = np.prod([(c * (c - 1.0)).sum() / max(t * (t - 1), 1) for c in times])
     if t * t * agree > 1e-3:
         _repeated_runs(rows, n1, n2)
@@ -397,6 +439,10 @@ def _repeated_runs(rows: Array, n1: str, n2: str) -> None:
 
 
 def _check_finite(a: Array, name: str, source: object = None) -> Array:
+    size = np.abs(a).max(axis=0)
+    if np.isfinite(size).all():  # no NaN or infinity anywhere: the size is the one check_size finds
+        _refuse_size(size, a.shape[1], name, source)
+        return a
     check_size(a, name, source)
     bad = (~np.isfinite(a)).sum(axis=0)
     if bad.any():
@@ -472,10 +518,25 @@ def paired(
     return a, b
 
 
+def _well_conditioned(g: Array, t: int) -> bool:
+    """Whether the cross-product ``g`` of a ``t``-row matrix with columns of one size (``g`` is the sum of
+    ``t`` products) certainly has a condition number below 1e5 for the matrix, so that its SVD need not be
+    taken. The squares of the singular values are the eigenvalues of ``g``, to be above 1e-10 of the
+    largest; ``g`` is off by at most ``t`` rounding units of the product of the column sizes in each entry
+    and so, in the spectral norm, ``tol``. Matrices within a factor 100 of the limit are left to the SVD."""
+    if not np.isfinite(g).all():
+        return False
+    w = np.linalg.eigvalsh(g)
+    tol = 8 * t * np.finfo(float).eps * len(g) * float(np.diag(g).max())
+    return bool(w[0] - tol > 1e-8 * (w[-1] + tol))
+
+
 def _collinear(z: Array) -> list[int] | None:
     """``None``, or the columns of ``z`` that are collinear or so nearly that results lose accuracy: a
     condition number above 1e5 (stress tests lost three digits at about 1e6). The list is empty when
     there are more columns than periods, so that no column in particular is at fault."""
+    if z.shape[0] >= z.shape[1] and _well_conditioned(z.T @ z, z.shape[0]):
+        return None
     _, s, vt = np.linalg.svd(z, full_matrices=False)
     if len(s) < z.shape[1]:
         return []
@@ -516,11 +577,48 @@ def check_regressors(f: Array, name: str, source: object = None) -> None:
         raise ValueError(_collinear_message(name, bad, n, source, rest))
 
 
+def _assets_clear(f: Array, r: Array, joint: bool) -> bool:
+    """Whether ``check_assets`` certainly finds nothing to refuse, decided from the centred cross-products
+    of ``f`` and ``r`` instead of the residuals (a T x N pass less). The residual cross-products
+    ``Srr - Srf Sff^-1 Sfr`` are off by at most ``err`` in the diagonal, ``t + k`` rounding units of the
+    size of the column of ``r`` times ``1 + cond(Sff)`` (8 times that here), and by at most a relative
+    ``rel`` in the residual correlations. A residual is then certainly more than twice the limit, and the
+    correlation matrix has certainly an eigenvalue ratio above 1e-8, a hundred times the limit of 1e-10,
+    or the exact computation decides."""
+    t, k = f.shape
+    n = r.shape[1]
+    z = np.empty((t, k + n))
+    z[:, :k], z[:, k:] = f - f.mean(axis=0), r - r.mean(axis=0)
+    g = z.T @ z
+    if not np.isfinite(g).all():
+        return False
+    wf = np.linalg.eigvalsh(g[:k, :k])
+    if wf[0] <= 0 or wf[-1] > 1e6 * wf[0]:
+        return False
+    eps = np.finfo(float).eps
+    srr = np.diag(g)[k:]
+    ee = g[k:, k:] - g[:k, k:].T @ np.linalg.solve(g[:k, :k], g[:k, k:])
+    d = np.diag(ee)
+    err = 8 * (t + k) * eps * (1 + wf[-1] / wf[0]) * srr
+    limit = 1e-8 * np.sqrt(srr / t) + 1e-12 * np.abs(r).max(axis=0)
+    if not ((d - err) > 4 * t * limit**2).all():  # the residual is above twice the limit
+        return False
+    if not joint or n < 2:
+        return True
+    rel = float((err / d).max())
+    c = ee / np.sqrt(np.outer(d, d))
+    w = np.linalg.eigvalsh(c)
+    tol = 3 * n * rel + 8 * n * eps
+    return bool(w[0] - tol > 1e-8 * (w[-1] + tol))
+
+
 def check_assets(
     f: Array, r: Array, name: str, regressors: str, source: object = None, joint: bool = True
 ) -> None:
     """Raise if a test asset is constant or exactly spanned by ``[1, f]`` or, with ``joint``, if the
     residuals of the test assets are collinear (a test asset is a combination of others and ``f``)."""
+    if _assets_clear(f, r, joint):
+        return
     e = ols(f, r)[2]
     n, sd_e = r.shape[1], e.std(axis=0)
     spanned = np.flatnonzero(sd_e <= 1e-8 * r.std(axis=0) + 1e-12 * np.abs(r).max(axis=0))
@@ -535,13 +633,18 @@ def check_assets(
 def check_returns(r: Array, name: str, source: object = None, joint: bool = True) -> None:
     """Raise if a column of ``r`` is constant or, with ``joint``, if the columns are collinear (as
     they always are with more columns than periods)."""
-    n, sd = r.shape[1], r.std(axis=0)
-    for c in column_labels(source, n, np.flatnonzero(sd <= 1e-12 * np.abs(r).max(axis=0))):
-        raise ValueError(f"{name} column {c} is constant")
-    bad = _collinear((r - r.mean(axis=0)) / sd) if joint and n > 1 else None
-    if bad is not None:
-        rest = "a column is a linear combination of the others"
-        raise ValueError(_collinear_message(name, bad, n, source, rest))
+    n = r.shape[1]
+    lo, hi = r.min(axis=0), r.max(axis=0)
+    # The standard deviation of t values is at least (hi - lo) / sqrt(2 t), from the two extremes alone: a
+    # range a million times the limit shows that no column is constant, without taking the deviations.
+    if (joint and n > 1) or not ((hi - lo) / np.sqrt(2 * len(r)) > 1e-6 * np.maximum(hi, -lo)).all():
+        sd = r.std(axis=0)
+        for c in column_labels(source, n, np.flatnonzero(sd <= 1e-12 * np.abs(r).max(axis=0))):
+            raise ValueError(f"{name} column {c} is constant")
+        bad = _collinear((r - r.mean(axis=0)) / sd) if joint and n > 1 else None
+        if bad is not None:
+            rest = "a column is a linear combination of the others"
+            raise ValueError(_collinear_message(name, bad, n, source, rest))
 
 
 def column_names(x: object, n: int, prefix: str) -> list[str]:

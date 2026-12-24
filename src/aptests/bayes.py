@@ -341,7 +341,13 @@ def bryzgalova_huang_julliard(
     root = np.linalg.cholesky(scatter)
     for i in range(draws):
         cov = _inverse_wishart(t - 1, root, gen)
-        mu = mean + np.linalg.cholesky(cov / t) @ gen.standard_normal(p)
+        try:
+            mu = mean + np.linalg.cholesky(cov / t) @ gen.standard_normal(p)
+        except np.linalg.LinAlgError as err:
+            raise ValueError(
+                "a test asset is nearly a combination of the factors and the other test assets, so their "
+                "covariance matrix cannot be inverted; leave it out"
+            ) from err
         sd = np.sqrt(np.diag(cov))
         corr_rf = cov[k:, :k] / np.outer(sd[k:], sd[:k])
         beta = np.hstack([ones, corr_rf]) if intercept else corr_rf
