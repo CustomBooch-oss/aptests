@@ -105,8 +105,10 @@ def block_indices(t: int, draws: int, lags: Lags, rng: np.random.Generator, need
     block = _block(t, lags)
     n_blocks = -(-t // block)
     starts = rng.integers(0, t, size=(draws, n_blocks))
-    out: np.ndarray = ((starts[:, :, None] + np.arange(block)) % t).reshape(draws, -1)[:, :t]
-    fewest = min((len(np.unique(ix)) for ix in out), default=t)
+    out: np.ndarray = starts[:, :, None] + np.arange(block)
+    out %= t
+    out = out.reshape(draws, -1)[:, :t]
+    fewest = min((np.count_nonzero(np.bincount(ix, minlength=t)) for ix in out), default=t)
     if fewest < need:
         raise ValueError(
             f"too few periods for the bootstrap: a resample of the {t} periods holds only {fewest} different "

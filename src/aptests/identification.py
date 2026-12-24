@@ -74,39 +74,66 @@ def _check(t: int, k: int, n: int, test: str, differenced: bool = False) -> None
         raise ValueError(f"{test} needs {rule}; got T={t}, K={k}, N={n + int(differenced)}")
 
 
-def _wald(f: Array, r: Array, lags: Lags, only: int | None = None) -> tuple[Array, Array, Array]:
-    """Robust Wald statistics of ``beta_k = 0`` for every factor (or factor ``only``; the others
-    are NaN), with the betas and residuals."""
+def _wald(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array]:
+    """Robust Wald statistics of ``beta_k = 0`` for every factor, with the betas and residuals."""
     t = r.shape[0]
     b, e, _, a, lags = _betas(f, r, lags)
-    out = np.full(f.shape[1], np.nan)
-    for j in range(f.shape[1]) if only is None else (only,):
+    out = np.empty(f.shape[1])
+    for j in range(f.shape[1]):
         s = long_run(a[:, j : j + 1] * e, lags)  # block j of the long-run covariance
         out[j] = t * b[:, j] @ np.linalg.solve(s, b[:, j])
     return out, b, e
 
 
-def _wald_draws(e: Array, a: Array, z: Array, j: int, signs: Array) -> Array:
-    """``_wald`` of factor ``j`` (``lags = 0``) for each row ``w`` of wild-bootstrap ``signs`` (draws x T).
+def _windows(x: Array, block: int) -> tuple[Array, Array]:
+    """The sums of ``x`` over the ``block`` periods up to each period, split at the edge of its block: the
+    part inside the block and the part in the block before (blocks x ``block`` x columns, one block of
+    zeros after the last)."""
+    count = -(-len(x) // block) + 1
+    padded = np.zeros((count * block, x.shape[1]))
+    padded[: len(x)] = x
+    head: Array = np.cumsum(padded.reshape(count, block, -1), axis=1)
+    tail = np.zeros_like(head)
+    tail[1:] = head[:-1, -1:] - head[:-1]
+    return head, tail
+
+
+def _wald_draws(e: Array, a: Array, z: Array, j: int, signs: Array, lags: int) -> Array:
+    """``_wald`` of factor ``j`` for each row ``w`` of wild-bootstrap ``signs`` (draws x T), which are
+    constant over blocks of ``lags + 1`` periods.
 
     With the factors fixed and column ``j`` of the null betas zero, the bootstrap betas of factor ``j``
-    are ``(a_j e)' w / T`` and the residuals ``u - Z Z'u``, ``u = w e``, with ``Z`` an orthonormal basis of
-    ``[1, f - f_bar]``. As ``w_t^2 = 1``, with ``D = diag(a_j^2)``, ``X = Z'u`` and ``P = Z'Du`` (both
-    linear in ``w``) the long-run covariance is ``(e'De - P'X - X'P + X'Z'DZ X) / T``: no regression is rerun.
+    are ``(a_j e)' w / T`` and the residuals ``w e - Z X``, with ``Z`` an orthonormal basis of
+    ``[1, f - f_bar]`` and ``X = Z'(w e)``. The Newey-West covariance of ``m_t`` is ``C'C / (T (lags + 1))``,
+    ``C`` the sums of ``m`` over every window of ``lags + 1`` periods. A window touches two blocks at most,
+    so with ``H`` and ``P`` the two parts (``_windows``) of ``a_j e`` and ``R`` the windows of ``a_j Z``,
+    ``C = v_b H + v_(b-1) P - R X``, ``v`` the signs of the blocks. All products of ``H``, ``P`` and ``R`` are
+    formed once, block by block: no regression is rerun.
     """
     t, n = e.shape
-    m = z.shape[1]
-    d = a[:, j] ** 2
-    ze = (z[:, :, None] * e[:, None, :]).reshape(t, m * n)  # rows: vec(z_t e_t')
-    dze, ede, zdz, ae = ze * d[:, None], (e * d[:, None]).T @ e, (z * d[:, None]).T @ z, a[:, j : j + 1] * e
+    m, block = z.shape[1], lags + 1
+    ae = a[:, j : j + 1] * e
+    head, tail = _windows(ae, block)
+    r = np.add(*_windows(a[:, j : j + 1] * z, block))
+    fixed = head.reshape(-1, n).T @ head.reshape(-1, n) + tail.reshape(-1, n).T @ tail.reshape(-1, n)
+    rr = r.reshape(-1, m).T @ r.reshape(-1, m)
+    hr = np.swapaxes(head, 1, 2)[:-1] @ r[:-1] + np.swapaxes(tail, 1, 2)[1:] @ r[1:]
+    starts = np.arange(0, t, block)
+    ze = np.add.reduceat((z[:, :, None] * e[:, None, :]).reshape(t, m * n), starts)
+    beta = np.add.reduceat(ae, starts) / t
+    v = signs[:, ::block]
     out = np.empty(len(signs))
-    size = max(1, 2_000_000 // n**2)  # draws at a time: each takes several N x N matrices
+    size = max(1, 2_000_000 // n**2)  # draws, and blocks, at a time: each takes an N x N matrix
     for i in range(0, len(signs), size):
-        w = signs[i : i + size]
+        w = v[i : i + size]
         x = (w @ ze).reshape(-1, m, n)
-        px = np.swapaxes((w @ dze).reshape(-1, m, n), 1, 2) @ x
-        s = (ede - px - np.swapaxes(px, 1, 2) + np.swapaxes(x, 1, 2) @ zdz @ x) / t
-        b = w @ ae / t
+        half = np.swapaxes(x, 1, 2) @ (rr / 2) @ x - (w @ hr.reshape(-1, n * m)).reshape(-1, n, m) @ x
+        for q in range(1, len(starts) if lags else 0, size):
+            stop = min(q + size, len(starts))
+            pairs = np.swapaxes(head[q:stop], 1, 2) @ tail[q:stop]
+            half += ((w[:, q:stop] * w[:, q - 1 : stop - 1]) @ pairs.reshape(-1, n * n)).reshape(-1, n, n)
+        s = (fixed + half + np.swapaxes(half, 1, 2)) / (t * block)
+        b = w @ beta
         out[i : i + size] = t * np.sum(b * np.linalg.solve(s, b[:, :, None])[:, :, 0], axis=1)
     return out
 
@@ -196,7 +223,7 @@ def beta_test(
     out = []
     if robust:
         lags = _bootstrap.auto_lags(lags, bootstrap, _wald(f, r, 0)[2] if bootstrap else f)
-        wald, b, e = _wald(f, r, lags)
+        wald, _, e = _wald(f, r, lags)
         df: tuple[float, ...]
         if bootstrap:
             rng = np.random.default_rng(rng)
@@ -205,14 +232,7 @@ def beta_test(
             z = np.linalg.qr(np.column_stack([np.ones(t), fc]))[0]
             pvals = []
             for j in range(k):
-                b_null = b.copy()
-                b_null[:, j] = 0.0
-                base = fc @ b_null.T
-                signs = _bootstrap.sign_weights(t, bootstrap, lags, rng)
-                if lags == 0:  # exact shortcut, ~6x faster
-                    draws = _wald_draws(e, a, z, j, signs)
-                else:
-                    draws = np.array([_wald(f, base + e * w[:, None], lags, j)[0][j] for w in signs])
+                draws = _wald_draws(e, a, z, j, _bootstrap.sign_weights(t, bootstrap, lags, rng), int(lags))
                 pvals.append(_bootstrap.pvalue(float(wald[j]), draws))
             dist, df = _bootstrap.label("wild", bootstrap), ()
         else:
