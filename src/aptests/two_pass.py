@@ -285,29 +285,36 @@ def fama_macbeth(
     if not bootstrap:
         return res
     need = 1 + max(f.shape[1] + 1, r.shape[1] if weighting == "gls" else 0)
-    draws = _bootstrap.resample(
-        _bootstrap.block_indices(len(r), bootstrap, lags, np.random.default_rng(rng), need),
-        lambda ix: (
-            _estimates(f[ix], r[ix], weighting, intercept)[-1]
-            if weighting == "gls"
-            else _ols_premia(f, r, np.bincount(ix, minlength=len(r)) / len(r), intercept)
-        ),
-    )
+    rows = _bootstrap.block_indices(len(r), bootstrap, lags, np.random.default_rng(rng), need)
+    if weighting == "gls":
+        draws = _bootstrap.resample(rows, lambda ix: _estimates(f[ix], r[ix], weighting, intercept)[-1])
+    else:
+        draws = _bootstrap.reweight(rows, lambda w: _ols_premia(f, r, w, intercept))
     p = len(res.risk_premia)
     covs = {**res.cov, "bootstrap": np.cov(draws.T, ddof=1).reshape(p, p)}
     return replace(res, cov=covs, bootstrap_draws=draws)
 
 
 def _ols_premia(f: Array, r: Array, w: Array, intercept: bool) -> Array:
-    """The OLS premia of ``_estimates`` for a resample in which period t has the share ``w[t]`` of the
-    draws, without a copy of its rows: about eight times as fast with 500 test assets."""
-    fc = f - w @ f
-    wf = w[:, None] * fc  # its rows sum to zero, so r need not be centred
-    betas = (r.T @ wf) @ np.linalg.inv(fc.T @ wf)
-    x = np.hstack([np.ones((len(betas), 1)), betas]) if intercept else betas
-    if not _full_rank(x):
-        raise ValueError("the betas are collinear")  # resample gives the reason
-    premia: Array = np.linalg.solve(x.T @ x, x.T @ (r.T @ w))
+    """The OLS premia of ``_estimates`` for each resample, in which period t has the share ``w[:, t]`` of the
+    draws (draws x T), from weighted averages instead of copies of the rows."""
+    mean = r.mean(axis=0)
+    f, r = f - f.mean(axis=0), r - mean  # their averages in a resample are then small beside their spread
+    f_bar, r_bar = w @ f, w @ r
+    cross = [w * f[:, i] for i in range(f.shape[1])]
+    v_f = np.stack([c @ f for c in cross], axis=1) - f_bar[:, :, None] * f_bar[:, None, :]
+    v_rf = np.stack([c @ r for c in cross], axis=2) - r_bar[:, :, None] * f_bar[:, None, :]
+    # a factor that is constant in a resample, or a combination of others, leaves rounding error, not zero
+    size = np.sqrt(np.maximum(w @ f**2, np.finfo(float).tiny))
+    if np.linalg.eigvalsh(v_f / (size[:, :, None] * size[:, None, :]))[:, 0].min(initial=1.0) <= 1e-12:
+        raise ValueError("the factors are collinear")  # reweight gives the reason, here and below
+    x = v_rf @ np.linalg.inv(v_f)
+    if intercept:
+        x = np.concatenate([np.ones((*x.shape[:2], 1)), x], axis=2)
+    if not all(map(_full_rank, x)):
+        raise ValueError("the betas are collinear")
+    xt = np.swapaxes(x, 1, 2)
+    premia: Array = np.linalg.solve(xt @ x, xt @ (r_bar + mean)[:, :, None])[:, :, 0]
     return premia
 
 
@@ -989,7 +996,7 @@ def four_split(
     if bootstrap:
         rows = _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng), 4 * (k + 2))
         draws = _bootstrap.resample(rows, lambda ix: _four_split(f[ix], r[ix], a)[0])
-        means = np.array([f[ix].mean(axis=0) for ix in rows])
+        means = _bootstrap.reweight(rows, lambda w: w @ f)
         cov["bootstrap"] = np.cov(draws.T, ddof=1).reshape(k, k)
     return FourSplitResult(
         column_names(factors, k, "factor"),

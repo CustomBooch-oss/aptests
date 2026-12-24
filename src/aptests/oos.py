@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 import numpy as np
-from numpy.typing import ArrayLike
+from numpy.typing import ArrayLike, NDArray
 
 from . import _bootstrap
 from ._base import Array, Lags, check_flag, check_lags, check_level, check_rng, pandas_module
@@ -95,6 +95,65 @@ class OutOfSampleResult(Result):
         )
 
 
+def _fit(x: Array, y: Array) -> tuple[Array, Array, Array]:
+    """The factors' means, the slopes of ``y`` on ``[1, x]`` and the tangency weights in one window."""
+    lam = x.mean(axis=0)
+    xc = x - lam
+    q, upper = np.linalg.qr(xc)  # slopes of the regression with intercept, as xc is centred
+    return lam, np.linalg.solve(upper, q.T @ y), np.linalg.solve(xc.T @ xc / len(x), lam)
+
+
+def _moving_fits(
+    f: Array, r: Array, window: int, expanding: bool
+) -> Iterator[tuple[slice, Array, Array, Array, NDArray[np.bool_]]]:
+    """``_fit`` for every window, many windows at a time: neighbours share all periods but one or two, so
+    their sums and cross-products come from the first of the group by adding what enters and taking off
+    what leaves. Yields the windows, their fits and which of them are accurate.
+
+    The sums are taken about the means of the group's first window and start afresh with every group, so
+    rounding does not build up. Cross-products square the condition number, so a window is only counted
+    as accurate when the factors are far from collinear in it and no column varies far less in it than in
+    the group's first window; ``_fit`` does the others.
+    """
+    t, k, n = len(f), f.shape[1], r.shape[1]
+    size = max(20, min(500, 2_000_000 // (k * n)))
+    for start in range(0, t - window, size):
+        ends = np.arange(window + start, min(window + start + size, t))
+        first, more = 0 if expanding else start, len(ends) - 1
+        x, y = f[first : ends[-1]], r[first : ends[-1]]
+        inside = int(ends[0]) - first  # periods in the first window
+        lam0 = x[:inside].mean(axis=0)
+        x, y = x - lam0, y - y[:inside].mean(axis=0)
+
+        def products(a: Array, b: Array) -> tuple[Array, ...]:
+            return a, b, a[:, :, None] * a[:, None, :], a[:, :, None] * b[:, None, :], b * b
+
+        steps = products(x[inside:], y[inside:])
+        if not expanding:
+            steps = tuple(p - q for p, q in zip(steps, products(x[:more], y[:more]), strict=True))
+        x, y = x[:inside], y[:inside]
+        totals = x.sum(axis=0), y.sum(axis=0), x.T @ x, x.T @ y, (y * y).sum(axis=0)
+        sx, sy, sxx, sxy, syy = (
+            np.cumsum(np.concatenate([a[None], b]), axis=0) for a, b in zip(totals, steps, strict=True)
+        )
+        count = (ends if expanding else np.full(len(ends), window))[:, None]
+        cxx = sxx - sx[:, :, None] * sx[:, None, :] / count[:, :, None]
+        cxy = sxy - sx[:, :, None] * sy[:, None, :] / count[:, :, None]
+        var_x = np.diagonal(cxx, axis1=1, axis2=2) / count
+        var_y = syy / count - (sy / count) ** 2
+        level = np.abs(f[first : ends[-1]]).max(axis=0)
+        good = (var_x > np.maximum(0.01 * var_x[0], (1e-6 * level) ** 2)).all(axis=1)
+        good &= (var_y >= 0.01 * var_y[0]).all(axis=1)
+        sd = np.sqrt(np.where(good[:, None], var_x * count, 1.0))
+        corr = np.where(good[:, None, None], cxx / (sd[:, :, None] * sd[:, None, :]), np.eye(k))
+        good &= np.linalg.eigvalsh(corr)[:, 0] > 1e-3
+        corr = np.where(good[:, None, None], corr, np.eye(k))
+        lam = lam0 + sx / count
+        beta = np.linalg.solve(corr, cxy / sd[:, :, None]) / sd[:, :, None]
+        weights = np.linalg.solve(corr, (lam / sd)[:, :, None])[:, :, 0] / sd * count
+        yield slice(start, start + len(ends)), lam, beta, weights, good
+
+
 def out_of_sample(
     test_assets: ArrayLike,
     models: Mapping[str, ArrayLike],
@@ -171,19 +230,16 @@ def out_of_sample(
     sharpe, rms, total, predictive = (np.empty(len(panels)) for _ in range(4))
     for m, f in enumerate(panels):
         fitted, predicted = np.empty((rows, n)), np.empty((rows, n))
-        for s in range(rows):
-            first = 0 if expanding else s
-            x, y = f[first : window + s], r[first : window + s]
-            check_regressors(
-                x, f"{labels[m]} in the window ending at period {window + s}", models[names_in[m]]
-            )
-            lam = x.mean(axis=0)
-            xc = x - lam
-            q, upper = np.linalg.qr(xc)  # slopes of the regression with intercept, as xc is centred
-            beta = np.linalg.solve(upper, q.T @ y)
-            weights = np.linalg.solve(xc.T @ xc / len(x), lam)
-            returns[s, m] = f[window + s] @ weights
-            fitted[s], predicted[s] = f[window + s] @ beta, lam @ beta
+        for these, lam, beta, weights, good in _moving_fits(f, r, window, expanding):
+            for i in np.flatnonzero(~good):
+                end = window + these.start + int(i)
+                x, y = (a[0 if expanding else end - window : end] for a in (f, r))
+                check_regressors(x, f"{labels[m]} in the window ending at period {end}", models[names_in[m]])
+                lam[i], beta[i], weights[i] = _fit(x, y)
+            now = f[window:][these]
+            returns[these, m] = (now * weights).sum(axis=1)
+            fitted[these] = np.einsum("sk,skn->sn", now, beta)
+            predicted[these] = np.einsum("sk,skn->sn", lam, beta)
         if returns[:, m].std() <= 1e-12 * np.abs(returns[:, m]).max():
             raise ValueError(
                 f"model {names[m]!r}: its factors do not vary over the {len(returns)} out-of-sample "
@@ -294,12 +350,11 @@ def model_confidence_set(
     if lags in ("andrews", "llsw"):
         raise ValueError(f"the bootstrap needs a block length: lags an integer or 'auto', not {lags!r}")
     gen = np.random.default_rng(rng)
-    counts = np.array(
-        [np.bincount(ix, minlength=t) for ix in _bootstrap.block_indices(t, bootstrap, lags, gen, 2)]
-    )
+    rows = _bootstrap.block_indices(t, bootstrap, lags, gen, 2)
     means = x.mean(axis=0)
     floor = 1e-12 * np.abs(means).max()  # differences of copied models are rounding error
-    draws = counts @ (x - means) / t  # bootstrap means of each model's loss, centred at the sample mean
+    # bootstrap means of each model's loss, centred at the sample mean
+    draws = _bootstrap.reweight(rows, lambda w: w @ (x - means))
     included = np.ones(k, dtype=bool)
     order: list[tuple[int, float]] = []
     while included.sum() > 1:

@@ -3,7 +3,10 @@
 ## 2.0.1 (unreleased)
 
 - faster, with the same results up to rounding (about ten digits; the same selections and random draws): `harvey_liu` 4 times as fast with 200 test assets and 20 candidates; `leave_out`, `kozak_nagel_santosh(n_factors=...)`, `bryzgalova_huang_julliard` and the bootstrap of `rank_test` with 200 assets 1.6 to 1.8 times, `feng_giglio_xiu` with 50 controls 1.4 times; the input checks of long daily panels take half as long
-- the bootstrap of `beta_test(robust=True)` with `lags` works on blocks of periods instead of rerunning the regressions: with 15,000 days and 25 assets 0.2 seconds instead of 6, and `advise` on autocorrelated daily data 0.4 seconds instead of 13. The bootstraps that resample periods (`fama_macbeth`, `romano_wolf`, `model_confidence_set`, `monotonicity_test` and others) are 1.3 to 3 times as fast on daily data
+- the bootstrap of `beta_test(robust=True)` with `lags` works on blocks of periods instead of rerunning the regressions: with 15,000 days and 25 assets 0.2 seconds instead of 6, and `advise` on autocorrelated daily data 0.4 seconds instead of 13. The bootstraps that resample periods (`fama_macbeth`, `romano_wolf`, `model_confidence_set`, `monotonicity_test`, `hj_distance`) are 1.5 to 4 times as fast on daily data and take about a quarter of the memory
+- `premia_interval` and `premia_confidence_set` go through the periods once instead of once for every premium: with 15,000 days and 25 assets 0.1 seconds instead of 6, and 0.1 instead of 17 with 20 lags
+- `out_of_sample` updates its moving windows instead of starting each from its first period: with 15,000 days 0.2 seconds instead of 8. A window in which the factors are nearly collinear, or vary far less than before, is still computed from its own periods
+- a bootstrap draw equal to the statistic, which happens in samples of a few periods, counts as at least as large on every machine; rounding could decide
 
 ## 2.0.0 (2026-12-24)
 

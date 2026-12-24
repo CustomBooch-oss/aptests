@@ -11,7 +11,10 @@ from ._sample import record_lag
 
 def _sizes(h: Array) -> Array:
     """The root mean square of each column of ``h``, or 1 for a column of zeros or rounding error."""
-    size: Array = np.sqrt((h * h).mean(axis=0))
+    return or_one(np.sqrt((h * h).mean(axis=0)))
+
+
+def or_one(size: Array) -> Array:
     return np.where(size > 1e-12 * size.max(initial=0.0), size, 1.0)
 
 
@@ -26,12 +29,20 @@ def nw_bandwidth(h: Array) -> int:
     """
     t = h.shape[0]
     x = (h / _sizes(h)).sum(axis=1)
-    n = int(4 * (t / 100) ** (2 / 9))
-    sig = np.array([x[: t - j] @ x[j:] / t for j in range(n + 1)])
+    return nw_lag(np.array([x[: t - j] @ x[j:] / t for j in range(nw_pilot(t) + 1)]), t)
+
+
+def nw_pilot(t: int) -> int:
+    """The highest autocovariance that ``nw_bandwidth`` uses."""
+    return int(4 * (t / 100) ** (2 / 9))
+
+
+def nw_lag(sig: Array, t: int) -> int:
+    """The lag of ``nw_bandwidth`` from the autocovariances ``sig`` of the sum of the columns."""
     s0 = sig[0] + 2 * sig[1:].sum()
     if not s0 > 0:  # also NaN, when the means do not differ
         return 0
-    s1 = 2 * float(np.arange(1, n + 1) @ sig[1:])
+    s1 = 2 * float(np.arange(1, len(sig)) @ sig[1:])
     return record_lag(int(min(1.1447 * abs(s1 / s0) ** (2 / 3) * t ** (1 / 3), t - 1)))
 
 

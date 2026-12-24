@@ -217,9 +217,9 @@ def romano_wolf(
     # the intercept at factors of zero, not at their means
     at = np.concatenate([[1.0], -f.mean(axis=0) / fc.std(axis=0)])
 
-    def tstats(rows: np.ndarray, shift: Array) -> Array:
-        """t-statistics of the intercepts of ``shift + e`` in each resample (draws x N)."""
-        w = np.array([np.bincount(ix, minlength=t) for ix in rows], dtype=float)
+    def tstats(w: Array, shift: Array) -> Array:
+        """t-statistics of the intercepts of ``shift + e`` in each resample (draws x N), in which period ``s``
+        is ``w[:, s]`` times."""
         xx = np.einsum("bt,ti,tj->bij", w, x, x, optimize=True)
         if (np.linalg.eigvalsh(xx)[:, 0] <= 1e-10 * t).any():
             raise ValueError(_bootstrap.DEGENERATE)
@@ -234,9 +234,9 @@ def romano_wolf(
         return out
 
     lags = _bootstrap.auto_lags(lags, bootstrap, e)
-    real = tstats(np.arange(t)[None], alpha / size)[0]
+    real = tstats(np.ones((1, t)), alpha / size)[0]
     rows = _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng), k + 3)
-    draws = np.vstack([tstats(rows[i : i + 1000], np.zeros(n)) for i in range(0, bootstrap, 1000)])
+    draws = np.vstack([tstats(w, np.zeros(n)) for w in rows.counts()])
     stat, draws = (np.abs(real), np.abs(draws)) if alternative == "two-sided" else (real, draws)
     order = np.argsort(-stat, kind="stable")
     largest = np.maximum.accumulate(draws[:, order[::-1]], axis=1)[:, ::-1]  # among the j-th and those after

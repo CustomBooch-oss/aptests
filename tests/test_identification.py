@@ -333,7 +333,7 @@ def test_exact_beta_tests_do_not_depend_on_a_large_factor_mean() -> None:
 
 def test_kleibergen_kong_zhan_size_claims_hold_with_fixed_factors() -> None:
     # Their section 3.1: one factor, T = 55, 31 assets; factors fixed (Assumption 2).
-    from aptests.identification import _kleibergen
+    from aptests.identification import _kleibergen, _moments
 
     rng = np.random.default_rng(21)
     t, n, reps = 55, 31, 600
@@ -346,7 +346,7 @@ def test_kleibergen_kong_zhan_size_claims_hold_with_fixed_factors() -> None:
         r = 1.0 + 2.0 * b + f @ b[None, :] + rng.standard_normal((t, n))
         for m in exact:
             exact[m] += apt.premia_test(r, f, [2.0], method=m).pvalue < 0.05
-        s = _kleibergen(f, r[:, :-1] - r[:, -1:], np.array([2.0]))
+        s = _kleibergen(_moments(f, r[:, :-1] - r[:, -1:]), np.array([2.0]))
         far_chi2 += stats.chi2.sf(s["far"], n - 1) < 0.05
         fm_chi2 += stats.chi2.sf(s["fm_lm"], 1) < 0.05
     assert all(0.025 < v / reps < 0.08 for v in exact.values()), exact
@@ -357,7 +357,7 @@ def test_kleibergen_kong_zhan_size_claims_hold_with_fixed_factors() -> None:
 def test_clr_conditional_pvalue_matches_monte_carlo_of_its_limiting_distribution() -> None:
     # Independent of the numerical integration in aptests: simulate Kleibergen's (2009) limit
     # given the rank statistic, GLS-LM ~ chi2(1) and JGLS ~ chi2(n - 1) independent.
-    from aptests.identification import _kleibergen
+    from aptests.identification import _kleibergen, _moments
 
     rng = np.random.default_rng(9)
     n_assets = 8
@@ -373,7 +373,7 @@ def test_clr_conditional_pvalue_matches_monte_carlo_of_its_limiting_distribution
         cases += [(f, r, gamma) for gamma in gammas]
     for f, r, gamma in cases:
         res = apt.premia_test(r, f, [gamma], method="clr")
-        s = _kleibergen(f, r[:, :-1] - r[:, -1:], np.array([gamma]))
+        s = _kleibergen(_moments(f, r[:, :-1] - r[:, -1:]), np.array([gamma]))
         lm, j = sims
         far = lm + j
         clr = 0.5 * (far - s["rank"] + np.sqrt((far + s["rank"]) ** 2 - 4 * s["rank"] * j))
@@ -660,3 +660,19 @@ def test_the_lm_tests_run_with_as_many_assets_as_factors_after_the_intercept() -
     for method in ("gls_lm", "fm_lm"):
         res = apt.premia_test(r, f, [0.004, 0.004], method=method)
         assert np.isfinite(res.statistic) and res.df[0] == 2
+
+
+@pytest.mark.parametrize("lags", [0, 1, 6, "auto", "llsw"])
+def test_the_anderson_rubin_curve_is_the_statistic_computed_from_the_periods(lags) -> None:
+    from aptests.identification import _ar, _ar_curve
+
+    rng = np.random.default_rng(3)
+    f = 0.005 + 0.04 * rng.standard_normal((200, 1))
+    e = 0.03 * rng.standard_normal((200, 5))
+    for i in range(1, 200):
+        e[i] += 0.5 * e[i - 1]
+    r = f @ rng.uniform(0.2, 1.4, (1, 5)) + e
+    r[:, 0] = f[:, 0]  # without residuals
+    curve = _ar_curve(f, r, lags)
+    for gamma in (-1e4, -0.3, -0.01, 0.0, 0.004, 0.02, 1.0, 1e4):
+        np.testing.assert_allclose(curve(gamma), _ar(f, r, np.array([gamma]), lags), rtol=1e-9)

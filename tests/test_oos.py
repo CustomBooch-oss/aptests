@@ -180,3 +180,28 @@ def test_the_confidence_level_is_printed_without_rounding() -> None:
     losses = np.random.default_rng(0).random((60, 3))
     res = apt.model_confidence_set(losses, confidence_level=0.975, bootstrap=99, rng=0)
     assert "in the 97.5% set" in res.summary()
+
+
+@pytest.mark.parametrize("expanding", [False, True])
+@pytest.mark.parametrize("data", ["plain", "nearly collinear", "level", "calm then wild"])
+def test_moving_windows_equal_a_fit_of_each_window_on_its_own(data, expanding) -> None:
+    from aptests.oos import _fit, _moving_fits
+
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((700, 3))
+    if data == "nearly collinear":
+        f[:, 2] = f[:, 0] + 1e-4 * f[:, 2]
+    if data == "calm then wild":
+        f[:350] /= 1000
+    r = f @ rng.uniform(0.3, 1.4, (3, 4)) + 0.03 * rng.standard_normal((700, 4))
+    if data == "level":
+        f[:, 0] += 50
+    accurate = 0
+    for these, *fits, good in _moving_fits(f, r, 60, expanding):
+        for i in np.flatnonzero(good):
+            end = 60 + these.start + int(i)
+            rows = slice(0 if expanding else end - 60, end)
+            for got, expected in zip(fits, _fit(f[rows], r[rows]), strict=True):
+                np.testing.assert_allclose(got[i], expected, rtol=1e-8, atol=1e-10 * np.abs(expected).max())
+        accurate += good.sum()
+    assert accurate == {"plain": 640, "level": 640, "nearly collinear": 0}.get(data, accurate)

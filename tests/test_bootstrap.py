@@ -15,12 +15,26 @@ def test_sign_weights_are_plus_or_minus_one_and_constant_within_blocks() -> None
 
 
 def test_block_indices_are_circular_runs_of_consecutive_periods() -> None:
-    idx = _bootstrap.block_indices(10, 20, 3, np.random.default_rng(1), 1)
+    idx = np.array(list(_bootstrap.block_indices(10, 20, 3, np.random.default_rng(1), 1)))
     assert idx.shape == (20, 10)
     assert np.all((idx[:, 1:4] - idx[:, 0:3]) % 10 == 1)
     assert idx.min() >= 0 and idx.max() <= 9
     iid = _bootstrap.block_indices(10, 5, 0, np.random.default_rng(1), 1)
-    assert iid.shape == (5, 10)
+    np.testing.assert_array_equal(np.array(list(iid)), np.random.default_rng(1).integers(0, 10, (5, 10)))
+    (counts,) = iid.counts()
+    np.testing.assert_array_equal(counts, [np.bincount(ix, minlength=10) for ix in iid])
+
+
+def test_a_draw_equal_to_the_statistic_counts_whatever_its_last_digit() -> None:
+    stat = -1.1084222541037581
+    for tie in (stat, np.nextafter(stat, -2), np.nextafter(stat, 0)):
+        assert _bootstrap.pvalue(stat, np.array([tie, -2.0, 1.0])) == 0.75
+
+
+def test_resamples_drawn_in_parts_are_those_drawn_at_once() -> None:
+    long = _bootstrap.block_indices(40_000, 60, 0, np.random.default_rng(7), 5)  # in three parts
+    np.testing.assert_array_equal(long.starts, np.random.default_rng(7).integers(0, 40_000, (60, 40_000)))
+    assert sum(len(c) for c in long.counts()) == len(long) == 60
 
 
 def test_block_lags_are_zero_for_noise_longer_for_persistent_series_and_the_longest_over_columns() -> None:

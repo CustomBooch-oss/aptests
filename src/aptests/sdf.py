@@ -182,10 +182,10 @@ def hj_distance(
 
         def draw(ix: np.ndarray) -> float:
             rb, yb = r[ix], y[ix]
-            db = rb.T @ yb / t
-            a = db.T @ np.linalg.inv(rb.T @ rb / t)
+            db, gb = rb.T @ yb / t, rb.T @ rb / t
+            a = db.T @ np.linalg.inv(gb)
             eb = db @ np.linalg.solve(a @ db, a @ target) - target
-            return float(t * eb @ np.linalg.solve(rb.T @ rb / t, eb))
+            return float(t * eb @ np.linalg.solve(gb, eb))
 
         draws = _bootstrap.resample(
             _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng), n + 1), draw

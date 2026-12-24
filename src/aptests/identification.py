@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import cache
 from types import SimpleNamespace
-from typing import Literal
+from typing import Any, Literal, NamedTuple
 
 import numpy as np
 from numpy.typing import ArrayLike
@@ -13,7 +14,7 @@ from scipy import integrate, optimize, special, stats
 
 from . import _bootstrap
 from ._base import Array, Lags, check_flag, check_lags, check_level
-from ._hac import llsw_lags, long_run, nw_bandwidth
+from ._hac import llsw_lags, long_run, nw_bandwidth, nw_lag, nw_pilot, or_one
 from ._inputs import (
     as_numbers,
     check_assets,
@@ -365,6 +366,49 @@ def _ar(f: Array, r: Array, gamma: Array, lags: Lags) -> float:
     return float(t * err @ np.linalg.solve(long_run(h, lags), err))
 
 
+def _ar_curve(f: Array, r: Array, lags: int | Literal["auto", "llsw"]) -> Callable[[float], float]:
+    """``_ar`` of one factor as a function of its premium, without another pass over the periods.
+
+    The influence ``h`` in ``_ar`` is ``u - c v`` with ``u = r - r_bar``, ``v = e (f - f_bar)`` and
+    ``c = gamma / var(f)``, so its autocovariances are quadratic in ``c``. Their three parts are computed
+    once for each lag, and the automatic lag needs no more than the autocovariances.
+    """
+    t, n = r.shape
+    b, e, v_f, _, _ = _betas(f, r, 0)
+    mean = r.mean(axis=0)
+    m = np.hstack([r - mean, e * (f - f.mean(axis=0))])
+    if lags == "llsw":
+        lags = llsw_lags(t)
+
+    def parts(lag: int) -> Array:
+        g = m[lag:].T @ m[: t - lag] / t
+        return np.array([g[:n, :n], -g[:n, n:] - g[n:, :n], g[n:, n:]])
+
+    @cache
+    def total(last: int) -> Array:
+        """The Newey-West sum of the parts: the long-run covariance is this times ``(1, c, c^2)``."""
+        half = parts(0) / 2
+        for lag in range(1, last + 1):
+            half = half + (1 - lag / (last + 1)) * parts(lag)
+        out: Array = half + np.swapaxes(half, 1, 2)
+        return out
+
+    pilot = np.array([parts(lag) for lag in range(nw_pilot(t) + 1)]) if lags == "auto" else np.empty(0)
+
+    def statistic(gamma: float) -> float:
+        c = gamma / float(v_f[0, 0])
+        powers = np.array([1.0, c, c * c])
+        last = lags
+        if last == "auto":
+            variances = powers @ np.diagonal(pilot[0], axis1=1, axis2=2)
+            weight = 1 / or_one(np.sqrt(np.maximum(variances, 0.0)))
+            last = nw_lag((pilot @ weight) @ weight @ powers, t)
+        err = mean - b[:, 0] * gamma
+        return float(t * err @ np.linalg.solve(np.tensordot(powers, total(int(last)), axes=1), err))
+
+    return statistic
+
+
 PremiaMethod = Literal["ar", "grs_far", "gls_lm", "jgls", "fm_lm", "jfm", "clr"]
 _NAMES = {
     "ar": "Anderson-Rubin premia test",
@@ -377,23 +421,39 @@ _NAMES = {
 }
 
 
-def _kleibergen(f: Array, r: Array, gamma: Array, estimated: bool = False) -> dict[str, float]:
+class _Moments(NamedTuple):
+    """What the statistics of ``_kleibergen`` need of the data, whatever the premia."""
+
+    t: int
+    mean: Array  # of the returns
+    q: Array  # covariance of the factors, over T
+    cross: Array  # covariances of the returns with the factors, over T
+    sigma: Array  # residual covariance, over T - K - 1
+
+
+def _moments(f: Array, r: Array) -> _Moments:
+    t, k = f.shape
+    mean = r.mean(axis=0)
+    fd, rd = f - f.mean(axis=0), r - mean
+    q = fd.T @ fd / t
+    cross = rd.T @ fd / t
+    resid = rd - fd @ np.linalg.solve(q, cross.T)
+    return _Moments(t, mean, q, cross, resid.T @ resid / (t - k - 1))
+
+
+def _kleibergen(data: _Moments, gamma: Array, estimated: bool = False) -> dict[str, Any]:
     """FAR and its parts at ``gamma``, i.i.d. errors (Kleibergen 2009; Kleibergen, Kong and Zhan 2023).
 
     ``estimated``: the covariance of ``sqrt(T) e`` adds the sampling error of the factor means,
     ``c^2 B Q B'`` with ``c = 1 / (1 + gamma' Q^-1 gamma)``, to the fixed-factor ``c Sigma``.
     """
-    t, k = f.shape
-    fd, rd = f - f.mean(axis=0), r - r.mean(axis=0)
-    q = fd.T @ fd / t
-    cross = rd.T @ fd / t
-    b_hat = np.linalg.solve(q, cross.T).T
-    resid = rd - fd @ b_hat.T
-    sigma = resid.T @ resid / (t - k - 1)
-    z = fd + gamma  # under H0, R_t = B (F_t - mean + gamma) + U_t: restricted least squares, no intercept
-    b_til = np.linalg.solve(z.T @ z / t, (r.T @ z / t).T).T
+    t, mean, q, cross, sigma = data
+    k = len(gamma)
+    # Under H0, R_t = B z_t + U_t with z_t = F_t - F_bar + gamma: restricted least squares, no intercept. As
+    # F_t - F_bar sums to zero, z'z / T = Q + gamma gamma' and R'z / T = cov(R, F) + R_bar gamma'.
+    b_til = np.linalg.solve(q + np.outer(gamma, gamma), (cross + np.outer(mean, gamma)).T).T
     scale = t * (1.0 + gamma @ np.linalg.solve(q, gamma))  # T / (1 - gamma' Q(gamma)^-1 gamma)
-    e = r.mean(axis=0) - b_til @ gamma
+    e = mean - b_til @ gamma
     if estimated:  # e also carries B (F_bar - mu_F) c, along B
         c = t / scale
         omega = c * sigma + c**2 * b_til @ q @ b_til.T
@@ -439,9 +499,16 @@ def _clr_pvalue(clr: float, rank: float, n: int) -> float:
 
 
 def _premia(
-    f: Array, r: Array, gamma: Array, method: str, lags: Lags, factor_means: str = "fixed"
+    f: Array,
+    r: Array,
+    gamma: Array,
+    method: str,
+    lags: Lags,
+    factor_means: str = "fixed",
+    data: _Moments | None = None,
 ) -> tuple[float, float, str, tuple[int, ...]]:
-    """Statistic, p-value, distribution and degrees of freedom of ``method`` at ``gamma``."""
+    """Statistic, p-value, distribution and degrees of freedom of ``method`` at ``gamma``. ``data``: the
+    ``_moments`` of ``f`` and ``r``, for a caller that asks for many premia."""
     t, k = f.shape
     n = r.shape[1]
     if method == "ar":
@@ -464,7 +531,7 @@ def _premia(
         )
     # With estimated factor means the F distributions below are approximations (they are exact for
     # fixed factors); simulations keep their size where the chi-square versions over-reject.
-    s = _kleibergen(f, r, gamma, estimated=factor_means == "estimated")
+    s = _kleibergen(data or _moments(f, r), gamma, estimated=factor_means == "estimated")
     if method == "grs_far":  # Kleibergen, Kong and Zhan (2023), Theorem 2
         stat = (t - k - n) / ((t - k - 1) * n) * s["far"]
         return stat, float(stats.f.sf(stat, n, t - k - n)), "F", (n, t - k - n)
@@ -485,6 +552,16 @@ def _premia(
         stat = 0.5 * (far - rank + root)
         return float(stat), _clr_pvalue(float(stat), rank, n), "conditional", ()
     raise ValueError(f"method must be one of {', '.join(map(repr, _NAMES))}; got {method!r}")
+
+
+def _pvalue_curve(f: Array, r: Array, method: str, lags: Lags, factor_means: str) -> Callable[[float], float]:
+    """The p-value of ``_premia`` for one factor as a function of its premium, fast to call many times."""
+    t, n = r.shape
+    if method == "ar" and lags != "andrews" and (isinstance(lags, str) or lags < t):
+        statistic = _ar_curve(f, r, lags)
+        return lambda gamma: float(stats.chi2.sf(statistic(gamma), n))
+    data = None if method == "ar" else _moments(f, r)
+    return lambda gamma: _premia(f, r, np.array([gamma]), method, lags, factor_means, data)[1]
 
 
 def _check_factor_means(factor_means: str | None, method: str) -> str:
@@ -651,10 +728,8 @@ def premia_confidence_set(
         raise ValueError("premia_confidence_set handles one-factor models; use premia_test for more")
     if method not in {"ar", "grs_far", "gls_lm", "fm_lm", "clr"}:
         raise ValueError(f"method must be 'ar', 'grs_far', 'gls_lm', 'fm_lm' or 'clr'; got {method!r}")
-    keep = np.array(
-        [_premia(f, r, np.array([v]), method, lags, means)[1] >= 1 - confidence_level for v in values],
-        dtype=bool,
-    )
+    pvalue = _pvalue_curve(f, r, method, lags, means)
+    keep = np.array([pvalue(float(v)) >= 1 - confidence_level for v in values], dtype=bool)
     out: Array = values[keep]
     return out
 
@@ -761,8 +836,10 @@ def premia_interval(
     if method not in {"ar", "grs_far", "gls_lm", "fm_lm", "clr"}:
         raise ValueError(f"method must be 'ar', 'grs_far', 'gls_lm', 'fm_lm' or 'clr'; got {method!r}")
 
+    pvalue = _pvalue_curve(f, r, method, lags, means)
+
     def accept(gamma: float) -> float:
-        return _premia(f, r, np.array([gamma]), method, lags, means)[1] - (1 - confidence_level)
+        return pvalue(float(gamma)) - (1 - confidence_level)
 
     # The statistics are smooth in the angle arctan(gamma / sd), so an even grid of angles covers the
     # line. Sets much narrower than the factor's standard deviation lie around the least-squares

@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Iterator
+from itertools import islice
 from typing import Any
 
 import numpy as np
@@ -96,18 +97,45 @@ def sign_weights(t: int, draws: int, lags: Lags, rng: np.random.Generator) -> Ar
     return out
 
 
-def block_indices(t: int, draws: int, lags: Lags, rng: np.random.Generator, need: int) -> np.ndarray:
-    """Period indices for a circular block bootstrap with blocks of ``lags + 1`` (i.i.d. for 0).
+class Resamples:
+    """The periods of each resample of a block bootstrap. Only the first period of every block is kept: the
+    periods of 999 resamples of 15,000 days would take 120 MB."""
+
+    def __init__(self, starts: np.ndarray, block: int, t: int) -> None:
+        self.starts, self.block, self.t = starts, block, t
+
+    def __len__(self) -> int:
+        return len(self.starts)
+
+    def __iter__(self) -> Iterator[np.ndarray]:
+        """The period indices of one resample after the other."""
+        for start in self.starts:
+            yield ((start[:, None] + np.arange(self.block)) % self.t).ravel()[: self.t]
+
+    def counts(self) -> Iterator[Array]:
+        """How often each period is in each resample (draws x T), for some resamples at a time."""
+        size, each = max(1, 1_000_000 // self.t), iter(self)
+        for _ in range(0, len(self), size):
+            yield np.array([np.bincount(ix, minlength=self.t) for ix in islice(each, size)], dtype=np.float64)
+
+
+def block_indices(t: int, draws: int, lags: Lags, rng: np.random.Generator, need: int) -> Resamples:
+    """The resamples of a circular block bootstrap with blocks of ``lags + 1`` periods (i.i.d. for 0).
 
     Raises if a resample holds fewer than ``need`` different periods: the matrix the caller inverts is
     then singular, and its inverse rounding error.
     """
     block = _block(t, lags)
     n_blocks = -(-t // block)
-    starts = rng.integers(0, t, size=(draws, n_blocks))
-    out: np.ndarray = starts[:, :, None] + np.arange(block)
-    out %= t
-    out = out.reshape(draws, -1)[:, :t]
+    starts = np.empty((draws, n_blocks), dtype=np.int32)
+    size = max(1, 1_000_000 // n_blocks)  # drawn in parts, which gives the same numbers in less memory
+    for i in range(0, draws, size):
+        starts[i : i + size] = rng.integers(0, t, (min(size, draws - i), n_blocks))
+    out = Resamples(starts, block, t)
+    # the first few blocks nearly always hold enough different periods
+    few = np.sort(out.starts[:, : 4 * need], axis=1)
+    if draws and (1 + np.count_nonzero(np.diff(few, axis=1), axis=1)).min() >= need:
+        return out
     fewest = min((np.count_nonzero(np.bincount(ix, minlength=t)) for ix in out), default=t)
     if fewest < need:
         raise ValueError(
@@ -124,7 +152,7 @@ DEGENERATE = (
 )
 
 
-def resample(rows: np.ndarray, estimate: Callable[[np.ndarray], Any]) -> Array:
+def resample(rows: Iterable[np.ndarray], estimate: Callable[[np.ndarray], Any]) -> Array:
     """``estimate(ix)`` for each resample of the periods in ``rows``, as an array. A resample that leaves
     the data degenerate raises one ValueError rather than the estimator's own error, which would
     blame data that pass without the bootstrap."""
@@ -134,9 +162,19 @@ def resample(rows: np.ndarray, estimate: Callable[[np.ndarray], Any]) -> Array:
         raise ValueError(DEGENERATE) from err
 
 
+def reweight(rows: Resamples, estimate: Callable[[Array], Array]) -> Array:
+    """``resample`` for an estimate that needs only averages over the periods: ``estimate(w)`` gives one row
+    for each row of ``w``, the share of every period in a resample."""
+    try:
+        return np.concatenate([estimate(counts / rows.t) for counts in rows.counts()])
+    except (np.linalg.LinAlgError, ValueError) as err:
+        raise ValueError(DEGENERATE) from err
+
+
 def pvalue(stat: float, draws: Array) -> float:
-    """Share of bootstrap statistics at least as large as ``stat``, counting ``stat`` itself."""
-    return float((1 + np.sum(draws >= stat)) / (len(draws) + 1))
+    """Share of bootstrap statistics at least as large as ``stat``, counting ``stat`` itself. In a short
+    sample a draw can equal ``stat``, which rounding must not decide."""
+    return float((1 + np.sum(draws >= stat - 1e-12 * abs(stat))) / (len(draws) + 1))
 
 
 def label(kind: str, draws: int) -> str:

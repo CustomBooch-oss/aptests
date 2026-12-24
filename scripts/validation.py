@@ -195,7 +195,7 @@ def premia_size(reps: int = 10_000) -> None:
     the robust "ar" does not."""
     from scipy import stats as st
 
-    from aptests.identification import _kleibergen
+    from aptests.identification import _kleibergen, _moments
 
     rng = np.random.default_rng(21)
     t, n = 55, 31
@@ -209,7 +209,7 @@ def premia_size(reps: int = 10_000) -> None:
         r = 1.0 + 2.0 * b + f @ b[None, :] + rng.standard_normal((t, n)) @ chol.T
         for m in exact:
             exact[m] += apt.premia_test(r, f, [2.0], method=m, factor_means="fixed").pvalue < 0.05
-        s = _kleibergen(f, r[:, :-1] - r[:, -1:], np.array([2.0]))
+        s = _kleibergen(_moments(f, r[:, :-1] - r[:, -1:]), np.array([2.0]))
         asym["far"] += st.chi2.sf(s["far"], n - 1) < 0.05
         asym["jgls"] += st.chi2.sf(s["far"] - s["gls_lm"], n - 2) < 0.05
         asym["fm_lm"] += st.chi2.sf(s["fm_lm"], 1) < 0.05

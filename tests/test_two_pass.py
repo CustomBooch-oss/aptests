@@ -872,9 +872,10 @@ def test_the_premia_of_a_resample_are_those_of_its_rows(intercept: bool) -> None
     rng = np.random.default_rng(5)
     f = 0.005 + 0.04 * rng.standard_normal((120, 3))
     r = f @ rng.uniform(0.5, 1.5, (3, 30)) + 0.02 * rng.standard_normal((120, 30))
-    for ix in rng.integers(0, 120, (20, 120)):
-        fast = _ols_premia(f, r, np.bincount(ix, minlength=120) / 120, intercept)
-        np.testing.assert_allclose(fast, _estimates(f[ix], r[ix], "ols", intercept)[-1], rtol=1e-9)
+    rows = rng.integers(0, 120, (20, 120))
+    shares = np.array([np.bincount(ix, minlength=120) for ix in rows]) / 120
+    slow = [_estimates(f[ix], r[ix], "ols", intercept)[-1] for ix in rows]
+    np.testing.assert_allclose(_ols_premia(f, r, shares, intercept), slow, rtol=1e-9)
 
 
 def test_tickers_that_are_numbers_leave_numbers_to_mean_positions() -> None:
