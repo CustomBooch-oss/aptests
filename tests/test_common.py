@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 import pandas as pd
 import polars as pl
@@ -298,6 +300,17 @@ def test_to_frame_with_a_kind_holds_the_inference_for_that_standard_error() -> N
         np.testing.assert_array_equal(default["std_errors"], res.std_errors())
     with pytest.raises(ValueError, match="unknown standard-error type"):
         apt.alphas(p, f).to_frame("hac")
+    with pytest.raises(TypeError, match=r"got 0\.9; give a confidence level as confidence_level="):
+        apt.alphas(p, f).conf_int(0.9)
+
+
+def test_a_pvalue_too_small_for_a_float_is_not_printed_as_zero() -> None:
+    f, p = _frames()
+    p = f @ np.arange(1, 11).reshape(2, 5) ** 2 + 1e-3 * p.to_numpy()
+    test = apt.rank_test(p, f)
+    assert test.pvalue == 0 and "p < 1e-300 (null" in str(test)
+    simulated = dataclasses.replace(test, distribution="conditional")
+    assert "p = 0 (null" in str(simulated)
 
 
 def test_asset_frame_has_one_labelled_row_per_test_asset() -> None:

@@ -177,7 +177,7 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
         rows = 0
     if rows != len(table) - 1:  # a quote that is not closed takes in the rows after it
         raise ValueError(f"{path}: {len(table) - 1} rows were read as {rows}; is a quote not closed?")
-    dates = pd.Index(frame.iloc[:, 0], name=str(frame.columns[0])).str.strip()
+    dates = pd.Index(frame.iloc[:, 0], name=head[0] or "date").str.strip()
     frame = frame.iloc[:, 1:].set_axis(dates.where(~dates.str.lower().isin(["", *_MISSING])), axis=0)
     unnamed = [c for c in frame.columns if str(c).startswith("Unnamed: ") and frame[c].isna().all()]
     frame = frame.drop(columns=unnamed)  # from a separator at the end of every line
@@ -187,6 +187,8 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
         raise ValueError(
             f"{path}: column(s) {', '.join(map(repr, text))} are not numbers; the first column "
             "must hold the dates and every other column one return series"
+            + "; delete the % signs and pass percent=True"
+            * any(frame[c].astype(str).str.contains("%", regex=False).any() for c in text)
         )
     split = [c for c in frame.columns[:1] if c.lower() in ("month", "quarter")]
     if split and frame.index.has_duplicates:  # as in the q-factor files: 1967, 1
@@ -332,7 +334,8 @@ def align(*panels: Any) -> tuple[Any, ...]:
     Returns the panels in the order given as pandas objects (needs pandas) with the same index,
     sorted by date: a PeriodIndex of the years, quarters or months, or the days. Values are not changed
     and missing ones are kept. Repeated dates, panels without a common date, in different time zones or of
-    different frequencies are refused.
+    different frequencies are refused. Dates that a panel lacks are left out without a message: compare the
+    lengths, or see the gaps in ``check_data``.
     """
     if len(panels) < 2:
         raise ValueError("align needs at least two panels")

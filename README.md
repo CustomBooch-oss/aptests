@@ -44,6 +44,8 @@ factor_1      -0.00144         -0.46    -0.46   -0.45                    -0.45
 factor_2      0.005907          2.11     2.10    2.11                     2.08
 ```
 
+The estimates are premia per period, in the units of the returns: 0.0064 is 0.64% a month. The other columns are t-statistics; read the last one unless you are sure that the model is right.
+
 `apt.evaluate(portfolios, factors).show()` runs every standard check and prints one report, and `apt.advise(portfolios, factors)` says which tests suit the data, with which options, and why. The same report from the terminal, on Kenneth French's files as downloaded (in percent, with the risk-free rate in the factor file):
 
 ```bash
@@ -77,17 +79,17 @@ Short answers with code to copy, on real data and as notebooks that run in the b
 | One SDF from many stock characteristics? | `characteristic_portfolios`, `kozak_nagel_santosh` |
 | Do some assets improve on others, or one Sharpe ratio on another? | `huberman_kandel`, `step_down`, `kempf_memmel`, `sharpe_test` |
 
-[Which test do I need?](https://custombooch-oss.github.io/aptests/choosing-a-test/) covers every function, and the guides explain each family with examples.
+[Which test do I need?](https://custombooch-oss.github.io/aptests/choosing-a-test/) covers every test, and the guides explain each family with examples.
 
 ## How the results are checked
 
 The [validation page](https://custombooch-oss.github.io/aptests/validation/) grades the evidence for each function. No function rests on simulation alone:
 
-- **A**: equals an independent implementation that was run (spantest, plm, sandwich and PeerPerformance in R; statsmodels and linearmodels; Julian Thimme's replication code).
+- **A**: equals an independent implementation that was run (spantest, plm, sandwich, PeerPerformance and BayesianFactorZoo in R; statsmodels, linearmodels and arch; Julian Thimme's replication code).
 - **B**: reproduces published results or the authors' code.
 - **C**: rests on exact identities, numerical derivatives and simulation.
 
-Fast versions of the checks run on every commit and the full simulations every week. The [scripts](https://github.com/CustomBooch-oss/aptests/blob/main/scripts/validation.py) have fixed seeds, and random procedures take an `rng`, so results can be repeated.
+Fast versions of the checks run on every commit and the simulations every week, the six longest with fewer samples. The [scripts](https://github.com/CustomBooch-oss/aptests/blob/main/scripts/validation.py) have fixed seeds, and random procedures take an `rng`, so results can be repeated.
 
 ## Related packages
 

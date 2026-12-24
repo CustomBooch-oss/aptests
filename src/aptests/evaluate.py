@@ -63,7 +63,10 @@ _MANY_ASSETS = (
 
 @dataclass(frozen=True, eq=False)
 class Evaluation(Result):
-    """Results of ``evaluate``. A test that could not run on these data holds the reason as a string."""
+    """Results of ``evaluate``. Each test's result is under the name of its function (``grs``,
+    ``fama_macbeth``, ...); a test that could not run on these data holds the reason as a string. With
+    ``choose=True``, ``advice`` is what ``advise`` found and ``chosen`` holds the result of every test it
+    recommends, by function name."""
 
     nobs: int
     n_factors: int
@@ -261,7 +264,7 @@ class Evaluation(Result):
         hj_table = report.results_table("Hansen-Jagannathan distance", [("", hj.test)])
         hj_table.notes.insert(0, f"Sample distance: {hj.distance:.4f}.")
         if hj.test.distribution == "weighted chi2" and self.nobs < 25 * self.n_assets:  # not bootstrap
-            hj_table.notes.append(_MANY_ASSETS.format("HJ test", "25%", "7%"))
+            hj_table.notes.append(_MANY_ASSETS.format("HJ test", "25%", "7.5%"))
         return [
             hj_table,
             report.Table(

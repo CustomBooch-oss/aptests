@@ -391,7 +391,10 @@ def two_pass_estimates(
     if weighting not in ("ols", "gls"):
         raise ValueError("weighting must be 'ols' or 'gls'")
     if n < p:
-        raise ValueError(f"fama_macbeth needs at least as many test assets as parameters: N={n} < {p}")
+        raise ValueError(
+            f"fama_macbeth needs at least as many test assets as parameters: N={n} < {p} (the test assets "
+            "come first, then the factors)"
+        )
     if t <= k + 1:
         raise ValueError(f"fama_macbeth needs T > K + 1; got T={t}, K={k}")
     check_lags(lags)
@@ -488,16 +491,17 @@ class LeaveOutResult(Result):
         """A text table: the premia, with misspecification-robust t-statistics, and the R-squared."""
         rows = self._rows()
         width = max(map(len, rows)) + 2
+        wide = max(20, *(len(n) + 2 for n in self.full.names))
         lines = [
             f"Two-pass regression without each test asset or group, T = {self._periods()}",
             "premia (misspecification-robust t-statistics in parentheses):",
-            f"{'':{width}s}{'N':>5s}" + "".join(f"{n[:18]:>20s}" for n in self.full.names) + f"{'R^2':>8s}",
+            f"{'':{width}s}{'N':>5s}" + "".join(f"{n:>{wide}s}" for n in self.full.names) + f"{'R^2':>8s}",
         ]
         for label, res in rows.items():
             cells = (f"{g:.4g} ({t:.2f})" for g, t in zip(res.risk_premia, res.tstats(), strict=True))
             lines.append(
                 f"{label:{width}s}{len(res.asset_names):5d}"
-                + "".join(f"{c:>20s}" for c in cells)
+                + "".join(f"{c:>{wide}s}" for c in cells)
                 + f"{res.rsquared:8.3f}"
             )
         return "\n".join(lines)

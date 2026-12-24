@@ -1,6 +1,6 @@
 name: weekly
 
-# Slow checks: the full-size simulations behind README's figures, and the stored results on
+# Slow checks: the simulations behind the docs' figures, and the stored results on
 # Kenneth French's data (downloaded each run, never stored in the repository).
 on:
   schedule:

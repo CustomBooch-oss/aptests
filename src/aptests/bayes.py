@@ -31,6 +31,9 @@ class BayesAlphaResult(Result):
     ``bayes_factor`` is \(\mathrm{ML}(\text{null}) / \mathrm{ML}(\text{alternative})\), ``inf`` when it
     is above 1.8e308: above 1 the data
     favour the null. ``posterior_null`` is the posterior probability of the null given ``prior_null``.
+    ``k`` and ``k0`` are the prior variances used, ``max_sharpe`` the prior maximum Sharpe ratio that ``k``
+    implies, ``factor_sharpe`` the factors' sample maximum Sharpe ratio (both per period) and ``wald`` the
+    statistic \(W\) that the Bayes factor depends on.
     """
 
     bayes_factor: float

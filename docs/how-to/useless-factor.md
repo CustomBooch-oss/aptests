@@ -56,7 +56,7 @@ Random numbers have a t-statistic of 4.2, and adding them raises the R-squared f
 
 This example was picked because it looks good, but it is not rare. Of 1,000 such factors (seeds 0 to 999) on the same portfolios, 59% were significant at the 5% level with the Fama-MacBeth errors, 27% with Shanken's and 14% with the misspecification-robust ones.
 
-**Why it happens.** The true betas on a useless factor are all zero, so the estimated ones are pure estimation error. The second step divides by the spread of these tiny numbers, which gives large and unstable premia, and the usual standard errors do not know it (Kan and Zhang 1999).
+**Why it happens.** The true betas on a useless factor are all zero, so the estimated ones are pure estimation error. The second step divides by the spread of these tiny numbers, which gives large and unstable premia, and the usual standard errors do not know it (Kan and Zhang 1999). It happens when the rest of the model is wrong, as the market alone is on these portfolios: the random betas then pick up some of the returns it leaves unexplained.
 
 ## The check: does any portfolio move with it?
 
@@ -70,7 +70,7 @@ Mkt-RF 0.0
 noise 0.3811531231442471
 ```
 
-`beta_test` asks whether all 25 betas on a factor are zero. For the market that is rejected beyond doubt. For the random numbers it is not (p = 0.38), so **their premium means nothing, whatever its t-statistic**. The same test did not reject for 94% of the 1,000 made-up factors.
+`beta_test` asks whether all 25 betas on a factor are zero. For the market that is rejected beyond doubt. For the random numbers it is not (p = 0.38): nothing shows that any portfolio moves with them, so **their premium cannot be trusted, whatever its t-statistic**. The same test did not reject for 94% of the 1,000 made-up factors.
 
 With several factors, also check that the betas are different enough to tell the factors apart:
 
@@ -79,7 +79,7 @@ print(apt.rank_test(excess, model).pvalue)  # 0.23: not identified
 print(apt.rank_test(excess, ff3).pvalue)  # 1.2e-45: identified
 ```
 
-A large p-value means the premia are not identified and should not be read.
+The null is that the premia are not identified. A large p-value means the data do not show that they are: do not read them from the t-statistics.
 
 ## What to do
 

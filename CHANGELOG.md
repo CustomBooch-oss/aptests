@@ -20,7 +20,10 @@ Added:
 - `grs_power`: the power of the GRS test for a given missing Sharpe ratio (noncentral F), over arrays of sample sizes and numbers of assets
 - `adjust_pvalues(n_tests=...)`: adjusts the best few p-values for all the tests that were run; `tests_frame(names=...)` labels the rows
 - the summaries of `alphas`, `sharpe_ratio`, `deflated_sharpe` and `romano_wolf` print the 20 assets with the largest t-statistics when there are more than 40
-- `pesaran_cd(robust=True)`: valid when volatility moves in common, where the published statistic rejects a true null 15% to 30% of the time at 5%. `advise` uses it. The docstrings of `four_split`, `fan_liao_yao` and `fama_macbeth` now say what a priced missing factor, any missing factor and a noisily measured factor do to them, with rates (`unstated_assumptions`)
+- `pesaran_cd(robust=True)`: valid when volatility moves in common, where the published statistic rejects a true null 15% to 28% of the time at 5%. `advise` uses it. The docstrings of `four_split`, `fan_liao_yao` and `fama_macbeth` now say what a priced missing factor, any missing factor and a noisily measured factor do to them, with rates (`unstated_assumptions`)
+- a p-value too small for a float prints as `p < 1e-300`, not `p = 0`; the table of `leave_out` shows factor names in full (two with the same first 18 characters looked alike); `conf_int(0.9)` says to use `confidence_level`
+- figures drawn by `.plot()` no longer cut off axis labels and asset names, and can be seen in a dark style
+- `read_returns` names the index `date` when the file has no name for it (it was `Unnamed: 0`), and says what to do with cells such as `1.5%`
 - docs: four pages with code to copy, on real data: the GRS test, Fama-MacBeth regression, useless factors, and coming from R or Stata, with the numbers R and Stata's manual give; three are also notebooks (`notebooks/`, written by `scripts/notebooks.py`). The validation page says how error is told from simulation noise
 
 Changed (`scripts/changes_in_2_0.py` prints the before-and-after figures quoted here and below, with either version installed):

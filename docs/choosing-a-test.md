@@ -52,7 +52,7 @@ First check that the premia are identified: a factor with no betas, or betas tha
 | Does a traded factor's four-split premium equal its mean? | [`four_split(bootstrap=999)` and `traded_premia_test()`](guide/fama-macbeth.md#weak-and-missing-factors-together-four_split) |
 | Small-sample intervals for the premia? | `fama_macbeth(bootstrap=999)` and `conf_int("bootstrap")` |
 
-Which `premia_test` method? With i.i.d. returns and a small sample, use the exact versions: `"grs_far"` for the joint test, which keeps its size however weak the betas are. With many test assets, `"gls_lm"` (or `"clr"` for one factor) has more power, because its degrees of freedom are the number of factors, not of assets. With heteroskedastic or autocorrelated returns, use the default `"ar"` with `lags`.
+Which `premia_test` method? With i.i.d. returns and a small sample, use the exact versions: `"grs_far"` for the joint test, which keeps its size however weak the betas are. With many test assets, `"gls_lm"` (or `"clr"` for one factor) has more power, because its degrees of freedom are the number of factors, not of assets. `"clr"` treats the factor means as known and rejects a true premium too often when the factor is a return: use `"gls_lm"` there. With heteroskedastic or autocorrelated returns, use the default `"ar"` with `lags`.
 
 ## "Is this smaller model as good as the bigger one?"
 

@@ -4,6 +4,12 @@ All functions take inputs that `numpy.asarray` accepts (NumPy, pandas, Polars), 
 
 ## Results
 
+Fields that mean the same in every result that has them:
+
+- `names`: the labels of the estimates, one per row of `to_frame()`. The arrays (`params`, `risk_premia`, `std_errors()`, `tstats()`, `pvalues()`, `conf_int()`) are NumPy arrays in this order, also for pandas input. Where the estimates are not one per test asset, `asset_names` holds the test assets.
+- `nobs` and `n_dropped`: the periods used, and those left out by `dropna=True`.
+- `lags`: the Newey-West lags used, the number chosen with `lags="auto"` or `"llsw"`.
+
 ::: aptests.TestResult
 
 `aptests.SE_TYPES` lists the standard-error types of `fama_macbeth`: `("fama_macbeth", "shanken", "robust", "misspecification_robust")`; with `bootstrap`, `"bootstrap"` is added.

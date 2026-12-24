@@ -51,7 +51,7 @@ GRS: 4.343 ~ F(25, 700), p = 2.31e-11 (null: alpha = 0)
 GRS: 3.79 ~ F(25, 698), p = 2.57e-09 (null: alpha = 0)
 ```
 
-The p-values are far below 5%, so both models are rejected: some of the 25 portfolios earn more or less than their factor exposures explain. `result.statistic`, `result.pvalue` and `result.df` hold the numbers.
+The p-values are far below 5%, so both models are rejected: some of the 25 portfolios earn more or less than their factor exposures explain. The test returns an object: `result = apt.grs(excess, ff3)` has `result.statistic`, `result.pvalue` and `result.df`. With 726 months even small alphas are found, so look at their size as well.
 
 ## Which portfolios cause it?
 
@@ -103,6 +103,6 @@ Dividing the factors' covariance by \(T - 1\) instead, as some code does, gives 
 - **It assumes normal returns with constant variance.** `apt.grs(excess, ff3, robust=True)` drops both, but needs many more periods than assets.
 - **A model that is not rejected is not proved right.** The sample may be too short to tell: [`grs_power`](../guide/alpha-tests.md#is-the-sample-long-enough-grs_power) gives the chance of finding a model that is wrong by a given amount.
 
-aptests gives the same statistic as the R package spantest and as Stata's `estat grstest`: see [coming from R or Stata](../coming-from-r-or-stata.md) and [how it is validated](../validation.md).
+aptests gives the same statistic as the R package spantest and as Stata's `estat grstest, finite`: see [coming from R or Stata](../coming-from-r-or-stata.md) and [how it is validated](../validation.md).
 
 Next: [Fama-MacBeth regression in Python](fama-macbeth-python.md), or [all the alpha tests](../guide/alpha-tests.md).

@@ -152,7 +152,7 @@ In 10,000 simulations in their design (25 assets, T = 141, three priced factors)
 
 ## Does a traded factor price itself? `traded_premia_test`
 
-A traded factor is itself a portfolio, so its premium should equal its mean excess return. Lewellen, Nagel and Shanken (2010) make this their first prescription: a model whose market premium is far from the mean market return is suspect, however high its \(R^2\). `traded_premia_test(test_assets, factors)` tests \(\gamma_k = E[f_k]\) for each factor, with the misspecification-robust variance (and `lags`). Read only the results for traded factors, and consider including the factors among the test assets, as they recommend. In simulations with \(T = 600\) it rejected a true null 5% of the time at the 5% level.
+A traded factor is itself a portfolio, so its premium should equal its mean excess return. Lewellen, Nagel and Shanken (2010) make this one of their prescriptions: a model whose market premium is far from the mean market return is suspect, however high its \(R^2\). `traded_premia_test(test_assets, factors)` tests \(\gamma_k = E[f_k]\) for each factor, with the misspecification-robust variance (and `lags`). Read only the results for traded factors, and consider including the factors among the test assets, as they recommend. In simulations with \(T = 600\) it rejected a true null 5% of the time at the 5% level.
 
 ## Are all the premia zero? `wald_test`
 
@@ -232,9 +232,9 @@ With full-sample betas, Shanken's (1992) covariance can be written in terms of t
 
 \[ \operatorname{Var}_{\text{Shanken}} = (1 + c)\operatorname{Var}_{\text{FM}} - c\,\frac{\Sigma_F^*}{T}, \qquad c = \hat\gamma_1' \Sigma_F^{-1} \hat\gamma_1, \]
 
-where \(\Sigma_F^*\) is the factor covariance, bordered by zeros for the intercept. A version that circulates online adds \(\Sigma_F^*/T\) instead. That counts the factor variance twice and can overstate the factor-premium standard errors by up to about \(\sqrt 2\).
+where \(\Sigma_F^*\) is the factor covariance, bordered by zeros for the intercept. A version that circulates online adds \(\Sigma_F^*/T\) instead. That counts the factor variance twice and can overstate the factor-premium standard errors by up to \(\sqrt{2 + c}\), about 1.4 when \(c\) is small.
 
 ## Relation to linearmodels
 
-- `linearmodels.asset_pricing.LinearFactorModel` gives the same \(\hat\gamma\). Its GMM standard errors equal `"misspecification_robust"` times \(\sqrt{T/(T-K-1)}\).
+- `linearmodels.asset_pricing.LinearFactorModel` gives the same \(\hat\gamma\). With `fit(cov_type="robust")` its `cov` and `risk_premia_tstats` equal those of `"misspecification_robust"`. Its `risk_premia_se`, and everything with `debiased=True`, has the standard errors times \(\sqrt{T/(T-K-1)}\).
 - `linearmodels.panel.FamaMacBeth`, given estimated betas, gives the classic `"fama_macbeth"` errors (times \(\sqrt{T/(T-1)}\)). It is designed for regressors observed each period, such as firm characteristics.

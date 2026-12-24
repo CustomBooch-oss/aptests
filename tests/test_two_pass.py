@@ -472,6 +472,15 @@ def test_leave_out_equals_refitting_by_hand() -> None:
     assert table.loc["without B", "HML"] == res.left_out["B"].risk_premia[2]
 
 
+def test_the_leave_out_table_tells_long_factor_names_apart() -> None:
+    rng = np.random.default_rng(0)
+    names = ["quality_minus_junk_US", "quality_minus_junk_EU"]
+    f = pd.DataFrame(rng.normal(size=(120, 2)), columns=names)
+    r = f.to_numpy() @ rng.normal(1, 0.5, (2, 6)) + rng.normal(size=(120, 6))
+    header, *rows = str(apt.leave_out(r, f)).splitlines()[2:]
+    assert all(n in header for n in names) and {len(row) for row in rows} == {len(header)}
+
+
 def test_leave_out_takes_groups_by_name_or_number() -> None:
     f, r = _panel(200, n=7)
     frame = pd.DataFrame(r, columns=list("ABCDEFG"))

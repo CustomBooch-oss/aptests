@@ -65,3 +65,22 @@ def test_the_bars_of_the_alpha_plot_are_the_confidence_intervals() -> None:
     res = apt.alphas(R, F)
     bars = np.array([s[:, 0] for s in res.plot().collections[0].get_segments()])
     np.testing.assert_allclose(bars, res.conf_int(), rtol=1e-10)
+
+
+@pytest.mark.parametrize("n", [1, 6])
+def test_new_figures_hold_long_names_and_axis_labels(n) -> None:
+    names = [f"A long portfolio name, momentum {i}" for i in range(n)]
+    res = apt.alphas(pytest.importorskip("pandas").DataFrame(R[:, :n], columns=names), F)
+    for ax in (res.plot(), apt.fama_macbeth(R, F).plot()):
+        ax.figure.canvas.draw()
+        inside, drawn = ax.figure.bbox, ax.get_tightbbox()
+        assert inside.x0 <= drawn.x0 and inside.y0 <= drawn.y0 and drawn.x1 <= inside.x1 + 1
+    plt.close("all")
+
+
+def test_marks_can_be_seen_in_a_dark_style() -> None:
+    with plt.style.context("dark_background"):
+        assert _colours(apt.fama_macbeth(R, F).plot()) == {(1.0, 1.0, 1.0, 1.0)}
+        zero, *_, points = apt.alphas(R, F).plot().get_lines()
+        assert zero.get_color() == points.get_color() == "white"
+    plt.close("all")

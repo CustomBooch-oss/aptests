@@ -56,7 +56,7 @@ SMB         0.001241          1.08     1.07    1.08                     1.08
 HML         0.003286          2.91     2.91    2.92                     2.92
 ```
 
-It first regresses each portfolio on the factors to get its betas, then, in every month, the 25 returns on the betas. The estimates are the averages of the monthly slopes: HML earns 0.33% a month per unit of beta. The market premium comes out negative here, a well-known result on these portfolios.
+It first regresses each portfolio on the factors to get its betas, then, in every month, the 25 returns on the betas. The estimates are the averages of the monthly slopes: HML earns 0.33% a month per unit of beta. The market premium comes out negative here, a well-known result on these portfolios and a sign that the model is wrong: the market is itself a portfolio, so its premium should be its own mean excess return, which is positive.
 
 ## Which standard errors?
 
@@ -64,7 +64,7 @@ It first regresses each portfolio on the factors to get its betas, then, in ever
 |---|---|
 | `fama_macbeth` | Only the variation of the monthly slopes. It treats the betas as known |
 | `shanken` | Also that the betas are estimated |
-| `robust` | Also returns whose variance changes over time, and autocorrelation with `lags` |
+| `robust` | Also that the betas are estimated, without Shanken's assumption that the variance of returns is constant, and autocorrelation with `lags` |
 | `misspecification_robust` | Also that the model is wrong, as factor models usually are (Kan, Robotti and Shanken 2013) |
 
 Report the last one unless you have a reason not to. It matters here: the market premium is significant at 5% with the first three and not with the fourth.

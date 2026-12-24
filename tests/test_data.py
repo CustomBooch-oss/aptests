@@ -771,3 +771,9 @@ def test_the_limits_of_a_risk_free_rate_beside_decimals() -> None:
     assert taken(0.19, 0.01) and not taken(0.21, 0.01)
     assert taken(0.44, 0.15) and not taken(0.46, 0.15)  # three times returns of 0.15
     assert taken(2.4, 0.25) and not taken(2.6, 0.25)  # ten times returns above 0.2
+
+
+def test_a_file_without_a_name_for_the_dates_gives_an_index_named_date(tmp_path: Path) -> None:
+    path = tmp_path / "returns.csv"
+    path.write_text(",A,B\n2000-01-31,0.01,0.02\n2000-02-29,0.03,0.04\n")
+    assert apt.read_returns(path).index.name == "date"

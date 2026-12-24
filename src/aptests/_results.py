@@ -54,8 +54,10 @@ class TestResult:
         dist = self.distribution
         if self.df:
             dist += "(" + ", ".join(f"{d:g}" for d in self.df) + ")"
+        exact = self.distribution in ("F", "chi2", "normal")  # a simulated p-value can be 0
+        p = "p < 1e-300" if exact and self.pvalue == 0 else f"p = {self.pvalue:.3g}"
         return (
-            f"{self.name}: {self.statistic:.4g} ~ {dist}, p = {self.pvalue:.3g} "
+            f"{self.name}: {self.statistic:.4g} ~ {dist}, {p} "
             f"(null: {self.null}{note * (self.n_dropped > 0)})"
         )
 
@@ -136,11 +138,17 @@ class Estimates(Result):
         raise NotImplementedError
 
     def _kind(self, kind: str | None) -> str:
+        if kind is not None and not isinstance(kind, str):
+            raise TypeError(
+                f"kind is the name of a type of standard error ({', '.join(self.cov)}), got {kind!r}; "
+                "give a confidence level as confidence_level=..."
+            )
         return kind or (next(iter(self.cov)) if len(self.cov) == 1 else self._default_kind)
 
     def std_errors(self, kind: str | None = None) -> Array:
         """Standard errors of the estimates for one of the covariance types in ``cov`` (by default
-        ``"misspecification_robust"``, ``"ols"`` for ``AlphaResult``, or the only one there is)."""
+        ``"misspecification_robust"``, ``"ols"`` for ``AlphaResult``, or the only one there is), an
+        array in the order of ``names``; ``to_frame()`` labels them."""
         kind = self._kind(kind)
         if kind not in self.cov:
             raise ValueError(f"unknown standard-error type {kind!r}; use one of {', '.join(self.cov)}")

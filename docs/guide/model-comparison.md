@@ -21,7 +21,7 @@ Each model is fitted by `fama_macbeth` with the same `weighting` ("ols" or "gls"
 
 ## Nested models
 
-When every column of one factor set is a column of the other, the two population R-squared are equal exactly when the extra factors have zero prices of covariance risk, \(\lambda = V_f^{-1}\gamma\) with \(\gamma\) the risk premia (Kan, Robotti and Shanken 2013). The test is the Wald test of those prices with the misspecification-robust covariance; chi-square with one degree of freedom per extra factor. The t-statistic of an extra factor's premium in `fama_macbeth` answers another question when the factors are correlated: such a factor can have a premium and add nothing to the R-squared, or add to it without a premium. (Before 2.0 the test was of the premia.) The result's name is "Nested R-squared test".
+When every column of one factor set is a column of the other, the two population R-squared are equal exactly when the extra factors have zero prices of covariance risk, \(\lambda = V_f^{-1}\gamma\) with \(\gamma\) the risk premia (Kan, Robotti and Shanken 2013). The test is the Wald test of those prices with the misspecification-robust covariance; chi-square with one degree of freedom per extra factor. The t-statistic of an extra factor's premium in `fama_macbeth` answers another question when the factors are correlated: such a factor can have a premium and add nothing to the R-squared, or add to it without a premium. (Before 1.5.4 the test was of the premia.) The result's name is "Nested R-squared test".
 
 ## Non-nested models
 
@@ -108,7 +108,7 @@ mcs.included  # the models in the 95% set
 
 Kenneth French's 25 size/book-to-market portfolios, 1963-07 to 2023-12, `lags=3`:
 
-- The first three five-factor columns against all five (nested): OLS chi2(2) = 3.92, p = 0.14; GLS 2.98, p = 0.23. (The 1.x test, of the premia instead of the prices of covariance risk, gave 5.96 and p = 0.051 with OLS.)
+- The first three five-factor columns against all five (nested): OLS chi2(2) = 3.92, p = 0.14; GLS 2.98, p = 0.23. (The test before 1.5.4, of the premia instead of the prices of covariance risk, gave 5.96 and p = 0.051 with OLS.)
 - FF3 against market plus momentum (non-nested): OLS z = 1.52, p = 0.13; GLS z = 1.46, p = 0.15.
 - Sample OLS R-squared: FF3 0.63, market plus momentum 0.25. A large gap in sample R-squared is not significant with 25 portfolios.
 - Maximum Sharpe ratio, first three five-factor columns against all five (nested): chi2(2) = 31.6, p = 1e-7, so RMW and CMA raise the attainable Sharpe ratio. FF3 against market plus momentum: z = -0.50, p = 0.62.

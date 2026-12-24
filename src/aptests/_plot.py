@@ -9,8 +9,8 @@ import numpy as np
 
 from ._base import Array
 
-# Journal style: serif text (on new figures), black marks, no top or right spines, no title (captions
-# belong to the paper).
+# Journal style: serif text (on new figures), marks in the text's colour (black, or white in a dark
+# style), no top or right spines, no title (captions belong to the paper).
 STYLE = {"font.family": "serif", "axes.spines.top": False, "axes.spines.right": False}
 
 
@@ -26,11 +26,12 @@ def fitted_vs_realised(fitted: Array, realised: Array, ax: Any) -> Any:
     plt = _pyplot()
     with plt.rc_context(STYLE):
         if ax is None:
-            ax = plt.figure(figsize=(4.5, 4.5)).add_subplot()
+            ax = plt.figure(figsize=(4.5, 4.5), layout="constrained").add_subplot()
+        ink = plt.rcParams["text.color"]
         lo, hi = min(fitted.min(), realised.min()), max(fitted.max(), realised.max())
         pad = 0.05 * (hi - lo or 1.0)
-        ax.plot([lo - pad, hi + pad], [lo - pad, hi + pad], color="black", linestyle="--", linewidth=0.8)
-        ax.scatter(fitted, realised, facecolors="none", edgecolors="black", s=24)
+        ax.plot([lo - pad, hi + pad], [lo - pad, hi + pad], color=ink, linestyle="--", linewidth=0.8)
+        ax.scatter(fitted, realised, facecolors="none", edgecolors=ink, s=24)
         ax.set_xlabel("Fitted mean return")
         ax.set_ylabel("Realised mean return")
         ax.spines[["top", "right"]].set_visible(False)
@@ -42,12 +43,14 @@ def dots(values: Array, names: list[str], xlabel: str, ax: Any, half_width: Arra
     plt = _pyplot()
     with plt.rc_context(STYLE):
         if ax is None:
-            ax = plt.figure(figsize=(4.5, 1.0 + 0.22 * len(values))).add_subplot()
+            size = (4.5, 1.0 + 0.22 * len(values))
+            ax = plt.figure(figsize=size, layout="constrained").add_subplot()
+        ink = plt.rcParams["text.color"]
         y = np.arange(len(values))[::-1]
-        ax.axvline(0.0, color="black", linewidth=0.8)
+        ax.axvline(0.0, color=ink, linewidth=0.8)
         if half_width is not None:
-            ax.errorbar(values, y, xerr=half_width, fmt="none", ecolor="black", elinewidth=0.8, capsize=2)
-        ax.plot(values, y, "o", color="black", markersize=4)
+            ax.errorbar(values, y, xerr=half_width, fmt="none", ecolor=ink, elinewidth=0.8, capsize=2)
+        ax.plot(values, y, "o", color=ink, markersize=4)
         ax.set_yticks(y, names)
         ax.set_xlabel(xlabel)
         ax.spines[["top", "right"]].set_visible(False)

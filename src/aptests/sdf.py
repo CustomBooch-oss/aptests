@@ -114,7 +114,7 @@ def hj_distance(
     ``lags="auto"`` chooses one number from \(R_t m_t - q\) and uses it for the covariances too.
 
     The test over-rejects unless T is many times N: with 25 test assets priced exactly by one factor it
-    rejected 25% of the time at the 5% level with T = 120, 13% with T = 240 and 7% with T = 600
+    rejected 25% of the time at the 5% level with T = 120, 13% with T = 240 and 7.5% with T = 600
     (10,000 samples). ``bootstrap`` replaces its p-value with one
     from ``bootstrap`` resamples of the periods (in circular blocks of ``lags + 1``), with the
     pricing errors recentred at their sample values so that the null holds in the resamples

@@ -61,7 +61,8 @@ def _wide(pd: Any, x: Any, name: str, date: str, asset: str) -> Any:
     if len(missing) == 2 and hasattr(x, "iloc"):
         raise ValueError(
             f"{name} has neither a column {date!r} nor {asset!r}: give long frames, one row per stock and "
-            "date (name the columns with date and asset), or arrays of periods x stocks (.to_numpy())"
+            "date (name the columns with date and asset), or arrays of periods x stocks (.to_numpy()), whose "
+            "results have no dates"
         )
     if missing:
         raise ValueError(
@@ -525,6 +526,8 @@ def characteristic_premia(
         raise ValueError(
             f"characteristics must be periods x stocks x characteristics, with the periods and stocks of "
             f"returns, {r.shape}; got shape {c.shape}"
+            + " (for one characteristic add an axis: x[:, :, None])"
+            * (c.ndim == 2)
         )
     if np.isinf(c).any():
         raise ValueError("characteristics must be finite numbers or NaN")

@@ -10,7 +10,7 @@
 | Which model is better? | [`compare_models`, `rsquared_test`, `out_of_sample`](guide/model-comparison.md) |
 | Can the data tell at all? | [`beta_test`, `rank_test`](guide/identification.md), [`grs_power`](guide/alpha-tests.md#is-the-sample-long-enough-grs_power) |
 
-[Which test do I need?](choosing-a-test.md) covers every function.
+[Which test do I need?](choosing-a-test.md) covers every test.
 
 ```bash
 pip install aptests
