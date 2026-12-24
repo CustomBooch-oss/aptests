@@ -41,9 +41,12 @@ def lars_path(x: Array, y: Array) -> tuple[Array, Array]:
         if schur <= 1e-12 * (x[:, j] @ x[:, j]):
             excluded.add(j)
             return False
-        inv = np.block(
-            [[inv + np.outer(ib, ib) / schur, -ib[:, None] / schur], [-ib[None, :] / schur, 1 / schur]]
-        )
+        m = len(active)
+        new = np.empty((m + 1, m + 1))
+        new[:m, :m] = inv + np.outer(ib, ib) / schur
+        new[:m, m] = new[m, :m] = -ib / schur
+        new[m, m] = 1 / schur
+        inv = new
         active.append(j)
         return True
 
@@ -66,10 +69,14 @@ def lars_path(x: Array, y: Array) -> tuple[Array, Array]:
         w = aa * g1
         a = x.T @ (x[:, active] @ (w * signs))
         gamma, enter, drop = c / aa, -1, -1
-        inactive = np.setdiff1d(np.arange(p), active + sorted(excluded))
+        free_cols = np.ones(p, dtype=bool)
+        free_cols[active + list(excluded)] = False
+        inactive = np.flatnonzero(free_cols)
         if inactive.size and len(active) < min(n - 1, p):
             # The column that just left is still tied, up to rounding: that is no reason to enter again.
-            left = np.array([j == dropped or copy_of_dropped(int(j)) for j in inactive])
+            left = np.zeros(inactive.size, dtype=bool)
+            if dropped >= 0:
+                left = np.array([j == dropped or copy_of_dropped(int(j)) for j in inactive])
             for num, den in ((c - corr[inactive], aa - a[inactive]), (c + corr[inactive], aa + a[inactive])):
                 with np.errstate(divide="ignore", invalid="ignore"):
                     g = np.where(np.abs(den) > 1e-15, num / den, np.inf)

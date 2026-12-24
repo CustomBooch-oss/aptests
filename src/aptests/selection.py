@@ -91,38 +91,52 @@ class HarveyLiuResult(Result):
 
 
 def _intercepts(
-    y: Array, present: Array, base: Array, cand: Array, ok: np.ndarray, shift: Array | None = None
+    y: Array,
+    present: Array,
+    base: Array,
+    cand: Array,
+    ok: np.ndarray,
+    shift: Array | None = None,
+    mult: Array | None = None,
 ) -> tuple[Array, Array, Array, np.ndarray]:
     """Each asset's intercept and its standard error in the baseline model ``[1, base]``, its
     intercepts in each augmented model ``[1, base, cand_j - shift_ij]``, and the assets that enter
     the statistic: those in ``ok`` with a positive standard error. ``y`` holds 0 where ``present``
-    is 0. Shifting a regressor by a constant moves only the intercept, by the slope times the shift."""
+    is 0. ``mult`` counts each period's repeats in the sample (a resample's, with no copy of the panel).
+    Shifting a regressor by a constant moves only the intercept, by the slope times the shift."""
     t, k = base.shape[0], base.shape[1] + 1
     x = np.hstack([np.ones((t, 1)), base])
-    n = y.shape[1]
-    counts = present.sum(axis=0)
-    xx = (present.T @ (x[:, :, None] * x[:, None, :]).reshape(t, -1)).reshape(n, k, k)
-    xy = y.T @ x
+    n, j = y.shape[1], cand.shape[1]
+    mult = np.ones(t) if mult is None else mult
+    mx, mc = x * mult[:, None], cand * mult[:, None]
+    counts = mult @ present
+    xy, yy, yc = y.T @ mx, mult @ (y * y), y.T @ mc
+    if present.all():  # every asset has every period: the cross-products are the same for all
+        xx = np.broadcast_to(x.T @ mx, (n, k, k)).copy()
+        xc = np.broadcast_to(mx.T @ cand, (n, k, j))
+        cc = mult @ cand**2
+    else:
+        pm = present * mult[:, None]
+        xx = (pm.T @ (x[:, :, None] * x[:, None, :]).reshape(t, -1)).reshape(n, k, k)
+        xc = (pm.T @ (x[:, :, None] * cand[:, None, :]).reshape(t, -1)).reshape(n, k, j)
+        cc = pm.T @ cand**2
     ok = ok.copy()
     xx[~ok] = np.eye(k)  # placeholders, left out of the statistic
     coef = np.linalg.solve(xx, xy[:, :, None])[:, :, 0]
-    resid = np.maximum((y**2).sum(axis=0) - (coef * xy).sum(axis=1), 0.0)
+    resid = np.maximum(yy - (coef * xy).sum(axis=1), 0.0)
     inv00 = np.linalg.solve(xx, np.broadcast_to(np.eye(k)[:, :1], (n, k, 1)))[:, 0, 0]
     se = np.sqrt(resid / np.maximum(counts - k, 1) * inv00)
-    j = cand.shape[1]
-    xc = (present.T @ (x[:, :, None] * cand[:, None, :]).reshape(t, -1)).reshape(n, k, j)
-    big = np.empty((n, j, k + 1, k + 1))
-    big[:, :, :k, :k] = xx[:, None]
-    big[:, :, :k, k] = xc.transpose(0, 2, 1)
-    big[:, :, k, :k] = xc.transpose(0, 2, 1)
-    big[:, :, k, k] = present.T @ cand**2
-    rhs = np.empty((n, j, k + 1))
-    rhs[:, :, :k] = xy[:, None, :]
-    rhs[:, :, k] = y.T @ cand
-    big[~ok] = np.eye(k + 1)
-    coefs = np.linalg.solve(big, rhs[..., None])[..., 0]
-    plus = coefs[:, :, 0] if shift is None else coefs[:, :, 0] + coefs[:, :, k] * shift
-    ok &= resid > 1e-12 * (y**2).sum(axis=0)  # not constant or spanned: its fit is exact up to rounding
+    # The augmented fits by partitioned regression: the candidate's slope is its cross-product with y
+    # over its sum of squares, both after the baseline regressors.
+    proj = np.linalg.solve(xx, xc)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        slope = (yc - np.einsum("nkj,nk->nj", xc, coef)) / (cc - np.einsum("nkj,nkj->nj", xc, proj))
+    plus = coef[:, :1] - proj[:, 0, :] * slope
+    if not np.isfinite(plus[ok]).all():
+        raise np.linalg.LinAlgError("Singular matrix")  # a candidate spanned by the baseline regressors
+    if shift is not None:
+        plus = plus + slope * shift
+    ok &= resid > 1e-12 * yy  # not constant or spanned: its fit is exact up to rounding
     return coef[:, 0], se, plus, ok
 
 
@@ -258,15 +272,14 @@ def harvey_liu(
     draws = _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng), most + 4)
 
     def stats(ix: np.ndarray | None, model: list[int], cand: Array, shift: Array | None = None) -> Array:
-        rows_ = slice(None) if ix is None else ix
-        distinct = present[np.unique(ix)] if ix is not None else present
-        enough = distinct.sum(axis=0) >= len(model) + 6
-        a, s, plus, ok = _intercepts(y[rows_], present[rows_], f[rows_][:, model], cand[rows_], enough, shift)
+        mult = np.ones(t) if ix is None else np.bincount(ix, minlength=t).astype(float)
+        enough = (mult > 0) @ present >= len(model) + 6
+        a, s, plus, ok = _intercepts(y, present, f[:, model], cand, enough, shift, mult)
         if ok.sum() < 2:
             raise ValueError(
                 "too few test assets have enough periods with a return for the scaled intercepts"
             )
-        weight = None if w is None else w[rows_].sum(axis=0)
+        weight = None if w is None else mult @ w
         return _statistics(a, s, plus, ok, weight, method)
 
     model, steps, singles, pvalues, selected = list(base), [], [], [], []

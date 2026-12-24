@@ -641,3 +641,21 @@ def test_the_lowest_penalty_of_a_path_is_its_end_or_zero_at_least_squares() -> N
 
     assert lowest(1e-5, 1e-7) == pytest.approx(1e-7, rel=1e-8) and lowest(1e-5, 1e-7) < 1e-7
     assert lowest(1e-5, 1e-20) == 0.0
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_a_resample_as_counts_of_periods_equals_one_with_its_rows_copied(missing) -> None:
+    rng = np.random.default_rng(0)
+    f, cand = rng.normal(size=(90, 2)), rng.normal(size=(90, 3))
+    y = f @ rng.normal(size=(2, 7)) + rng.normal(size=(90, 7))
+    present = (rng.random((90, 7)) > 0.2 * missing).astype(float)
+    y *= present
+    ix, ok, shift = rng.integers(0, 90, 90), np.ones(7, dtype=bool), rng.normal(size=(7, 3))
+    copied = _intercepts(y[ix], present[ix], f[ix], cand[ix], ok, shift)
+    counted = _intercepts(y, present, f, cand, ok, shift, np.bincount(ix, minlength=90).astype(float))
+    for a, b in zip(copied, counted, strict=True):
+        np.testing.assert_allclose(a, b, rtol=1e-10)
+    # the augmented intercept of one asset, by least squares on the copied rows
+    keep = ix[present[ix, 4] > 0]
+    x = np.column_stack([np.ones(len(keep)), f[keep], cand[keep, 1] - shift[4, 1]])
+    assert np.isclose(counted[2][4, 1], np.linalg.lstsq(x, y[keep, 4], rcond=None)[0][0], rtol=1e-10)

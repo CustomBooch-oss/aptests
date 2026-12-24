@@ -219,11 +219,15 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
             med_abs = np.nanmedian(np.abs(v), axis=0)
         if v.shape[0] >= 24:  # first-order autocorrelation, over consecutive periods with both values
             a, b = v[1:], v[:-1]
-            pair = np.isfinite(a) & np.isfinite(b)
-            cnt = pair.sum(axis=0)
-            a, b = np.where(pair, a, 0.0), np.where(pair, b, 0.0)
-            ma, mb = a.sum(axis=0) / np.maximum(cnt, 1), b.sum(axis=0) / np.maximum(cnt, 1)
-            da, db = np.where(pair, a - ma, 0.0), np.where(pair, b - mb, 0.0)
+            if full:  # every pair counts: the same sums without the masks
+                cnt = np.full(v.shape[1], len(a))
+                da, db = a - a.sum(axis=0) / cnt, b - b.sum(axis=0) / cnt
+            else:
+                pair = np.isfinite(a) & np.isfinite(b)
+                cnt = pair.sum(axis=0)
+                a, b = np.where(pair, a, 0.0), np.where(pair, b, 0.0)
+                ma, mb = a.sum(axis=0) / np.maximum(cnt, 1), b.sum(axis=0) / np.maximum(cnt, 1)
+                da, db = np.where(pair, a - ma, 0.0), np.where(pair, b - mb, 0.0)
             denom = np.sqrt((da * da).sum(axis=0) * (db * db).sum(axis=0))
             good = (cnt >= 23) & (denom > 0)
             rho[good] = (da * db).sum(axis=0)[good] / denom[good]
@@ -341,10 +345,16 @@ def _repeated_periods(a: Array, b: Array, n1: str, n2: str) -> None:
     rows = np.hstack([a, b])
     t, width = rows.shape
     # In a long sample of rounded returns two periods can agree in every column by chance.
-    columns = np.nan_to_num(rows, nan=np.pi).T
-    times = [np.unique(x, return_counts=True)[1] for x in columns]
+    if width < 4:
+        _repeated_runs(rows, n1, n2)
+        return
+    times = []
+    for x in np.nan_to_num(rows, nan=np.pi).T:
+        times.append(np.unique(x, return_counts=True)[1])
+        if len(times[-1]) == t:  # no two periods agree in this column, so none agrees in every column
+            return
     agree = np.prod([(c * (c - 1.0)).sum() / max(t * (t - 1), 1) for c in times])
-    if width < 4 or t * t * agree > 1e-3:
+    if t * t * agree > 1e-3:
         _repeated_runs(rows, n1, n2)
         return
     # periods of one value throughout do not count: no trade, or every option worthless

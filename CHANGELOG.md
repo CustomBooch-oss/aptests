@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.0 (unreleased)
+
+- faster, with the same results up to rounding (about ten digits; the same selections and random draws): `harvey_liu` 4 times as fast with 200 test assets and 20 candidates; `leave_out`, `kozak_nagel_santosh(n_factors=...)`, `bryzgalova_huang_julliard` and the bootstrap of `rank_test` with 200 assets 1.6 to 1.8 times, `feng_giglio_xiu` with 50 controls 1.4 times; the input checks of long daily panels take half as long
+
 ## 2.0.0 (2026-12-24)
 
 Added:

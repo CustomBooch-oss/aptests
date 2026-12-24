@@ -8,6 +8,7 @@ from typing import Literal
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
+from scipy.linalg import solve_triangular
 from scipy.special import expit
 
 from ._base import Array, check_flag, check_integer, check_level
@@ -210,9 +211,10 @@ def _inverse_wishart(df: int, root: Array, gen: np.random.Generator) -> Array:
     scipy's own draws from the same generator differ between its versions."""
     p = len(root)
     a = np.zeros((p, p))
-    a[np.tril_indices(p, -1)] = gen.standard_normal(p * (p - 1) // 2)
+    a[np.tri(p, k=-1, dtype=bool)] = gen.standard_normal(p * (p - 1) // 2)
     a[np.diag_indices(p)] = np.sqrt(gen.chisquare(df - np.arange(p)))
-    half = np.linalg.solve(a, root.T)  # (L A^-T)(L A^-T)' with A A' a standard Wishart matrix
+    # (L A^-T)(L A^-T)' with A A' a standard Wishart matrix
+    half = solve_triangular(a, root.T, lower=True, check_finite=False)
     out: Array = half.T @ half
     return out
 
@@ -321,9 +323,6 @@ def bryzgalova_huang_julliard(
     ones = np.ones((n, 1))
     first = [1e-5] if intercept else []
 
-    def weights(corr_r: Array) -> Array | None:
-        return np.linalg.inv(corr_r) if weighting == "gls" else None
-
     # starting values: the sample Sharpe ratios and correlations
     sd = np.sqrt(np.diag(sample))
     c = np.asarray(np.corrcoef(y, rowvar=False))
@@ -344,10 +343,10 @@ def bryzgalova_huang_julliard(
         cov = _inverse_wishart(t - 1, root, gen)
         mu = mean + np.linalg.cholesky(cov / t) @ gen.standard_normal(p)
         sd = np.sqrt(np.diag(cov))
-        corr = cov / np.outer(sd, sd)
-        beta = np.hstack([ones, corr[k:, :k]]) if intercept else corr[k:, :k]
+        corr_rf = cov[k:, :k] / np.outer(sd[k:], sd[:k])
+        beta = np.hstack([ones, corr_rf]) if intercept else corr_rf
         a = mu[k:] / sd[k:]
-        w = weights(corr[k:, k:])
+        w = np.linalg.inv(cov[k:, k:] / np.outer(sd[k:], sd[k:])) if weighting == "gls" else None
         bw = beta.T if w is None else beta.T @ w
         d = np.array(first + list(1 / (np.where(gamma, 1.0, spike) * psi_j)))
         precision = bw @ beta + np.diag(d)

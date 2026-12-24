@@ -242,9 +242,10 @@ def beta_test(
     return tuple(out)
 
 
-def _kp(f: Array, r: Array, lags: Lags) -> tuple[float, Array, Array]:
+def _kp(f: Array, r: Array, lags: Lags, closest: bool = True) -> tuple[float, Array | None, Array]:
     """Kleibergen-Paap statistic of ``rank(B) = K - 1``, the closest reduced-rank betas (in the
-    metric of the statistic) and the residuals."""
+    metric of the statistic; ``None`` unless ``closest``, which saves two eigendecompositions) and the
+    residuals."""
     t, k = f.shape
     b, e, v_f, a, lags = _betas(f, r, lags)
     sigma = e.T @ e / t
@@ -257,6 +258,8 @@ def _kp(f: Array, r: Array, lags: Lags) -> tuple[float, Array, Array]:
     # kron(a_t, e_t) is (a_t' right v_k) u2' left e_t
     omega = long_run((a @ (right @ v_k))[:, None] * (e @ (u2.T @ left).T), lags)
     stat = float(t * lam @ np.linalg.solve(omega, lam))
+    if not closest:
+        return stat, None, e
     b_null = b - sv[k - 1] * _sym_power(sigma, 0.5) @ np.outer(u[:, k - 1], v_k) @ _sym_power(v_f, -0.5)
     return stat, b_null, e
 
@@ -318,16 +321,17 @@ def rank_test(
         raise ValueError(f"rank_test needs at least K test assets ({k}){' plus one' if intercept else ''}")
     _check(t, k, n, "rank_test", intercept)
     lags = _bootstrap.auto_lags(lags, bootstrap, _kp(f, r, 0)[2] if bootstrap else f)
-    stat, b_null, e = _kp(f, r, lags)
+    stat, b_null, e = _kp(f, r, lags, closest=bool(bootstrap))
     df = n - k + 1
     null = "rank([1, B]) = K" if intercept else "rank(B) = K - 1"
     if not bootstrap:
         return TestResult(
             "Kleibergen-Paap rank test", stat, float(stats.chi2.sf(stat, df)), "chi2", (df,), null
         )
+    assert b_null is not None
     base = (f - f.mean(axis=0)) @ b_null.T
     signs = _bootstrap.sign_weights(t, bootstrap, lags, np.random.default_rng(rng))
-    draws = np.array([_kp(f, base + e * w[:, None], lags)[0] for w in signs])
+    draws = np.array([_kp(f, base + e * w[:, None], lags, closest=False)[0] for w in signs])
     p = _bootstrap.pvalue(stat, draws)
     return TestResult("Kleibergen-Paap rank test", stat, p, _bootstrap.label("wild", bootstrap), (), null)
 
