@@ -225,6 +225,19 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
 
     An issue is something to look at, not always a mistake: a macroeconomic factor, for example,
     need not be a return in decimals.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 25)) + 0.02 * rng.standard_normal((240, 25))
+    >>> portfolios[5, 0] = np.nan
+    >>> print(apt.check_data(portfolios, factors))
+    25 test assets, 3 factors, 240 periods; 239 without missing values
+    Issues:
+    - missing values: dropna=True would keep 239 of 240 periods
+    ```
     """
     r_in: Any = test_assets
     f_in: Any = factors

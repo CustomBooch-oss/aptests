@@ -78,6 +78,12 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
     weights \(w_i \ge 0\): exactly for equal weights, by Ruben's (1962) series or Imhof's (1961) inversion
     in the middle, and where the probability on either side is below 1% by a sum along a contour through
     the saddle point, which keeps its relative accuracy however small that probability is.
+
+    ```pycon
+    >>> import aptests as apt
+    >>> print(round(apt.weighted_chi2_sf(5.0, [1.0, 0.5, 0.25]), 4))
+    0.0479
+    ```
     """
     w = as_numbers(weights, "weights").ravel()
     if w.size == 0 or not np.all(np.isfinite(w)) or np.any(w < 0.0):

@@ -437,6 +437,19 @@ def evaluate(
     reasons, and ``chosen`` every recommended result, including those outside the tables (such as
     ``giglio_xiu`` when a factor seems missing). ``lags``, ``bootstrap`` and ``rng`` are then left to it.
     It takes the factors as traded; for others call ``advise(..., traded=False)``.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> report = apt.evaluate(portfolios, factors)  # print(report) shows seven tables
+    >>> print(report.grs)
+    GRS: 0.8694 ~ F(10, 227), p = 0.563 (null: alpha = 0)
+    >>> print(report.fama_macbeth.risk_premia.round(4))
+    [0.0013 0.0018 0.0058 0.0034]
+    ```
     """
     check_lags(lags)
     if choose:

@@ -224,6 +224,19 @@ def supervised_pca(
     factors that between them load on every latent factor; they ignore the choice of the settings.
     The premia of weak factors keep a small bias in finite samples, and their t-tests over-reject
     somewhat (validation page).
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 50)) + 0.02 * rng.standard_normal((240, 50))
+    >>> print(apt.supervised_pca(portfolios, factors[:, :1]))  # leaves out two of the three factors
+    Supervised PCA risk premia, 3 latent factors from 50 selected assets each, T = 240, N = 50
+                  estimate   std_error   tstat    pvalue
+    factor_0      0.001616    0.002584    0.63     0.532
+    R^2 of each factor on the latent factors: factor_0 = 0.970
+    ```
     """
     check_lags(lags)
     f, r = _checked(factors, test_assets, dropna, "supervised_pca", 30)
@@ -312,6 +325,21 @@ def omitted_factor_check(
     ``sharpe_test`` of their difference (with ``lags``), because ratios from half a sample are
     noisy. It takes the portfolios formed in the first half as given. A model with few factors
     guides the extraction little, so it can hide the weak factors that it misses.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 50)) + 0.02 * rng.standard_normal((240, 50))
+    >>> print(apt.omitted_factor_check(portfolios, factors[:, :1]))  # leaves out two of the three factors
+    Giglio-Xiu-Zhang omitted-factor check, Sharpe ratios over the last 120 periods of T = 240
+    Model's factors: 0.0249
+    Latent factors:  0.2118 (3 from 50 selected assets each)
+    Ledoit-Wolf Sharpe ratio test: 1.52 ~ normal, p = 0.129 (null: SR_1 = SR_2)
+    Latent higher: the model misses a priced factor.
+    Model higher: the test assets barely load on one of its factors, or estimation noise.
+    ```
     """
     check_lags(lags)
     f, r = _checked(factors, test_assets, dropna, "omitted_factor_check", 60)

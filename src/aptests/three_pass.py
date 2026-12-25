@@ -90,6 +90,19 @@ def giglio_xiu(
     asymptotics need many test assets: use hundreds, such as several of Kenneth French's portfolio sets
     together. In short samples the zero-beta rate comes out somewhat too high and its test rejects too
     often: 7% of the time at the 5% level with 100 assets and T = 120.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 50)) + 0.02 * rng.standard_normal((240, 50))
+    >>> print(apt.giglio_xiu(portfolios, factors[:, :1]))  # leaves out two of the three factors
+    Giglio-Xiu three-pass risk premia, 3 latent factors, T = 240, N = 50, cross-sectional R^2 = 0.794
+                  estimate   std_error   tstat    pvalue
+    const       -0.0006646     0.00119   -0.56     0.576
+    factor_0       0.00182    0.002647    0.69     0.492
+    ```
     """
     check_lags(lags)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)

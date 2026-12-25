@@ -111,7 +111,7 @@ def as_panel(x: ArrayLike, name: str) -> Array:
     bad = _non_numeric_columns(x)
     if bad:
         raise TypeError(
-            f"{name} has columns that are not numbers: {', '.join(bad)}. Drop them (rows are paired by "
+            f"{name} has columns that are not numbers: {listed(bad)}. Drop them (rows are paired by "
             "position), or use .astype(float) if they hold numbers as objects; aptests.align matches panels "
             "by a date column or index"
         )
@@ -131,7 +131,16 @@ def as_panel(x: ArrayLike, name: str) -> Array:
     try:
         a = _floats(x)
     except (TypeError, ValueError) as err:
+        if isinstance(x, dict):
+            raise TypeError(f"{name} must be numbers, got a dict; use pandas.DataFrame({name})") from err
+        if np.asarray(x).dtype.kind in "US":
+            raise TypeError(
+                f"{name} must be numbers, got text ({np.asarray(x).flat[0]!s}): select columns by name "
+                "first, as in frame[['Mkt-RF', 'SMB']], and read files with aptests.read_returns"
+            ) from err
         raise TypeError(f"{name} must be numbers: {err}") from err
+    if a.ndim == 0:
+        raise ValueError(f"{name} must be an array or data frame with one row per period, got {x!r}")
     if a.ndim == 1:
         a = a[:, None]
     if a.ndim != 2:

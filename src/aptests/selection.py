@@ -270,6 +270,21 @@ def harvey_liu(
     means are far from 0, since the null removes the mean: with three useless candidates of mean
     0.5% a month (sd 3%), 25 assets and T = 240, one was selected 20.5% of the time at the 5% level
     (2.7% with mean 0; validation page).
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.harvey_liu(portfolios, factors, rng=0))
+    Harvey-Liu bootstrap factor selection (mean scaled intercepts, 999 draws, select at p <= 0.05), T = 240
+    Baseline: none
+    Step 1: factor_1, SI = -0.5439, multiple-test p = 0.0020 (selected)
+    Step 2: factor_2, SI = -0.7623, multiple-test p = 0.0030 (selected)
+    Step 3: factor_0, SI = -0.2638, multiple-test p = 0.4630 (not selected)
+    Selected: factor_1, factor_2
+    ```
     """
     check_level(confidence_level)
     _bootstrap.check_draws(bootstrap)
@@ -538,6 +553,22 @@ def feng_giglio_xiu(
     Do not test a factor the assets hardly move with: for one of pure noise the standard error is too
     small by about \(\sqrt{1 + T/N}\), and in the same design it looked significant 70% of the time with
     25 assets, 40% with 100 and 22% with 200. Check first, with ``beta_test``, that its betas are not zero.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> controls = 0.005 + 0.04 * rng.standard_normal((240, 12))
+    >>> new = 0.005 + 0.04 * rng.standard_normal((240, 1))
+    >>> factors = np.hstack([new, controls])
+    >>> portfolios = factors @ rng.uniform(0, 1, (13, 50)) + 0.02 * rng.standard_normal((240, 50))
+    >>> print(apt.feng_giglio_xiu(portfolios, new, controls, rng=0))
+    Feng-Giglio-Xiu double-selection SDF loadings, T = 240, 12 candidate controls
+                  estimate   std_error   tstat    pvalue
+    factor_0        0.7698       1.696    0.45      0.65
+    Controls selected (5): control_0, control_1, control_4, control_7, control_10
+    Single-selection estimates: factor_0 = -0.02887
+    ```
     """
     if penalty is None:
         check_integer(folds, "folds", 2, 100)

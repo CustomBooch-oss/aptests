@@ -115,6 +115,20 @@ def sharpe_ratio(
     returns. For i.i.d. normal returns it is close to \(\sqrt{(1 + \widehat{SR}^2/2)/T}\).
 
     With ``dropna``, each column's missing values are dropped separately.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.sharpe_ratio(factors))
+    Sharpe ratios per period (times the square root of 12 per year for months)
+                  sharpe  std error            95% interval
+    series_0      0.0398     0.0647       [-0.0869, 0.1666]
+    series_1      0.1667     0.0661        [0.0371, 0.2963]
+    series_2      0.1147     0.0654       [-0.0136, 0.2429]
+    ```
     """
     check_level(confidence_level)
     check_lags(lags)
@@ -153,6 +167,16 @@ def sharpe_test(
     bandwidth is ``lags``. ``returns1`` and ``returns2`` are excess returns over the same periods.
     ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
     Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.sharpe_test(portfolios[:, 0], portfolios[:, 1]))
+    Ledoit-Wolf Sharpe ratio test: -0.3742 ~ normal, p = 0.708 (null: SR_1 = SR_2)
+    ```
     """
     check_lags(lags)
     a, b = paired(returns1, returns2, "returns1", "returns2", dropna)
@@ -252,6 +276,19 @@ def deflated_sharpe(
     all the trials, ``romano_wolf`` uses their actual correlation instead of these approximations.
 
     With ``dropna``, each column's missing values are dropped separately.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> strategies = 0.04 * rng.standard_normal((240, 50))  # 50 strategies without skill
+    >>> best = strategies[:, np.argmax(apt.sharpe_ratio(strategies).sharpe_ratios)]
+    >>> print(apt.deflated_sharpe(best, n_trials=50))
+    Deflated Sharpe ratios (per period) after 50 trials
+                  sharpe          luck    P(above)       periods       T
+    series_0      0.1244        0.1469      0.3667          1012     240
+    luck: the expected best of the trials without skill; periods: needed for P(above) = 0.95
+    ```
     """
     n_trials = check_integer(n_trials, "n_trials", 1)
     if sharpe_variance is not None and not (0 < sharpe_variance < np.inf):

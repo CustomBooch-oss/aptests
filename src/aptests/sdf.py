@@ -119,6 +119,23 @@ def hj_distance(
     from ``bootstrap`` resamples of the periods (in circular blocks of ``lags + 1``), with the
     pricing errors recentred at their sample values so that the null holds in the resamples
     (Hall and Horowitz 1996).
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.hj_distance(1 + portfolios, factors))  # gross returns
+    Hansen-Jagannathan distance = 0.1559 (T = 240)
+    Jagannathan-Wang HJ: 5.831 ~ weighted chi2(6), p = 0.475 (null: HJ distance = 0)
+    SDF coefficients, misspecification-robust standard errors:
+                  estimate   std_error   tstat    pvalue
+    const            1.033     0.02671   38.69         0
+    factor_0        -0.885       1.816   -0.49     0.626
+    factor_1        -3.559           2   -1.78    0.0751
+    factor_2         -2.22       1.964   -1.13     0.258
+    ```
     """
     check_lags(lags)
     _bootstrap.check_draws(bootstrap)
@@ -336,6 +353,19 @@ def hj_factor_selection(
     A factor is dropped when its coefficient is not significant, whether it is useless or useful
     but unpriced; ``rank_test`` asks the separate question of whether the betas identify the
     premia. ``lags`` and ``prices`` are as in ``hj_distance``.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.01 + 0.04 * rng.standard_normal((600, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((600, 10))
+    >>> factors[:, 2] = 0.04 * rng.standard_normal(600)  # a factor the portfolios do not load on
+    >>> print(apt.hj_factor_selection(1 + portfolios, factors))  # gross returns
+    Gospodinov-Kan-Robotti factor selection (each |t| compared at p <= 0.01667), T = 600
+    Kept: factor_0, factor_1
+    Dropped, in order: factor_2
+    ```
     """
     check_level(confidence_level)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
@@ -396,6 +426,24 @@ def sdf_gmm(
     T = 120, 14% with T = 240 and 8% with T = 600, where the exact GRS test kept 5% (10,000 samples).
     ``lags="auto"`` chooses one number of Newey-West lags from the moments of the
     misspecification-robust covariance and uses it throughout.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.sdf_gmm(portfolios, factors))
+    GMM SDF, m = 1 - b'(f - Ef) (T = 240)
+    GMM J test: 5.532 ~ chi2(6), p = 0.478 (null: E[R m] = alpha)
+    SDF coefficients, misspecification-robust standard errors:
+                  estimate   std_error   tstat    pvalue
+    alpha         0.001318    0.002166    0.61     0.543
+    factor_0         1.129       1.823    0.62     0.536
+    factor_1         3.561       2.011    1.77    0.0766
+    factor_2         2.374       1.979    1.20      0.23
+    Implied risk premia: factor_0 = 0.00181  factor_1 = 0.005763  factor_2 = 0.003431
+    ```
     """
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k = f.shape
@@ -595,6 +643,28 @@ def kozak_nagel_santosh(
     The paper first removes from each portfolio its exposure to the market (regress each on the market
     return and subtract its beta times that return); do so before the call to follow it. Needs more periods
     in each estimation sample than portfolios.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.kozak_nagel_santosh(portfolios))
+    Kozak-Nagel-Santosh shrinkage SDF, T = 240
+    kappa = 0.3199 (gamma = 0.002444), in-sample R2 = 0.993, cross-validated R2 = 0.946
+    name         coefficient  std. error
+    portfolio_0      -0.0762      1.0982
+    portfolio_1       0.1678      1.1852
+    portfolio_2       0.4559      1.0884
+    portfolio_3      -0.2141      1.1260
+    portfolio_4       0.6852      1.0643
+    portfolio_5      -0.0363      1.1692
+    portfolio_6      -0.3322      1.1035
+    portfolio_7       0.6536      1.1128
+    portfolio_8       0.8049      1.0833
+    portfolio_9       0.4023      1.1314
+    ```
     """
     check_flag(pcs, "pcs")
     check_flag(dropna, "dropna")

@@ -165,6 +165,17 @@ def rsquared_test(
     relative to T.
 
     A positive statistic in the non-nested case means the first model has the higher \(R^2\).
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> test = apt.rsquared_test(portfolios, factors[:, :1], factors)  # one factor against all three
+    >>> print(f"{test.statistic:.2f}, p = {test.pvalue:.3f}")
+    4.58, p = 0.101
+    ```
     """
     test_assets, factors1, factors2 = _common_periods(test_assets, factors1, factors2, dropna)
     f1, f2, r = _pair_models(test_assets, factors1, factors2, lags, dropna)
@@ -226,6 +237,17 @@ def sharpe_model_test(
     conservative. A positive statistic means the first model has the higher Sharpe ratio.
     ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
     Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> test = apt.sharpe_model_test(factors[:, :1], factors)  # one factor against all three
+    >>> print(f"{test.statistic:.2f}, p = {test.pvalue:.3f}")
+    9.79, p = 0.007
+    ```
     """
     check_same_index(factors1, factors2, "factors1", "factors2")
     f1, f2 = paired(factors1, factors2, "factors1", "factors2", dropna)
@@ -288,6 +310,17 @@ def hj_distance_test(
     larger distance, that is, prices the assets worse.
     ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
     Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> test = apt.hj_distance_test(1 + portfolios, factors[:, :1], factors)  # gross returns
+    >>> print(f"{test.statistic:.2f}, p = {test.pvalue:.3f}")
+    4.48, p = 0.107
+    ```
     """
     test_assets, factors1, factors2 = _common_periods(test_assets, factors1, factors2, dropna)
     f1, f2, r = _pair_models(test_assets, factors1, factors2, lags, dropna)
@@ -414,6 +447,23 @@ def compare_models(
     The alphas, GRS and Sharpe ratios judge a model of traded factors (excess returns) only: with a
     factor that is not a return, such as consumption growth, the model does not imply zero intercepts,
     so compare such models by ``fama_macbeth`` and ``hj_distance``.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> models = {"CAPM": factors[:, :1], "three factors": factors}
+    >>> print(apt.compare_models(portfolios, models))
+    Factor models on the same 10 test assets, T = 240
+    model            K        GRS          p       A|a|  A|a|/A|r|    unexpl.     TS R^2     Sharpe     CS R^2
+    CAPM             1      1.474     0.1502    0.01127      5.804      33.42     0.2887    0.03985     0.2759
+    three factors    3     0.8694     0.5627  0.0009635     0.4962   -0.09714     0.9204     0.2066     0.8628
+    A|a|: mean absolute alpha; A|r|: that of the mean returns less their average;
+    unexpl.: share of their variance unexplained, less sampling error (can be outside 0 to 1);
+    Sharpe: the highest any mix of the factors attains, per period
+    ```
     """
     if not isinstance(models, Mapping):
         raise TypeError("models must map a name to the factors of each model, as in {'CAPM': market}")

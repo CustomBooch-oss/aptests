@@ -136,6 +136,8 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
     The separator may be a comma, or a semicolon or a tab (the decimal mark is then a comma if any
     number has one, as in European spreadsheet exports).
     """
+    if path.startswith(("http://", "https://")):
+        raise ValueError(f"{path} is a web address; download the file first")
     if os.path.isdir(path):
         raise ValueError(f"{path} is a folder, not a CSV file")
     with open(path, "rb") as fh:
@@ -219,6 +221,19 @@ def read_returns(path: str | os.PathLike[str], *, percent: bool = False) -> Any:
 
     With ``percent`` the numbers are divided by 100, so that 1.5 becomes 0.015: aptests takes
     returns in decimals, and French's files are in percent.
+
+    ```pycon
+    >>> from pathlib import Path
+    >>> import aptests as apt
+    >>> text = "date,small,big\\n202001,1.5,0.4\\n202002,-99.99,-0.2\\n202003,-2.0,0.1\\n"
+    >>> _ = Path("returns.csv").write_text(text)
+    >>> print(apt.read_returns("returns.csv", percent=True))  # -99.99 is French's code for missing
+                small    big
+    date
+    2020-01-01  0.015  0.004
+    2020-02-01    NaN -0.002
+    2020-03-01 -0.020  0.001
+    ```
     """
     check_flag(percent, "percent")
     frame, _ = read_table(pandas_module("read_returns"), os.fspath(path))
@@ -336,9 +351,21 @@ def align(*panels: Any) -> tuple[Any, ...]:
     and missing ones are kept. Repeated dates, panels without a common date, in different time zones or of
     different frequencies are refused. Dates that a panel lacks are left out without a message: compare the
     lengths, or see the gaps in ``check_data``.
+
+    ```pycon
+    >>> import pandas as pd
+    >>> import aptests as apt
+    >>> portfolios = pd.DataFrame({"small": [0.02, 0.01, -0.03]}, index=["2020-01", "2020-02", "2020-03"])
+    >>> factors = pd.DataFrame({"market": [0.01, -0.02, 0.03]}, index=["2020-02", "2020-03", "2020-04"])
+    >>> portfolios, factors = apt.align(portfolios, factors)
+    >>> print(portfolios.join(factors))
+             small  market
+    2020-02   0.01    0.01
+    2020-03  -0.03   -0.02
+    ```
     """
     if len(panels) < 2:
-        raise ValueError("align needs at least two panels")
+        raise ValueError("align needs at least two panels, as separate arguments: align(portfolios, factors)")
     pd = pandas_module("align")
     names = [f"panel {i + 1}" for i in range(len(panels))]
     return tuple(match_dates(pd, all_by_date(pd, panels, names), names))

@@ -191,6 +191,21 @@ def beta_test(
     Vogelsang (2005) for the Newey-West lags used.
 
     Returns one result per factor, in the order of the columns of ``factors``.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> factors[:, 2] = 0.04 * rng.standard_normal(240)  # a factor the portfolios do not load on
+    >>> for test in apt.beta_test(portfolios, factors):
+    ...     print(test)
+    ...
+    Beta test, factor_0: 186.2 ~ F(10, 227), p = 1.87e-103 (null: beta = 0)
+    Beta test, factor_1: 126.6 ~ F(10, 227), p = 5.68e-87 (null: beta = 0)
+    Beta test, factor_2: 0.9925 ~ F(10, 227), p = 0.451 (null: beta = 0)
+    ```
     """
     if null not in ("zero", "equal"):
         raise ValueError(f"null must be 'zero' or 'equal', got {null!r}")
@@ -364,6 +379,19 @@ def rank_test(
     closest reduced-rank betas (\(\Theta\) with its smallest singular value set to zero) and the
     residuals multiplied by random signs, shared across assets in a period and over blocks of
     ``lags + 1`` periods.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.rank_test(portfolios, factors))
+    Kleibergen-Paap rank test: 423.3 ~ chi2(7), p = 2.36e-87 (null: rank([1, B]) = K)
+    >>> factors[:, 2] = 0.04 * rng.standard_normal(240)  # a factor the portfolios do not load on
+    >>> print(apt.rank_test(portfolios, factors))
+    Kleibergen-Paap rank test: 4.598 ~ chi2(7), p = 0.709 (null: rank([1, B]) = K)
+    ```
     """
     check_lags(lags)
     _bootstrap.check_draws(bootstrap)
@@ -706,7 +734,19 @@ def premia_test(
 
     ``fixed_b=True`` takes the p-value of ``"ar"`` from the fixed-b distribution of Kiefer and Vogelsang
     (2005) for the Newey-West lags used; the other methods have their own distributions.
-    """
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.premia_test(portfolios, factors, factors.mean(axis=0)))
+    Anderson-Rubin premia test: 5.624 ~ chi2(9), p = 0.777 (null: gamma_1 = (0.00162084, 0.00667552, 0.00442096))
+    >>> print(apt.premia_test(portfolios, factors, [0.03, 0.03, 0.03]))
+    Anderson-Rubin premia test: 251.6 ~ chi2(9), p = 4.68e-49 (null: gamma_1 = (0.03, 0.03, 0.03))
+    ```
+    """  # noqa: E501
     check_lags(lags)
     if fixed_b and method != "ar":
         raise ValueError(
@@ -753,6 +793,17 @@ def premia_confidence_set(
     ``premia_test``; a set from ``"gls_lm"`` or ``"fm_lm"`` also contains the points where the model
     fits worst, since their statistics are zero wherever the AR statistic is flat. ``factor_means`` is as
     in ``premia_test``; its default suits a traded factor.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> market = 0.005 + 0.04 * rng.standard_normal(240)
+    >>> portfolios = np.outer(market, np.linspace(0.5, 1.5, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> grid = np.linspace(-0.01, 0.03, 9)
+    >>> print(apt.premia_confidence_set(portfolios, market, grid))  # the premia of the grid not rejected
+    [0.    0.005 0.01 ]
+    ```
     """
     check_level(confidence_level)
     check_lags(lags)
@@ -867,7 +918,17 @@ def premia_interval(
       where the model fits worst (rarely with ``lags="auto"``, as the lags jump).
 
     ``factor_means`` is as in ``premia_test``; its default suits a traded factor.
-    """
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> market = 0.005 + 0.04 * rng.standard_normal(240)
+    >>> portfolios = np.outer(market, np.linspace(0.5, 1.5, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.premia_interval(portfolios, market))
+    95% confidence set for the premium of factor_0 (Anderson-Rubin premia test, T = 240): [-0.0007425, 0.01205]
+    ```
+    """  # noqa: E501
     check_level(confidence_level)
     check_lags(lags)
     means = _check_factor_means(factor_means, method)

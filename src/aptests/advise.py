@@ -115,7 +115,35 @@ def advise(
     of the time. The bootstrap ``beta_test`` finds betas for a useless factor about 10% of the time when N
     is close to T, and with AR(1) data of 0.5 and N = 25 13% of the time at T = 240 and 23% at T = 120.
     ``run()`` on the result runs the recommended tests. Constant or collinear test assets are refused.
-    """
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> advice = apt.advise(portfolios, factors)
+    >>> print(advice)
+    Advice for 240 periods
+    Findings:
+      - T = 240 periods, N = 10 test assets, K = 3 factors
+      - residual autocorrelation: not significant (largest 0.07); factor autocorrelation: not significant (largest -0.07)
+      - cross-sectional dependence of the residuals: Pesaran CD p = 0.967
+      - factors without significant betas (beta_test p > 0.05): none
+    Recommended tests:
+      - alphas(test_assets, factors)
+          each asset's alpha with the Fama and French (2015) summary statistics
+      - grs(test_assets, factors)
+          joint test of zero alphas, T > N + K; exact F with normal i.i.d. errors
+      - beta_test(test_assets, factors, robust=True, bootstrap=199, rng=0)
+          does each factor have betas? A useless factor's premium is not identified (Kan and Zhang 1999)
+      - fama_macbeth(test_assets, factors)
+          risk premia; report the misspecification-robust standard errors (Kan, Robotti and Shanken 2013)
+      - traded_premia_test(test_assets, factors)
+          a traded factor's premium must equal its mean (Lewellen, Nagel and Shanken 2010)
+    >>> results = advice.run()  # runs them; one entry per test
+    ```
+    """  # noqa: E501
     check_flag(traded, "traded")
     check_flag(dropna, "dropna")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)

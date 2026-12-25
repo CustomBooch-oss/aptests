@@ -122,7 +122,7 @@ def test_date_and_text_columns_are_refused_rather_than_read_as_returns() -> None
     r = f @ np.ones((1, 4)) + rng.normal(0, 0.02, (60, 4))
     with pytest.raises(TypeError, match="not numbers: date"):
         apt.grs(pl.DataFrame({"date": days, **{f"a{i}": r[:, i] for i in range(4)}}), f)
-    with pytest.raises(TypeError, match="not numbers: date, label"):
+    with pytest.raises(TypeError, match="not numbers: date and label"):
         frame = pd.DataFrame(r, columns=list("abcd")).assign(date=pd.to_datetime(days), label="x")
         apt.grs(frame, f)
     # Integer and boolean columns are numbers and still accepted.
@@ -133,6 +133,26 @@ def test_every_result_prints_its_summary_and_keeps_the_dataclass_repr() -> None:
     for res in _all_results():
         assert str(res) == res.summary(), type(res).__name__
         assert repr(res).startswith(type(res).__name__ + "("), type(res).__name__
+
+
+def test_a_notebook_shows_what_print_does() -> None:
+    class Printer:  # the two methods of IPython's printer
+        def __init__(self) -> None:
+            self.shown = ""
+
+        def text(self, text: str) -> None:
+            self.shown += text
+
+        def break_(self) -> None:
+            self.shown += "\n"
+
+    f, p = _frames()
+    for res in [*_all_results(), apt.grs(p, f)]:
+        # IPython uses the first class with a _repr_pretty_ or __repr__ of its own; dataclasses have one
+        assert "_repr_pretty_" in vars(type(res)), type(res).__name__
+        printer = Printer()
+        res._repr_pretty_(printer, False)
+        assert printer.shown == str(res), type(res).__name__
 
 
 def test_estimates_have_frames_and_tables_labelled_by_name() -> None:

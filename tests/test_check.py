@@ -105,7 +105,7 @@ def test_check_data_says_which_functions_cannot_run() -> None:
     rng = np.random.default_rng(1)
     r, f = 0.05 * rng.standard_normal((60, 80)), 0.04 * rng.standard_normal((60, 2))
     res = apt.check_data(r, f)
-    assert res.ok and res.refused["grs"] == "grs needs T - K - N >= 1; got T=60, K=2, N=80"
+    assert res.ok and res.refused["grs"].startswith("grs needs T - K - N >= 1; got T=60, K=2, N=80")
     for name in ("pesaran_yamagata", "giglio_xiu", "fama_macbeth"):
         assert name not in res.refused
         getattr(apt, name)(r, f)

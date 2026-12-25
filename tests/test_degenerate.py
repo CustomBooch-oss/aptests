@@ -467,6 +467,16 @@ def test_a_factor_with_a_huge_level_is_exact_or_refused() -> None:
             ValueError,
             "no period has complete data in returns$",
         ),
+        (lambda: apt.grs("returns.csv", F), TypeError, "got text .returns.csv.: .* aptests.read_returns"),
+        (lambda: apt.grs(R, ["Mkt-RF", "SMB"]), TypeError, "factors must be numbers, got text .Mkt-RF."),
+        (lambda: apt.grs({"a": R[:, 0]}, F), TypeError, r"got a dict; use pandas.DataFrame\(test_assets\)"),
+        (lambda: apt.grs(None, F), ValueError, "test_assets must be an array or data frame .* got None"),
+        (lambda: apt.evaluate(R, F, risk_free=0.002), ValueError, "risk_free must be an array .* got 0.002"),
+        (lambda: apt.grs(R[:5], F[:5]), ValueError, "use fewer test assets or more periods"),
+        (lambda: apt.align([R, F]), ValueError, "as separate arguments"),
+        (lambda: apt.tests_frame(apt.alphas(R, F)), TypeError, r"its own table, to_frame\(\)"),
+        (lambda: apt.read_returns("https://example.org/a.csv"), ValueError, "download the file first"),
+        (lambda: apt.grs_power(10, 240, 3, 0.2), ValueError, "nobs, n_assets and n_factors in that order"),
     ],
 )
 def test_messages_name_the_argument_and_the_value(call, error, message) -> None:

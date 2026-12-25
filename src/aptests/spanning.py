@@ -93,7 +93,10 @@ def _spanning_inputs(benchmarks: ArrayLike, test_assets: ArrayLike, dropna: bool
 
 def _check_dims(t: int, k: int, n: int, need: int, test: str) -> None:
     if t - k - n < need:
-        raise ValueError(f"{test} needs T - K - N >= {need}; got T={t}, K={k}, N={n}")
+        raise ValueError(
+            f"{test} needs T - K - N >= {need}; got T={t}, K={k}, N={n}: "
+            "use fewer test assets or more periods"
+        )
 
 
 @with_sample
@@ -105,6 +108,17 @@ def kan_zhou_f1(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool =
     where \(\hat\Sigma\) and \(\hat\Sigma_1\) are the MLE residual covariances of the regressions of
     the test assets on the benchmarks with and without a constant. It equals the
     Gibbons-Ross-Shanken statistic (see ``grs``).
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> benchmarks = 0.008 + 0.04 * rng.standard_normal((240, 3))  # total returns, risk-free rate included
+    >>> weights = rng.dirichlet(np.ones(3), 5).T  # each fund is a mix of the benchmarks, plus noise
+    >>> funds = benchmarks @ weights + 0.01 * rng.standard_normal((240, 5))
+    >>> print(apt.kan_zhou_f1(funds, benchmarks))
+    Kan-Zhou F1: 0.948 ~ F(5, 232), p = 0.451 (null: alpha = 0)
+    ```
     """
     r1, r2 = _spanning_inputs(benchmarks, test_assets, dropna)
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
@@ -145,6 +159,19 @@ def grs(
     With many test assets use each asset's robust t-test in ``alphas``, which kept its size.
     ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
     Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.grs(portfolios, factors))
+    GRS: 0.8694 ~ F(10, 227), p = 0.563 (null: alpha = 0)
+    >>> portfolios[:, 0] += 0.01  # one portfolio is mispriced by 1% a month
+    >>> print(apt.grs(portfolios, factors))
+    GRS: 5.176 ~ F(10, 227), p = 7.88e-07 (null: alpha = 0)
+    ```
     """
     check_lags(lags)
     if (lags or fixed_b) and not robust:
@@ -192,6 +219,12 @@ def grs_power(
     little when it does not: with 120 months and 25 assets, a missing annual Sharpe ratio of 0.5 beside a
     market of 0.4 (0.64 together) is found about one time in ten. The formula assumes normal residuals, and
     power falls with more test assets unless they add to the Sharpe ratio.
+
+    ```pycon
+    >>> import aptests as apt
+    >>> print(apt.grs_power([120, 240, 600], 25, 3, 0.2).round(2))  # 10, 20 and 50 years of months
+    [0.14 0.31 0.81]
+    ```
     """
     check_level(confidence_level)
     t, n, k, total, own = (
@@ -209,7 +242,10 @@ def grs_power(
     except ValueError:
         raise ValueError("the arguments of grs_power must have shapes that broadcast together") from None
     if not (np.isfinite(t).all() and (n >= 1).all() and (k >= 1).all() and (t - n - k >= 1).all()):
-        raise ValueError("grs_power needs at least one asset, one factor and T - N - K >= 1")
+        raise ValueError(
+            "grs_power needs at least one asset, one factor and T - N - K >= 1; it takes nobs, n_assets "
+            "and n_factors in that order"
+        )
     if not ((own >= 0).all() and (total >= own).all() and np.isfinite(total).all()):
         raise ValueError(
             "sharpe_ratio is of the factors and the test assets together, so it must be at least "
@@ -338,6 +374,32 @@ def alphas(
     The standard errors are classical OLS ones (``"ols"``, the default) and heteroskedasticity- and
     autocorrelation-robust ones (``"robust"``, Newey-West with ``lags``); ``grs`` tests that the
     alphas are jointly zero. See ``AlphaResult`` for the summary statistics.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> portfolios[:, 0] += 0.01  # one portfolio is mispriced by 1% a month
+    >>> result = apt.alphas(portfolios, factors, lags=3)
+    >>> print(result)
+    Time-series regressions on 3 factors, T = 240, N = 10
+                    alpha     t ols  t robust     R^2
+    asset_0      0.009558      6.84      6.16   0.930
+    asset_1    -0.0003024     -0.23     -0.25   0.873
+    asset_2    -0.0002725     -0.21     -0.21   0.933
+    asset_3     -0.002271     -1.74     -1.73   0.951
+    asset_4     -0.000765     -0.55     -0.51   0.937
+    asset_5     -0.001245     -0.88     -0.87   0.808
+    asset_6     -0.001904     -1.50     -1.46   0.959
+    asset_7      0.001509      1.20      1.36   0.931
+    asset_8     0.0006888      0.52      0.49   0.924
+    asset_9     -0.000235     -0.19     -0.20   0.958
+    A|a| = 0.001875, A|a|/A|r| = 0.692, unexplained share = 0.762, mean R^2 = 0.920
+    >>> print(result.pvalues().round(3))
+    [0.    0.817 0.831 0.081 0.585 0.38  0.134 0.229 0.603 0.849]
+    ```
     """
     check_lags(lags)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
@@ -396,6 +458,17 @@ def kan_zhou_f2(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool =
     where \(\hat\Sigma_R\) is the MLE residual covariance under \(\alpha = 0\) and
     \(\delta = \mathbf 1_N - \beta' \mathbf 1_K = 0\), and \(\hat\Sigma_1\) under \(\alpha = 0\)
     alone. Together with ``kan_zhou_f1`` it forms the step-down test of ``step_down``.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> benchmarks = 0.008 + 0.04 * rng.standard_normal((240, 3))  # total returns, risk-free rate included
+    >>> weights = rng.dirichlet(np.ones(3), 5).T  # each fund is a mix of the benchmarks, plus noise
+    >>> funds = benchmarks @ weights + 0.01 * rng.standard_normal((240, 5))
+    >>> print(apt.kan_zhou_f2(funds, benchmarks))
+    Kan-Zhou F2: 0.7744 ~ F(5, 233), p = 0.569 (null: delta = 0 | alpha = 0)
+    ```
     """
     r1, r2 = _spanning_inputs(benchmarks, test_assets, dropna)
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
@@ -441,6 +514,17 @@ def huberman_kandel(
     where \(a\) stacks \(\hat\alpha_i\) and \(1 - \sum_j \hat B_{ij}\) for each test asset and
     \(\hat\Omega\) is their Newey-West asymptotic covariance from the OLS moments
     \(\varepsilon_t \otimes [1, f_t']'\).
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> benchmarks = 0.008 + 0.04 * rng.standard_normal((240, 3))  # total returns, risk-free rate included
+    >>> weights = rng.dirichlet(np.ones(3), 5).T  # each fund is a mix of the benchmarks, plus noise
+    >>> funds = benchmarks @ weights + 0.01 * rng.standard_normal((240, 5))
+    >>> print(apt.huberman_kandel(funds, benchmarks))
+    Huberman-Kandel: 0.8594 ~ F(10, 464), p = 0.572 (null: alpha = 0 and delta = 0)
+    ```
     """
     check_lags(lags)
     if (lags or fixed_b) and not robust:
@@ -497,6 +581,17 @@ def kempf_memmel(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool 
 
     where \(\hat\Sigma_\delta\) is the MLE residual covariance under \(\delta = 0\) alone. Unlike
     ``kan_zhou_f2`` it does not condition on \(\alpha = 0\).
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> benchmarks = 0.008 + 0.04 * rng.standard_normal((240, 3))  # total returns, risk-free rate included
+    >>> weights = rng.dirichlet(np.ones(3), 5).T  # each fund is a mix of the benchmarks, plus noise
+    >>> funds = benchmarks @ weights + 0.01 * rng.standard_normal((240, 5))
+    >>> print(apt.kempf_memmel(funds, benchmarks))
+    Kempf-Memmel: 0.8334 ~ F(5, 232), p = 0.527 (null: delta = 0)
+    ```
     """
     r1, r2 = _spanning_inputs(benchmarks, test_assets, dropna)
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
@@ -520,6 +615,20 @@ def step_down(
     rejects at level \(a_1\) or \(F_2\) at level \(a_2\) has size \(1 - (1 - a_1)(1 - a_2)\). Unlike
     the joint Huberman-Kandel test, a rejection says whether the means (\(F_1\)) or the
     minimum-variance portfolio (\(F_2\)) are what the benchmarks fail to span.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> benchmarks = 0.008 + 0.04 * rng.standard_normal((240, 3))  # total returns, risk-free rate included
+    >>> weights = rng.dirichlet(np.ones(3), 5).T  # each fund is a mix of the benchmarks, plus noise
+    >>> funds = benchmarks @ weights + 0.01 * rng.standard_normal((240, 5))
+    >>> for test in apt.step_down(funds, benchmarks):
+    ...     print(test)
+    ...
+    Kan-Zhou F1: 0.948 ~ F(5, 232), p = 0.451 (null: alpha = 0)
+    Kan-Zhou F2: 0.7744 ~ F(5, 233), p = 0.569 (null: delta = 0 | alpha = 0)
+    ```
     """
     return kan_zhou_f1(test_assets, benchmarks, dropna=dropna), kan_zhou_f2(
         test_assets, benchmarks, dropna=dropna
@@ -546,6 +655,16 @@ def pesaran_yamagata(
     \(z = \Phi^{-1}\left(1 - \frac{p}{2(N-1)}\right)\) and \(p\) = ``threshold_p`` (``None``: keep
     every pair). \(J\) is standard normal under the null as \(N\) and \(T\) grow; the test is
     one-sided.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((120, 3))
+    >>> stocks = factors @ rng.uniform(0.5, 1.5, (3, 300)) + 0.1 * rng.standard_normal((120, 300))
+    >>> print(apt.pesaran_yamagata(stocks, factors))  # more assets than periods
+    Pesaran-Yamagata: -0.3803 ~ normal, p = 0.648 (null: alpha = 0)
+    ```
     """
     if threshold_p is not None:
         check_level(threshold_p, "threshold_p")
@@ -685,6 +804,20 @@ def fan_liao_yao(
     \(T = 500\) the default is conservative (size about 2.5%). The formulas are the paper's; the authors'
     replication code differs (finite-sample corrections and another threshold), as the validation page
     sets out.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> portfolios[:, 0] += 0.01  # one portfolio is mispriced by 1% a month
+    >>> print(apt.fan_liao_yao(portfolios, factors))
+    Fan-Liao-Yao power-enhanced alpha test, T = 240
+    Fan-Liao-Yao: 160.8 ~ normal, p < 1e-300 (null: alpha = 0)
+    Fan-Liao-Yao Wald: 10.26 ~ normal, p = 5.07e-25 (null: alpha = 0)
+    J0 = 150.5; 1 alpha passed the screen (t-statistic beyond 2.58): asset_0 (t = 6.9)
+    ```
     """
     if thresholding not in ("soft", "hard"):
         raise ValueError(f'thresholding must be "soft" or "hard"; got {thresholding!r}')
@@ -762,6 +895,18 @@ def pesaran_cd(
     in the same simulations, 5% with constant variances, with less power on few assets. This version is
     not in Pesaran's paper. Betas that drift over time also leave common movements in the residuals, which
     both versions report.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.pesaran_cd(portfolios, factors))
+    Pesaran CD: 0.04483 ~ normal, p = 0.964 (null: residuals not correlated across assets)
+    >>> print(apt.pesaran_cd(portfolios, factors[:, :1]))  # leaves out two of the three factors
+    Pesaran CD: 89.14 ~ normal, p < 1e-300 (null: residuals not correlated across assets)
+    ```
     """
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k, n = f.shape[0], f.shape[1], r.shape[1]

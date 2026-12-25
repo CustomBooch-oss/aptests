@@ -106,12 +106,27 @@ def bayes_alpha_test(
 
     The model probabilities over many non-nested models in their Section 3 are not offered: Chib,
     Zeng and Zhao (2020) show that those comparisons are not well defined under these priors.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.bayes_alpha_test(portfolios, factors))
+    Barillas-Shanken Bayesian alpha test (T = 240)
+    Bayes factor (null / alternative) = 1.884, posterior probability of the null = 0.653
+    prior: k = 0.0024 (k0 = 0), factor Sharpe ratio = 0.207, prior maximum Sharpe ratio = 0.258
+    ```
     """
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, kf = f.shape
     n = r.shape[1]
     if t - n - kf < 1:
-        raise ValueError(f"bayes_alpha_test needs T - N - K >= 1; got T={t}, K={kf}, N={n}")
+        raise ValueError(
+            f"bayes_alpha_test needs T - N - K >= 1; got T={t}, K={kf}, N={n}: use fewer test assets or "
+            "more periods"
+        )
     if not 0.0 < prior_null < 1.0:
         raise ValueError("prior_null must lie strictly between 0 and 1")
     if any(x is not None and not np.isfinite(x) for x in (sharpe_multiple, k, k0)):
@@ -266,6 +281,22 @@ def bryzgalova_huang_julliard(
     ``(1, 9)`` favours sparse models. ``draws`` is the length of the chain; the first draw starts from
     the sample estimates. ``rng`` seeds it. With many factors the posterior probabilities settle more
     slowly: compare two seeds.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.01 + 0.04 * rng.standard_normal((600, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((600, 10))
+    >>> factors[:, 2] = 0.04 * rng.standard_normal(600)  # a factor the portfolios do not load on
+    >>> print(apt.bryzgalova_huang_julliard(portfolios, factors, rng=0))
+    Bryzgalova-Huang-Julliard Bayesian factor selection (OLS, 10000 draws), T = 600
+    psi = 1, prior Sharpe ratio of the factors = 0.056
+    factor    probability  risk price  95% interval
+    factor_0        0.525     -0.0017  [-0.0258, 0.0196]
+    factor_1        0.489      0.0018  [-0.0161, 0.0238]
+    factor_2        0.479     -0.0000  [-0.0025, 0.0024]
+    ```
     """
     check_flag(intercept, "intercept")
     if isinstance(psi, bool) or not isinstance(psi, int | float | np.number):

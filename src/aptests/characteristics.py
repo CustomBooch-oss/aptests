@@ -196,6 +196,24 @@ def characteristic_portfolios(
       by date and asset. Returns a pandas DataFrame indexed by date, from the second date, with one
       column per characteristic. Periods follow the sorted dates of both frames, so a date missing
       from both is skipped, not a gap: the next return is then paired with older characteristics.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> size = rng.standard_normal((120, 200))
+    >>> returns = 0.01 + 0.1 * rng.standard_normal((120, 200))
+    >>> returns[1:] -= 0.01 * size[:-1]  # large stocks earn less in the next period
+    >>> value = rng.standard_normal((120, 200))
+    >>> portfolios = apt.characteristic_portfolios(returns, np.stack([size, value], axis=2))
+    >>> print(portfolios.shape)  # one long-short portfolio per characteristic
+    (119, 2)
+    >>> print(apt.sharpe_ratio(portfolios))
+    Sharpe ratios per period (times the square root of 12 per year for months)
+                  sharpe  std error            95% interval
+    series_0     -1.2671     0.1235      [-1.5092, -1.0251]
+    series_1     -0.0648     0.0922       [-0.2455, 0.1158]
+    ```
     """
     if hasattr(returns, "columns") or hasattr(characteristics, "columns"):
         pd = pandas_module("characteristic_portfolios with frames")
@@ -309,6 +327,20 @@ def sort_portfolios(
 
     The last column minus the first is the return of the long-short portfolio. ``monotonicity_test`` tests
     whether mean returns rise from portfolio to portfolio.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> size = rng.standard_normal((120, 200))
+    >>> returns = 0.01 + 0.1 * rng.standard_normal((120, 200))
+    >>> returns[1:] -= 0.01 * size[:-1]  # large stocks earn less in the next period
+    >>> portfolios = apt.sort_portfolios(returns, size, n_portfolios=5)
+    >>> print(portfolios.mean(axis=0).round(4))
+    [ 0.0207  0.0146  0.0118  0.0059 -0.0052]
+    >>> print(apt.monotonicity_test(portfolios, increasing=False, rng=0))
+    Monotonicity test: 1.348 ~ block bootstrap, 999 draws, p = 0.094 (null: a step is flat or rises)
+    ```
     """
     n_portfolios = check_integer(n_portfolios, "n_portfolios", 2)
     extras = {"market_values": market_values, "breakpoint_stocks": breakpoint_stocks}
@@ -416,6 +448,16 @@ def monotonicity_test(
     The p-values are from a circular block bootstrap of the periods with blocks of ``lags + 1``
     (``"auto"``: the length by Politis and White 2004). With few periods or small steps the default test
     seldom rejects, so a large p-value does not show that the relation is not monotonic.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> means = np.array([0.0, 0.01, 0.02, 0.03, 0.04])  # rising from portfolio to portfolio
+    >>> quintiles = means + 0.04 * rng.standard_normal((240, 5))
+    >>> print(apt.monotonicity_test(quintiles, rng=0))
+    Monotonicity test: 1.721 ~ block bootstrap, 999 draws, p = 0.047 (null: a step is flat or falls)
+    ```
     """
     _bootstrap.check_draws(bootstrap)
     if bootstrap == 0:
@@ -513,7 +555,26 @@ def characteristic_premia(
     known at the end of period t; or long pandas or Polars frames, one row per stock and date, where a
     date missing from both frames is skipped, not a gap. A stock
     enters a period's regression when it has the return and every characteristic.
-    """
+
+    ```pycon
+    >>> import numpy as np
+    >>> import pandas as pd
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> size = rng.standard_normal((120, 200))
+    >>> returns = 0.01 + 0.1 * rng.standard_normal((120, 200))
+    >>> returns[1:] -= 0.01 * size[:-1]  # large stocks earn less in the next period
+    >>> months = pd.period_range("2010-01", periods=120, freq="M")
+    >>> rows = pd.MultiIndex.from_product([months, range(200)], names=["date", "asset"])
+    >>> size = pd.DataFrame({"size": size.ravel()}, index=rows)
+    >>> returns = pd.DataFrame({"return": returns.ravel()}, index=rows)
+    >>> print(apt.characteristic_premia(returns, size))
+    Cross-sectional regressions on characteristics, 119 periods, 200 to 200 stocks (mean 200), lags = 0, mean R^2 = 0.013
+               estimate   std_error   tstat    pvalue
+    const      0.009623   0.0007327   13.13  2.12e-39
+    size      -0.009582   0.0006359  -15.07  2.61e-51
+    ```
+    """  # noqa: E501
     check_lags(lags)
     names = None
     if hasattr(returns, "columns") or hasattr(characteristics, "columns"):

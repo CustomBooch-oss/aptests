@@ -271,6 +271,25 @@ def fama_macbeth(
     fitted value, and ``rsquared`` compares them with the spread of the mean returns, so it can be
     negative. ``dropna`` then concerns the factors only. Without missing returns the estimates and the
     Fama-MacBeth covariance (with ``lags=0``) equal the ordinary ones.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> result = apt.fama_macbeth(portfolios, factors)
+    >>> print(result)
+    Two-pass cross-sectional regression (OLS weights), T = 240, N = 10, cross-sectional R^2 = 0.863 (se 0.143)
+    t-statistics by standard-error type:
+                  estimate  fama_macbeth  shanken  robust  misspecification_robust
+    const         0.001318          0.62     0.61    0.61                     0.61
+    factor_0       0.00181          0.61     0.61    0.61                     0.60
+    factor_1      0.005763          1.84     1.83    1.84                     1.86
+    factor_2      0.003431          1.22     1.22    1.22                     1.21
+    >>> print(result.std_errors("shanken").round(4))
+    [0.0022 0.003  0.0031 0.0028]
+    ```
     """
     _bootstrap.check_draws(bootstrap)
     if unbalanced:
@@ -536,7 +555,22 @@ def leave_out(
 
     This is a description, not a test: choosing the assets to leave out after looking at this table
     invalidates the standard errors of what remains.
-    """
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.leave_out(portfolios, factors, groups={"low": range(5), "high": range(5, 10)}))
+    Two-pass regression without each test asset or group, T = 240
+    premia (misspecification-robust t-statistics in parentheses):
+                         N               const            factor_0            factor_1            factor_2     R^2
+    all test assets     10     0.001318 (0.61)      0.00181 (0.60)     0.005763 (1.86)     0.003431 (1.21)   0.863
+    without low          5      0.00246 (0.76)     0.006682 (0.89)   -0.003092 (-0.23)     0.005733 (1.39)   0.867
+    without high         5     0.002127 (0.52)    0.0009669 (0.24)     0.005921 (1.80)     0.003087 (0.99)   0.943
+    ```
+    """  # noqa: E501
     if groups is not None and not isinstance(groups, Mapping):
         raise TypeError("groups must map a name to the columns of each group, as in {'small': ['A', 'B']}")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
@@ -611,6 +645,16 @@ def csrt(
     ``robust=True`` it is \(TQ \sim \chi^2(N - P)\), with \(\hat S\) robust to heteroskedasticity and
     (with ``lags``)
     autocorrelation.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.csrt(portfolios, factors))
+    CSRT: 0.8862 ~ F(6, 231), p = 0.506 (null: pricing errors = 0)
+    ```
     """
     check_lags(lags)
     if lags and not robust:
@@ -675,6 +719,18 @@ def rsquared_value_test(
 
     Both are robust to heteroskedasticity and, with ``lags``, autocorrelation; the p-values come
     from ``weighted_chi2_sf``.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.rsquared_value_test(portfolios, factors))  # is the model right?
+    Kan-Robotti-Shanken R-squared test: 32.92 ~ weighted chi2(6), p = 0.471 (null: R^2 = 1)
+    >>> print(apt.rsquared_value_test(portfolios, factors, null="zero"))  # does it explain anything?
+    Kan-Robotti-Shanken R-squared test: 207.1 ~ weighted chi2(3), p = 0.0709 (null: R^2 = 0)
+    ```
     """
     if null not in ("one", "zero"):
         raise ValueError(f"null must be 'one' or 'zero', got {null!r}")
@@ -748,6 +804,20 @@ def traded_premia_test(
     (2005) for the Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
 
     Returns one result per factor, in the order of the columns of ``factors``.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> for test in apt.traded_premia_test(portfolios, factors):
+    ...     print(test)
+    ...
+    Traded-factor premium test, factor_0: 0.01723 ~ chi2(1), p = 0.896 (null: gamma_k = E[f_k])
+    Traded-factor premium test, factor_1: 0.2536 ~ chi2(1), p = 0.615 (null: gamma_k = E[f_k])
+    Traded-factor premium test, factor_2: 0.5658 ~ chi2(1), p = 0.452 (null: gamma_k = E[f_k])
+    ```
     """
     res, f, _, lags, h_mis = two_pass_estimates(test_assets, factors, weighting, intercept, lags, dropna)
     t, k = f.shape
@@ -821,6 +891,22 @@ def residual_factor_check(
     useless factors. A large ``share``, near the returns' own ``raw_share``, warns that a high
     R-squared says little; for 25 portfolios they suggest that values of about 0.5-0.6 or less let
     the R-squared be read at face value. The share is a descriptive statistic, not a test.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.residual_factor_check(portfolios, factors))
+    Kleibergen-Zhan residual factor check, 3 components, T = 240, N = 10
+    Share of variation in the largest components: residuals 38.3%, returns 95.4%
+    If the two shares are close, a high second-pass R^2 is no evidence for the model.
+    >>> print(apt.residual_factor_check(portfolios, factors[:, :1]))  # leaves out two of the three factors
+    Kleibergen-Zhan residual factor check, 3 components, T = 240, N = 10
+    Share of variation in the largest components: residuals 93.8%, returns 95.4%
+    If the two shares are close, a high second-pass R^2 is no evidence for the model.
+    ```
     """
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors", factors)
@@ -966,6 +1052,20 @@ def four_split(
     intervals (``conf_int("bootstrap")``) and enables ``traded_premia_test``. A resample holds about
     63% of the periods once, so the bootstrap needs about 1.6 times the \(4(K + 2)\) periods the
     estimator itself needs.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> print(apt.four_split(portfolios, factors))
+    Anatolyev-Mikusheva four-split risk premia, 1 missing factor, T = 240, N = 10
+                  estimate   std_error   tstat    pvalue
+    factor_0      0.002288    0.002751    0.83     0.406
+    factor_1      0.005407    0.002677    2.02    0.0434
+    factor_2      0.004426    0.002627    1.69     0.092
+    ```
     """
     _bootstrap.check_draws(bootstrap)
     check_lags(lags)

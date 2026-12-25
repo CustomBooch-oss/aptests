@@ -49,6 +49,15 @@ def adjust_pvalues(
     kept after 200 were tried needs ``n_tests=200``. The adjusted p-values are those of the full family
     when every test left out has a larger p-value than those given (for ``"bh"`` and ``"by"``, at most too
     large).
+
+    ```pycon
+    >>> import aptests as apt
+    >>> pvalues = [0.001, 0.012, 0.03, 0.2]
+    >>> print(apt.adjust_pvalues(pvalues).round(3))
+    [0.004 0.036 0.06  0.2  ]
+    >>> print(apt.adjust_pvalues(pvalues, n_tests=20).round(3))  # the best 4 of 20 tests
+    [0.02  0.228 0.54  1.   ]
+    ```
     """
     if any(isinstance(x, TestResult) for x in np.atleast_1d(np.asarray(pvalues, dtype=object)).ravel()):
         raise TypeError(
@@ -91,12 +100,28 @@ def tests_frame(
     return. The columns are the fields of ``TestResult``. With ``method`` the column
     ``adjusted_pvalues`` is added: ``adjust_pvalues`` applied to all the tests in the table as one
     family. ``names``, one per test, become the row labels, as for the same test on several models.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> tests = apt.grs(portfolios, factors), apt.pesaran_cd(portfolios, factors)
+    >>> table = apt.tests_frame(*tests, method="holm")
+    >>> print(table[["name", "pvalue", "adjusted_pvalues"]].round(3))
+             name  pvalue  adjusted_pvalues
+    0         GRS   0.563               1.0
+    1  Pesaran CD   0.964               1.0
+    ```
     """
     tests = [t for res in results for t in (res if isinstance(res, tuple) else (res,))]
     if not tests or not all(isinstance(t, TestResult) for t in tests):
         hint = (
             " as separate arguments: tests_frame(*results)"
             if any(isinstance(x, list) for x in results)
+            else "; this result has its own table, to_frame()"
+            if any(hasattr(x, "to_frame") for x in results)
             else ""
         )
         raise TypeError(f"tests_frame takes TestResult objects and tuples of them{hint}")
@@ -189,6 +214,29 @@ def romano_wolf(
     The p-values cover the test assets given. Signals that were tried and left out count as well: include
     them all, or use ``adjust_pvalues(..., n_tests=...)``. No p-value is below 1 / (``bootstrap`` + 1), so
     1% needs at least 99 draws whatever the number of test assets.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> portfolios[:, 0] += 0.01  # one portfolio is mispriced by 1% a month
+    >>> print(apt.romano_wolf(portfolios, factors, rng=0))
+    Romano-Wolf step-down test of 10 alphas (two-sided, 999 draws), T = 240
+                    alpha       t    single p           p
+    asset_0      0.009558    6.84       0.001       0.001
+    asset_1    -0.0003024   -0.23       0.816       0.991
+    asset_2    -0.0002725   -0.21       0.833       0.991
+    asset_3     -0.002271   -1.74       0.099       0.589
+    asset_4     -0.000765   -0.55       0.599       0.988
+    asset_5     -0.001245   -0.88       0.439        0.95
+    asset_6     -0.001904   -1.50        0.14        0.73
+    asset_7      0.001509    1.20       0.219       0.852
+    asset_8     0.0006888    0.52       0.609       0.988
+    asset_9     -0.000235   -0.19       0.844       0.991
+    1 rejected with a family-wise error rate of 5%
+    ```
     """
     _bootstrap.check_draws(bootstrap)
     if bootstrap == 0:

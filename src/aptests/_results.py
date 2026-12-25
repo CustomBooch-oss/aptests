@@ -13,8 +13,24 @@ from . import _fixed_b
 from ._base import Array, check_flag, check_level, pandas_module
 
 
+class _Shown:
+    """Shows what ``print`` does where IPython displays a value, as at the end of a notebook cell.
+    ``repr`` keeps every field."""
+
+    def __init_subclass__(cls, **options: Any) -> None:
+        super().__init_subclass__(**options)
+        # IPython prefers a class's own __repr__, which dataclasses have, to an inherited _repr_pretty_
+        cls._repr_pretty_ = _Shown._repr_pretty_  # type: ignore[method-assign]
+
+    def _repr_pretty_(self, printer: Any, cycle: bool) -> None:
+        for i, line in enumerate(str(self).split("\n")):
+            if i:
+                printer.break_()  # keeps the indent inside a list or dict
+            printer.text(line)
+
+
 @dataclass(frozen=True)
-class TestResult:
+class TestResult(_Shown):
     """Outcome of a hypothesis test.
 
     ``df`` holds the degrees of freedom of the reference distribution (``(d1, d2)`` for an F test,
@@ -74,7 +90,7 @@ def fixed_b_test(test: TestResult, lags: Any, nobs: int) -> TestResult:
     return replace(test, pvalue=_fixed_b.sf(stat, p, lags, nobs), distribution="fixed-b", df=(float(p), b))
 
 
-class Result:
+class Result(_Shown):
     """A result whose ``print`` output is its ``summary()``. Two results are equal when all their
     fields are, arrays included (NaN equals NaN). The arrays cannot be written to: copy one to change it."""
 

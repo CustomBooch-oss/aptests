@@ -13,6 +13,9 @@ Faster, and mostly in less memory, with the same results up to rounding (eight d
 - `out_of_sample` updates its moving windows instead of starting each from its first period: with 15,000 days 0.2 seconds instead of 8. A window in which the factors are nearly collinear, or vary far less than before, is still computed from its own periods
 - a bootstrap draw equal to the statistic, which happens in samples of a few periods, counts as at least as large on every machine; rounding could decide
 - `bryzgalova_huang_julliard` says that a test asset is nearly a combination of the others instead of raising numpy's "Matrix is not positive definite"
+- a result at the end of a notebook cell shows the text that `print` gives instead of its raw arrays; `repr()` is unchanged
+- every function has an example in its docstring and on the API page, with its output, which the test suite runs
+- clearer messages for common mistakes: a file name, column names, a dict, `None` or a single number in place of the data, too many test assets, a web address in `read_returns`, a list in `align`
 
 ## 2.0.0 (2026-12-24)
 

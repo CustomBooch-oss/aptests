@@ -186,7 +186,23 @@ def out_of_sample(
     models that predict expected returns best. ``window``
     defaults to half the periods, or to the shortest window the largest model allows if that is longer.
     With ``dropna`` a period missing in any panel is dropped for every model.
-    """
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
+    >>> models = {"one factor": factors[:, :1], "three factors": factors}
+    >>> print(apt.out_of_sample(portfolios, models, window=120))
+    Out-of-sample evaluation, rolling window of 120 periods, 120 periods out of sample, T = 240
+    model          Sharpe ratio  RMS alpha  total R2  predictive R2
+    one factor           -0.017     0.0141     0.201          0.010
+    three factors         0.146     0.0017     0.929          0.026
+    Sharpe ratio: of the factors' tangency portfolio, per period; predictive R2: of the betas times the mean factors.
+    model_confidence_set() tests which models are the best.
+    ```
+    """  # noqa: E501
     check_flag(expanding, "expanding")
     check_flag(dropna, "dropna")
     if not isinstance(models, Mapping):
@@ -325,7 +341,21 @@ def model_confidence_set(
 
     It gives the same p-values as ``MCS(losses, size, method, bootstrap="circular")`` of the arch package
     given the same bootstrap draws.
-    """
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(0)
+    >>> losses = rng.standard_normal((240, 3)) ** 2  # squared forecast errors, one column per model
+    >>> losses[:, 2] += 1  # the third model is worse
+    >>> print(apt.model_confidence_set(losses, rng=0))
+    Model confidence set (Hansen, Lunde and Nason 2011), T_R statistic, 999 block-bootstrap draws (blocks of 2), T = 240
+    model     mean loss  MCS p-value  in the 95% set
+    model_0       1.041        0.787  yes
+    model_1       1.004        1.000  yes
+    model_2        1.93        0.000  no
+    ```
+    """  # noqa: E501
     check_level(confidence_level)
     check_lags(lags)
     check_flag(dropna, "dropna")
