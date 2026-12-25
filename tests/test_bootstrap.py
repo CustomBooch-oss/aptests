@@ -29,6 +29,8 @@ def test_a_draw_equal_to_the_statistic_counts_whatever_its_last_digit() -> None:
     stat = -1.1084222541037581
     for tie in (stat, np.nextafter(stat, -2), np.nextafter(stat, 0)):
         assert _bootstrap.pvalue(stat, np.array([tie, -2.0, 1.0])) == 0.75
+    for zero in (0.0, 1e-18, -1e-18):  # a statistic of 0 has no size to measure rounding by: the draws do
+        assert _bootstrap.pvalue(0.0, np.array([zero, -2.0, 1.0])) == 0.75
 
 
 def test_resamples_drawn_in_parts_are_those_drawn_at_once() -> None:

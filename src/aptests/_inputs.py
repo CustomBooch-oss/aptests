@@ -224,14 +224,15 @@ def _lag_correlation(a: Array, b: Array) -> Array | None:
     """The correlation of each column of ``a`` with that of ``b`` (no NaN) from sums of squares and
     products, which are several times cheaper than centring both arrays, or ``None`` when that is not sure
     to leave every comparison with 0.8, 0.9 and 0.95 unchanged. The centred sums lose the digits that
-    ``cond`` (the raw second moments over the centred ones) takes: each sum of ``t`` terms is off by at most
-    ``t`` times the rounding unit times its size, so the correlation is off by less than ``tol``."""
+    ``cond`` (the raw second moments over the centred ones, the larger of the two) takes: each sum of ``t``
+    terms is off by at most ``t`` times the rounding unit times its size, so the correlation is off by less
+    than ``tol``."""
     t = len(a)
     sa, sb = a.sum(axis=0), b.sum(axis=0)
     saa, sbb = np.einsum("ij,ij->j", a, a), np.einsum("ij,ij->j", b, b)
     caa, cbb = saa - sa * sa / t, sbb - sb * sb / t
     with np.errstate(all="ignore"):
-        cond = np.sqrt(saa * sbb / (caa * cbb))
+        cond = np.maximum(saa / caa, sbb / cbb)
         rho = (np.einsum("ij,ij->j", a, b) - sa * sb / t) / np.sqrt(caa * cbb)
         tol = 16 * t * np.finfo(float).eps * cond
         near = np.abs(rho[:, None] - np.array([0.8, 0.9, 0.95])) <= tol[:, None]

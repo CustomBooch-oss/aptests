@@ -205,3 +205,22 @@ def test_moving_windows_equal_a_fit_of_each_window_on_its_own(data, expanding) -
                 np.testing.assert_allclose(got[i], expected, rtol=1e-8, atol=1e-10 * np.abs(expected).max())
         accurate += good.sum()
     assert accurate == {"plain": 640, "level": 640, "nearly collinear": 0}.get(data, accurate)
+
+
+@pytest.mark.parametrize(("in_factor", "in_asset"), [(1e3, 1e3), (5e5, 0.0), (5e5, 1e7)])
+def test_a_spike_that_has_left_the_window_leaves_no_rounding_error(in_factor: float, in_asset: float) -> None:
+    from aptests.oos import _moving_fits
+
+    rng = np.random.default_rng(0)
+    f = rng.standard_normal((300, 2))
+    r = f @ rng.standard_normal((2, 4)) + rng.standard_normal((300, 4))
+    f[100, 0] += in_factor
+    r[120, 1] += in_asset
+    checked = 0
+    for windows, _, beta, _, good in _moving_fits(f, r, 30, False):
+        for j in np.flatnonzero(good):
+            rows = slice(windows.start + j, windows.start + j + 30)
+            x, y = f[rows] - f[rows].mean(axis=0), r[rows] - r[rows].mean(axis=0)
+            np.testing.assert_allclose(beta[j], np.linalg.lstsq(x, y, rcond=None)[0], rtol=1e-6, atol=1e-7)
+            checked += 1
+    assert checked  # the others go to _fit

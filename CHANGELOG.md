@@ -11,7 +11,7 @@ Faster, and mostly in less memory, with the same results up to rounding (eight d
 - the bootstrap of `beta_test(robust=True)` with `lags` works on blocks of periods instead of rerunning the regressions: with 15,000 days and 25 assets 0.2 seconds instead of 6, and `advise` on autocorrelated daily data 0.4 seconds instead of 13. The bootstraps that resample periods (`fama_macbeth`, `romano_wolf`, `model_confidence_set`, `monotonicity_test`, `hj_distance`) are 1.5 to 4 times as fast on daily data and take about a quarter of the memory
 - `premia_interval` and `premia_confidence_set` go through the periods once instead of once for every premium: with 15,000 days and 25 assets 0.1 seconds instead of 6, and 0.1 instead of 17 with 20 lags
 - `out_of_sample` updates its moving windows instead of starting each from its first period: with 15,000 days 0.2 seconds instead of 8. A window in which the factors are nearly collinear, or vary far less than before, is still computed from its own periods
-- a bootstrap draw equal to the statistic, which happens in samples of a few periods, counts as at least as large on every machine; rounding could decide
+- a bootstrap draw equal to the statistic, which happens in samples of a few periods or with a statistic of exactly 0, counts as at least as large on every machine; rounding could decide
 - `bryzgalova_huang_julliard` says that a test asset is nearly a combination of the others instead of raising numpy's "Matrix is not positive definite"
 - a result at the end of a notebook cell shows the text that `print` gives instead of its raw arrays; `repr()` is unchanged
 - every function has an example in its docstring and on the API page, with its output, which the test suite runs

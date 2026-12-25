@@ -174,8 +174,9 @@ def reweight(rows: Resamples, estimate: Callable[[Array], Array]) -> Array:
 
 def pvalue(stat: float, draws: Array) -> float:
     """Share of bootstrap statistics at least as large as ``stat``, counting ``stat`` itself. In a short
-    sample a draw can equal ``stat``, which rounding must not decide."""
-    return float((1 + np.sum(draws >= stat - 1e-12 * abs(stat))) / (len(draws) + 1))
+    sample a draw can equal ``stat``, also when that is 0, which rounding must not decide."""
+    size = max(abs(stat), float(np.median(np.abs(draws))))
+    return float((1 + np.sum(draws >= stat - 1e-12 * size)) / (len(draws) + 1))
 
 
 def label(kind: str, draws: int) -> str:

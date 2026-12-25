@@ -141,9 +141,11 @@ def _moving_fits(
         cxy = sxy - sx[:, :, None] * sy[:, None, :] / count[:, :, None]
         var_x = np.diagonal(cxx, axis1=1, axis2=2) / count
         var_y = syy / count - (sy / count) ** 2
-        level = np.abs(f[first : ends[-1]]).max(axis=0)
-        good = (var_x > np.maximum(0.01 * var_x[0], (1e-6 * level) ** 2)).all(axis=1)
-        good &= (var_y >= 0.01 * var_y[0]).all(axis=1)
+        # Nor may it be tiny beside the largest value of the group, which may enter a window and leave again:
+        # the sums keep the rounding error of its square.
+        top_x, top_y = (np.abs(a[first : ends[-1]]).max(axis=0) for a in (f, r))
+        good = (var_x > np.maximum(0.01 * var_x[0], (1e-4 * top_x) ** 2)).all(axis=1)
+        good &= (var_y >= np.maximum(0.01 * var_y[0], (1e-4 * top_y) ** 2)).all(axis=1)
         sd = np.sqrt(np.where(good[:, None], var_x * count, 1.0))
         corr = np.where(good[:, None, None], cxx / (sd[:, :, None] * sd[:, None, :]), np.eye(k))
         good &= np.linalg.eigvalsh(corr)[:, 0] > 1e-3
