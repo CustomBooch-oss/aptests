@@ -15,6 +15,7 @@ import os
 import sys
 from collections.abc import Callable
 from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
 from typing import Any
 
 import numpy as np
@@ -34,7 +35,9 @@ def samples(fn: Callable[..., Any], reps: int, seed: int, *args: Any) -> list[An
         return [_sample(job) for job in jobs]
     for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
         os.environ.setdefault(name, "1")  # one thread per process
-    with ProcessPoolExecutor(WORKERS) as pool:
+    # New processes read that; forked ones, the default on Linux, would keep the threads numpy started with,
+    # far more than there are cores: some checks then took hours instead of minutes.
+    with ProcessPoolExecutor(WORKERS, mp_context=get_context("spawn")) as pool:
         return list(pool.map(_sample, jobs, chunksize=max(1, reps // (8 * WORKERS))))
 
 
