@@ -54,7 +54,10 @@ def block_lags(x: Array) -> int:
         rho = np.abs(acov[1:] / acov[0])  # lag k at index k - 1
         big = rho > bound
         runs = np.convolve(rho < bound, np.ones(kn, dtype=int), "valid") == kn  # lags j .. j + kn - 1 small
-        m = int(np.argmax(runs)) + 1 if runs.any() else (int(np.flatnonzero(big)[-1]) + 1 if big.any() else 1)
+        if runs.any():
+            m = int(np.argmax(runs)) + 1
+        else:  # the last significant lag, if any
+            m = int(np.flatnonzero(big)[-1]) + 1 if big.any() else 1
         big_m = min(2 * m, m_max)
         k = np.arange(1, big_m + 1)
         lam = np.clip(2 * (1 - k / big_m), 0, 1)

@@ -99,6 +99,12 @@ def _windows(x: Array, block: int) -> tuple[Array, Array]:
     return head, tail
 
 
+def _cross(a: Array, b: Array) -> Array:
+    """``a' b`` summed over the first two axes: blocks, and the periods in them."""
+    out: Array = a.reshape(-1, a.shape[2]).T @ b.reshape(-1, b.shape[2])
+    return out
+
+
 def _wald_draws(e: Array, a: Array, z: Array, j: int, signs: Array, lags: int) -> Array:
     """``_wald`` of factor ``j`` for each row ``w`` of wild-bootstrap ``signs`` (draws x T), which are
     constant over blocks of ``lags + 1`` periods.
@@ -116,8 +122,7 @@ def _wald_draws(e: Array, a: Array, z: Array, j: int, signs: Array, lags: int) -
     ae = a[:, j : j + 1] * e
     head, tail = _windows(ae, block)
     r = np.add(*_windows(a[:, j : j + 1] * z, block))
-    fixed = head.reshape(-1, n).T @ head.reshape(-1, n) + tail.reshape(-1, n).T @ tail.reshape(-1, n)
-    rr = r.reshape(-1, m).T @ r.reshape(-1, m)
+    fixed, rr = _cross(head, head) + _cross(tail, tail), _cross(r, r)
     hr = np.swapaxes(head, 1, 2)[:-1] @ r[:-1] + np.swapaxes(tail, 1, 2)[1:] @ r[1:]
     starts = np.arange(0, t, block)
     ze = np.add.reduceat((z[:, :, None] * e[:, None, :]).reshape(t, m * n), starts)

@@ -167,8 +167,9 @@ def _fit(
     if ff.shape[1] == 1 and not (ok == ok[:, :1]).all():
         ff = np.broadcast_to(ff, (*yy.shape, ff.shape[2]))
     alike, k, at = ff.shape[1] == 1, len(model), _pairs(sums.yf.shape[2])[2]
-    xx = ff[:, :, at[model[:, None], model]]
+    xx = ff[:, :, at[model[:, None], model]]  # cross-products of the regressors, with the candidates
     xc = ff[:, :, at[model[:, None], cand]]
+    cc = ff[:, :, at[cand, cand]]  # and the candidates' sums of squares
     xx[~ok[:, :1] if alike else ~ok] = np.eye(k)  # placeholders, left out of the statistic
     if alike:
         coef = np.swapaxes(np.linalg.solve(xx[:, 0], np.swapaxes(xy, 1, 2)), 1, 2)
@@ -177,15 +178,17 @@ def _fit(
         coef = np.linalg.solve(xx, xy[..., None])[..., 0]
         explained = (coef[:, :, None, :] @ xc)[:, :, 0, :]
     resid = np.maximum(yy - (coef * xy).sum(axis=-1), 0.0)
+    # One solution gives the first column of the inverse, for the intercept's standard error, and the
+    # candidates' slopes on the baseline regressors.
     first = np.zeros((*xx.shape[:2], k, 1))
     first[:, :, 0] = 1.0
-    solved = np.linalg.solve(xx, np.concatenate([first, xc], axis=3))  # the first column of the inverse, and
-    inv00, proj = solved[:, :, 0, 0], solved[:, :, :, 1:]  # the candidates' slopes on the baseline regressors
+    solved = np.linalg.solve(xx, np.concatenate([first, xc], axis=3))
+    inv00, proj = solved[:, :, 0, 0], solved[:, :, :, 1:]
     se = np.sqrt(resid / np.maximum(counts - k, 1) * inv00)
     # The augmented fits by partitioned regression: the candidate's slope is its cross-product with y
     # over its sum of squares, both after the baseline regressors.
     with np.errstate(divide="ignore", invalid="ignore"):
-        slope = (yc - explained) / (ff[:, :, at[cand, cand]] - (xc * proj).sum(axis=2))
+        slope = (yc - explained) / (cc - (xc * proj).sum(axis=2))
     plus = coef[..., :1] - proj[:, :, 0, :] * slope
     if not np.isfinite(plus[ok]).all():
         raise np.linalg.LinAlgError("Singular matrix")  # a candidate spanned by the baseline regressors

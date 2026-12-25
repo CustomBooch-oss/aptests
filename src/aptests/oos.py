@@ -103,6 +103,34 @@ def _fit(x: Array, y: Array) -> tuple[Array, Array, Array]:
     return lam, np.linalg.solve(upper, q.T @ y), np.linalg.solve(xc.T @ xc / len(x), lam)
 
 
+def _moving_sums(x: Array, y: Array, first: int, expanding: bool) -> tuple[Array, ...]:
+    """The sums of ``x``, ``y``, ``x x'``, ``x y'`` and ``y^2`` over the first ``first`` periods and over each
+    window after it, which ends one period later and, unless ``expanding``, starts one later too."""
+
+    def products(rows: slice) -> tuple[Array, ...]:
+        a, b = x[rows], y[rows]
+        return a, b, a[:, :, None] * a[:, None, :], a[:, :, None] * b[:, None, :], b * b
+
+    changes = products(slice(first, None))
+    if not expanding:
+        left = products(slice(0, len(x) - first))
+        changes = tuple(entered - gone for entered, gone in zip(changes, left, strict=True))
+    a, b = x[:first], y[:first]
+    start = a.sum(axis=0), b.sum(axis=0), a.T @ a, a.T @ b, (b * b).sum(axis=0)
+    return tuple(
+        np.cumsum(np.concatenate([whole[None], change]), axis=0)
+        for whole, change in zip(start, changes, strict=True)
+    )
+
+
+def _spread_enough(variance: Array, largest: Array) -> NDArray[np.bool_]:
+    """In which windows (rows) the variances from ``_moving_sums`` are accurate for every column: none far
+    below that of the first window, whose rounding error the sums keep, nor tiny beside the ``largest``
+    value of the group, which may enter a window and leave again."""
+    out: NDArray[np.bool_] = (variance >= np.maximum(0.01 * variance[0], (1e-4 * largest) ** 2)).all(axis=1)
+    return out
+
+
 def _moving_fits(
     f: Array, r: Array, window: int, expanding: bool
 ) -> Iterator[tuple[slice, Array, Array, Array, NDArray[np.bool_]]]:
@@ -111,47 +139,36 @@ def _moving_fits(
     what leaves. Yields the windows, their fits and which of them are accurate.
 
     The sums are taken about the means of the group's first window and start afresh with every group, so
-    rounding does not build up. Cross-products square the condition number, so a window is only counted
-    as accurate when the factors are far from collinear in it and no column varies far less in it than in
-    the group's first window; ``_fit`` does the others.
+    rounding does not build up. Cross-products square the condition number, so a window only counts as
+    accurate when the factors are far from collinear in it and every column varies enough
+    (``_spread_enough``); ``_fit`` does the others.
     """
     t, k, n = len(f), f.shape[1], r.shape[1]
     size = max(20, min(500, 2_000_000 // (k * n)))
     for start in range(0, t - window, size):
         ends = np.arange(window + start, min(window + start + size, t))
-        first, more = 0 if expanding else start, len(ends) - 1
-        x, y = f[first : ends[-1]], r[first : ends[-1]]
-        inside = int(ends[0]) - first  # periods in the first window
-        lam0 = x[:inside].mean(axis=0)
-        x, y = x - lam0, y - y[:inside].mean(axis=0)
+        rows = slice(0 if expanding else start, ends[-1])
+        first = int(ends[0]) - rows.start  # periods in the first window
+        f_mean = f[rows][:first].mean(axis=0)
+        x, y = f[rows] - f_mean, r[rows] - r[rows][:first].mean(axis=0)
+        sum_x, sum_y, sum_xx, sum_xy, sum_yy = _moving_sums(x, y, first, expanding)
 
-        def products(a: Array, b: Array) -> tuple[Array, ...]:
-            return a, b, a[:, :, None] * a[:, None, :], a[:, :, None] * b[:, None, :], b * b
-
-        steps = products(x[inside:], y[inside:])
-        if not expanding:
-            steps = tuple(p - q for p, q in zip(steps, products(x[:more], y[:more]), strict=True))
-        x, y = x[:inside], y[:inside]
-        totals = x.sum(axis=0), y.sum(axis=0), x.T @ x, x.T @ y, (y * y).sum(axis=0)
-        sx, sy, sxx, sxy, syy = (
-            np.cumsum(np.concatenate([a[None], b]), axis=0) for a, b in zip(totals, steps, strict=True)
-        )
         count = (ends if expanding else np.full(len(ends), window))[:, None]
-        cxx = sxx - sx[:, :, None] * sx[:, None, :] / count[:, :, None]
-        cxy = sxy - sx[:, :, None] * sy[:, None, :] / count[:, :, None]
-        var_x = np.diagonal(cxx, axis1=1, axis2=2) / count
-        var_y = syy / count - (sy / count) ** 2
-        # Nor may it be tiny beside the largest value of the group, which may enter a window and leave again:
-        # the sums keep the rounding error of its square.
-        top_x, top_y = (np.abs(a[first : ends[-1]]).max(axis=0) for a in (f, r))
-        good = (var_x > np.maximum(0.01 * var_x[0], (1e-4 * top_x) ** 2)).all(axis=1)
-        good &= (var_y >= np.maximum(0.01 * var_y[0], (1e-4 * top_y) ** 2)).all(axis=1)
+        cross_xx = sum_xx - sum_x[:, :, None] * sum_x[:, None, :] / count[:, :, None]
+        cross_xy = sum_xy - sum_x[:, :, None] * sum_y[:, None, :] / count[:, :, None]
+        var_x = np.diagonal(cross_xx, axis1=1, axis2=2) / count
+        var_y = sum_yy / count - (sum_y / count) ** 2
+        good = (var_x > 0).all(axis=1)
+        good &= _spread_enough(var_x, np.abs(f[rows]).max(axis=0))
+        good &= _spread_enough(var_y, np.abs(r[rows]).max(axis=0))
+
+        # Regressions on the factors over their standard deviations; the windows left to _fit get an identity.
         sd = np.sqrt(np.where(good[:, None], var_x * count, 1.0))
-        corr = np.where(good[:, None, None], cxx / (sd[:, :, None] * sd[:, None, :]), np.eye(k))
+        corr = np.where(good[:, None, None], cross_xx / (sd[:, :, None] * sd[:, None, :]), np.eye(k))
         good &= np.linalg.eigvalsh(corr)[:, 0] > 1e-3
         corr = np.where(good[:, None, None], corr, np.eye(k))
-        lam = lam0 + sx / count
-        beta = np.linalg.solve(corr, cxy / sd[:, :, None]) / sd[:, :, None]
+        lam = f_mean + sum_x / count
+        beta = np.linalg.solve(corr, cross_xy / sd[:, :, None]) / sd[:, :, None]
         weights = np.linalg.solve(corr, (lam / sd)[:, :, None])[:, :, 0] / sd * count
         yield slice(start, start + len(ends)), lam, beta, weights, good
 

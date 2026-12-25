@@ -528,17 +528,21 @@ def paired(
     return a, b
 
 
+def _far_from_singular(g: Array, error: float) -> bool:
+    """Whether the smallest eigenvalue of the symmetric ``g``, which rounding moves by ``error`` at most, is
+    certainly above 1e-8 of the largest: a hundred times the 1e-10 at which data are refused as collinear."""
+    w = np.linalg.eigvalsh(g)
+    return bool(w[0] - error > 1e-8 * (w[-1] + error))
+
+
 def _well_conditioned(g: Array, t: int) -> bool:
     """Whether the cross-product ``g`` of a ``t``-row matrix with columns of one size (``g`` is the sum of
     ``t`` products) certainly has a condition number below 1e5 for the matrix, so that its SVD need not be
-    taken. The squares of the singular values are the eigenvalues of ``g``, to be above 1e-10 of the
-    largest; ``g`` is off by at most ``t`` rounding units of the product of the column sizes in each entry
-    and so, in the spectral norm, ``tol``. Matrices within a factor 100 of the limit are left to the SVD."""
+    taken. The squares of the singular values are the eigenvalues of ``g``, which is off by at most ``t``
+    rounding units of the product of the column sizes in each entry; eight times that is allowed for here."""
     if not np.isfinite(g).all():
         return False
-    w = np.linalg.eigvalsh(g)
-    tol = 8 * t * np.finfo(float).eps * len(g) * float(np.diag(g).max())
-    return bool(w[0] - tol > 1e-8 * (w[-1] + tol))
+    return _far_from_singular(g, 8 * t * np.finfo(float).eps * len(g) * float(np.diag(g).max()))
 
 
 def _collinear(z: Array) -> list[int] | None:
@@ -592,9 +596,8 @@ def _assets_clear(f: Array, r: Array, joint: bool) -> bool:
     of ``f`` and ``r`` instead of the residuals (a T x N pass less). The residual cross-products
     ``Srr - Srf Sff^-1 Sfr`` are off by at most ``err`` in the diagonal, ``t + k`` rounding units of the
     size of the column of ``r`` times ``1 + cond(Sff)`` (8 times that here), and by at most a relative
-    ``rel`` in the residual correlations. A residual is then certainly more than twice the limit, and the
-    correlation matrix has certainly an eigenvalue ratio above 1e-8, a hundred times the limit of 1e-10,
-    or the exact computation decides."""
+    ``rel`` in the residual correlations. Either every residual is then certainly more than twice the limit
+    and their correlation matrix ``_far_from_singular``, or the exact computation decides."""
     t, k = f.shape
     n = r.shape[1]
     z = np.empty((t, k + n))
@@ -617,9 +620,7 @@ def _assets_clear(f: Array, r: Array, joint: bool) -> bool:
         return True
     rel = float((err / d).max())
     c = ee / np.sqrt(np.outer(d, d))
-    w = np.linalg.eigvalsh(c)
-    tol = 3 * n * rel + 8 * n * eps
-    return bool(w[0] - tol > 1e-8 * (w[-1] + tol))
+    return _far_from_singular(c, 3 * n * rel + 8 * n * eps)
 
 
 def check_assets(
