@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 
 import aptests as apt
-from aptests import _inputs
+from aptests import _inputs, identification
 
 RNG = np.random.default_rng(0)
 F = 0.005 + 0.04 * RNG.standard_normal((240, 3))
@@ -202,4 +202,43 @@ REFUSED: dict[str, tuple[Callable[[], Any], str]] = {
 def test_bad_data_are_refused_with_the_reason(case: str) -> None:
     call, reason = REFUSED[case]
     with pytest.raises(ValueError, match=reason):
+        call()
+
+
+@pytest.mark.parametrize("sign", [1.0, -1.0])
+@pytest.mark.parametrize("centre", [0.43, 0.5, 0.57])
+def test_a_range_narrower_than_the_search_steps_is_found(sign: float, centre: float) -> None:
+    # accepted (or rejected) only within 0.0316 of the centre, between points 0.25 apart
+    ends = identification._crossings(
+        lambda x: sign * (0.1 - 100 * (x - centre) ** 2), np.linspace(0.0, 1.0, 5)
+    )
+    np.testing.assert_allclose(ends, [centre - np.sqrt(0.001), centre + np.sqrt(0.001)], rtol=1e-10)
+    # one that stays short of zero has none
+    assert not identification._crossings(lambda x: sign * (-0.1 - (x - centre) ** 2), np.linspace(0, 1, 5))
+
+
+def test_the_null_hypothesis_names_the_model_tested() -> None:
+    assert apt.rank_test(R, F).null == "rank([1, B]) = K"
+    assert apt.rank_test(R, F, intercept=False).null == "rank(B) = K - 1"
+    assert apt.sdf_gmm(R, F, intercept=False).test.null == "E[R m] = 0"
+    premia = F.mean(axis=0)
+    assert apt.premia_test(R, F, premia, method="jgls").null.startswith("E[R] = B gamma_1 at")
+    assert apt.premia_test(R, F, premia).null.startswith("gamma_1 = ")
+
+
+@pytest.mark.parametrize(
+    ("call", "error", "reason"),
+    [
+        (lambda: apt.fama_macbeth(R, F, bootstrap=True), TypeError, "number of draws, got bool"),
+        (lambda: apt.fama_macbeth(R, F, bootstrap=99.5), TypeError, "number of draws, got float"),
+        (lambda: apt.bayes_alpha_test(R, F, k0=-1.0), ValueError, "k0"),
+        (lambda: apt.bryzgalova_huang_julliard(R, F, spike="small"), TypeError, "spike must be a number"),
+        (lambda: apt.bryzgalova_huang_julliard(R, F, spike=True), TypeError, "spike must be a number"),
+        (lambda: apt.premia_test(R, F, F.mean(axis=0), method="wald"), ValueError, "wald"),
+    ],
+)
+def test_bad_options_are_refused_by_name(
+    call: Callable[[], Any], error: type[Exception], reason: str
+) -> None:
+    with pytest.raises(error, match=reason):
         call()
