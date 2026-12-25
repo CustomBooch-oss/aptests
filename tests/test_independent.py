@@ -36,8 +36,10 @@ def test_time_series_tests(shape: tuple[int, int, int, int]) -> None:
         for p in (0.05, 0.01, None):
             same(apt.pesaran_yamagata(r, f, threshold_p=p), ind.pesaran_yamagata(r, f, p))
         same(apt.pesaran_cd(r, f), ind.pesaran_cd(r, f))
-        for c in (0.5, 1.0):
-            same(apt.fan_liao_yao(r, f, threshold_c=c).test, ind.fan_liao_yao(r, f, c))
+        for c in (0.5, 1.0, 1.5):
+            for small in (True, False):
+                res = apt.fan_liao_yao(r, f, threshold_c=c, small_sample=small)
+                same(res.test, ind.fan_liao_yao(r, f, c, small))
 
 
 @pytest.mark.parametrize("lags", [0, 3, "auto", "llsw", "andrews"])

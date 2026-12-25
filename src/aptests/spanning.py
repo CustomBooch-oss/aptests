@@ -704,9 +704,8 @@ class PowerEnhancementResult(Result):
     test assets whose alphas passed the screen (empty: \(J = J_{wald}\), the test is the quadratic
     test). ``alphas`` are the OLS alphas of the test assets labelled by ``names``, ``tstats`` the
     alphas divided by \(\hat v_j^{1/2}\), and an alpha passes the screen when its t-statistic exceeds
-    ``screening_threshold``, \(\log(\log T) \sqrt{\log N}\), in size. ``tstats`` is an array, not
-    the ``tstats()`` method of the estimate results, since these t-statistics use the paper's
-    \(\hat v_j\).
+    ``screening_threshold`` in size. ``tstats`` is an array, not the ``tstats()`` method of the
+    estimate results.
     """
 
     test: TestResult
@@ -769,41 +768,45 @@ def fan_liao_yao(
     factors: ArrayLike,
     *,
     thresholding: Literal["soft", "hard"] = "soft",
-    threshold_c: float = 1.0,
+    threshold_c: float = 1.5,
+    small_sample: bool = True,
     dropna: bool = False,
 ) -> PowerEnhancementResult:
     r"""Fan, Liao and Yao's (2015) power-enhanced test of \(\alpha = 0\) for many test assets.
 
-    \(N\) may exceed \(T\). With the OLS alphas \(\hat\alpha_j\),
+    \(N\) may exceed \(T\). With the OLS alphas \(\hat\alpha_j\), \(v = T - K - 1\),
     \(a = 1 - \bar f' (T^{-1} \sum_t f_t f_t')^{-1} \bar f\)
-    and \(\hat v_j = T^{-1} \sum_t \hat u_{jt}^2 / (T a)\) (their section 4.2):
+    and \(\hat v_j = v^{-1} \sum_t \hat u_{jt}^2 / (T a)\):
 
-    \[ J_{wald} = \frac{T a\, \hat\alpha' \hat\Sigma_u^{-1} \hat\alpha - N}{\sqrt{2N}}, \qquad
+    \[ J_{wald} = \frac{T a\, \hat\alpha' \hat\Sigma_u^{-1} \hat\alpha - N m}{s \sqrt{2N}}, \qquad
     J_0 = \sqrt{N} \sum_{j \in \hat S} \hat\alpha_j^2 / \hat v_j, \qquad J = J_0 + J_{wald}, \]
 
-    where \(\hat S = \{j : |\hat\alpha_j| > \hat v_j^{1/2} \log(\log T) \sqrt{\log N}\}\) and
-    \(\hat\Sigma_u\) is the residual covariance (divided by \(T\)) with its correlations thresholded
+    where \(m = v/(v-2)\) and \(s = m \sqrt{(v-1)/(v-4)}\) give the squared t-statistics their
+    finite-sample mean and variance, \(\hat S\) holds the assets whose t-statistic
+    \(|\hat\alpha_j| / \hat v_j^{1/2}\) exceeds the larger of \(\log(\log T) \sqrt{\log N}\) and the
+    value that some alpha of a true model exceeds with probability of at most 1%, and
+    \(\hat\Sigma_u\) is the residual covariance (divided by \(v\)) with its correlations thresholded
     at \(c \sqrt{\log N / T}\) with \(c\) = ``threshold_c``, ``thresholding`` ``"soft"`` (as in
-    the paper's simulations) or ``"hard"``, which is unreliable in samples of this size: with the default
-    \(c\) it rejected a true null 29% of the time at N = 100, T = 240 with independent residuals and 63%
-    with correlations of 0.4 in blocks of 5 assets (``"soft"``: 12% and 6%). The paper leaves \(c\) to
-    the user; with ``"soft"`` the default 1 kept the size near 5% in its simulation design and variants
-    at \(T = 300\) and more (scripts/validation.py), where the
-    smallest \(c\) that keeps \(\hat\Sigma_u\) positive definite, the POET rule, rejected a true
-    null almost always when \(N > T\).
+    the paper's simulations) or ``"hard"``, which rejects a true null more often: 11% against 2% of the time
+    at N = 100, T = 240 with correlations of 0.4 in blocks of 5 assets. A larger \(c\) is safer and
+    has less power.
 
-    \(J_0\) is zero under the null with probability tending to one, so \(J\) has the standard normal limit
-    of \(J_{wald}\), one-sided; under sparse alternatives, a few large alphas, \(J_0\) adds the power the
-    quadratic test lacks. The test assumes residuals that are not autocorrelated and a sparse residual
-    covariance: with a factor as volatile as the residuals missing from the model, even one without a
-    premium, it rejected a true null 27% of the time (N = 100, T = 480). It needs \(T\) of several
-    hundred: the residual variances are divided by \(T\), as in the paper. In simulations with independent
-    errors and three factors, a 5% test rejected a true null 48% of the time with \(T = 60\) and 100 test
-    assets, 22% with \(T = 120\), 27% with \(T = 120\) and 300 test assets, 15% with \(T = 200\) and 11%
-    with \(T = 300\) (10,000 samples); ``pesaran_yamagata`` rejected 5.2% to 5.8% of the same samples. At
-    \(T = 500\) the default is conservative (size about 2.5%). The formulas are the paper's; the authors'
-    replication code differs (finite-sample corrections and another threshold), as the validation page
-    sets out.
+    \(J_0\) is seldom above zero under the null, so \(J\) has the standard normal limit of
+    \(J_{wald}\), one-sided; under sparse alternatives, a few large alphas, \(J_0\) adds the power the
+    quadratic test lacks.
+
+    ``small_sample=False`` gives the paper's own formulas (section 4.2): \(T\) in place of \(v\),
+    \(m = s = 1\) and the screen without the 1% rule. They need \(T\) of many hundreds. With
+    ``threshold_c=1`` as well, the results are those of aptests 2.0.0 and earlier, which in simulations
+    with independent errors rejected a true null 48% of the time at \(T = 60\) with 100 test assets, 27%
+    at \(T = 120\) with 300 and 11% at \(T = 300\) with 300. The defaults reject 6.5%, 6.0% and 6.2% of
+    the time (10,000 samples), and are conservative when residuals are correlated in blocks and \(T\) is
+    300 or more (0.8% to 2.4%). Resampled from Kenneth French's portfolios, a true null was rejected 9% to
+    11% of the time at \(T = 60\) and 4% to 8% at \(T\) of 120 to 600.
+
+    The test assumes residuals that are not autocorrelated and a sparse residual covariance: with a factor
+    as volatile as the residuals missing from the model, even one without a premium, it refused 36% of the
+    samples and rejected a true null in 40% of the others (N = 100, T = 480).
 
     ```pycon
     >>> import numpy as np
@@ -814,9 +817,9 @@ def fan_liao_yao(
     >>> portfolios[:, 0] += 0.01  # one portfolio is mispriced by 1% a month
     >>> print(apt.fan_liao_yao(portfolios, factors))
     Fan-Liao-Yao power-enhanced alpha test, T = 240
-    Fan-Liao-Yao: 160.8 ~ normal, p < 1e-300 (null: alpha = 0)
-    Fan-Liao-Yao Wald: 10.26 ~ normal, p = 5.07e-25 (null: alpha = 0)
-    J0 = 150.5; 1 alpha passed the screen (t-statistic beyond 2.58): asset_0 (t = 6.9)
+    Fan-Liao-Yao: 157.9 ~ normal, p < 1e-300 (null: alpha = 0)
+    Fan-Liao-Yao Wald: 9.9 ~ normal, p = 2.08e-23 (null: alpha = 0)
+    J0 = 148; 1 alpha passed the screen (t-statistic beyond 3.33): asset_0 (t = 6.84)
     ```
     """
     if thresholding not in ("soft", "hard"):
@@ -830,6 +833,8 @@ def fan_liao_yao(
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     if n < 2:
         raise ValueError("fan_liao_yao needs at least 2 test assets")
+    if small_sample and t - k - 1 <= 4:
+        raise ValueError(f"fan_liao_yao needs T - K - 1 > 4; got T = {t}, K = {k}")
     if t - k - 1 < 1 or t < 3:
         raise ValueError(f"fan_liao_yao needs T > K + 1 and T >= 3; got T = {t}, K = {k}")
     check_regressors(f, "factors", factors)
@@ -837,9 +842,10 @@ def fan_liao_yao(
     alpha, _, e = ols(f, r)
     fbar, fc = f.mean(axis=0), f - f.mean(axis=0)
     a = float(1.0 / (1.0 + fbar @ np.linalg.solve(fc.T @ fc / t, fbar)))  # the a of the docstring
-    s2 = (e * e).mean(axis=0)
-    sd = np.sqrt(s2)
-    corr = (e.T @ e / t) / np.outer(sd, sd)
+    df = t - k - 1
+    s2 = (e * e).sum(axis=0) / (df if small_sample else t)
+    sd = np.sqrt((e * e).sum(axis=0))
+    corr = (e.T @ e) / np.outer(sd, sd)
     rate, soft = np.sqrt(np.log(n) / t), thresholding == "soft"
     c = float(c)
     rho = _thresholded(corr, c * rate, soft)
@@ -849,10 +855,14 @@ def fan_liao_yao(
             "use a larger one (the residuals are strongly correlated, as when a factor is missing or "
             "a test asset repeats another)"
         )
-    z = alpha / sd
-    jwald = float((t * a * z @ np.linalg.solve(rho, z) - n) / np.sqrt(2.0 * n))
-    v = s2 / (t * a)
-    tstats, delta = alpha / np.sqrt(v), float(np.log(np.log(t)) * np.sqrt(np.log(n)))
+    tstats = alpha / np.sqrt(s2 / (t * a))
+    delta = float(np.log(np.log(t)) * np.sqrt(np.log(n)))
+    mean, sd_wald = 1.0, np.sqrt(2.0 * n)  # of a squared t-statistic, and of the sum of N of them
+    if small_sample:
+        mean = df / (df - 2.0)
+        sd_wald *= mean * np.sqrt((df - 1.0) / (df - 4.0))
+        delta = max(delta, float(stats.t.isf(0.005 / n, df)))
+    jwald = float((tstats @ np.linalg.solve(rho, tstats) - n * mean) / sd_wald)
     keep = np.abs(tstats) > delta
     j0 = float(np.sqrt(n) * np.sum(tstats[keep] ** 2))
     names = column_names(test_assets, n, "asset")

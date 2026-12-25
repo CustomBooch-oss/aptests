@@ -40,7 +40,7 @@ Some mistakes look like valid data, so no check can catch them, and the tests th
 - **Total returns with excess-return factors.** The two differ only by the risk-free rate. In a simulation where the model held, `grs` rejected it at p = 3e-15.
 - **Missing values filled with zeros.** A zero is a valid return. Leave them as NaN and pass `dropna=True`, or use `fama_macbeth(..., unbalanced=True)`.
 - **Excess returns given to the spanning tests.** They need total returns (see above). In a simulation, `huberman_kandel` rejected a model that spans the assets at p = 2e-196.
-- **Asymptotic tests in short samples.** The robust joint tests (`grs(robust=True)`, `csrt(robust=True)`, `premia_test` `"ar"`), `fan_liao_yao` and GLS `fama_macbeth` need many more periods than test assets. Their docstrings give the sizes measured in simulations.
+- **Asymptotic tests in short samples.** The robust joint tests (`grs(robust=True)`, `csrt(robust=True)`, `premia_test` `"ar"`) and GLS `fama_macbeth` need many more periods than test assets. Their docstrings give the sizes measured in simulations.
 - **A yearly risk-free rate beside monthly returns.** `risk_free` is per period: FRED's rates are yearly and in percent, so divide by 1,200 for months. A rate in percent is refused where it exceeds 0.3, a yearly one in decimals is not.
 - **Quiet returns in percent given to `evaluate`.** It needs decimals and refuses returns in percent, but daily bond returns in percent are as small as others in decimals. Their alphas then come out 100 times too large.
 - **Quiet returns in other units than the factors.** Money-market or Treasury bill returns in percent are as small as stock returns in decimals, so the spanning tests cannot see the mix, and their p-values are then wrong.

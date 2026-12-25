@@ -185,7 +185,7 @@ REFUSED: dict[str, tuple[Callable[[], Any], str]] = {
         lambda: apt.out_of_sample(R * np.nan, {"a": F}, dropna=True),
         "no period has complete data",
     ),
-    "too few periods": (lambda: apt.fan_liao_yao(R[:4], F[:4]), "T > K"),
+    "too few periods": (lambda: apt.fan_liao_yao(R[:4], F[:4], small_sample=False), "T > K"),
     "no periods": (lambda: apt.kozak_nagel_santosh(R[:0]), "returns is empty"),
     "as many assets as periods with GLS": (
         lambda: apt.fama_macbeth(R[:10], F[:10], weighting="gls"),

@@ -120,20 +120,28 @@ def pesaran_yamagata(r: np.ndarray, f: np.ndarray, threshold_p: float | None = 0
     return stat, stats.norm.sf(stat)
 
 
-def fan_liao_yao(r: np.ndarray, f: np.ndarray, c: float = 1.0) -> tuple[float, float]:
-    """Fan, Liao and Yao (2015) with soft thresholding of the residual correlations."""
+def fan_liao_yao(
+    r: np.ndarray, f: np.ndarray, c: float = 1.5, small_sample: bool = True
+) -> tuple[float, float]:
+    """Fan, Liao and Yao (2015) with soft thresholding of the residual correlations; ``small_sample`` with
+    the mean and variance of squared t(v) statistics and a screen that 1% of true models pass."""
     t, n = r.shape
     _, coef, e = ols(r, f)
     alpha, mean = coef[0], f.mean(axis=0)
     a = t * (1 - mean @ np.linalg.solve(f.T @ f / t, mean))
-    s = e.T @ e / t
+    v = t - f.shape[1] - 1
+    s = e.T @ e / (v if small_sample else t)
     sd = np.sqrt(np.diag(s))
     corr = s / np.outer(sd, sd)
     kept = np.sign(corr) * np.maximum(np.abs(corr) - c * np.sqrt(np.log(n) / t), 0)
     np.fill_diagonal(kept, 1.0)
-    wald = (a * alpha @ np.linalg.solve(kept * np.outer(sd, sd), alpha) - n) / np.sqrt(2 * n)
+    centre, spread = stats.f(1, v).stats("mv") if small_sample else (1, 2)
+    wald = (a * alpha @ np.linalg.solve(kept * np.outer(sd, sd), alpha) - n * centre) / np.sqrt(n * spread)
     var = np.diag(s) / a
-    large = np.abs(alpha) > np.sqrt(var) * np.log(np.log(t)) * np.sqrt(np.log(n))
+    level = np.log(np.log(t)) * np.sqrt(np.log(n))
+    if small_sample:
+        level = max(level, stats.t(v).ppf(1 - 0.01 / (2 * n)))
+    large = np.abs(alpha) > np.sqrt(var) * level
     stat = wald + np.sqrt(n) * np.sum(alpha[large] ** 2 / var[large])
     return stat, stats.norm.sf(stat)
 

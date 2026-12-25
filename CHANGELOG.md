@@ -19,7 +19,8 @@ Faster, and mostly in less memory, with the same results up to rounding (eight d
 - `read_returns` names the first cell that is not a number and its row, refuses columns of true/false values and says when two names differ only in spaces, which raised an `AttributeError`
 - gross returns in percent (such as 101.3) and true/false columns are refused as test assets, and so are cumulative returns when every column is one; they gave p-values of practically zero
 - `check_data` also reports columns that change units within the sample (percent in one part, decimals in the rest), values below -100% or above 1000%, and values that stand still for 12 periods or more (and 5% of the sample). None of Kenneth French's portfolios tried, monthly or daily, is reported
-- `supervised_pca` equals the MATLAB code of Giglio, Xiu and Zhang, now run instead of transcribed to Python (validation page)
+- **Changed results:** `fan_liao_yao` corrects its formulas for the sample size by default. The paper's formulas, which it used before, rejected a true model far too often in short samples: at the 5% level 48% of the time with 60 months and 100 assets and 11% with 300 of each, now 6.5% and 6.2%. The new default also has somewhat less power, and `threshold_c` is now 1.5. `fan_liao_yao(..., threshold_c=1, small_sample=False)` gives the results of 2.0.0
+- more functions are compared with outside code that was run, all in agreement: `supervised_pca` (Giglio, Xiu and Zhang), `fan_liao_yao` (Fan, Liao and Yao; their code departs from their paper in five ways, listed on the validation page), `premia_test` (Kleibergen and Zhan) and `kozak_nagel_santosh` (Kozak) with the authors' MATLAB code, the spanning tests with statsmodels, `weighted_chi2_sf` with CompQuadForm and `monotonicity_test(method="patton_timmermann")` with monotonicity in R (validation page)
 
 ## 2.0.0 (2026-12-24)
 

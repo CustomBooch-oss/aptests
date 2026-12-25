@@ -8,10 +8,12 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from scipy import optimize
 from statsmodels.sandbox.regression.gmm import GMM
 
 import aptests as apt
 from aptests._bootstrap import block_lags
+from aptests.identification import _clr_pvalue
 
 REF = json.loads((Path(__file__).parent / "data" / "authors_reference.json").read_text(encoding="utf-8"))
 
@@ -80,15 +82,91 @@ def test_supervised_pca_matches_the_code_of_giglio_xiu_and_zhang(case: dict) -> 
     np.testing.assert_allclose(res.sdf_weights[:5], case["sdf_weights_first_5"], rtol=1e-8)
 
 
-@pytest.mark.parametrize("case", REF["premia_test"], ids=lambda c: f"K{c['k']}")
+@pytest.mark.parametrize("case", REF["fan_liao_yao"], ids=lambda c: f"T{c['t']}-N{c['n']}")
+def test_fan_liao_yao_matches_the_code_of_its_authors_once_their_adjustments_are_undone(case: dict) -> None:
+    t, n = case["t"], case["n"]
+    rng = np.random.default_rng(case["seed"])
+    f = 0.005 + 0.04 * rng.standard_normal((t, 3))
+    u = rng.standard_normal((t, n))
+    u[:, 1::2] += 0.5 * u[:, ::2]  # pairs of assets with correlated residuals
+    r = f @ rng.uniform(0.5, 1.5, (3, n)) + 0.05 * u
+    r[:, :2] += 0.03
+    rate = np.sqrt(np.log(n) / t)
+    level = 1.5 * (1 / np.sqrt(n) + rate) if n > 0.3 * t else 0.0  # theirs; the paper has c * rate
+    res = apt.fan_liao_yao(r, f, threshold_c=level / rate, small_sample=False)
+    # They divide the residual covariance by T - 4, the paper by T.
+    adjust = (t - 4) / t
+    assert (res.wald.statistic * np.sqrt(2 * n) + n) * adjust == pytest.approx(case["WaldTh"], rel=1e-10)
+    # Their screen is 1.06 times the paper's and leaves out a = cc / T; their J0 has no factor sqrt(N).
+    tstats = np.abs(res.tstats) * np.sqrt(adjust)
+    passed = tstats > 1.06 * res.screening_threshold * np.sqrt(case["cc"] / t)
+    assert (np.flatnonzero(passed) + 1).tolist() == case["S_hat"]
+    assert np.sum(tstats[passed] ** 2) == pytest.approx(case["J"], rel=1e-10)
+
+
+@pytest.mark.parametrize("case", REF["premia_test"], ids=lambda c: f"K{c['k']}-seed{c['seed']}")
 def test_premia_tests_with_fixed_factors_match_the_code_of_kleibergen_and_zhan(case: dict) -> None:
     t, n, k = case["t"], case["n"], case["k"]
     r, f = panel(case["seed"], t, n, k)
-    far = apt.premia_test(r, f, case["premia"], method="grs_far", factor_means="fixed").statistic
+
+    def far(premia: np.ndarray | list[float]) -> float:
+        # They divide the residual covariance by T, aptests by T - K - 1; GRS-FAR also has its F scaling.
+        res = apt.premia_test(r, f, premia, method="grs_far", factor_means="fixed")
+        return res.statistic * t * (n - 1) / (t - k - n + 1)
+
+    assert far(case["premia"]) == pytest.approx(case["far"], rel=1e-9)
     lm = apt.premia_test(r, f, case["premia"], method="gls_lm", factor_means="fixed").statistic
-    # They divide the residual covariance by T, aptests by T - K - 1; GRS-FAR also has its F scaling.
-    assert far * t * (n - 1) / (t - k - n + 1) == pytest.approx(case["far"], rel=1e-9)
     assert lm * t / (t - k - 1) == pytest.approx(case["gls_lm"], rel=1e-9)
+    starts = (np.zeros(k), apt.fama_macbeth(r, f).risk_premia[-k:])
+    tight = {"xatol": 1e-10, "fatol": 1e-11, "maxiter": 4_000}
+    lowest = min(optimize.minimize(far, x, method="Nelder-Mead", options=tight).fun for x in starts)
+    assert lowest == pytest.approx(case["minimum"], rel=1e-9)
+    if k == 1:
+
+        def clr(s: float, lm: float, rank: float) -> float:
+            return 0.5 * (s - rank + np.sqrt((s + rank) ** 2 - 4 * (s - lm) * rank))
+
+        theirs = np.array([case["far"], case["gls_lm"], case["rank"]])
+        res = apt.premia_test(r, f, case["premia"], method="clr", factor_means="fixed")
+        assert res.statistic == pytest.approx(clr(*(theirs * (t - k - 1) / t)), rel=1e-9)
+        # their p-value is simulated with 1,000,000 draws
+        assert _clr_pvalue(clr(*theirs), case["rank"], n - 1) == pytest.approx(case["clr_pvalue"], abs=0.004)
+
+
+@pytest.mark.parametrize("case", REF["kozak_nagel_santosh"], ids=lambda c: f"seed{c['seed']}")
+def test_shrinkage_sdf_matches_the_code_of_kozak(case: dict) -> None:
+    rng = np.random.default_rng(case["seed"])
+    t, h = int(rng.choice([120, 300, 600])), int(rng.integers(4, 31))
+    assert h == len(case["coefficients"])
+    rng.choice(4)  # the generator of the stored cases drew kappa here
+    f = 0.005 + 0.04 * rng.standard_normal((t, 3))
+    r = f @ rng.uniform(-0.5, 1.5, (3, h)) + 0.02 * rng.standard_normal((t, h))
+    kappa = case["kappa"]
+    res = apt.kozak_nagel_santosh(r, kappa=[kappa, 1.01 * kappa])
+    assert res.cross_validated_rsquared is not None
+    assert res.cross_validated_rsquared[0] == pytest.approx(case["cv_rsquared"], rel=1e-9)
+    res = apt.kozak_nagel_santosh(r, kappa=kappa)
+    np.testing.assert_allclose(res.params, case["coefficients"], rtol=1e-8)
+    np.testing.assert_allclose(res.std_errors(), case["std_errors"], rtol=1e-9)
+    sparse = apt.kozak_nagel_santosh(r, kappa=kappa, n_factors=case["n_factors"])
+    np.testing.assert_allclose(sparse.params, case["sparse_coefficients"], rtol=1e-8, atol=1e-12)
+
+
+def test_weighted_chi_square_tail_matches_davies_in_the_r_package_compquadform() -> None:
+    for case in REF["weighted_chi2_sf"]:
+        assert apt.weighted_chi2_sf(case["x"], case["weights"]) == pytest.approx(case["davies"], abs=2e-9)
+
+
+@pytest.mark.parametrize("case", REF["monotonicity_test"], ids=lambda c: f"seed{c['seed']}")
+def test_monotonicity_test_matches_the_r_package_given_the_same_resamples(case: dict) -> None:
+    rng = np.random.default_rng(case["seed"])
+    t, n = case["t"], case["n"]
+    x = np.linspace(0, rng.choice([0, 0.003, 0.008]), n) + 0.03 * rng.standard_normal((t, 1))
+    x = x + 0.02 * rng.standard_normal((t, n))
+    res = apt.monotonicity_test(x, method="patton_timmermann", lags=case["lags"], rng=case["seed"])
+    assert res.pvalue == pytest.approx(
+        (1 + 999 * case["pvalue"]) / 1000, abs=1e-12
+    )  # theirs leaves out the +1
 
 
 class _Pricing(GMM):

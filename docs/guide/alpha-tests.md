@@ -99,24 +99,24 @@ print(apt.pesaran_yamagata(stocks + 0.004, factors).pvalue)  # 0.4% a month of a
 
 ## A few mispriced assets among many: `fan_liao_yao`
 
-Tests built on the sum of squared alphas, such as `pesaran_yamagata`, spread their power over all \(N\) alphas. When only a few assets are mispriced, those alphas are lost among the others. Fan, Liao and Yao (2015) add a screening term \(J_0\) to the standardized Wald statistic \(J_{wald}\): it is \(\sqrt N\) times the sum of the squared t-statistics of the alphas that exceed \(\log(\log T)\sqrt{\log N}\), a level that estimation noise almost never reaches. Under the null no alpha passes, so \(J = J_0 + J_{wald}\) has the null distribution of \(J_{wald}\); one large alpha is enough to reject.
+Tests built on the sum of squared alphas, such as `pesaran_yamagata`, spread their power over all \(N\) alphas. When only a few assets are mispriced, those alphas are lost among the others. Fan, Liao and Yao (2015) add a screening term \(J_0\) to the standardized Wald statistic \(J_{wald}\): it is \(\sqrt N\) times the sum of the squared t-statistics of the alphas that exceed a level, `res.screening_threshold`, that estimation noise passes in at most about 1% of samples. Under the null almost no alpha passes, so \(J = J_0 + J_{wald}\) has the null distribution of \(J_{wald}\); one large alpha is enough to reject.
 
 ```python
 rng = np.random.default_rng(2)
 T, N = 300, 500
 factors = 0.005 + 0.04 * rng.standard_normal((T, 3))
 stocks = factors @ rng.uniform(0.5, 1.5, (3, N)) + 0.05 * rng.standard_normal((T, N))
-print(apt.fan_liao_yao(stocks, factors).test.pvalue)  # 0.47: no alpha
+print(apt.fan_liao_yao(stocks, factors).test.pvalue)  # 0.63: no alpha
 
 stocks[:, :2] += 0.012  # two mispriced stocks, 1.2% a month
 res = apt.fan_liao_yao(stocks, factors)
 print(res.test.pvalue, res.screened)  # 0.0, ['asset_0']: rejected, one of the two passes the screen
-print(res.wald.pvalue, apt.pesaran_yamagata(stocks, factors).pvalue)  # 0.12 and 0.22: not rejected
+print(res.wald.pvalue, apt.pesaran_yamagata(stocks, factors).pvalue)  # 0.22 and 0.22: not rejected
 ```
 
-`res.screened` names the assets whose alphas passed the screen; when it is empty, the test is the Wald test. `res.to_frame()` has a row per asset with its alpha, the alpha's t-statistic and whether it passed `res.screening_threshold`. \(J_{wald}\) uses the residual covariance with its correlations below `threshold_c` \(\times \sqrt{\log N / T}\) set to zero (`thresholding="soft"`, the default, also shrinks the others; `"hard"` keeps them, and with the default constant it rejected a true null 29% to 63% of the time at N = 100, T = 240, against 6% to 12% for `"soft"`: `hard_threshold_size` in the validation script). The paper leaves the constant open; with the POET rule, the smallest value that keeps the matrix invertible, the test rejected a true null almost every time when \(N > T\), and with the default 1 its size was near 5% in the paper's design at T = 300 and about 2.5% at T = 500, on the safe side ([validation](../validation/many-assets.md)).
+`res.screened` names the assets whose alphas passed the screen; when it is empty, the test is the Wald test. `res.to_frame()` has a row per asset with its alpha, the alpha's t-statistic and whether it passed `res.screening_threshold`. \(J_{wald}\) uses the residual covariance with its correlations below `threshold_c` \(\times \sqrt{\log N / T}\) set to zero (`thresholding="soft"`, the default, also shrinks the others; `"hard"` keeps them, and rejected a true null 7% to 11% of the time at N = 100, T = 240, against 2% to 6% for `"soft"`: `hard_threshold_size` in the validation script). The paper leaves the constant open. With the default 1.5 a true null was rejected at most 7% of the time in every simulated design, and up to 11% on 60 months resampled from Kenneth French's portfolios ([validation](../validation/many-assets.md)); a smaller one has more power and rejects a true null more often.
 
-The test needs a long sample. As in the paper, the residual variances are divided by \(T\), which with \(T = 120\) and 300 assets made a 5% test reject about a quarter of the time. Use `pesaran_yamagata` for short samples. When many assets each have a small alpha, the screen adds little and `pesaran_yamagata` was the more powerful of the two in the same simulations. Both tests assume residuals that are not autocorrelated.
+The paper's formulas are meant for long samples: with \(T = 120\) and 300 assets a 5% test based on them rejects a true null about a quarter of the time. aptests therefore corrects them for the sample size by default (`small_sample=True`), as the authors' own code does in part. `small_sample=False, threshold_c=1` gives the uncorrected test, the only one in aptests 2.0.0 and earlier. When many assets each have a small alpha, the screen adds little and `pesaran_yamagata` was the more powerful of the two in the same simulations. Both tests assume residuals that are not autocorrelated.
 
 ## Are the residuals correlated across assets? `pesaran_cd`
 

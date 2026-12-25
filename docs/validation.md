@@ -67,23 +67,23 @@ A grade describes the evidence, not the method: a C function is not known to be 
 | `csrt` | A | Thimme's code |
 | `beta_test` | A | Thimme's code and statsmodels |
 | `rsquared_value_test` | A | Thimme's code (statistics and weights) |
-| `premia_test` | A | Thimme's code for the five Kleibergen methods; `"ar"`, `"clr"` and `factor_means="estimated"` C |
+| `premia_test` | A | Thimme's code for the five Kleibergen methods; Kleibergen and Zhan's MATLAB code, run, for `"grs_far"`, `"gls_lm"` and `"clr"`; `"ar"` and `factor_means="estimated"` C |
 | `sdf_gmm` | A | Thimme's code with one factor; GMM formulas and numerical derivatives |
 | `giglio_xiu` | A | Thimme's code |
 | `sharpe_model_test` | A / C | nested: statsmodels; non-nested: jackknife |
 | `bayes_alpha_test` | B | Barillas and Shanken's published example; numerical integration |
 | `bryzgalova_huang_julliard` | A | the authors' R code (BayesianFactorZoo), run; new in 2.0 |
 | `supervised_pca` | A | the authors' MATLAB code, run with the settings given (the cross-validation differs from theirs); the paper's simulation |
-| `fan_liao_yao` | B | the paper's formulas and simulation design; authors' code read |
+| `fan_liao_yao` | A | the authors' MATLAB code, run, equals the paper's formulas here once its five departures are undone; the small-sample correction, the default, is aptests' own and checked in simulations |
 | `four_split` | B | the paper's formulas and calibrated design |
 | `residual_factor_check` | B | Kleibergen and Zhan's published simulation and data figures |
 | `hj_factor_selection` | B | Gospodinov, Kan and Robotti's Table 4 design |
-| `huberman_kandel` | C | identity with the step-down tests; exact size; robust version equals statsmodels for one asset |
-| `kan_zhou_f2`, `step_down`, `kempf_memmel` | C | identities; exact size |
+| `huberman_kandel` | A | statsmodels' multivariate regression (Wilks' lambda); exact size; robust version equals statsmodels for one asset |
+| `kan_zhou_f2`, `step_down`, `kempf_memmel` | A | statsmodels regressions; exact size |
 | `characteristic_premia` | A | linearmodels' `FamaMacBeth`; new in 2.0 |
 | `romano_wolf` | C | a version with a regression per resample; family-wise size; new in 2.0 |
 | `deflated_sharpe` | B | the paper's example (0.1132 and 0.9004); new in 2.0 |
-| `monotonicity_test` | B | the published p-values for size and book-to-market portfolios, from an independent version it equals; size; new in 2.0 |
+| `monotonicity_test` | A / B | `method="patton_timmermann"`: the R package monotonicity, given the same resamples and variances; the default method: the same statistic, and the published p-values for size and book-to-market portfolios from an independent version; size; new in 2.0 |
 | `grs_power` | C | rejection rates in samples with the same noncentrality; new in 2.0 |
 | `sharpe_ratio` | C | closed form; coverage |
 | `rank_test` | C | equals the robust `beta_test` with one factor (`null="equal"` with an intercept); invariances; bootstrap size |
@@ -91,7 +91,7 @@ A grade describes the evidence, not the method: a C function is not known to be 
 | `traded_premia_test` | C | numerical influence functions |
 | `rsquared_test` | C | independent delta-method calculation; jackknife |
 | `hj_distance`, `hj_distance_test` | C | numerical minimisation; jackknife; Imhof against exact and simulated values |
-| `weighted_chi2_sf` | C | exact for equal weights; Ruben's series against Imhof's integral |
+| `weighted_chi2_sf` | A | CompQuadForm (R); exact for equal weights; Ruben's series against Imhof's integral |
 | `leave_out` | C | equals `fama_macbeth` without the assets |
 | `omitted_factor_check` | C | the portfolios by hand |
 | `harvey_liu` (new in 1.5) | C | each asset's own regression; the null exactly; no code from the authors |
@@ -99,7 +99,7 @@ A grade describes the evidence, not the method: a C function is not known to be 
 | `advise` (new in 2.0) | C | each rule by unit tests; how often each diagnostic fires, in simulations |
 | `model_confidence_set` (new in 2.0) | A | arch's `MCS` (circular bootstrap), run: equal p-values given the same draws; simulations |
 | `out_of_sample` (new in 2.0) | C | each measure by hand, period by period; simulations |
-| `kozak_nagel_santosh` (new in 2.0) | C | the gradients of the paper's objectives; the sparse estimator equals scikit-learn's elastic net; cross-validation by hand; simulations of the paper's prior |
+| `kozak_nagel_santosh` (new in 2.0) | A | Kozak's MATLAB code, run without its adjustment of the covariance; the gradients of the paper's objectives; simulations of the paper's prior |
 
 `evaluate`, `compare_models` and `tests_frame` run and tabulate the functions above. `read_returns`, `align`, `characteristic_portfolios`, `sort_portfolios` and `check_data` handle data and are covered by unit tests (`characteristic_portfolios` against the weights of Kozak, Nagel and Santosh 2020, eqs. 31-32, computed stock by stock). `fixed_b=True` p-values come from a simulated limit, checked against more draws and in simulations (C).
 

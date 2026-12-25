@@ -10,16 +10,17 @@
    "date": "2026-12-25"
   },
   "premia_test": {
-   "source": "CAPM_FAR.m and CAPM_GLS_LM.m, https://doi.org/10.5281/zenodo.14025673 (Kleibergen and Zhan 2025, CC BY 4.0)",
+   "source": "CAPM_FAR.m, CAPM_GLS_LM.m, CAPM_FAR_rk.m, CAPM_CLR.m and minAR_capm.m, https://doi.org/10.5281/zenodo.14025673 (Kleibergen and Zhan 2025, CC BY 4.0)",
    "sha256": {
     "CAPM_FAR.m": "ee26c2a0bcbebf283902a998ebc6931d3b01e3eca961b6f2819b407b6c1fe3b2",
-    "CAPM_GLS_LM.m": "3ec344914296300664fd5445616ed6a7d72f1d9ff6b5b38e915725a1a4346720"
-   }
+    "CAPM_GLS_LM.m": "3ec344914296300664fd5445616ed6a7d72f1d9ff6b5b38e915725a1a4346720",
+    "CAPM_FAR_rk.m": "ab6d24680a663adf86c6d5d8e057ecf079c45391d220bc4a82b6e416cb13f68d",
+    "CAPM_CLR.m": "0e74bbfaef165cf9ffcd1ee70fba0d248489db3cb9611ba03715d1eace990cae",
+    "minAR_capm.m": "f00d0e253a28dfb3fe245c5af3fbe26aa3a4b7281b45dbefb7b2cd6baae31d7b"
+   },
+   "how": "run unchanged in MATLAB R2026b Update 4 (26.2.0.3491903); the toolbox functions chi2rnd (1,000,000 draws) and chi2cdf were replaced by base MATLAB's randn and gammainc",
+   "date": "2026-12-26"
   },
-  "how": "premia_test: computed by a line-by-line transcription to Python, not by running the files in MATLAB",
-  "python": "3.12.16",
-  "numpy": "2.5.5",
-  "date": "2026-12-10",
   "block_lags": {
    "source": "b.star in the R package np 0.80.3 (Hayfield and Racine), a port of Patton's opt_block_length_REV_dec07.m (Politis and White 2004; Patton, Politis and White 2009)",
    "how": "run in R 4.6.1 with b.star(x, round = TRUE), column BstarCB; the series are generated in tests/test_authors_reference.py",
@@ -39,6 +40,39 @@
    "how": "run in Python with the losses generated in tests/test_authors_reference.py; arch draws its block starts with Generator.integers, as aptests does, so equal seeds give equal draws",
    "numpy": "2.5.5",
    "date": "2026-12-21"
+  },
+  "fan_liao_yao": {
+   "source": "sim_nondiag.m and sparseMatrixEstimator.m in the replication files of Fan, Liao and Yao (2015), Econometrica supplement",
+   "sha256": {
+    "sim_nondiag.m": "62085d20695143200173f4891ec600c19b17f06a6a65dde89d0010cbd7389c99",
+    "sparseMatrixEstimator.m": "acbe14e0ffda856eaf6e3796e9ce29d734ad33e2f776e18c2766424d5ef959e2"
+   },
+   "how": "run in MATLAB R2026b Update 4 (26.2.0.3491903) with N, T and the number of samples changed, and the statistics of each sample saved; Jiawei_geneFPM2, which the script calls and the files lack, returned the panels generated in tests/test_authors_reference.py; norminv, the one toolbox function, was written with base MATLAB's erfcinv. The files are not distributed",
+   "date": "2026-12-26"
+  },
+  "kozak_nagel_santosh": {
+   "source": "l2est.m, cross_validate.m, elasticnet_sdf_HJdist.m and larsen.m in https://github.com/serhiykozak/SCS (replication code of Kozak, Nagel and Santosh 2020)",
+   "sha256": {
+    "l2est.m": "e9c33b6939f8b67fdf610dcd91ce3e8ef7fcbf11a0448567306ada0928fb0857",
+    "cross_validate.m": "a8494c21fdbdf89b8d6352a46174eb0ea49ab4392123f1e19e4243c88549346b",
+    "elasticnet_sdf_HJdist.m": "022a39e67483323f34ddb5ea59513aa9602e6ee359c40e6d9a8c17c8eebc6857",
+    "larsen.m": "3705b1d8d214c5516e4ede0ce2b06b736e62ae613606bddebcbcfb34c6c37b79"
+   },
+   "how": "run unchanged in MATLAB R2026b Update 4 (26.2.0.3491903), but with regcov.m, which shrinks the covariance towards a multiple of the identity, replaced by the sample covariance, as in aptests. The files are not distributed, because they have no licence",
+   "date": "2026-12-26"
+  },
+  "weighted_chi2_sf": {
+   "source": "davies in the R package CompQuadForm 1.4.4 (Duchesne and Lafaye de Micheaux 2010)",
+   "how": "run in R 4.6.1 with acc = 1e-9, lim = 20000",
+   "date": "2026-12-26"
+  },
+  "monotonicity_test": {
+   "source": "monoRelation in the R package monotonicity 1.3.1 (Koestlmeier; BSD-3), a port of the MATLAB code of Patton and Timmermann (2010)",
+   "sha256": {
+    "monotonicity_1.3.1.tar.gz": "5f28be20124259b3b2b9df6acc7aee21bf67467ccf618354113e4fef11d5662d"
+   },
+   "how": "run in R 4.6.1 with statBootstrap and SB_variance, which draw the resamples and give the variances, replaced by the resamples and bootstrap variances of aptests; the studentised p-value for adjacent portfolios",
+   "date": "2026-12-26"
   }
  },
  "supervised_pca": [
@@ -170,8 +204,11 @@
    "premia": [
     0.004
    ],
-   "far": 4.532782058753473,
-   "gls_lm": 1.503115413287892
+   "far": 4.532782058753472,
+   "gls_lm": 1.5031154132878939,
+   "rank": 107.78270951330343,
+   "minimum": 2.9868258034116835,
+   "clr_pvalue": 0.23036
   },
   {
    "seed": 5,
@@ -182,21 +219,53 @@
     0.006,
     -0.002
    ],
-   "far": 33.81652815644275,
-   "gls_lm": 5.301991099675111
+   "far": 33.816528156442715,
+   "gls_lm": 5.3019910996750985,
+   "rank": 764.5047862100555,
+   "minimum": 28.32529656211271
   },
   {
-   "seed": 6,
-   "t": 600,
-   "n": 12,
+   "seed": 101,
+   "t": 120,
+   "n": 25,
    "k": 3,
    "premia": [
-    0.005,
-    0.001,
-    0.003
+    -0.020346254818318726,
+    0.006033017469247647,
+    0.0074429452987991186
    ],
-   "far": 36.55771133224917,
-   "gls_lm": 25.95612350569557
+   "far": 142.15129457929726,
+   "gls_lm": 117.03377807090794,
+   "rank": 532.526919750472,
+   "minimum": 21.34958522965892
+  },
+  {
+   "seed": 102,
+   "t": 120,
+   "n": 6,
+   "k": 1,
+   "premia": [
+    0.02164325358952666
+   ],
+   "far": 28.88536886307721,
+   "gls_lm": 15.057710567509396,
+   "rank": 276.2073149030196,
+   "minimum": 13.079191440069096,
+   "clr_pvalue": 3.799999999998249e-05
+  },
+  {
+   "seed": 105,
+   "t": 120,
+   "n": 10,
+   "k": 1,
+   "premia": [
+    0.012492131101839495
+   ],
+   "far": 34.601686308008425,
+   "gls_lm": 19.481805416216254,
+   "rank": 223.7353238124582,
+   "minimum": 13.835720249648737,
+   "clr_pvalue": 1.0000000000287557e-06
   }
  ],
  "block_lags": {
@@ -496,5 +565,296 @@
     ]
    }
   ]
- }
+ },
+ "fan_liao_yao": [
+  {
+   "seed": 1,
+   "t": 60,
+   "n": 200,
+   "WaldTh": 268.15783413970456,
+   "J": 74.69767999195052,
+   "cc": 56.33769083141188,
+   "S_hat": [
+    1,
+    2,
+    61,
+    62
+   ]
+  },
+  {
+   "seed": 2,
+   "t": 240,
+   "n": 60,
+   "WaldTh": 245.63512184958634,
+   "J": 139.74956708357308,
+   "cc": 234.5372056646005,
+   "S_hat": [
+    1,
+    2
+   ]
+  },
+  {
+   "seed": 3,
+   "t": 240,
+   "n": 100,
+   "WaldTh": 230.74992401564552,
+   "J": 157.0637984139352,
+   "cc": 216.36290280151354,
+   "S_hat": [
+    1,
+    2
+   ]
+  }
+ ],
+ "kozak_nagel_santosh": [
+  {
+   "seed": 3,
+   "coefficients": [
+    0.3430042295049853,
+    0.8914252489309497,
+    -0.030556185126783802,
+    0.5701472458566232,
+    -0.23913697702862904,
+    0.49984007062655256
+   ],
+   "std_errors": [
+    0.33818166106362685,
+    0.33257370794927443,
+    0.3770749340485021,
+    0.3505118287603718,
+    0.37602998078750044,
+    0.3400154698815061
+   ],
+   "kappa": 0.05,
+   "cv_rsquared": 0.5731939200001982,
+   "n_factors": 3,
+   "sparse_coefficients": [
+    0.0,
+    0.5878252894419845,
+    0.0,
+    0.18145808249191175,
+    0.0,
+    0.13746452281936555
+   ]
+  },
+  {
+   "seed": 36,
+   "coefficients": [
+    0.17652775572292365,
+    0.9770367405196007,
+    0.11214688383187738,
+    0.7052967913612388,
+    0.45394738050691297,
+    1.4321775922716398,
+    0.3548226148803805,
+    -0.15255434622526542
+   ],
+   "std_errors": [
+    1.0600871859565413,
+    0.9073247204975196,
+    1.0567437592796263,
+    0.9496238981574651,
+    0.8961709209750346,
+    0.9696196037680118,
+    1.0817074438677372,
+    0.965770423378917
+   ],
+   "kappa": 0.2,
+   "cv_rsquared": 0.8396951403705364,
+   "n_factors": 4,
+   "sparse_coefficients": [
+    0.0,
+    0.9351806040561002,
+    0.0,
+    0.3615033272181585,
+    0.3282080729792054,
+    1.3714249411998884,
+    0.0,
+    0.0
+   ]
+  },
+  {
+   "seed": 20,
+   "coefficients": [
+    0.1211094141763602,
+    0.4584189223552039,
+    0.4110755139758002,
+    0.024557583296596144,
+    0.13567342767317092,
+    0.28613654753859374,
+    0.4116681017705797,
+    -0.18947042689940735,
+    -0.005055506717758951,
+    -0.26418322545412837,
+    0.3452018043939151
+   ],
+   "std_errors": [
+    0.7290078564433293,
+    0.8832744971069685,
+    0.8194599277416359,
+    0.9440673653661491,
+    0.7809373200893386,
+    0.9211260695795861,
+    0.7407759766217754,
+    0.8544343997649333,
+    0.8902694384975774,
+    0.8437340066617958,
+    0.7649739951689369
+   ],
+   "kappa": 0.2,
+   "cv_rsquared": -0.8514403676660239,
+   "n_factors": 5,
+   "sparse_coefficients": [
+    0.048517155269462334,
+    0.0,
+    0.4934304716172903,
+    0.0,
+    0.32199224384619896,
+    0.0,
+    0.014344931710389695,
+    0.0,
+    0.0,
+    0.0,
+    0.05421245956684973
+   ]
+  }
+ ],
+ "weighted_chi2_sf": [
+  {
+   "x": 5.405903049368335,
+   "weights": [
+    2.4352563340476094,
+    1.184297959532786,
+    0.6041641762901008,
+    0.4978416169374073,
+    0.48886429245743934,
+    0.15361968812112067,
+    0.04185898198187138
+   ],
+   "davies": 0.3806780691670874
+  },
+  {
+   "x": 85.53682807642228,
+   "weights": [
+    8.507446111761448,
+    4.047363772501873,
+    3.9831694650093064,
+    2.563152642064183,
+    2.049995520903211,
+    0.23027557100845075,
+    0.0028039358571002
+   ],
+   "davies": 0.004664479511081954
+  },
+  {
+   "x": 17.49448443571338,
+   "weights": [
+    2.0253001672978206,
+    1.763798641425338,
+    1.4446068160079066,
+    1.4023687246791678,
+    0.8348987309419598,
+    0.7490111364456298,
+    0.5272580010588683
+   ],
+   "davies": 0.06216529978445406
+  },
+  {
+   "x": 18.644451380508503,
+   "weights": [
+    1.9720505434076518,
+    0.9640078835310844,
+    0.7563477525965356,
+    0.5673415162067819,
+    0.22333517486894022,
+    0.17802997451613242
+   ],
+   "davies": 0.005663840218614546
+  },
+  {
+   "x": 23.164751527861696,
+   "weights": [
+    2.0490504337240183,
+    1.9992677422491412,
+    0.7392653644537183,
+    0.4980527503761691,
+    0.43678495812313617,
+    0.06876663303924126
+   ],
+   "davies": 0.005438850229267933
+  },
+  {
+   "x": 6.724194875472245,
+   "weights": [
+    2.256677919477189,
+    1.4654843198874685,
+    1.2911157190720541,
+    0.7787472613439345,
+    0.7122587111521073,
+    0.11811140312041411,
+    0.10179954141907718
+   ],
+   "davies": 0.4017495320832118
+  },
+  {
+   "x": 26.068860051783336,
+   "weights": [
+    1.9435186681381564,
+    1.7444620946018679,
+    1.1255150864186332,
+    1.0461651577415318,
+    0.6575540060456442
+   ],
+   "davies": 0.002608348771449887
+  },
+  {
+   "x": 1.9636567047624807,
+   "weights": [
+    2.4847600155650036,
+    1.5481796167709685,
+    0.9811470433301306,
+    0.8308750365287674,
+    0.6913872674619631,
+    0.009173369551436295
+   ],
+   "davies": 0.8971151774486446
+  }
+ ],
+ "monotonicity_test": [
+  {
+   "seed": 0,
+   "t": 120,
+   "n": 5,
+   "lags": 0,
+   "pvalue": 0.4644644644644645
+  },
+  {
+   "seed": 7,
+   "t": 360,
+   "n": 10,
+   "lags": 0,
+   "pvalue": 0.938938938938939
+  },
+  {
+   "seed": 13,
+   "t": 360,
+   "n": 10,
+   "lags": 2,
+   "pvalue": 0.3073073073073073
+  },
+  {
+   "seed": 18,
+   "t": 120,
+   "n": 5,
+   "lags": 5,
+   "pvalue": 0.3403403403403403
+  },
+  {
+   "seed": 23,
+   "t": 600,
+   "n": 10,
+   "lags": 5,
+   "pvalue": 0.3313313313313314
+  }
+ ]
 }

@@ -318,7 +318,7 @@ def test_fan_liao_yao_equals_its_formulas_written_out(thresholding: str, c: floa
         + f @ rng.uniform(0.5, 1.5, (2, n))
         + 0.02 * (rng.standard_normal((t, n)) + 0.5 * common)
     )
-    res = apt.fan_liao_yao(r, f, thresholding=thresholding, threshold_c=c)
+    res = apt.fan_liao_yao(r, f, thresholding=thresholding, threshold_c=c, small_sample=False)
     jwald, j0, screened, alpha, tstats = _fly_by_hand(r, f, c, thresholding == "soft")
     np.testing.assert_allclose(res.alphas, alpha, rtol=1e-10)
     np.testing.assert_allclose(res.tstats, tstats, rtol=1e-10)
@@ -328,6 +328,16 @@ def test_fan_liao_yao_equals_its_formulas_written_out(thresholding: str, c: floa
     assert res.screened == [f"asset_{j}" for j in screened] and screened
     assert res.test.statistic == pytest.approx(jwald + j0, rel=1e-10)
     assert res.test.pvalue == pytest.approx(stats.norm.sf(jwald + j0), rel=1e-10)
+
+
+def test_fan_liao_yao_rarely_rejects_a_true_model_in_short_samples() -> None:
+    rejected = np.zeros(2)
+    for seed in range(200):
+        rng = np.random.default_rng(seed)
+        f, r = rng.standard_normal((60, 3)), rng.standard_normal((60, 100))
+        paper = apt.fan_liao_yao(r, f, threshold_c=1, small_sample=False)
+        rejected += [apt.fan_liao_yao(r, f).test.pvalue < 0.05, paper.test.pvalue < 0.05]
+    assert rejected[0] / 200 < 0.12 < 0.35 < rejected[1] / 200  # 7% and 48% in 10,000 samples
 
 
 def test_fan_liao_yao_names_the_screened_assets_and_is_the_wald_test_when_none_pass() -> None:
@@ -356,6 +366,8 @@ def test_fan_liao_yao_runs_with_more_assets_than_periods_and_refuses_a_singular_
     r = f @ rng.uniform(0.5, 1.5, (2, n)) + 0.03 * rng.standard_normal((t, n))
     res = apt.fan_liao_yao(r, f)
     assert np.isfinite(res.test.statistic) and 0 <= res.test.pvalue <= 1
+    with pytest.raises(ValueError, match="needs T - K - 1 > 4"):
+        apt.fan_liao_yao(r[:7], f[:7])
     with pytest.raises(ValueError, match="not positive definite with threshold_c = 0"):
         apt.fan_liao_yao(r, f, threshold_c=0)
     twin = np.hstack([r, r[:, :1]])  # hard thresholding keeps the correlation of 1: singular
@@ -513,3 +525,40 @@ def test_the_limits_of_mixed_units_between_benchmarks_and_assets() -> None:
             else:
                 apt.huberman_kandel(*pair)
     apt.huberman_kandel(20 * big, 0.4 * np.abs(small))  # bills are never negative
+
+
+@pytest.mark.parametrize("n", [1, 2, 12])
+def test_spanning_tests_equal_the_regressions_of_statsmodels(n: int) -> None:
+    """Wilks' lambda of a multivariate regression, and the F test of Kempf and Memmel's single regression."""
+    from statsmodels.multivariate.multivariate_ols import _MultivariateOLS
+    from statsmodels.regression.linear_model import OLS
+
+    rng = np.random.default_rng(n)
+    t, k = 90, 3
+    r1 = 0.008 + 0.04 * rng.standard_normal((t, k))
+    r2 = r1 @ rng.dirichlet(np.ones(k), n).T + 0.02 * rng.standard_normal((t, n))
+    first, one = r1[:, :1], np.ones((t, 1))
+
+    def wilks(x: np.ndarray, rows: list[int]) -> tuple[float, float, float]:
+        restriction = np.eye(x.shape[1])[rows]
+        if n == 1:
+            f = OLS((r2 - first)[:, 0], x).fit().f_test(restriction)
+            return float(f.fvalue), f.df_num, f.df_denom
+        test = _MultivariateOLS(r2 - first, x).fit().mv_test([("null", restriction)])
+        row = test.results["null"]["stat"].loc["Wilks' lambda"]
+        return float(row["F Value"]), float(row["Num DF"]), float(row["Den DF"])
+
+    # r2 - first = alpha - delta * first + ..., so alpha and delta are coefficients
+    no_alpha = np.hstack([first, r1[:, 1:] - first])
+    x = np.hstack([one, no_alpha])
+    differences = first - np.hstack([r1[:, 1:], r2])
+    gmv = OLS(r1[:, 0], np.hstack([one, differences])).fit().f_test(np.eye(k + n)[k:])
+    f1, f2 = apt.step_down(r2, r1)
+    for res, (stat, d1, d2) in (
+        (apt.huberman_kandel(r2, r1), wilks(x, [0, 1])),
+        (f1, wilks(x, [0])),
+        (f2, wilks(no_alpha, [0])),
+        (apt.kempf_memmel(r2, r1), (float(gmv.fvalue), gmv.df_num, gmv.df_denom)),
+    ):
+        assert res.df == (d1, d2)
+        assert res.statistic == pytest.approx(stat, rel=1e-9)

@@ -56,6 +56,7 @@ OPTIONS = {
     "threshold_p",
     "thresholding",
     "threshold_c",
+    "small_sample",
     "n_missing",
     "proxy_weights",
     "null",
