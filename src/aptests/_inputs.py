@@ -123,7 +123,8 @@ def as_panel(x: ArrayLike, name: str) -> Array:
         if d is not None and not isinstance(d, np.dtype) and hasattr(d, "__iter__")
         else [getattr(x, "dtype", None) or np.asarray(x).dtype]
     )
-    if dtypes and all(str(d).lower().startswith("bool") for d in dtypes):
+    true_false = [str(d).lower().startswith("bool") for d in dtypes]  # a factor can be a dummy variable
+    if dtypes and (any(true_false) if name in ASSET_NAMES else all(true_false)):
         raise TypeError(f"{name} must be numbers, got true/false values")
     dtype: Any = getattr(x, "dtype", None)
     if getattr(dtype, "kind", "f") in "mM" or (hasattr(dtype, "is_temporal") and dtype.is_temporal()):
@@ -303,7 +304,7 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
         whole[rest] = ((part == np.round(part)) | ~np.isfinite(part)).all(axis=0)
     # A Treasury bill is as persistent as a level, but small: below 5%, or beside the other columns.
     others: Array = np.array(
-        [typical_size(v[:, j]) for j in np.flatnonzero(rho <= 0.95)] if len(rest) else []
+        [typical_size(v[:, j]) for j in np.flatnonzero((rho <= 0.5) & (lo <= 10))] if len(rest) else []
     )
     most = max(0.05, 5 * float(np.median(others))) if len(others) else 0.05
     rate = np.maximum(np.abs(lo), np.abs(hi)) <= most
@@ -326,7 +327,14 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
             and not (rho[j] > 0.8 and sd[j] > 0.05)  # Treasury bills in percent about 1980
         ):
             kinds["gross"].append(col)
-        elif not decimals[j] and lo[j] > 0 and med[j] > 2 and rho[j] > 0.9 and not rate[j]:
+        elif (
+            not decimals[j]
+            and not rate[j]
+            and (
+                (lo[j] > 0 and med[j] > 2 and rho[j] > 0.9)
+                or (lo[j] > 10 and 80 < med[j] < 125 and sd[j] < 0.25 * med[j])  # gross returns in percent
+            )
+        ):
             kinds["prices"].append(col)
         elif rho[j] > 0.95 and not rate[j]:
             kinds["levels"].append(col)
@@ -341,7 +349,8 @@ _REFUSED = {
     "French's -99.99 and -999)",
     "dates": "looks like dates, not returns; leave it out or make it the index",
     "rows": "looks like row numbers (whole numbers in equal steps), not returns; leave it out",
-    "prices": "looks like prices or index levels, not returns; use their percentage changes",
+    "prices": "looks like prices or index levels, not returns; use their percentage changes (from gross "
+    "returns in percent, such as 101.3, subtract 100)",
     "levels": "moves like a level, a cumulative return or a log price (first-order autocorrelation above "
     "0.95), not a return; use its changes",
     "gross": "looks like gross returns (positive, around 1); subtract 1. Only hj_distance, "

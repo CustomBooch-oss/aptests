@@ -215,3 +215,51 @@ def test_dates_of_different_types_are_an_issue() -> None:
     r = pd.DataFrame(f.to_numpy() + 0.02 * rng.standard_normal((60, 3)), dates.strftime("%Y-%m-%d"))
     assert any("of different types" in issue for issue in apt.check_data(r, f).issues)
     assert not apt.check_data(*apt.align(r, f)).issues
+
+
+def _one(change) -> list[str]:
+    r, f = _frames()
+    change(r)
+    return [x for x in apt.check_data(r, f).issues if "missing values: " not in x]
+
+
+def test_a_change_of_units_within_the_sample_is_reported() -> None:
+    for part in (slice(0, 40), slice(0, 120), slice(130, None), slice(215, None)):
+
+        def change(r: pd.DataFrame, part: slice = part) -> None:
+            r.iloc[part, [1, 3]] *= 100
+
+        (issue,) = _one(change)
+        assert "columns 'B' and 'D' have values that are over ten times as large in one part" in issue
+    assert _one(lambda r: None) == []
+
+
+@pytest.mark.parametrize(("value", "found"), [(-1.5, 1), (12.0, 1), (-1.0, 0), (3.0, 0)])
+def test_impossible_returns_are_reported_and_large_ones_are_not(value: float, found: int) -> None:
+    def change(r: pd.DataFrame) -> None:
+        r.iloc[5, 1] = value
+
+    issues = _one(change)
+    assert len(issues) == found and all("'B' has values below -1 or above 10" in x for x in issues)
+
+
+def test_calm_daily_returns_in_percent_are_not_called_impossible() -> None:
+    r, f = _frames()
+    calm = r * 4  # typically 0.15 a day
+    calm.iloc[5, 1] = -1.5
+    assert not any("below -1" in x for x in apt.check_data(calm, f).issues)
+
+
+@pytest.mark.parametrize(("periods", "found"), [(11, 0), (12, 1), (40, 1)])
+def test_values_that_stand_still_are_reported(periods: int, found: int) -> None:
+    def change(r: pd.DataFrame) -> None:
+        r.iloc[50 : 50 + periods, 0] = 0.0
+
+    issues = _one(change)
+    assert len(issues) == found and all("'A' has values that stand still" in x for x in issues)
+
+
+def test_a_risk_free_rate_that_stands_still_is_no_issue() -> None:
+    r, f = _frames()
+    rate = np.repeat([0.001, 0.002, 0.003, 0.002], 60)
+    assert apt.check_data(r, f.assign(RF=rate)).issues == ()

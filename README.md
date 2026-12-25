@@ -108,6 +108,8 @@ Fast versions of the checks run on every commit and the simulations every week, 
 
 [`examples/fama_french_25.py`](https://github.com/CustomBooch-oss/aptests/blob/main/examples/fama_french_25.py) asks whether the Fama-French three-factor model prices the 25 size and book-to-market portfolios, July 1963 to December 2023. It downloads the data from Kenneth French's library when run. GRS rejects the model (F = 3.79, p = 2.6e-09), the premia are identified, and the market premium is negative and no longer significant once the model may be wrong (t = -1.92 against -2.07 with Fama-MacBeth errors). The [example page](https://custombooch-oss.github.io/aptests/fama-french/) shows the full output.
 
+[Did the famous stock market anomalies survive being published?](https://github.com/CustomBooch/anomalies-after-publication) is a study made with aptests. The average return of twelve anomalies was 82% lower after publication (95% interval 36% to 124%), but the data are too noisy to say which of them survived. The rules were fixed before the results, and the notebook runs in the browser.
+
 ## Help and contributing
 
 Questions, bug reports and pull requests are welcome on the [issue tracker](https://github.com/CustomBooch-oss/aptests/issues). [CONTRIBUTING.md](https://github.com/CustomBooch-oss/aptests/blob/main/CONTRIBUTING.md) explains the conventions and how to run the checks. Please report security problems privately, as [SECURITY.md](https://github.com/CustomBooch-oss/aptests/blob/main/SECURITY.md) describes.

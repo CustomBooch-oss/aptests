@@ -20,6 +20,7 @@ from ._inputs import (
     listed,
     refuse_lazy,
     same_periods,
+    typical_size,
 )
 from ._results import Result
 from .bayes import bayes_alpha_test, bryzgalova_huang_julliard
@@ -164,7 +165,11 @@ def _unit_issues(x: Array, name: str, source: Any) -> list[str]:
         ),
         (dates, "dates, not returns; leave them out or put them in the index"),
         (rows, "row numbers (whole numbers in equal steps), not returns; leave them out"),
-        (prices, "prices, index levels or cumulative returns, not returns; use their changes"),
+        (
+            prices,
+            "prices, index levels or cumulative returns, not returns; use their changes (from gross "
+            "returns in percent, such as 101.3, subtract 100)",
+        ),
         (gross, "gross returns (around 1); only hj_distance and its relatives take those, as test assets"),
         (
             percent,
@@ -193,6 +198,49 @@ def _unit_issues(x: Array, name: str, source: Any) -> list[str]:
     return out
 
 
+def _value_issues(x: Array, name: str, source: Any) -> list[str]:
+    """Columns in decimals with impossible or enormous values, a change of units or a long stretch of one
+    value. In Kenneth French's portfolios the largest return is 3 (300% in a month), and the typical size
+    of a column over ten parts of the sample changes far less than the tenfold looked for here."""
+    t, n = x.shape
+    kinds = column_kinds(x)
+    seen = {j for cols in kinds.values() for j in cols}
+    large, units, flat = [], [], []
+    for j in range(n):
+        v = x[np.isfinite(x[:, j]), j]
+        if len(v) < 2 or v.min() == v.max():
+            continue
+        # calm daily returns in percent are not among ``kinds``, but typically above 0.1
+        if j not in seen and typical_size(v) < 0.1 and (v.min() < -1.0001 or v.max() > 10):
+            large.append(j)
+        size = np.abs(v[v != 0])
+        parts = np.array_split(size, min(10, len(size) // 12)) if len(size) >= 24 else []
+        med = np.array([np.median(p) for p in parts])
+        # the part in which the units change is on neither side
+        for k, skip in ((k, skip) for k in range(1, len(med)) for skip in (0, 1) if k + skip < len(med)):
+            a, b = med[:k], med[k + skip :]
+            if a.min() > 10 * b.max() or b.min() > 10 * a.max():
+                units.append(j)
+                break
+        run = int(np.diff(np.flatnonzero(np.r_[True, v[1:] != v[:-1], True])).max())
+        if name == "test_assets" and run >= max(12, 0.05 * t):  # a risk-free rate can stand still for years
+            flat.append(j)
+    out = []
+    for cols, what in (
+        (units, "that are over ten times as large in one part of the sample; is that part in percent?"),
+        (
+            [j for j in large if j not in units],
+            "below -1 or above 10 (a loss of over 100% or a gain of over 1000%)",
+        ),
+        (flat, "that stand still for 12 periods or more, as when missing values are filled in"),
+    ):
+        if cols:
+            label = listed(column_labels(source, n, cols))
+            has = "s {} have" if len(cols) > 1 else " {} has"
+            out.append(f"{name}: column{has.format(label)} values {what}")
+    return out
+
+
 def _date_issues(index: Any) -> list[str]:
     """Dates out of order, repeated or with gaps in a DatetimeIndex."""
     out = []
@@ -213,11 +261,12 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
     """Look for common problems in the data before any test is run.
 
     The check covers dates that differ, repeat or have gaps, missing values and what they would
-    cost with ``dropna=True``, returns that look like percent or gross returns, constant or
-    collinear columns, and the functions that cannot run, for example because there are too few
-    periods for the number of test assets. The functions are tried on the data, so their own checks
-    decide, but their results are not shown. Nothing is changed, and no problem in panels that can be
-    paired raises an error or a warning: read ``issues`` and ``refused``, or print the result.
+    cost with ``dropna=True``, returns that look like percent or gross returns, that change units
+    within the sample, are impossibly large or stand still, constant or collinear columns, and the
+    functions that cannot run, for example because there are too few periods for the number of test
+    assets. The functions are tried on the data, so their own checks decide, but their results are
+    not shown. Nothing is changed, and no problem in panels that can be paired raises an error or a
+    warning: read ``issues`` and ``refused``, or print the result.
 
     Panels with dates (see ``align``) are matched by date first, and a difference between their
     dates is an issue. Panels that cannot be paired, with no common date, with a date that repeats in one
@@ -293,7 +342,8 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
         issues.append(text)
     if kept < 2:
         issues.append(f"no test can run on {kept} complete period{'s' * (kept != 1)}")
-    issues += _unit_issues(r, "test_assets", r_in) + _unit_issues(f, "factors", f_in)
+    for a, panel, source in ((r, "test_assets", r_in), (f, "factors", f_in)):
+        issues += _unit_issues(a, panel, source) + _value_issues(a, panel, source)
 
     refused: dict[str, str] = {}
     if kept > 1:

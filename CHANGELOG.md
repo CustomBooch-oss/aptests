@@ -16,6 +16,9 @@ Faster, and mostly in less memory, with the same results up to rounding (eight d
 - a result at the end of a notebook cell shows the text that `print` gives instead of its raw arrays; `repr()` is unchanged
 - every function has an example in its docstring and on the API page, with its output, which the test suite runs
 - clearer messages for common mistakes: a file name, column names, a dict, `None` or a single number in place of the data, too many test assets, a web address in `read_returns`, a list in `align`
+- `read_returns` names the first cell that is not a number and its row, refuses columns of true/false values and says when two names differ only in spaces, which raised an `AttributeError`
+- gross returns in percent (such as 101.3) and true/false columns are refused as test assets, and so are cumulative returns when every column is one; they gave p-values of practically zero
+- `check_data` also reports columns that change units within the sample (percent in one part, decimals in the rest), values below -100% or above 1000%, and values that stand still for 12 periods or more (and 5% of the sample). None of Kenneth French's portfolios tried, monthly or daily, is reported
 
 ## 2.0.0 (2026-12-24)
 

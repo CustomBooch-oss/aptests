@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import warnings
 from pathlib import Path
 
@@ -777,3 +778,49 @@ def test_a_file_without_a_name_for_the_dates_gives_an_index_named_date(tmp_path:
     path = tmp_path / "returns.csv"
     path.write_text(",A,B\n2000-01-31,0.01,0.02\n2000-02-29,0.03,0.04\n")
     assert apt.read_returns(path).index.name == "date"
+
+
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [
+        (
+            'date,a,b\n202001,1.5,2\n202002,"1,234.5",3\n',
+            "'a' are not numbers (such as '1,234.5' in the row for 202002)",
+        ),
+        (
+            "date;a;b\n202001;1,5;2\n202002;1.5;3\n",
+            "'1.5' in the row for 202002, with a comma as the decimal mark",
+        ),
+        ("date,a,b\n,%,%\n202001,1.5,2\n202002,1.0,3\n", "(such as '%' in a row without a date)"),
+        (
+            "date,a,b\n202001,True,2\n202002,False,3\n",
+            "'a' are not numbers (such as 'True' in the row for 202001)",
+        ),
+        ("date,a,a \n202001,1.5,2\n202002,1.0,3\n", "two columns are named 'a'"),
+        ("yr,mo,a\n2020,1,2.5\n2020,2,3.5\n", "split between the first column and 'mo'"),
+        ("date|a|b\n202001|1.5|2\n", "with commas, semicolons or tabs between the fields"),
+    ],
+)
+def test_a_cell_or_name_that_cannot_be_read_is_named(tmp_path: Path, content: str, message: str) -> None:
+    file = tmp_path / "r.csv"
+    file.write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError, match=re.escape(message)):
+        apt.read_returns(file)
+
+
+def test_gross_returns_in_percent_and_cumulative_returns_are_refused_as_test_assets() -> None:
+    r, f = _frames()
+    with pytest.raises(ValueError, match="subtract 100"):
+        apt.grs(100 * (1 + r), f)
+    with pytest.raises(ValueError, match="subtract 100"):  # too few periods for an autocorrelation
+        apt.grs(100 * (1 + r[:20]), f[:20])
+    with pytest.raises(ValueError, match="changes"):
+        apt.grs((1 + r).cumprod(), f)
+    apt.beta_test(r, f.assign(SMB=100 + 100 * f["SMB"]))  # an index as a factor is accepted
+
+
+def test_true_false_columns_are_dummy_factors_but_not_test_assets() -> None:
+    r, f = _frames()
+    with pytest.raises(TypeError, match="true/false"):
+        apt.grs(r.assign(A=r["A"] > 0), f)
+    assert apt.alphas(r, f.assign(up=f["SMB"] > 0)).alphas.shape == (6,)

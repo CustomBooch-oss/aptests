@@ -160,16 +160,20 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
     if sep == "," and any(re.search("[;\t]", line) for line in table[1:]):
         raise ValueError(f"{path}: some rows hold a semicolon or a tab beside commas; use one separator")
     if not table:
-        raise ValueError(f"{path}: no table found (a header line, then one line per date)")
+        raise ValueError(
+            f"{path}: no table found (a header line, then one line per date, with commas, semicolons or tabs "
+            "between the fields)"
+        )
     head = [x.strip() for x in next(csv.reader([table[0]], delimiter=sep))]
     numbers = all(re.fullmatch(r"-?\d*[.,]\d+", x) for x in head[1:])
     if _dated(head[0], _first_field(table[1], sep)[0] if numbers else ""):
         raise ValueError(f"{path}: the first line starts with a date, not column names; add a header line")
+    decimal = "," if sep != "," and re.search(r"\d,\d", "\n".join(table[1:])) else "."
     try:
         frame = pd.read_csv(
             io.StringIO("\n".join(table)),
             sep=sep,
-            decimal="," if sep != "," and re.search(r"\d,\d", "\n".join(table[1:])) else ".",
+            decimal=decimal,
             converters={0: str},  # the dates as written
             skipinitialspace=True,
             na_values=["", "NA", "NaN", "nan", ".", "-"],
@@ -184,15 +188,31 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
     unnamed = [c for c in frame.columns if str(c).startswith("Unnamed: ") and frame[c].isna().all()]
     frame = frame.drop(columns=unnamed)  # from a separator at the end of every line
     frame.columns = [str(c).strip() for c in frame.columns]
-    text = [c for c in frame.columns if not pd.api.types.is_numeric_dtype(frame[c])]
+    if frame.columns.has_duplicates:  # names that differ in spaces only
+        again = frame.columns[frame.columns.duplicated()][0]
+        raise ValueError(f"{path}: two columns are named {again!r}; give each its own name")
+    text = [c for c in frame.columns if frame[c].dtype.kind not in "iuf"]
     if text:
+        cells = frame[text[0]].dropna().astype(str)
+        number = rf"\s*[-+]?\d*(?:[{decimal}]\d*)?(?:[eE][-+]?\d+)?\s*"
+        wrong = cells[~cells.str.fullmatch(number)]
+        cell = ""
+        if len(wrong):
+            row = (
+                f"in the row for {wrong.index[0]}"
+                if isinstance(wrong.index[0], str)
+                else "in a row without a date"
+            )
+            cell = (
+                f" (such as {wrong.iloc[0]!r} {row}{', with a comma as the decimal mark' * (decimal == ',')})"
+            )
         raise ValueError(
-            f"{path}: column(s) {', '.join(map(repr, text))} are not numbers; the first column "
+            f"{path}: column(s) {', '.join(map(repr, text))} are not numbers{cell}; the first column "
             "must hold the dates and every other column one return series"
             + "; delete the % signs and give the returns as percent (percent=True, or --percent)"
             * all(frame[c].dropna().astype(str).str.fullmatch(r"\s*[-+]?[\d.]+\s*%\s*").all() for c in text)
         )
-    split = [c for c in frame.columns[:1] if c.lower() in ("month", "quarter")]
+    split = [c for c in frame.columns[:1] if c.lower() in ("month", "quarter", "mo", "mon", "qtr")]
     if split and frame.index.has_duplicates:  # as in the q-factor files: 1967, 1
         raise ValueError(
             f"{path}: the dates are split between the first column and {split[0]!r}; join them in one "
