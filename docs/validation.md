@@ -73,7 +73,7 @@ A grade describes the evidence, not the method: a C function is not known to be 
 | `sharpe_model_test` | A / C | nested: statsmodels; non-nested: jackknife |
 | `bayes_alpha_test` | B | Barillas and Shanken's published example; numerical integration |
 | `bryzgalova_huang_julliard` | A | the authors' R code (BayesianFactorZoo), run; new in 2.0 |
-| `supervised_pca` | B | authors' MATLAB, transcribed; the paper's simulation |
+| `supervised_pca` | A | the authors' MATLAB code, run with the settings given (the cross-validation differs from theirs); the paper's simulation |
 | `fan_liao_yao` | B | the paper's formulas and simulation design; authors' code read |
 | `four_split` | B | the paper's formulas and calibrated design |
 | `residual_factor_check` | B | Kleibergen and Zhan's published simulation and data figures |

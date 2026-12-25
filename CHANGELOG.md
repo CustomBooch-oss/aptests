@@ -19,6 +19,7 @@ Faster, and mostly in less memory, with the same results up to rounding (eight d
 - `read_returns` names the first cell that is not a number and its row, refuses columns of true/false values and says when two names differ only in spaces, which raised an `AttributeError`
 - gross returns in percent (such as 101.3) and true/false columns are refused as test assets, and so are cumulative returns when every column is one; they gave p-values of practically zero
 - `check_data` also reports columns that change units within the sample (percent in one part, decimals in the rest), values below -100% or above 1000%, and values that stand still for 12 periods or more (and 5% of the sample). None of Kenneth French's portfolios tried, monthly or daily, is reported
+- `supervised_pca` equals the MATLAB code of Giglio, Xiu and Zhang, now run instead of transcribed to Python (validation page)
 
 ## 2.0.0 (2026-12-24)
 
