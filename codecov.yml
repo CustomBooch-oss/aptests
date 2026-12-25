@@ -1,0 +1,27 @@
+# Coverage by part of the package. Every module belongs to one part (tests/test_scripts.py checks it).
+component_management:
+  individual_components:
+    - component_id: alphas
+      name: Alpha and spanning tests
+      paths: [src/aptests/spanning.py, src/aptests/bayes.py]
+    - component_id: premia
+      name: Risk premia
+      paths: [src/aptests/two_pass.py, src/aptests/three_pass.py, src/aptests/supervised.py, src/aptests/identification.py]
+    - component_id: models
+      name: SDFs and model comparison
+      paths: [src/aptests/sdf.py, src/aptests/compare.py, src/aptests/oos.py]
+    - component_id: selection
+      name: Factor selection and multiple testing
+      paths: [src/aptests/selection.py, src/aptests/_lasso.py, src/aptests/multiple.py]
+    - component_id: portfolios
+      name: Characteristics and Sharpe ratios
+      paths: [src/aptests/characteristics.py, src/aptests/sharpe.py]
+    - component_id: data
+      name: Reading and checking data
+      paths: [src/aptests/data.py, src/aptests/check.py, src/aptests/_inputs.py, src/aptests/_dates.py, src/aptests/_sample.py]
+    - component_id: reports
+      name: Advice, reports and command line
+      paths: [src/aptests/advise.py, src/aptests/evaluate.py, src/aptests/report.py, src/aptests/cli.py, src/aptests/_plot.py, src/aptests/_results.py]
+    - component_id: statistics
+      name: Shared statistics
+      paths: [src/aptests/_base.py, src/aptests/_bootstrap.py, src/aptests/_chi2.py, src/aptests/_fixed_b.py, src/aptests/_hac.py, src/aptests/_regression.py]

@@ -48,7 +48,7 @@ Issues = "https://github.com/CustomBooch-oss/aptests/issues"
 Changelog = "https://github.com/CustomBooch-oss/aptests/blob/main/CHANGELOG.md"
 
 [tool.hatch.build.targets.sdist]
-include = ["src", "tests", "scripts", "examples", "notebooks", "docs", "mkdocs.yml", "README.md", "LICENSE", "CHANGELOG.md", "CITATION.cff", ".github/workflows/weekly.yml"]
+include = ["src", "tests", "scripts", "examples", "notebooks", "docs", "mkdocs.yml", "README.md", "LICENSE", "CHANGELOG.md", "CITATION.cff", ".github/workflows/weekly.yml", "codecov.yml"]
 
 [tool.pytest.ini_options]
 minversion = "7"

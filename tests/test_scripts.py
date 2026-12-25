@@ -62,3 +62,10 @@ def test_the_benchmark_has_a_standard_for_every_problem_and_a_verdict_for_every_
 def test_the_weekly_workflow_runs_every_simulation() -> None:
     weekly = (ROOT / ".github" / "workflows" / "weekly.yml").read_text(encoding="utf-8")
     assert sorted(re.findall(r"^          - (\w+)$", weekly, re.M)) == sorted(CHECKS)
+
+
+def test_every_module_belongs_to_one_component_on_codecov() -> None:
+    root = Path(__file__).parents[1]
+    listed = re.findall(r"src/aptests/(\w+\.py)", (root / "codecov.yml").read_text(encoding="utf-8"))
+    modules = {p.name for p in (root / "src" / "aptests").glob("*.py")} - {"__init__.py", "__main__.py"}
+    assert sorted(listed) == sorted(modules)
