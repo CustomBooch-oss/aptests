@@ -73,27 +73,42 @@
 
     | Residuals | No lags | `lags=4`, T = 240 | T = 120 | T = 60 | Open and close, T = 240 | T = 120 |
     |---|---|---|---|---|---|---|
-    | not autocorrelated | 4% to 5% | 4.5% | 4.9% | 5.9% | 5.0% | 5.2% |
-    | autocorrelation 0.1 | 8% to 9% | 4.7% | 5.2% | 6.2% | 4.9% | 5.3% |
-    | 0.2 | 13% to 14% | 4.7% | 5.4% | 6.6% | 4.8% | 5.6% |
-    | 0.4 | 29% to 32% | 4.9% | 5.7% | 7.7% | 5.3% | 6.3% |
-    | 0.6 | 48% to 51% | 5.2% | 6.4% | 9.3% | 5.6% | 7.0% |
-    | between 0 and 0.6, by fund | 25% to 28% | 5.9% | 6.8% | 9.8% | 6.9% | 8.6% |
-    | half the funds a moving average, weights 0.5, 0.3, 0.2 | 22% to 24% | 5.6% | 6.3% | 9.3% | 6.9% | 7.4% |
-    | half white noise, half with 0.8 | 53% to 56% | 8.3% | **11.0%** | **15.8%** | 9.5% | **12.4%** |
+    | not autocorrelated | 4% to 5% | 4.2% | 4.0% | 4.5% | 4.3% | 4.2% |
+    | autocorrelation 0.1 | 8% to 9% | 4.3% | 4.3% | 4.6% | 4.3% | 4.6% |
+    | 0.2 | 13% to 14% | 4.4% | 4.4% | 4.8% | 4.4% | 4.5% |
+    | 0.4 | 29% to 32% | 4.6% | 5.0% | 5.6% | 4.6% | 4.9% |
+    | 0.6 | 48% to 51% | 4.8% | 5.3% | 6.8% | 4.9% | 5.5% |
+    | between 0 and 0.6, by fund | 25% to 28% | 4.8% | 4.7% | 6.4% | 5.0% | 5.4% |
+    | half the funds a moving average, weights 0.5, 0.3, 0.2 | 22% to 24% | 4.1% | 4.0% | 4.7% | 3.8% | 4.2% |
+    | half white noise, half with 0.8 | 53% to 56% | 5.1% | 5.8% | **8.6%** | 5.5% | 6.4% |
 
-    With N = 1,000 and T = 240 the shares were 4.5% to 5.6%, and 8.1% in the last row. Without autocorrelation `lags=4` changed the share of skilled funds found by at most 2 points. Ordinary Newey-West errors with 4 lags, one fund at a time, left 8% to 15% wrong at autocorrelations of 0.2 and 0.4 and T of 120 or more, and fixed-b p-values 6% to 12% (200 samples or fewer).
+    A test that knows every factor and the true variance ratio had 3% to 5% in these designs. With N = 1,000 and T = 240 the shares were 3.9% to 4.8%. Without autocorrelation `lags=4` changed the share of skilled funds found by less than 1 point. Ordinary Newey-West errors with 4 lags, one fund at a time, left 8% to 15% wrong at autocorrelations of 0.2 and 0.4 and T of 120 or more, and fixed-b p-values 6% to 12% (200 samples or fewer).
 
     When half of the funds report such a moving average of their whole returns, lags alone do not suffice, because last month's factors move this month's returns. Wrong names, by T and gaps:
 
     | T, gaps | No lags | `lags=4` | and the factors of the last two months | and three hidden factors |
     |---|---|---|---|---|
-    | 240 | 31% | 14% | 7% | 6% |
-    | 120 | 29% | 12% | 10% | 8% |
-    | 240, open and close | 36% | 16% | 12% | 10% |
-    | 120, open and close | 30% | 14% | 13% | 14% |
+    | 240 | 31% | 11% | 5% | 4% |
+    | 120 | 29% | 9% | 7% | 5% |
+    | 60 | 27% | 9% | 9% | |
+    | 240, open and close | 36% | 12% | 8% | 6% |
+    | 120, open and close | 30% | 9% | 9% | 9% |
 
     The last column is from 300 other samples.
+
+    **Where it fails.** A search for designs in which the test names too many wrong funds, against the same test given every factor (400 samples each, T = 240 and N = 200 unless stated). About 40 designs passed, among them t(3) returns, skewed alphas, option-like payoffs, clusters of related funds, share classes of one fund, 25 to 2,000 funds, up to 30 factors, daily data and funds that close after losses. These did not:
+
+    | Hidden factor | Its Sharpe ratio a year | Wrong | Every factor known |
+    |---|---|---|---|
+    | held by 5% of the funds, volatility 1.5% a month | 0.7 | 10% | 5% |
+    | the same | 1.4 | 25% | 5% |
+    | held by 20% of the funds with half the loadings, 1.5% | 1.4 | 19% | 5% |
+    | held by 20%, 2%; volatility of all funds moves together, T = 120, N = 500 | 0.5 | 8% | 6% |
+    | the same | 1.0 | 16% | 8% |
+    | held by 20%, 2%; volatilities of the funds from 0.3% to 6%, T = 120, N = 500 | 0.5 | 7% | 5% |
+    | the same | 1.0 | 13% | 5% |
+
+    In the first three the factor is too weak to stand out, and one more hidden factor halves the excess. In the others it is found but estimated with too much error, and one more does not help.
 
     **Missing returns, `unbalanced=True`.** The result equals one regression per fund on its own periods (`tests/independent.py`) to `1e-8`, given the hidden factors; those are the same when they are estimated again, period by period, from their loadings. With one gap the t-statistics move by less than 0.002, and without any the result is the ordinary one. Wrong names with N = 200, one and two hidden factors, T = 120 and 240 (500 samples each):
 

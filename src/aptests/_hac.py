@@ -119,51 +119,70 @@ def long_run(h: Array, lags: Lags) -> Array:
     return s
 
 
-def shared_inflation(h: Array, w: Array, lags: int) -> tuple[Array, Array]:
+def shared_inflation(h: Array, w: Array, lags: int, df: int | Array) -> tuple[Array, Array]:
     r"""How autocorrelation changes the variance of the sum of each column of ``h``, zero where ``w`` is, and
-    the factor by which it lowers the degrees of freedom of a variance estimated from the column.
+    the factor by which it lowers the ``df`` degrees of freedom of a variance estimated from the column.
 
     A Newey-West sum of one short series is too noisy for the small p-values of many tests. So each column is
     an AR(``lags``), given by its partial autocorrelations, each shrunk towards its average over the columns
-    as far as the spread between them is noise (variance (1 - x^2) / T). The variance ratio is
-    \(1 + 2\sum_j \rho_j n_j / n\) with \(n_j\) the pairs of observations \(j\) apart, and the degrees of
-    freedom fall by \(1 + 2\sum_j \rho_j^2 n_j / n\) (Bartlett).
+    as far as the spread between them is noise (variance (1 - x^2) / T). Past the lags the autocorrelations
+    fall off as in an ARMA(1, 1), at a rate common to the columns, if that gives the larger variance. The
+    variance ratio is \(1 + 2\sum_j \rho_j n_j / n\) with \(n_j\) the pairs of observations \(j\) apart,
+    and the degrees of freedom fall by \(1 + 2\sum_j \rho_j^2 n_j / n\) (Bartlett).
+
+    The shrinkage leaves the first partial autocorrelation x with a variance v. It raises the expected ratio
+    (1 + x) / (1 - x) by the factor \(1 + 2v / ((1 - x)^2 (1 + x))\), and adds
+    \(2v / ((1 - x)^2 (1 + x)^2)\) to the reciprocal of the degrees of freedom (the delta method).
     """
     t, own = len(h), w.sum(axis=0)
     h = h - h.sum(axis=0) / own * w
     c, pairs = (np.fft.irfft(np.abs(np.fft.rfft(x, 2 * t, axis=0)) ** 2, 2 * t, axis=0)[:t] for x in (h, w))
     pairs = np.round(pairs)
-    raw = c[: lags + 1] / c[0] * own / np.maximum(pairs[: lags + 1], 1)
+    far = min(3 * lags, t - 2)
+    raw = c[: far + 1] / c[0] * own / np.maximum(pairs[: far + 1], 1)
     known = np.maximum(np.minimum.accumulate(pairs[: lags + 1]), 1)
-    ratio = np.ones(h.shape[1])
-    for _ in range(3):  # taking out the mean lowered every autocovariance by its variance
-        rho = _ar_autocorrelations(_shrunk_partials((raw + ratio / own) / (1 + ratio / own), known), t)
+    ratio, rho = np.ones(h.shape[1]), np.zeros((far + 1, h.shape[1]))
+    for _ in range(3):  # taking out the mean lowered autocovariance j by (ratio + 2 rho_j) / own
+        r = (raw + (ratio + 2 * rho[: far + 1]) / own) / (1 + ratio / own)
+        mean = r[1:].mean(axis=1)
+        decay = float(np.clip(mean[:-1] @ mean[1:] / max(mean[:-1] @ mean[:-1], 1e-12), 0, 0.95))
+        partial, v = _shrunk_partials(r[: lags + 1], known)
+        ar, arma = _ar_autocorrelations(partial, t), _ar_autocorrelations(partial, t, decay)
+        # only the first cannot give a negative variance
+        rho = np.where((arma * pairs).sum(axis=0) > (ar * pairs).sum(axis=0), arma, ar)
         ratio = 1 + 2 * (rho[1:] * pairs[1:]).sum(axis=0) / own
-    return ratio, 1 + 2 * (rho[1:] ** 2 * pairs[1:]).sum(axis=0) / own
+    x, loss = partial[0], 1 + 2 * (rho[1:] ** 2 * pairs[1:]).sum(axis=0) / own
+    ratio = ratio * (1 + 2 * v / ((1 - x) ** 2 * (1 + x)))
+    return ratio, loss + df * 2 * v / (1 - x**2) ** 2
 
 
-def _shrunk_partials(r: Array, known: Array) -> Array:
+def _shrunk_partials(r: Array, known: Array) -> tuple[Array, Array]:
     """Partial autocorrelations from the autocorrelations ``r`` (lag 0 first), estimated from ``known`` pairs,
-    shrunk towards their averages over the columns."""
-    out, phi, left = np.empty((len(r) - 1, r.shape[1])), r[:0], 1.0
+    shrunk towards their averages over the columns, and the variance left in the first."""
+    out, left_in, phi, left = np.empty((len(r) - 1, r.shape[1])), [], r[:0], 1.0
     for j in range(1, len(r)):
-        x = np.clip((r[j] - (phi * r[1:j][::-1]).sum(axis=0)) / left, -0.95, 0.95)
+        # at an even lag that of noise is too low by the mean of a squared autocorrelation, 1 / T
+        x = (r[j] - (phi * r[1:j][::-1]).sum(axis=0)) / left + (j % 2 == 0) / known[j]
+        x = np.clip(x, -0.95, 0.95)
         noise = (1 - x**2) / known[j]
         mean = np.average(x, weights=1 / noise)
         spread = max(0.0, np.average((x - mean) ** 2 - noise, weights=1 / noise))
         out[j - 1] = mean + spread / (spread + noise) * (x - mean)
+        left_in.append(spread * noise / (spread + noise))
         phi, left = np.vstack([phi - x * phi[::-1], x]), left * (1 - x**2)
-    return out
+    return out, left_in[0]
 
 
-def _ar_autocorrelations(partial: Array, t: int) -> Array:
-    """Autocorrelations 0 to ``t - 1`` of autoregressions with these partial autocorrelations (Levinson)."""
+def _ar_autocorrelations(partial: Array, t: int, decay: float | None = None) -> Array:
+    """Autocorrelations 0 to ``t - 1`` of autoregressions with these partial autocorrelations (Levinson),
+    or, past their lags, falling by the factor ``decay``."""
     lags = len(partial)
     r, phi, left = np.ones((t, partial.shape[1])), partial[:0], 1.0
     for j in range(1, t):
-        r[j] = (phi * r[max(0, j - lags) : j][::-1][: len(phi)]).sum(axis=0)
-        if j <= lags:
-            x = partial[j - 1]
-            r[j] += x * left
-            phi, left = np.vstack([phi - x * phi[::-1], x]), left * (1 - x**2)
+        if j > lags:
+            r[j] = (phi * r[j - lags : j][::-1]).sum(axis=0) if decay is None else decay * r[j - 1]
+            continue
+        x = partial[j - 1]
+        r[j] = (phi * r[1:j][::-1]).sum(axis=0) + x * left
+        phi, left = np.vstack([phi - x * phi[::-1], x]), left * (1 - x**2)
     return r

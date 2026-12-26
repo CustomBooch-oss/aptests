@@ -391,7 +391,8 @@ def test_the_effect_of_autocorrelation_equals_a_quadratic_form_fund_by_fund(lags
     for i in range(1, 90):
         h[i] += rho * h[i - 1]
     for w in (np.ones(h.shape), np.isfinite(_with_gaps(h)).astype(float)):
-        got, expected = shared_inflation(h * w, w, lags), independent.shared_inflation(h * w, w, lags)
+        df = w.sum(axis=0) - 6
+        got, expected = (f(h * w, w, lags, df) for f in (shared_inflation, independent.shared_inflation))
         np.testing.assert_allclose(got, expected, rtol=1e-8)
 
 
@@ -409,6 +410,17 @@ def test_giglio_liao_xiu_with_lags_keeps_its_rate_when_returns_are_autocorrelate
             named = apt.giglio_liao_xiu(r, f, lags=lags, unbalanced=unbalanced).pvalues <= 0.05
             shares.append(named[10:].sum() / max(1, named.sum()))
     assert np.mean(wrong[0]) > 0.3 and np.mean(wrong[4]) < 0.12
+
+
+def test_the_variance_of_a_sum_stays_positive_when_autocorrelations_change_sign() -> None:
+    rng = np.random.default_rng(0)
+    h = rng.standard_normal((60, 40))
+    slow = rng.random(40) < 0.7
+    for i in range(1, 60):
+        h[i] += np.where(slow, 0.9, -0.9) * h[i - 1]  # the common decay does not fit the others
+    for lags in (1, 2, 3, 4):
+        ratio, loss = shared_inflation(h, np.ones(h.shape), lags, 50)
+        assert (ratio > 0).all() and (loss >= 1).all() and ratio[slow].min() > ratio[~slow].max()
 
 
 def test_giglio_liao_xiu_with_lags_changes_little_without_autocorrelation() -> None:

@@ -400,21 +400,22 @@ def giglio_liao_xiu(
     eight and possibly none (the rule behind the ``missing_factor`` of ``fama_macbeth``); the paper reads
     it off a plot of the eigenvalues.
 
-    **Autocorrelated returns**, as hedge funds with illiquid holdings often have, need ``lags``: 4 for monthly
-    data. Without it, at a level of 5%, 8% of the names were wrong with residuals of autocorrelation 0.1, 14%
-    with 0.2 and 30% with 0.4; with it 5% to 6% (120 months or more).
-    ``lags`` is aptests' own addition and not a Newey-West bandwidth: what is left of each asset's returns is
-    an autoregression with so many lags, whose partial autocorrelations are shrunk towards their averages
-    over the assets. Newey-West errors, one asset at a time, are too noisy for so many tests: they left 8% to
-    15% wrong. If the funds smooth their returns, last month's factors also move this month's returns: add the
-    lagged factors to ``factors``. Even then 6% to 15% were wrong. Do not set
-    more lags than needed: with few funds or short histories each adds noise.
+    **Autocorrelated returns**, as hedge funds with illiquid holdings often have, need ``lags``: 4 for
+    monthly data. Without it, at a level of 5%, 8% of the names were wrong with residuals of autocorrelation
+    0.1, 14% with 0.2 and 30% with 0.4; with it 4% to 6%, from 60 months on. ``lags`` is aptests' own
+    addition and not a Newey-West bandwidth: what is left of each asset's returns is an autoregression with
+    so many lags and a common decay after them, whose partial autocorrelations are shrunk towards their
+    averages over the assets. Newey-West errors, one asset at a time, are too noisy for so many tests: they
+    left 8% to 15% wrong. If the funds smooth their returns, last month's factors also move this month's
+    returns: add the lagged factors to ``factors``. Even then 5% to 9% were wrong. Do not set more lags than
+    needed: with few funds or short histories each adds noise.
 
     Try one hidden factor more: if the list changes much, do not rely on it. One too few is worse than one
-    too many. A hidden factor that only a few assets load on is not found, and its premium still looks like
-    an alpha. Skill that many assets share looks like a hidden factor, and is taken out only so far as it
-    moves their returns together. The test needs excess returns of many test assets (at least 20,
-    preferably hundreds).
+    too many. A hidden factor that only a few assets load on, or that is weak and held by a fifth of them,
+    may not be found, and its premium still looks like an alpha: in such designs 10% to 25% of the names
+    were wrong. Skill that many assets share looks like a hidden factor, and is taken out only so far as it
+    moves their returns together. The test needs excess returns of many test assets (at least 20, preferably
+    hundreds).
 
     ``unbalanced=True`` is for funds that open late, close early or have gaps, marked by NaN; ``dropna`` then
     concerns the factors only. Each fund is tested on its own periods, of which it needs K + 20. Hidden
@@ -495,7 +496,7 @@ def giglio_liao_xiu(
     if (variance <= 1e-20 * r.var(axis=0)).any():
         raise ValueError(f"with {p} hidden factors a test asset has no residual variation left")
     if lags:
-        ratio, loss = shared_inflation(score, np.ones(r.shape), lags)
+        ratio, loss = shared_inflation(score, np.ones(r.shape), lags, df)
         variance, df = variance * ratio, df / loss
     if b.shape[1]:  # the premia are estimated from N assets
         variance = variance + alpha.var() / n * np.einsum(
@@ -581,7 +582,7 @@ def _alphas_with_gaps(
     if (variance <= 1e-20 * (y * y).mean(axis=0)).any():
         raise ValueError(f"with {p} hidden factors a test asset has no residual variation left")
     if lags:
-        ratio, loss = shared_inflation(score, w, lags)
+        ratio, loss = shared_inflation(score, w, lags, df)
         variance, df = variance * ratio, df / loss
     if b.shape[1]:
         variance = variance + alpha.var() / n * np.einsum(

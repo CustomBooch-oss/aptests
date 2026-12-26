@@ -676,32 +676,46 @@ def giglio_liao_xiu_gaps(
     return alpha, tstat, v @ np.linalg.lstsq(v, again, rcond=None)[0] @ np.linalg.inv(v.T @ again / t)
 
 
-def shared_inflation(h: np.ndarray, w: np.ndarray, lags: int) -> tuple[np.ndarray, np.ndarray]:
+def shared_inflation(
+    h: np.ndarray, w: np.ndarray, lags: int, df: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
     """The variance ratios and losses of degrees of freedom of ``_hac.shared_inflation``, column by column:
-    partial autocorrelations from Yule-Walker equations, autocorrelations from the companion matrix, and the
+    partial autocorrelations from forecast errors, autocorrelations from the companion matrix, and the
     variance of each sum as a quadratic form in the T x T autocorrelation matrix."""
     t, n = h.shape
+    far = min(3 * lags, t - 2)
     own = [np.flatnonzero(w[:, i]) for i in range(n)]
     h = np.column_stack([np.where(w[:, i] > 0, h[:, i] - h[own[i], i].mean(), 0.0) for i in range(n)])
-    pairs = np.array([[w[j:, i] @ w[: t - j, i] for i in range(n)] for j in range(lags + 1)])
+    pairs = np.array([[w[j:, i] @ w[: t - j, i] for i in range(n)] for j in range(far + 1)])
     known = np.array([[max(1, pairs[: j + 1, i].min()) for i in range(n)] for j in range(lags + 1)])
-    ratio, loss = np.ones(n), np.ones(n)
+    ratio, loss, full = np.ones(n), np.ones(n), np.zeros((n, t))
     for _ in range(3):
-        partial = np.empty((lags, n))
+        partial, r = np.empty((lags, n)), np.empty((far + 1, n))
         for i in range(n):
-            m = len(own[i])
-            raw = [
-                h[j:, i] @ h[: t - j, i] / max(1, pairs[j, i]) / (h[:, i] @ h[:, i] / m)
-                for j in range(lags + 1)
-            ]
-            r = [(x + ratio[i] / m) / (1 + ratio[i] / m) for x in raw]
+            m, size = len(own[i]), h[:, i] @ h[:, i] / len(own[i])
+            for j in range(far + 1):
+                raw = h[j:, i] @ h[: t - j, i] / max(1, pairs[j, i]) / size
+                r[j, i] = (raw + (ratio[i] + 2 * full[i, j]) / m) / (1 + ratio[i] / m)
+            r[0, i] = 1.0
+            phi, error = (
+                np.zeros(0),
+                1.0,
+            )  # the best forecast from the last j - 1 values and its error variance
             for j in range(1, lags + 1):
-                partial[j - 1, i] = np.linalg.solve(linalg.toeplitz(r[:j]), r[1 : j + 1])[-1]
+                forecast = sum(phi[k] * r[j - 1 - k, i] for k in range(j - 1))
+                x = (r[j, i] - forecast) / error + (1 / known[j, i] if j % 2 == 0 else 0)
+                partial[j - 1, i] = x
+                phi, error = np.append(phi - x * phi[::-1], x), error * (1 - x**2)
+        average = [r[j].mean() for j in range(1, far + 1)]
+        top = sum(a * b for a, b in zip(average[1:], average[:-1], strict=True))
+        decay = min(0.95, max(0.0, top / sum(a * a for a in average[:-1])))
         for j in range(lags):
             noise = (1 - partial[j] ** 2) / known[j + 1]
             mean = sum(partial[j] / noise) / sum(1 / noise)
             spread = max(0.0, sum(((partial[j] - mean) ** 2 - noise) / noise) / sum(1 / noise))
             partial[j] = (partial[j] * spread + mean * noise) / (spread + noise)
+            if j == 0:
+                first_variance = spread * noise / (spread + noise)
         for i in range(n):
             phi = np.zeros(0)
             for x in partial[:, i]:
@@ -709,14 +723,18 @@ def shared_inflation(h: np.ndarray, w: np.ndarray, lags: int) -> tuple[np.ndarra
             companion = np.vstack([phi, np.eye(lags)[:-1]])
             shock = np.zeros((lags, lags))
             shock[0, 0] = 1.0
-            state = linalg.solve_discrete_lyapunov(companion, shock)
-            rho = [1.0]
+            start = linalg.solve_discrete_lyapunov(companion, shock)
+            state, rho = start, [1.0]
             for _ in range(t - 1):
                 state = companion @ state
-                rho.append(state[0, 0])
-            rho = np.array(rho)
-            rho[1:] /= linalg.solve_discrete_lyapunov(companion, shock)[0, 0]
-            full = linalg.toeplitz(rho)
-            ratio[i] = w[:, i] @ full @ w[:, i] / len(own[i])
-            loss[i] = w[:, i] @ full**2 @ w[:, i] / len(own[i])
-    return ratio, loss
+                rho.append(state[0, 0] / start[0, 0])
+            falling = [*rho[: lags + 1], *(rho[lags] * decay**j for j in range(1, t - lags))]
+            sums = [w[:, i] @ linalg.toeplitz(x) @ w[:, i] for x in (rho, falling)]
+            full[i] = falling if sums[1] > sums[0] else rho
+            ratio[i] = max(sums) / len(own[i])
+            loss[i] = w[:, i] @ linalg.toeplitz(full[i]) ** 2 @ w[:, i] / len(own[i])
+    x = partial[0]
+    slope, bend = 2 / (1 - x) ** 2, 4 / (1 - x) ** 3  # derivatives of (1 + x) / (1 - x)
+    plain = (1 + x) / (1 - x)
+    loss = loss + df * (slope / plain) ** 2 * first_variance / 2
+    return ratio * (1 + bend * first_variance / 2 / plain), loss
