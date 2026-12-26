@@ -184,6 +184,8 @@ In 10,000 simulations with 100 assets on three latent factors and one observed f
 
 `four_split` needs excess returns: it has no zero-beta rate, and one that is not zero goes into the premia. When a factor is weak (small betas) and the errors share a strong factor that the model leaves out, the two-pass premium is not even consistent, and its t-statistics are not normal (Anatolyev and Mikusheva 2022). Their four-split estimator splits the periods into four consecutive blocks and estimates the betas in each. The difference between two blocks' betas is a proxy for the loadings on the missing factor, and the betas of the other two blocks are instruments that remove the errors in both. It averages the four rotations of the blocks.
 
+**If the missing factor may earn a premium, use `giglio_xiu` instead.** `four_split` removes the missing factor's movements but not a large premium of its own, which then biases the others. The two can therefore disagree, and `giglio_xiu` is the one to believe: in simulations its 95% intervals covered the true premium 95% to 96% of the time, and those of `four_split` 73% to 93%, less often the larger the missing premium.
+
 !!! warning "A missing factor with a large premium"
     The estimator removes the missing factor's movements, not a large premium of its own. When the t-statistic of that premium (Sharpe ratio times \(\sqrt T\)) is about 5, its 95% intervals cover the true premium 79% to 89% of the time, against 95% to 96% for `giglio_xiu` (`unstated_assumptions`, [validation](../validation/many-assets.md)). If the factor you leave out may be priced, use `giglio_xiu`.
 

@@ -94,7 +94,7 @@ names = np.flatnonzero(apt.adjust_pvalues(stats.norm.sf(t), method="bh") <= 0.05
 print(len(names), (names < 15).sum())  # 70 12: 58 are wrong
 ```
 
-The first list has the 15 skilled funds and no others, which is lucky: a false discovery rate of 5% allows a few wrong names. In the second, which ignores the hidden factor, most names are wrong. `res.to_frame()` has every fund with its alpha, t-statistic and p-values, and `res.components` the hidden factors: compare them with bonds, momentum or a style index to find out what they are.
+The first list has the 15 skilled funds and no others, which is lucky: a false discovery rate of 5% allows a few wrong names. In the second, which ignores the hidden factor, most names are wrong. If the returns are in a data frame, pass the frame itself and not its `.values`: the results then carry the funds' names instead of `asset_0`, `asset_1` and so on. `res.to_frame()` has every fund with its alpha, t-statistic and p-values, and `res.components` the hidden factors: compare them with bonds, momentum or a style index to find out what they are.
 
 In simulations with one or two hidden factors, 60 to 600 months and 50 to 1,000 funds, 3% to 5% of the names were wrong, against 13% to 76% when the hidden factors were ignored ([validation](../validation/many-assets.md)). What to look out for:
 
