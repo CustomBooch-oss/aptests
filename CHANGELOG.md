@@ -4,7 +4,7 @@
 
 Added:
 
-- `giglio_liao_xiu` and `GiglioLiaoXiuResult`: which of many alphas are positive, for example which funds have skill, when the model may leave out factors (Giglio, Liao and Xiu 2021). It finds the hidden factors in the residuals, takes out their premia, drops the clearly negative alphas and controls the false discovery rate. In simulations 3% to 5% of the names on its list were wrong where 13% to 76% were without it. `unbalanced=True` allows funds that open late, close early or have gaps
+- `giglio_liao_xiu` and `GiglioLiaoXiuResult`: which of many alphas are positive, for example which funds have skill, when the model may leave out factors (Giglio, Liao and Xiu 2021). It finds the hidden factors in the residuals, takes out their premia, drops the clearly negative alphas and controls the false discovery rate. In simulations 3% to 5% of the names on its list were wrong where 13% to 76% were without it. `unbalanced=True` allows funds that open late, close early or have gaps, and `lags=4` autocorrelated monthly returns
 
 Faster, and mostly in less memory, with the same results up to rounding (eight digits or more; the same selections, random draws and refusals). Seconds for 15,000 days and 25 assets unless stated:
 
@@ -16,6 +16,7 @@ Faster, and mostly in less memory, with the same results up to rounding (eight d
 - `premia_interval` and `premia_confidence_set` go through the periods once instead of once for every premium: with 15,000 days and 25 assets 0.1 seconds instead of 6, and 0.1 instead of 17 with 20 lags
 - `out_of_sample` updates its moving windows instead of starting each from its first period: with 15,000 days 0.2 seconds instead of 8. A window in which the factors are nearly collinear, or vary far less than before, is still computed from its own periods
 - a bootstrap draw equal to the statistic, which happens in samples of a few periods or with a statistic of exactly 0, counts as at least as large on every machine; rounding could decide
+- `giglio_xiu` no longer stops with numpy's "SVD did not converge" on rare ordinary data, a fault of the OpenBLAS in recent NumPy versions
 - `bryzgalova_huang_julliard` says that a test asset is nearly a combination of the others instead of raising numpy's "Matrix is not positive definite"
 - a result at the end of a notebook cell shows the text that `print` gives instead of its raw arrays; `repr()` is unchanged
 - every function has an example in its docstring and on the API page, with its output, which the test suite runs

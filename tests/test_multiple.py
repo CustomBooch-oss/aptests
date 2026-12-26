@@ -9,6 +9,7 @@ from statsmodels.stats.multitest import multipletests
 
 import aptests as apt
 from aptests import _bootstrap
+from aptests._hac import shared_inflation
 
 STATSMODELS = {"bonferroni": "bonferroni", "holm": "holm", "bh": "fdr_bh", "by": "fdr_by"}
 
@@ -381,3 +382,65 @@ def test_giglio_liao_xiu_with_too_many_hidden_factors_does_not_bend_one_to_a_sho
             start = rng.integers(0, 167)
             r[:start, i], r[start + 24 :, i] = np.nan, np.nan
         assert np.abs(apt.giglio_liao_xiu(r, f, unbalanced=True, n_components=4).tstats).max() < 7
+
+
+@pytest.mark.parametrize("lags", [1, 4])
+def test_the_effect_of_autocorrelation_equals_a_quadratic_form_fund_by_fund(lags: int) -> None:
+    rng = np.random.default_rng(2)
+    h, rho = rng.standard_normal((90, 30)), np.where(np.arange(30) % 2, 0.6, -0.1)
+    for i in range(1, 90):
+        h[i] += rho * h[i - 1]
+    for w in (np.ones(h.shape), np.isfinite(_with_gaps(h)).astype(float)):
+        got, expected = shared_inflation(h * w, w, lags), independent.shared_inflation(h * w, w, lags)
+        np.testing.assert_allclose(got, expected, rtol=1e-8)
+
+
+@pytest.mark.parametrize("unbalanced", [False, True])
+def test_giglio_liao_xiu_with_lags_keeps_its_rate_when_returns_are_autocorrelated(unbalanced: bool) -> None:
+    wrong = {0: [], 4: []}  # type: dict[int, list[float]]
+    for seed in range(30):
+        r, f, _ = _funds(seed)
+        e = np.random.default_rng(1000 + seed).standard_normal(r.shape)
+        for i in range(1, len(e)):
+            e[i] = 0.5 * e[i - 1] + np.sqrt(0.75) * e[i]
+        r = r + 0.03 * e
+        r = _with_gaps(r) if unbalanced else r
+        for lags, shares in wrong.items():
+            named = apt.giglio_liao_xiu(r, f, lags=lags, unbalanced=unbalanced).pvalues <= 0.05
+            shares.append(named[10:].sum() / max(1, named.sum()))
+    assert np.mean(wrong[0]) > 0.3 and np.mean(wrong[4]) < 0.12
+
+
+def test_giglio_liao_xiu_with_lags_changes_little_without_autocorrelation() -> None:
+    r, f, _ = _funds()
+    plain, lagged = apt.giglio_liao_xiu(r, f), apt.giglio_liao_xiu(r, f, lags=4)
+    np.testing.assert_array_equal(plain.alphas, lagged.alphas)
+    assert np.abs(plain.tstats - lagged.tstats).max() < 0.5
+    assert lagged.lags == 4 and "autocorrelation of 4 lags" in str(lagged) and "lags" not in str(plain)
+    thirds = r.copy()
+    thirds[np.arange(240) % 3 != 0, 0] = np.nan  # no two neighbouring months: the other funds' lags are used
+    assert np.isfinite(apt.giglio_liao_xiu(thirds, f, lags=2, unbalanced=True).tstats).all()
+    with pytest.raises(ValueError, match="lags must be between 0 and 60"):
+        apt.giglio_liao_xiu(r, f, lags=61)
+    with pytest.raises(TypeError, match="lags must be an integer"):
+        apt.giglio_liao_xiu(r, f, lags="auto")  # type: ignore[arg-type]
+
+
+def test_results_do_not_change_when_the_fast_svd_fails(monkeypatch: pytest.MonkeyPatch) -> None:
+    r, f, _ = _funds()
+    calls = (
+        lambda: apt.giglio_liao_xiu(r, f).tstats,
+        lambda: apt.giglio_liao_xiu(_with_gaps(r), f, unbalanced=True).tstats,
+        lambda: apt.giglio_xiu(r, f).tstats(),
+    )
+    before = [call() for call in calls]
+    fast = np.linalg.svd
+
+    def fails(a: np.ndarray, *args: object, **options: object) -> object:
+        if options.get("full_matrices", True):
+            return fast(a, *args, **options)
+        raise np.linalg.LinAlgError("SVD did not converge")
+
+    monkeypatch.setattr(np.linalg, "svd", fails)
+    for call, expected in zip(calls, before, strict=True):
+        np.testing.assert_allclose(call(), expected, rtol=1e-6)

@@ -108,8 +108,9 @@ def advise(
     - **Correlated residuals**: ``pesaran_cd``, robust to volatility that moves in common, and whether one
       component of the residuals stands out (the ``missing_factor`` of ``fama_macbeth``), which also finds a
       factor whose loadings have both signs. If either fires, a factor is likely missing: ``giglio_xiu``
-      and, with traded factors, ``omitted_factor_check`` and, without autocorrelation, ``giglio_liao_xiu``. The premia of ``fama_macbeth`` and the alphas of
-      single assets may then reflect that factor.
+      and, with traded factors, ``omitted_factor_check`` and ``giglio_liao_xiu``, with 4 lags if there is
+      autocorrelation. The premia of ``fama_macbeth`` and the alphas of single assets may then reflect that
+      factor.
     - With more assets than factors ``fama_macbeth`` (report its misspecification-robust standard errors:
       Kan, Robotti and Shanken 2013) and, with traded factors, ``traded_premia_test`` (Lewellen, Nagel and
       Shanken 2010: a traded factor's premium must equal its mean).
@@ -263,9 +264,11 @@ def advise(
                 findings.append(
                     "if that factor is priced, an asset's alpha may be its premium, not mispricing"
                 )
-            if traded and shared and not auto and n >= 20 and t >= k + 20:
+            if traded and shared and n >= 20 and t >= k + 20:
                 recommend(
-                    "giglio_liao_xiu", base, "which alphas are positive, with the missing factor allowed for"
+                    "giglio_liao_xiu",
+                    {"lags": 4, **base} if auto else base,
+                    "which alphas are positive, with the missing factor allowed for",
                 )
             if traded and n >= 20 and t >= 60:
                 recommend("omitted_factor_check", nw, reason)

@@ -141,6 +141,8 @@ def _choices(name: str) -> dict[str, list[Any]]:
         choices = VALUES.get(p.name)
         if choices and type(None) not in typing.get_args(hints[p.name]):
             choices = [c for c in choices if c is not None]
+        if choices and hints[p.name] is int:  # the lags of giglio_liao_xiu
+            choices = [c for c in choices if isinstance(c, int)]
         if choices is None and hints[p.name] is bool:
             choices = [False, True]
         if choices is None:

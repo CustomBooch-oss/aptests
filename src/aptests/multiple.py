@@ -12,6 +12,7 @@ from scipy import stats
 
 from . import _bootstrap
 from ._base import Array, Lags, check_flag, check_integer, check_lags, check_level, pandas_module
+from ._hac import shared_inflation
 from ._inputs import (
     as_numbers,
     check_assets,
@@ -23,7 +24,7 @@ from ._inputs import (
     paired,
     unbalanced_panels,
 )
-from ._regression import common_components, masked_common_components, masked_components, ols
+from ._regression import common_components, masked_common_components, masked_components, ols, thin_svd
 from ._results import Result, TestResult, shortened
 from ._sample import with_sample
 
@@ -325,6 +326,7 @@ class GiglioLiaoXiuResult(Result):
     components: Array
     nobs: int | None = None
     n_dropped: int = 0
+    lags: int | None = None
 
     @property
     def n_components(self) -> int:
@@ -354,7 +356,8 @@ class GiglioLiaoXiuResult(Result):
         return "\n".join(
             [
                 f"Giglio-Liao-Xiu test for positive alphas, {len(self.names)} test assets, "
-                f"{hidden} hidden factor{'s' * (hidden != 1)}, T = {self._periods()}",
+                f"{hidden} hidden factor{'s' * (hidden != 1)}, T = {self._periods()}"
+                + (f", autocorrelation of {self.lags} lags" if self.lags else ""),
                 f"{'':{width}s}{'alpha':>12s}{'t':>8s}{'single p':>12s}{'p':>12s}",
                 *shortened(rows, self.tstats),
                 f"{found} positive alpha{'s' * (found != 1)} with a false discovery rate of 5%",
@@ -370,6 +373,7 @@ def giglio_liao_xiu(
     n_components: int | None = None,
     traded: bool = True,
     unbalanced: bool = False,
+    lags: int = 0,
     dropna: bool = False,
 ) -> GiglioLiaoXiuResult:
     r"""Which of many alphas are positive, when factors may be missing (Giglio, Liao and Xiu 2021).
@@ -396,9 +400,15 @@ def giglio_liao_xiu(
     eight and possibly none (the rule behind the ``missing_factor`` of ``fama_macbeth``); the paper reads
     it off a plot of the eigenvalues.
 
-    **Returns must not be autocorrelated**, as those of hedge funds with illiquid holdings often are. At a
-    level of 5%, about 8% of the names were wrong with residuals of autocorrelation 0.1, 14% with 0.2 and a
-    third with 0.4.
+    **Autocorrelated returns**, as hedge funds with illiquid holdings often have, need ``lags``: 4 for monthly
+    data. Without it, at a level of 5%, 8% of the names were wrong with residuals of autocorrelation 0.1, 14%
+    with 0.2 and 30% with 0.4; with it 5% to 6% (120 months or more).
+    ``lags`` is aptests' own addition and not a Newey-West bandwidth: what is left of each asset's returns is
+    an autoregression with so many lags, whose partial autocorrelations are shrunk towards their averages
+    over the assets. Newey-West errors, one asset at a time, are too noisy for so many tests: they left 8% to
+    15% wrong. If the funds smooth their returns, last month's factors also move this month's returns: add the
+    lagged factors to ``factors``. Even then 6% to 15% were wrong. Do not set
+    more lags than needed: with few funds or short histories each adds noise.
 
     Try one hidden factor more: if the list changes much, do not rely on it. One too few is worse than one
     too many. A hidden factor that only a few assets load on is not found, and its premium still looks like
@@ -437,6 +447,7 @@ def giglio_liao_xiu(
     else:
         f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     (t, k), n = f.shape, r.shape[1]
+    lags = check_integer(lags, "lags", 0, t // 4)
     names = column_names(test_assets, n, "asset")
     check_unique(names, "test_assets")
     if n < 20 or t < k + 20:
@@ -445,11 +456,10 @@ def giglio_liao_xiu(
         )
     check_regressors(f, "factors", factors)
     if np.isnan(r).any():
-        alpha, tstats, df, v = _alphas_with_gaps(f, r, n_components, traded, test_assets)
-        return _screened(names, alpha, tstats, df, v)
+        return _screened(names, *_alphas_with_gaps(f, r, n_components, traded, lags, test_assets))
     check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
     fixed, loadings, e = ols(f, r)
-    left, sing, right = np.linalg.svd(e, full_matrices=False)
+    left, sing, right = thin_svd(e)
     distinct = int((sing > 1e-8 * sing[0]).sum())
     most = max(0, min(t - k - 11, n // 2 - k, distinct - 1))
     if n_components is None:
@@ -479,10 +489,14 @@ def giglio_liao_xiu(
     prices = np.concatenate([f.mean(axis=0), premia]) if traded else premia
     u = e - v @ hidden.T
     weight = 1.0 - both @ np.linalg.solve(both.T @ both / t, prices)
-    df = t - k - p - 1
-    variance = ((u * weight[:, None]) ** 2).sum(axis=0) / t / df
+    df: int | Array = t - k - p - 1
+    score = u * weight[:, None]
+    variance = (score**2).sum(axis=0) / t / df
     if (variance <= 1e-20 * r.var(axis=0)).any():
         raise ValueError(f"with {p} hidden factors a test asset has no residual variation left")
+    if lags:
+        ratio, loss = shared_inflation(score, np.ones(r.shape), lags)
+        variance, df = variance * ratio, df / loss
     if b.shape[1]:  # the premia are estimated from N assets
         variance = variance + alpha.var() / n * np.einsum(
             "ij,ij->i", b, np.linalg.solve(centred.T @ centred / n, b.T).T
@@ -491,7 +505,7 @@ def giglio_liao_xiu(
 
 
 def _alphas_with_gaps(
-    f: Array, r: Array, n_components: int | None, traded: bool, source: object
+    f: Array, r: Array, n_components: int | None, traded: bool, lags: int, source: object
 ) -> tuple[Array, Array, Array, Array]:
     """Alphas, t-statistics, their degrees of freedom and the hidden factors when returns are missing."""
     (t, k), n = f.shape, r.shape[1]
@@ -562,9 +576,13 @@ def _alphas_with_gaps(
     inverse = np.linalg.inv((w.T @ pairs).reshape(n, k + p + 1, k + p + 1))
     weight = both @ (inverse @ combination).T
     df = own - k - p - 1
-    variance = ((u * weight) ** 2).sum(axis=0) * own / df
+    score = u * weight
+    variance = (score**2).sum(axis=0) * own / df
     if (variance <= 1e-20 * (y * y).mean(axis=0)).any():
         raise ValueError(f"with {p} hidden factors a test asset has no residual variation left")
+    if lags:
+        ratio, loss = shared_inflation(score, w, lags)
+        variance, df = variance * ratio, df / loss
     if b.shape[1]:
         variance = variance + alpha.var() / n * np.einsum(
             "ij,ij->i", b, np.linalg.solve(centred.T @ centred / n, b.T).T

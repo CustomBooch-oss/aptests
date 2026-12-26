@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
-from scipy import stats
+from scipy import linalg, stats
 
 from ._base import Array
 
@@ -15,6 +15,16 @@ def ols(f: Array, r: Array) -> tuple[Array, Array, Array]:
     coef, *_ = np.linalg.lstsq(f - mu, r - rbar, rcond=None)
     b: Array = coef.T
     return rbar - b @ mu, b, r - rbar - (f - mu) @ coef
+
+
+def thin_svd(a: Array) -> tuple[Array, Array, Array]:
+    """``np.linalg.svd(a, full_matrices=False)``, or the slower algorithm where that does not converge:
+    OpenBLAS 0.3.34 failed on one ordinary matrix of residuals in thousands."""
+    try:
+        u, s, vt = np.linalg.svd(a, full_matrices=False)
+    except np.linalg.LinAlgError:
+        u, s, vt = linalg.svd(a, full_matrices=False, lapack_driver="gesvd")
+    return u, s, vt
 
 
 def common_components(e: Array, k: int) -> tuple[int, float]:
@@ -70,7 +80,7 @@ def masked_components(x: Array, y: Array, w: Array, p: int) -> tuple[Array, Arra
     e = (y - x @ b.T) * w
     if p == 0:
         return np.empty((t, 0)), b, e
-    loadings = np.linalg.svd(e / np.sqrt(w.mean(axis=0)), full_matrices=False)[2][:p].T
+    loadings = thin_svd(e / np.sqrt(w.mean(axis=0)))[2][:p].T
     loadings = e.T @ np.linalg.qr(e @ loadings)[0] / np.sqrt(t)
     fitted, noise = np.zeros_like(y), float((e * e).sum() / w.sum())
     size, penalty = np.sqrt(noise), np.zeros((k + p, k + p))
@@ -87,7 +97,7 @@ def masked_components(x: Array, y: Array, w: Array, p: int) -> tuple[Array, Arra
         noise = float((((y - fitted) * w) ** 2).sum() / w.sum())
         if np.abs(fitted - before).max() <= 1e-8 * size:
             break
-    v = v @ np.linalg.svd(loadings, full_matrices=False)[2].T
+    v = v @ thin_svd(loadings)[2].T
     both = np.hstack([x, v])
     slopes = masked_ols(both, y, w)
     return v, slopes, (y - both @ slopes.T) * w

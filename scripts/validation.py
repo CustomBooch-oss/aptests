@@ -1387,9 +1387,6 @@ def _skilled_funds_sample(
         for i in range(1, t):
             h[i] = 0.95 * h[i - 1] + 0.25 * rng.standard_normal()
         e = rng.standard_t(5, (t, n)) / np.sqrt(5 / 3) * np.exp(h / 2 - 0.16)[:, None]
-    if kind.startswith("autocorrelated"):
-        for i in range(1, t):
-            e[i] += float(kind.split()[1]) * e[i - 1]
     r = f @ rng.normal([[0.8], [0.1], [0], [0], [0]], [[0.3], [0.3], [0.3], [0.4], [0.4]], (5, n))
     r += e * rng.uniform(0.01, 0.025, n)
     s = 0.0021 * np.sqrt(240 / t)
@@ -1483,14 +1480,11 @@ def giglio_liao_xiu_rates(reps: int = 1_000) -> None:
         "two hidden factors",
         "weak hidden factor",
         "volatility",
-        "autocorrelated 0.1",
-        "autocorrelated 0.2",
-        "autocorrelated 0.4",
     ):
         for t, n in ((60, 200), (120, 50), (120, 200), (240, 50), (240, 200), (600, 200)):
             x = np.array(samples(_skilled_funds_sample, reps, 102, t, n, kind, 0.1, 0.1))
             show(f"{kind}, T={t}, N={n}", x)
-            if kind != "weak hidden factor" and not kind.startswith("autocorrelated"):
+            if kind != "weak hidden factor":
                 check(bool(x[:, 4].mean() < 0.085), f"giglio_liao_xiu, {kind}, T={t}, N={n}")
     for gaps in ("30% at random", "opens and closes", "closes after bad returns", "most open halfway"):
         for hidden in (1, 2):
@@ -1498,6 +1492,85 @@ def giglio_liao_xiu_rates(reps: int = 1_000) -> None:
                 x = np.array(samples(_funds_with_gaps_sample, max(2, reps // 2), 103, t, n, hidden, gaps))
                 show(f"{gaps} ({x[:, 9].mean():.0%} missing), {hidden} hidden, T={t}, N={n}", x)
                 check(bool(x[:, 4].mean() < 0.085), f"giglio_liao_xiu, {gaps}, {hidden} hidden, T={t}, N={n}")
+
+
+def _smoothed_funds_sample(rng: np.random.Generator, t: int, n: int, gaps: bool, kind: str) -> list[float]:
+    """The same funds with autocorrelated residuals of the same variance, or with returns that are moving
+    averages (Getmansky, Lo and Makarov 2004); the alphas are larger where the means are less certain."""
+    f = np.array([0.005, 0.002, 0.003, 0.003, 0.006])
+    f = f + np.array([0.045, 0.03, 0.03, 0.03, 0.03]) * rng.standard_normal((t + 2, 5))
+    z = rng.standard_normal((t + 60, n))
+    theta = np.where(rng.random(n) < 0.5, [[0.5], [0.3], [0.2]], [[1.0], [0.0], [0.0]])
+    if kind == "returns smoothed":
+        e, ratio = z, np.full(n, 1.0)
+    elif kind == "moving average":
+        e = theta[0] * z + theta[1] * np.roll(z, 1, axis=0) + theta[2] * np.roll(z, 2, axis=0)
+        ratio = 1 / (theta**2).sum(axis=0)
+        e = e * np.sqrt(ratio)
+    elif kind == "slow and fast":  # half the variance is white noise
+        e = np.sqrt(0.5) * (_ar1(z, np.full(n, 0.8)) + rng.standard_normal(z.shape))
+        ratio = np.full(n, 5.0)
+    else:
+        rho = rng.uniform(0, 0.6, n) if kind == "0 to 0.6" else np.full(n, float(kind))
+        e, ratio = _ar1(z, rho), (1 + rho) / (1 - rho)
+    r = f @ rng.normal([[0.8], [0.1], [0], [0], [0]], [[0.3], [0.3], [0.3], [0.4], [0.4]], (5, n))
+    r += e[-t - 2 :] * rng.uniform(0.01, 0.025, n)
+    s, u = 0.0021 * np.sqrt(240 / t * ratio.mean()), rng.random(n)
+    alpha = np.where(u < 0.1, rng.normal(-2 * s, s, n), np.where(u < 0.2, rng.normal(2 * s, s, n), 0))
+    r += alpha
+    if kind == "returns smoothed":
+        r[2:] = theta[0] * r[2:] + theta[1] * r[1:-1] + theta[2] * r[:-2]
+    r, now, lagged = r[2:], f[2:, :4], np.hstack([f[2:, :4], f[1:-1, :4], f[:-2, :4]])
+    for i in range(n if gaps else 0):
+        if rng.random() < 0.7:
+            life = rng.integers(36, t + 1)
+            start = rng.integers(0, t - life + 1)
+            r[:start, i], r[start + life :, i] = np.nan, np.nan
+    out = []
+    for x, lags in ((now, 0), (now, 4), *([(lagged, 0), (lagged, 4)] if kind == "returns smoothed" else [])):
+        named = apt.giglio_liao_xiu(r, x, lags=lags, unbalanced=gaps).pvalues <= 0.05
+        out += [(named & (alpha <= 0)).sum() / max(1, named.sum()), named[alpha > 0].mean()]
+    return out
+
+
+def _ar1(z: np.ndarray, rho: np.ndarray) -> np.ndarray:
+    e = z.copy()
+    for i in range(1, len(e)):
+        e[i] = rho * e[i - 1] + np.sqrt(1 - rho**2) * z[i]
+    return e
+
+
+def smoothed_funds_rates(reps: int = 1_000) -> None:
+    """giglio_liao_xiu with autocorrelated returns at a false discovery rate of 5%, without lags and with 4:
+    the share of wrong names and of the positive alphas found."""
+    for gaps, t, n in (
+        (False, 240, 200),
+        (False, 120, 200),
+        (False, 60, 200),
+        (False, 240, 1000),
+        (True, 240, 200),
+        (True, 120, 200),
+    ):
+        for kind in (
+            *("0", "0.1", "0.2", "0.4", "0.6", "0 to 0.6"),
+            *("moving average", "slow and fast", "returns smoothed"),
+        ):
+            x = 100 * np.mean(
+                samples(_smoothed_funds_sample, max(2, reps // (5 if n > 200 else 2)), 104, t, n, gaps, kind),
+                axis=0,
+            )
+            cells = [
+                f"{name} {a:.1f} / {b:.1f}"
+                for name, a, b in zip(
+                    ("no lags", "4 lags", "lagged factors, no lags", "lagged factors, 4 lags"),
+                    x[::2],
+                    x[1::2],
+                    strict=False,
+                )
+            ]
+            print(f"{kind}, gaps={gaps}, T={t}, N={n}: {', '.join(cells)}", flush=True)
+            if kind[0] in "0m":
+                check(bool(x[2] < 10), f"giglio_liao_xiu with 4 lags, {kind}, gaps={gaps}, T={t}, N={n}")
 
 
 def _autocorrelated_sample(rng: np.random.Generator, n: int, t: int, rho: float) -> list[float]:
@@ -2071,6 +2144,7 @@ CHECKS = (
     advise_rates,
     missing_factor_rates,
     giglio_liao_xiu_rates,
+    smoothed_funds_rates,
     autocorrelated_sizes,
     nested_rsquared_size,
     hard_threshold_size,

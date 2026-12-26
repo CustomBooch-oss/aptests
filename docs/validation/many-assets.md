@@ -66,11 +66,34 @@
     | two | 15% to 76% | 4% to 5% |
     | one a third as volatile | 7% to 32% | 4% to 7% |
     | one, with t(5) residuals and volatility that moves in common | 13% to 73% | 4% |
-    | one, with residual autocorrelation of 0.1 | 16% to 73% | **7% to 8%** |
-    | one, with residual autocorrelation of 0.2 | 21% to 74% | **12% to 15%** |
-    | one, with residual autocorrelation of 0.4 | 37% to 75% | **29% to 34%** |
 
     The number of hidden factors was right in every sample with one or two, and for the weak one in 62% to 100%. One hidden factor too many changed the share of wrong names by at most 1.4 points and cost about 3 points of power at most. In one sample the share can be far from its average: with N = 200 its standard deviation is about 6 points, and with N = 50 about 12.
+
+    **Autocorrelated returns, `lags=4`.** The correction is aptests' own, so it is tested harder. It equals a version written fund by fund, with the variance of each sum as a quadratic form (`tests/independent.py`), to `1e-8`. Wrong names with one hidden factor and N = 200 (500 samples each, `smoothed_funds_rates`); "open and close" has funds that live for any 36 months or more:
+
+    | Residuals | No lags | `lags=4`, T = 240 | T = 120 | T = 60 | Open and close, T = 240 | T = 120 |
+    |---|---|---|---|---|---|---|
+    | not autocorrelated | 4% to 5% | 4.5% | 4.9% | 5.9% | 5.0% | 5.2% |
+    | autocorrelation 0.1 | 8% to 9% | 4.7% | 5.2% | 6.2% | 4.9% | 5.3% |
+    | 0.2 | 13% to 14% | 4.7% | 5.4% | 6.6% | 4.8% | 5.6% |
+    | 0.4 | 29% to 32% | 4.9% | 5.7% | 7.7% | 5.3% | 6.3% |
+    | 0.6 | 48% to 51% | 5.2% | 6.4% | 9.3% | 5.6% | 7.0% |
+    | between 0 and 0.6, by fund | 25% to 28% | 5.9% | 6.8% | 9.8% | 6.9% | 8.6% |
+    | half the funds a moving average, weights 0.5, 0.3, 0.2 | 22% to 24% | 5.6% | 6.3% | 9.3% | 6.9% | 7.4% |
+    | half white noise, half with 0.8 | 53% to 56% | 8.3% | **11.0%** | **15.8%** | 9.5% | **12.4%** |
+
+    With N = 1,000 and T = 240 the shares were 4.5% to 5.6%, and 8.1% in the last row. Without autocorrelation `lags=4` changed the share of skilled funds found by at most 2 points. Ordinary Newey-West errors with 4 lags, one fund at a time, left 8% to 15% wrong at autocorrelations of 0.2 and 0.4 and T of 120 or more, and fixed-b p-values 6% to 12% (200 samples or fewer).
+
+    When half of the funds report such a moving average of their whole returns, lags alone do not suffice, because last month's factors move this month's returns. Wrong names, by T and gaps:
+
+    | T, gaps | No lags | `lags=4` | and the factors of the last two months | and three hidden factors |
+    |---|---|---|---|---|
+    | 240 | 31% | 14% | 7% | 6% |
+    | 120 | 29% | 12% | 10% | 8% |
+    | 240, open and close | 36% | 16% | 12% | 10% |
+    | 120, open and close | 30% | 14% | 13% | 14% |
+
+    The last column is from 300 other samples.
 
     **Missing returns, `unbalanced=True`.** The result equals one regression per fund on its own periods (`tests/independent.py`) to `1e-8`, given the hidden factors; those are the same when they are estimated again, period by period, from their loadings. With one gap the t-statistics move by less than 0.002, and without any the result is the ordinary one. Wrong names with N = 200, one and two hidden factors, T = 120 and 240 (500 samples each):
 

@@ -42,7 +42,7 @@ Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). [RELEASI
   | `confidence_level` | confidence level, between 0 and 1 (as in scipy) | `0.95` |
   | `method` | which variant of a procedure | function-specific |
   | `risk_free`, `prices` | the risk-free rate per period; asset prices | `None` |
-  | `lags` | Newey-West lags (an integer, 0 = none, `"auto"` or `"llsw"`), or `"andrews"` | `0` (`"auto"` in `model_confidence_set`, a block bootstrap) |
+  | `lags` | Newey-West lags (an integer, 0 = none, `"auto"` or `"llsw"`), or `"andrews"` | `0` (`"auto"` in `model_confidence_set`, a block bootstrap; in `giglio_liao_xiu` an integer, the order of an autoregression) |
   | `fixed_b` | p-values from the fixed-b distribution for the lags used (Kiefer and Vogelsang 2005) | `False` |
   | `dropna` | drop periods with missing values instead of raising | `False` |
   | `bootstrap` | number of bootstrap draws (integer, 0 = no bootstrap) | `0` (`999` in `harvey_liu`, `romano_wolf`, `monotonicity_test` and `model_confidence_set`, bootstrap tests) |

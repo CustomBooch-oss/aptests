@@ -266,7 +266,8 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
         "monotonicity_test",
         "romano_wolf",
         "characteristic_premia",
-    ):  # "auto" is replaced by the number it chose; these take lags as a block length
+        "giglio_liao_xiu",
+    ):  # "auto" is replaced by the number it chose; these take lags as a block length or an order
         auto = FUNCTIONS[name](*args, dropna=True, **robust, lags="auto")
         for x in auto if isinstance(auto, tuple) else [auto]:
             assert x.lags == "auto" if name == "evaluate" else np.all(np.asarray(x.lags) >= 0)

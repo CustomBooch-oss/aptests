@@ -98,7 +98,8 @@ The first list has the 15 skilled funds and no others, which is lucky: a false d
 
 In simulations with one or two hidden factors, 60 to 600 months and 50 to 1,000 funds, 3% to 5% of the names were wrong, against 13% to 76% when the hidden factors were ignored ([validation](../validation/many-assets.md)). What to look out for:
 
-- **Autocorrelated returns.** With residuals of autocorrelation 0.1 about 8% of the names were wrong, with 0.2 about 14%, and with 0.4 a third. Hedge funds with illiquid holdings often have 0.2 or more. `advise` reports the autocorrelation, and does not recommend the test then.
+- **Autocorrelated returns.** Hedge funds with illiquid holdings often have an autocorrelation of 0.2 or more. Then 14% of the names were wrong with 0.2, and 30% with 0.4. Use `lags=4` with monthly data: 5% to 6% were wrong with 120 months or more, and it costs almost nothing when there is no autocorrelation. `advise` reports the autocorrelation and then recommends the test with `lags=4`. With 60 months 6% to 10% were wrong.
+- **Smoothed returns.** Some funds report averages of this month's and earlier returns, so last month's factors move this month's returns too. Use `lags=4`, add the factors of the last two months as further columns of `factors`, and set `n_components` one or two higher, as a hidden factor is smoothed as well. That helps but is not a cure: 6% of the names were wrong with 240 months, 8% with 120, and 9% to 14% when funds also open and close.
 - **The number of hidden factors** is that of the components that stand out. Set `n_components` one higher and compare: one too many costs little, one too few brings the problem back.
 - **A hidden factor that few funds hold** is not found.
 - **`traded=False`** if some of `factors` are not returns.

@@ -253,3 +253,14 @@ def test_a_missing_factor_with_loadings_of_both_signs_is_found_and_a_clean_panel
     assert "giglio_liao_xiu" in _functions(advice) and "giglio_liao_xiu" not in _functions(apt.advise(r, f))
     assert "one component stands out" in advice.summary() and "alpha may be its premium" in advice.summary()
     assert "giglio_xiu" in _functions(advice) and "fan_liao_yao" not in _functions(advice)
+
+
+def test_with_autocorrelated_returns_the_alphas_are_tested_with_lags() -> None:
+    rng = np.random.default_rng(3)
+    r, f = _panel(n=300)
+    e = 0.02 * rng.standard_normal(r.shape)
+    for i in range(1, len(e)):
+        e[i] += 0.5 * e[i - 1]
+    r = r + e + 0.03 * rng.standard_normal((240, 1)) @ rng.normal(0, 0.5, (1, 300))
+    advice = apt.advise(r, f)
+    assert [x.options for x in advice.recommendations if x.function == "giglio_liao_xiu"] == [{"lags": 4}]

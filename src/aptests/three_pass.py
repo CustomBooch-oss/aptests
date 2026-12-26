@@ -11,6 +11,7 @@ from numpy.typing import ArrayLike
 from ._base import Array, Lags, check_lags, pandas_module
 from ._hac import long_run
 from ._inputs import check_regressors, check_returns, column_names, paired
+from ._regression import thin_svd
 from ._results import Estimates
 from ._sample import with_sample
 from .two_pass import means_are_flat
@@ -113,7 +114,7 @@ def giglio_xiu(
     check_regressors(f, "factors", factors)
     check_returns(r, "test_assets", test_assets, joint=False)
     rc, fc = r - r.mean(axis=0), f - f.mean(axis=0)
-    _, sing, vt = np.linalg.svd(rc.T / np.sqrt(n * t), full_matrices=False)
+    _, sing, vt = thin_svd(rc.T / np.sqrt(n * t))
     eig = sing**2
     distinct = int((sing > 1e-10 * sing[0]).sum())  # fewer when assets are copies or portfolios of others
     # with one component fewer than assets the zero-beta rate and the premia fit the mean returns exactly

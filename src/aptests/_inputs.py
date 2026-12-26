@@ -13,7 +13,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from ._base import Array, pandas_module
 from ._dates import DATE_RANGES, has_dates, parse_dates
-from ._regression import ols
+from ._regression import ols, thin_svd
 from ._sample import _RECORD, P, T
 
 
@@ -560,7 +560,7 @@ def _collinear(z: Array) -> list[int] | None:
     there are more columns than periods, so that no column in particular is at fault."""
     if z.shape[0] >= z.shape[1] and _well_conditioned(z.T @ z, z.shape[0]):
         return None
-    _, s, vt = np.linalg.svd(z, full_matrices=False)
+    _, s, vt = thin_svd(z)
     if len(s) < z.shape[1]:
         return []
     if s[-1] > 1e-5 * s[0]:
