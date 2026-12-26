@@ -81,7 +81,7 @@ Use [`sharpe_ratio`](guide/sharpe.md) for each ratio's confidence interval, and 
 
 With the return series of all of them, use [`romano_wolf`](guide/multiple-testing.md#many-signals-against-a-benchmark-romano_wolf): which alphas differ from zero, allowing for all the tests and for the correlation between the series. With only the best strategy's returns and the number tried, use [`deflated_sharpe`](guide/sharpe.md#the-best-of-many-deflated_sharpe).
 
-**Which funds or managers have skill?** Use [`giglio_liao_xiu`](guide/multiple-testing.md#which-funds-have-skill-giglio_liao_xiu), which allows for factors missing from the model: their premia look like skill otherwise.
+**Which funds or managers have skill?** Use [`giglio_liao_xiu`](guide/multiple-testing.md#which-funds-have-skill-giglio_liao_xiu), which allows for factors missing from the model: their premia look like skill otherwise. With `unbalanced=True` funds may open, close and have gaps.
 
 With p-values only, adjust them with [`adjust_pvalues`](guide/multiple-testing.md) (`n_tests` if you have only the best ones): Holm to control the chance of any false positive, Benjamini-Yekutieli to control the share of false discoveries.
 

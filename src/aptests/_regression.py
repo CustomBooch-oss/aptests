@@ -45,6 +45,73 @@ def common_components(e: Array, k: int) -> tuple[int, float]:
     return int(apart[-1]) + 1 if significant and len(apart) else 0, float(values[0] / values.sum())
 
 
+def masked_ols(x: Array, y: Array, w: Array, ridge: float = 0.0) -> Array:
+    """Slopes (N x k) of each column of ``y`` (T x N) on ``x`` (T x k), over the rows where ``w`` is 1. Values
+    of ``y`` elsewhere must be finite and do not count."""
+    k = x.shape[1]
+    pairs = (x[:, :, None] * x[:, None, :]).reshape(len(x), k * k)
+    moments = (w.T @ pairs).reshape(-1, k, k) + ridge * np.eye(k)
+    out: Array = np.linalg.solve(moments, ((y * w).T @ x)[:, :, None])[:, :, 0]
+    return out
+
+
+def masked_components(x: Array, y: Array, w: Array, p: int) -> tuple[Array, Array, Array]:
+    """Least squares of ``y`` (T x N, seen where ``w`` is 1) on ``x``, which has a constant, and ``p`` unknown
+    components: the components (T x p; uncorrelated with ``x``, variance one, the largest first), all the
+    slopes (N x (k + p)) and the residuals (0 where ``w`` is). Without gaps the components are the principal
+    components of the residuals; with gaps there is no formula, and loadings and components take turns. The
+    ridge, the residual variance, holds a component near zero in periods that say little about it. It does
+    nothing without gaps, and little to a component that many assets load on."""
+    t, k = x.shape
+    b = masked_ols(x, y, w)
+    e = (y - x @ b.T) * w
+    if p == 0:
+        return np.empty((t, 0)), b, e
+    loadings = np.linalg.svd(e / np.sqrt(w.mean(axis=0)), full_matrices=False)[2][:p].T
+    loadings = e.T @ np.linalg.qr(e @ loadings)[0] / np.sqrt(t)
+    fitted, ridge = np.zeros_like(y), float((e * e).sum() / w.sum())
+    size = np.sqrt(ridge)
+    for _ in range(1_000):  # a few dozen do, unless a component is noise: then it hardly matters which one
+        v = masked_ols(loadings, (y - x @ b.T).T, w.T, ridge)
+        v -= x @ np.linalg.lstsq(x, v, rcond=None)[0]
+        v = np.linalg.qr(v)[0] * np.sqrt(t)
+        both = np.hstack([x, v])
+        slopes = masked_ols(both, y, w)
+        b, loadings = slopes[:, :k], slopes[:, k:]
+        before, fitted = fitted, both @ slopes.T
+        ridge = float((((y - fitted) * w) ** 2).sum() / w.sum())
+        if np.abs(fitted - before).max() <= 1e-8 * size:
+            break
+    right = np.linalg.svd(loadings, full_matrices=False)[2]
+    v = v @ right.T
+    slopes = np.hstack([b, loadings @ right.T])
+    return v, slopes, (y - fitted) * w
+
+
+def _masked_eigenvalues(e: Array, w: Array) -> Array:
+    """Eigenvalues, the largest first, of the correlation matrix of residuals with gaps set to zero, after
+    dividing each period by its size as ``common_components`` does."""
+    z = e / np.sqrt((e * e).sum(axis=0) / w.sum(axis=0))
+    z = z / np.sqrt(np.maximum((z * z).sum(axis=1), 1e-300) / w.sum(axis=1))[:, None]
+    z = z / np.sqrt((z * z).sum(axis=0))
+    out: Array = np.linalg.eigvalsh(z.T @ z if z.shape[1] <= len(z) else z @ z.T)[::-1]
+    return out
+
+
+def masked_common_components(x: Array, y: Array, w: Array, most: int) -> int:
+    """``common_components`` for data with gaps: the number of components, taken out one at a time until none
+    stands out in the rest, as the gaps spread one component over several eigenvalues. The largest eigenvalue
+    must exceed those of 19 samples of noise with the same gaps, always the same ones."""
+    rng = np.random.default_rng(0)
+    noise = max(_masked_eigenvalues(rng.standard_normal(y.shape) * w, w)[0] for _ in range(19))
+    for p in range(most):
+        values = _masked_eigenvalues(masked_components(x, y, w, p)[2], w)
+        top = max(1, min(8, (len(values) - 1) // 2))
+        if values[0] <= noise or not (values[:top] > 1.5 * values[1 : top + 1]).any():
+            return p
+    return most
+
+
 def residual_cov(y: Array, x: Array | None) -> Array:
     """MLE (divide by T) covariance of the residuals of an OLS of ``y`` on ``x`` (``None``: no regressors)."""
     if x is None:

@@ -4,7 +4,7 @@
 
 Added:
 
-- `giglio_liao_xiu` and `GiglioLiaoXiuResult`: which of many alphas are positive, for example which funds have skill, when the model may leave out factors (Giglio, Liao and Xiu 2021). It finds the hidden factors in the residuals, takes out their premia, drops the clearly negative alphas and controls the false discovery rate. In simulations 3% to 5% of the names on its list were wrong where 13% to 76% were without it. Every fund needs a return in every period; the paper's version for funds with gaps is not included yet
+- `giglio_liao_xiu` and `GiglioLiaoXiuResult`: which of many alphas are positive, for example which funds have skill, when the model may leave out factors (Giglio, Liao and Xiu 2021). It finds the hidden factors in the residuals, takes out their premia, drops the clearly negative alphas and controls the false discovery rate. In simulations 3% to 5% of the names on its list were wrong where 13% to 76% were without it. `unbalanced=True` allows funds that open late, close early or have gaps
 
 Faster, and mostly in less memory, with the same results up to rounding (eight digits or more; the same selections, random draws and refusals). Seconds for 15,000 days and 25 assets unless stated:
 

@@ -105,16 +105,24 @@ In simulations with one or two hidden factors, 60 to 600 months and 50 to 1,000 
 
 To limit the chance of even one wrong name instead of their share, use `romano_wolf(..., alternative="greater")`, with a model that leaves nothing out.
 
-**Funds that open and close.** `giglio_liao_xiu`, `alphas` and `romano_wolf` need every fund in every month, and `dropna=True` keeps only the months in which all exist. The paper has a version for such funds, which aptests does not have yet. Until then, if no factor is hidden, test each fund on its own months and adjust the p-values together:
+**Funds that open and close.** Mark the missing returns by NaN and use `unbalanced=True`, which tests each fund on its own months:
 
 ```python
-gaps = funds.copy()
+gaps = exposed.copy()
 gaps[:100, ::3] = np.nan  # every third fund opens after 100 months
-t = [apt.alphas(gaps[:, [i]], factors, dropna=True).tstats("robust")[0] for i in range(N)]
-print((apt.adjust_pvalues(stats.norm.sf(t), method="bh") < 0.05).sum())  # 16
+gaps[180:, 1::3] = np.nan  # and another third closes after 180
+res = apt.giglio_liao_xiu(gaps, factors, unbalanced=True)
+print(
+    res.n_components, len(res.rejected()), (np.flatnonzero(res.pvalues <= 0.05) < 15).sum()
+)  # 1 13 13: two of the 15 are not found, and no name is wrong
 ```
 
-Leave out funds with only a few years of returns, but keep those that closed: a list of survivors looks more skilled than it was.
+- Keep the funds that closed: a list of survivors looks more skilled than it was.
+- Each fund needs at least 20 months more than there are factors, and each month 20 funds. The error names the first fund or month with fewer, for you to leave out.
+- With hidden factors, 20 funds must have returns before and after every date. Without them nothing links the hidden factors of the early years with those of the late ones.
+- Do not set `n_components` higher than needed here: if few funds span the sample, one too many gave 15% to 24% wrong names in simulations.
+
+`alphas` and `romano_wolf` need every fund in every month; `dropna=True` keeps only the months in which all exist.
 
 ## Choosing factors from many candidates: `harvey_liu`
 

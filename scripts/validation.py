@@ -1413,6 +1413,43 @@ def _skilled_funds_sample(
     return [*out, float(apt.giglio_liao_xiu(r, known).n_components), float(found)]
 
 
+def _funds_with_gaps_sample(rng: np.random.Generator, t: int, n: int, hidden: int, gaps: str) -> list[float]:
+    """The funds of ``_skilled_funds_sample`` (10% bad, 10% good) with returns missing."""
+    f = np.array([0.005, 0.002, 0.003, 0.003, 0.006])
+    f = f + np.array([0.045, 0.03, 0.03, 0.03, 0.03]) * rng.standard_normal((t, 5))
+    r = f @ rng.normal([[0.8], [0.1], [0], [0], [0]], [[0.3], [0.3], [0.3], [0.4], [0.4]], (5, n))
+    r += rng.standard_normal((t, n)) * rng.uniform(0.01, 0.025, n)
+    s, u = 0.0021 * np.sqrt(240 / t), rng.random(n)
+    alpha = np.where(u < 0.1, rng.normal(-2 * s, s, n), np.where(u < 0.2, rng.normal(2 * s, s, n), 0))
+    r += alpha
+    if gaps == "30% at random":
+        r[rng.random((t, n)) < 0.3] = np.nan
+    for i in range(n):
+        if gaps == "opens and closes" and rng.random() < 0.7:  # any 36 periods or more
+            life = rng.integers(36, t + 1)
+            start = rng.integers(0, t - life + 1)
+            r[:start, i], r[start + life :, i] = np.nan, np.nan
+        if gaps == "closes after bad returns" and i % 2:  # may close after one of its worst years
+            year = np.convolve(r[:, i], np.ones(12), "valid")
+            end = np.arange(12, t + 1)
+            closes = np.flatnonzero(
+                (year < np.quantile(year, 0.03)) & (end >= 36) & (rng.random(len(end)) < 0.25)
+            )
+            if len(closes):
+                r[end[closes[0]] :, i] = np.nan
+        if gaps == "most open halfway" and i % 5:
+            r[: t // 2, i] = np.nan
+    known = f[:, : 5 - hidden]
+    out = []
+    for x, p in ((f, 0), (known, 0), (known, None), (known, hidden + 1)):
+        res = apt.giglio_liao_xiu(r, x, n_components=p, unbalanced=True)
+        named = res.pvalues <= 0.05
+        out += [(named & (alpha <= 0)).sum() / max(1, named.sum()), named[alpha > 0].mean()]
+        if p is None:
+            found = res.n_components
+    return [*out, float(found), float(np.isnan(r).mean())]
+
+
 def giglio_liao_xiu_rates(reps: int = 1_000) -> None:
     """giglio_liao_xiu at a false discovery rate of 5%: the share of wrong names and of the positive alphas
     found. First as in Giglio, Liao and Xiu (2021), Table 1 (T = 240, N = 1,000, five factors, one hidden):
@@ -1453,6 +1490,12 @@ def giglio_liao_xiu_rates(reps: int = 1_000) -> None:
             show(f"{kind}, T={t}, N={n}", x)
             if kind not in ("weak hidden factor", "autocorrelated"):
                 check(bool(x[:, 4].mean() < 0.085), f"giglio_liao_xiu, {kind}, T={t}, N={n}")
+    for gaps in ("30% at random", "opens and closes", "closes after bad returns", "most open halfway"):
+        for hidden in (1, 2):
+            for t, n in ((120, 200), (240, 200)):
+                x = np.array(samples(_funds_with_gaps_sample, max(2, reps // 2), 103, t, n, hidden, gaps))
+                show(f"{gaps} ({x[:, 9].mean():.0%} missing), {hidden} hidden, T={t}, N={n}", x)
+                check(bool(x[:, 4].mean() < 0.085), f"giglio_liao_xiu, {gaps}, {hidden} hidden, T={t}, N={n}")
 
 
 def _autocorrelated_sample(rng: np.random.Generator, n: int, t: int, rho: float) -> list[float]:

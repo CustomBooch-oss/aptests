@@ -18,10 +18,12 @@ from ._inputs import (
     check_regressors,
     check_returns,
     check_unique,
+    column_labels,
     column_names,
     paired,
+    unbalanced_panels,
 )
-from ._regression import common_components, ols
+from ._regression import common_components, masked_common_components, masked_components, ols
 from ._results import Result, TestResult, shortened
 from ._sample import with_sample
 
@@ -367,6 +369,7 @@ def giglio_liao_xiu(
     *,
     n_components: int | None = None,
     traded: bool = True,
+    unbalanced: bool = False,
     dropna: bool = False,
 ) -> GiglioLiaoXiuResult:
     r"""Which of many alphas are positive, when factors may be missing (Giglio, Liao and Xiu 2021).
@@ -386,9 +389,9 @@ def giglio_liao_xiu(
        others are adjusted by Benjamini and Hochberg (1995).
 
     Two things differ from the paper. The variance of an alpha is its equation 18, with both terms, the
-    first with the degrees of freedom \(T - K - p - 1\), whose t-distribution gives the p-value; the paper's
-    tests keep the first term only and divide by T, for large samples. With 60 periods and 200 assets
-    that selected 13% wrong names in simulations at a level of 5%, and the version here 5% to 6%. And
+    first with the degrees of freedom \(T - K - p - 1\), whose t-distribution gives the p-value; the paper
+    divides by T and takes the normal distribution, for large samples. With 60 periods and 200 assets that
+    selected 13% wrong names in simulations at a level of 5%, and the version here 5% to 6%. And
     ``n_components=None`` takes the number of hidden factors that stand out in the residuals, at most
     eight and possibly none (the rule behind the ``missing_factor`` of ``fama_macbeth``); the paper reads
     it off a plot of the eigenvalues.
@@ -400,7 +403,16 @@ def giglio_liao_xiu(
     too many. A hidden factor that only a few assets load on is not found, and its premium still looks like
     an alpha. Skill that many assets share looks like a hidden factor, and is taken out only so far as it
     moves their returns together. The test needs excess returns of many test assets (at least 20,
-    preferably hundreds), each with a return in every period.
+    preferably hundreds).
+
+    ``unbalanced=True`` is for funds that open late, close early or have gaps, marked by NaN; ``dropna`` then
+    concerns the factors only. Each fund is tested on its own periods, of which it needs K + 20. Hidden
+    factors and loadings come from least squares over the returns there are, in place of the paper's
+    matrix completion and correction (its Algorithm 6), with a small shrinkage in periods that say little
+    about a factor. Every period needs 20 funds, and with hidden factors 20 funds must have returns before
+    and after every date. One hidden factor too many can then do harm: 15% to 24% wrong names in simulations
+    in which few funds spanned the sample. Without missing returns the result is the ordinary one. Keep the
+    funds that closed: a list of survivors looks more skilled than it was.
 
     ```pycon
     >>> import numpy as np
@@ -417,7 +429,12 @@ def giglio_liao_xiu(
     ```
     """
     check_flag(traded, "traded")
-    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    if unbalanced:
+        f, r, _ = unbalanced_panels(test_assets, factors, dropna)
+        if np.isinf(r).any():
+            raise ValueError("test_assets contains infinite values; only NaN marks a missing return")
+    else:
+        f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     (t, k), n = f.shape, r.shape[1]
     names = column_names(test_assets, n, "asset")
     check_unique(names, "test_assets")
@@ -426,6 +443,9 @@ def giglio_liao_xiu(
             f"giglio_liao_xiu needs at least 20 test assets and K + 20 periods; got N={n}, T={t}, K={k}"
         )
     check_regressors(f, "factors", factors)
+    if np.isnan(r).any():
+        alpha, tstats, df, v = _alphas_with_gaps(f, r, n_components, traded, test_assets)
+        return _screened(names, alpha, tstats, df, v)
     check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
     fixed, loadings, e = ols(f, r)
     left, sing, right = np.linalg.svd(e, full_matrices=False)
@@ -466,8 +486,97 @@ def giglio_liao_xiu(
         variance = variance + alpha.var() / n * np.einsum(
             "ij,ij->i", b, np.linalg.solve(centred.T @ centred / n, b.T).T
         )
-    tstats = alpha / np.sqrt(variance)
-    single = stats.t.sf(tstats, df)
+    return _screened(names, alpha, alpha / np.sqrt(variance), df, v)
+
+
+def _alphas_with_gaps(
+    f: Array, r: Array, n_components: int | None, traded: bool, source: object
+) -> tuple[Array, Array, Array, Array]:
+    """Alphas, t-statistics, their degrees of freedom and the hidden factors when returns are missing."""
+    (t, k), n = f.shape, r.shape[1]
+    w = np.isfinite(r).astype(float)
+    y, own, here = np.where(w > 0, r, 0.0), w.sum(axis=0), w.sum(axis=1)
+    short = np.flatnonzero(own < k + 20)
+    if len(short):
+        first = next(iter(column_labels(source, n, short)))
+        raise ValueError(
+            f"{len(short)} of the {n} test assets have fewer than K + 20 = {k + 20} periods with a return, "
+            f"the first is column {first}: leave them out"
+        )
+    if here.min() < 20:
+        raise ValueError(
+            f"period {int(here.argmin())} (counted from 0) has returns for {int(here.min())} test assets; at "
+            "least 20 are needed in every period, so leave out the periods with fewer"
+        )
+    mu, sd = f.mean(axis=0), f.std(axis=0)
+    x = np.hstack([np.ones((t, 1)), (f - mu) / sd])
+    for i, label in enumerate(column_labels(source, n, range(n))):
+        mine = w[:, i] > 0
+        if np.linalg.cond(x[mine]) > 1e6:
+            raise ValueError(
+                f"the factors are collinear in the periods with a return of test_assets column {label}"
+            )
+    y = y - (y.sum(axis=0) / own) * w  # digits, if a mean is large
+    mean = np.nanmean(r, axis=0)
+    e = masked_components(x, y, w, 0)[2]
+    spanned = (e * e).sum(axis=0) <= 1e-16 * (y * y).sum(axis=0) + 1e-24 * own * mean**2
+    for label in column_labels(source, n, np.flatnonzero(spanned)):
+        raise ValueError(f"test_assets column {label} is constant or an exact combination of the factors")
+    most = max(0, min(int(own.min()) - k - 11, int(here.min()) // 2, n // 2 - k))
+    if n_components is None:
+        p = masked_common_components(x, y, w, min(most, 8))
+    else:
+        p = check_integer(n_components, "n_components", 0)
+        if p > most:
+            raise ValueError(
+                f"n_components must be at most {most} here: N / 2 - K, the shortest history less K + 11, and "
+                "half the test assets in the period with the fewest"
+            )
+    before = w.cumsum(axis=0)[30:-30]
+    linked = ((before >= 10) & (own - before >= 10)).sum(axis=1)
+    if p and len(linked) and linked.min() < 20:
+        raise ValueError(
+            f"only {int(linked.min())} test assets have 10 returns both before and after period "
+            f"{30 + int(linked.argmin())}; at least 20 are needed to follow the hidden factors through the "
+            "sample, so test the two parts separately"
+        )
+    v, slopes, u = masked_components(x, y, w, p)
+    sign = np.sign(slopes[np.abs(slopes[:, k + 1 :]).argmax(axis=0), np.arange(k + 1, k + 1 + p)])
+    v, slopes[:, k + 1 :] = v * sign, slopes[:, k + 1 :] * sign
+    # the mean return if every factor had its mean over all the periods, not over the asset's own
+    level = slopes[:, 0] + mean
+    b = slopes[:, k + 1 :] if traded else slopes[:, 1:]
+    fixed = level - slopes[:, 1 : k + 1] @ (mu / sd) if traded else level
+    design, centred = np.hstack([np.ones((n, 1)), b]), b - b.mean(axis=0)
+    if b.shape[1] and np.linalg.matrix_rank(design / np.linalg.norm(design, axis=0), tol=1e-8) <= b.shape[1]:
+        raise ValueError(
+            "the loadings are collinear with a constant or each other, so the premia are not identified"
+        )
+    premia = np.linalg.lstsq(design, fixed, rcond=None)[0][1:]
+    alpha = fixed - b @ premia
+    prices = np.concatenate([mu / sd, premia]) if traded else premia
+    # alpha_i is a combination of asset i's slopes, so a weighted sum of its returns
+    both, combination = np.hstack([x, v]), np.concatenate([[1.0], -prices])
+    pairs = (both[:, :, None] * both[:, None, :]).reshape(t, -1)
+    inverse = np.linalg.inv((w.T @ pairs).reshape(n, k + p + 1, k + p + 1))
+    weight = both @ (inverse @ combination).T
+    df = own - k - p - 1
+    variance = ((u * weight) ** 2).sum(axis=0) * own / df
+    if (variance <= 1e-20 * (y * y).mean(axis=0)).any():
+        raise ValueError(f"with {p} hidden factors a test asset has no residual variation left")
+    if b.shape[1]:
+        variance = variance + alpha.var() / n * np.einsum(
+            "ij,ij->i", b, np.linalg.solve(centred.T @ centred / n, b.T).T
+        )
+    return alpha, alpha / np.sqrt(variance), df, v
+
+
+def _screened(
+    names: list[str], alpha: Array, tstats: Array, df: int | Array, v: Array
+) -> GiglioLiaoXiuResult:
+    """One-sided p-values, without the clearly negative alphas and adjusted for the number of the others."""
+    t, n = len(v), len(alpha)
+    single: Array = np.asarray(stats.t.sf(tstats, df))
     tested = tstats > -np.log(np.log(t)) * np.sqrt(np.log(n))
     pvalues = np.ones(n)
     if tested.any():

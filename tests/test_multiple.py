@@ -254,3 +254,99 @@ def test_giglio_liao_xiu_refuses_degenerate_funds_and_factors() -> None:
     np.testing.assert_allclose(copies.tstats[::5], copies.tstats[1::5], rtol=1e-8)
     with pytest.raises(ValueError, match=r"no residual variation|must be at most"):
         apt.giglio_liao_xiu(np.repeat(r[:, :10], 5, axis=1), f, n_components=10)
+
+
+def _with_gaps(r: np.ndarray, seed: int = 0) -> np.ndarray:
+    """A third of the funds opens late, a third closes early, and 5% of the other returns are missing."""
+    rng = np.random.default_rng(seed)
+    (t, n), out = r.shape, r.copy()
+    out[rng.random(r.shape) < 0.05] = np.nan
+    for i in range(n):
+        if i % 3 == 1:
+            out[: rng.integers(1, t // 2), i] = np.nan
+        elif i % 3 == 2:
+            out[-rng.integers(1, t // 2) :, i] = np.nan
+    return out
+
+
+@pytest.mark.parametrize("traded", [True, False])
+@pytest.mark.parametrize("p", [0, 1, 2])
+def test_giglio_liao_xiu_with_gaps_equals_regressions_fund_by_fund(p: int, traded: bool) -> None:
+    r, f, _ = _funds(3, 120, 90)
+    gaps = _with_gaps(r)
+    got = apt.giglio_liao_xiu(gaps, f, n_components=p, traded=traded, unbalanced=True)
+    alpha, tstat, again = independent.giglio_liao_xiu_gaps(gaps, f, got.components, traded)
+    np.testing.assert_allclose(got.alphas, alpha, atol=1e-10)
+    np.testing.assert_allclose(got.tstats, tstat, rtol=1e-8)
+    # the hidden factors are a fixed point: estimated again from their own loadings they are the same
+    np.testing.assert_allclose(again, got.components, atol=1e-5)
+    x = np.column_stack([np.ones(120), f, got.components])
+    np.testing.assert_allclose(x[:, 4:].T @ x[:, 4:] / 120, np.eye(p), atol=1e-10)
+    np.testing.assert_allclose(x[:, :4].T @ x[:, 4:], 0, atol=1e-9)
+
+
+def test_giglio_liao_xiu_with_gaps_finds_the_skilled_funds() -> None:
+    r, f, hidden = _funds()
+    frame = pd.DataFrame(_with_gaps(r)).add_prefix("fund")
+    res = apt.giglio_liao_xiu(frame, pd.DataFrame(f), unbalanced=True)
+    found, skilled = set(res.rejected()), {f"fund{i}" for i in range(10)}
+    assert res.n_components == 1 and abs(np.corrcoef(res.components[:, 0], hidden[:, 0])[0, 1]) > 0.98
+    assert len(found & skilled) >= 8 and len(found - skilled) <= 2 and res.nobs == 240
+
+
+@pytest.mark.parametrize("traded", [True, False])
+def test_giglio_liao_xiu_with_one_gap_is_nearly_the_ordinary_test(traded: bool) -> None:
+    r, f, _ = _funds()
+    ordinary = apt.giglio_liao_xiu(r, f, traded=traded)
+    complete = apt.giglio_liao_xiu(r, f, traded=traded, unbalanced=True)
+    np.testing.assert_array_equal(complete.tstats, ordinary.tstats)
+    r[5, 0] = np.nan
+    near = apt.giglio_liao_xiu(r, f, traded=traded, unbalanced=True)
+    np.testing.assert_allclose(near.tstats[1:], ordinary.tstats[1:], atol=2e-3)
+    np.testing.assert_allclose(near.components, ordinary.components, atol=1e-2)
+
+
+def test_giglio_liao_xiu_with_gaps_does_not_depend_on_units_or_order() -> None:
+    r, f, _ = _funds()
+    gaps, rng = _with_gaps(r), np.random.default_rng(4)
+    base = apt.giglio_liao_xiu(gaps, f, unbalanced=True)
+    scaled = apt.giglio_liao_xiu(100 * gaps, 100 * f, unbalanced=True)
+    np.testing.assert_allclose(scaled.tstats, base.tstats, rtol=1e-5)
+    funds = rng.permutation(200)
+    mixed = apt.giglio_liao_xiu(gaps[:, funds], f[:, ::-1], unbalanced=True)
+    np.testing.assert_allclose(mixed.tstats, base.tstats[funds], rtol=1e-5)
+
+
+def test_giglio_liao_xiu_with_gaps_refuses_what_it_cannot_test() -> None:
+    r, f, _ = _funds()
+    base = _with_gaps(r)
+
+    def refused(match: str, change: object = None, factors: np.ndarray = f, **options: object) -> None:
+        gaps = base.copy()
+        if callable(change):
+            change(gaps)
+        with pytest.raises(ValueError, match=match):
+            apt.giglio_liao_xiu(gaps, factors, unbalanced=True, **options)  # type: ignore[arg-type]
+
+    def put(rows: slice, columns: object, value: object) -> object:
+        return lambda x: x.__setitem__((rows, columns), value)
+
+    refused("1 of the 200 test assets have fewer than K [+] 20 = 23.*column 7", put(slice(0, 220), 7, np.nan))
+    refused("period 4 .*returns for 7 test assets", put(slice(4, 5), slice(10, None), np.nan))
+    refused("infinite", put(slice(0, 1), 0, np.inf))
+    refused("column 2 is constant or an exact", put(slice(None), 2, 0.01))
+    refused("column 0 is constant or an exact", put(slice(None), 0, f[:, 0]))
+    refused("n_components must be at most", n_components=90)
+
+    def generations(x: np.ndarray) -> None:  # five funds span the sample
+        x[:] = r
+        x[:120, 5:100] = np.nan
+        x[120:, 100:] = np.nan
+
+    refused("test assets have 10 returns both before and after period", generations, n_components=1)
+    late = np.column_stack([f, np.r_[np.zeros(100), np.random.default_rng(0).standard_normal(140)]])
+    refused(
+        "collinear in the periods with a return of test_assets column", put(slice(100, None), 4, np.nan), late
+    )
+    with pytest.raises(ValueError, match="NaN"):
+        apt.giglio_liao_xiu(base, f)

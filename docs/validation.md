@@ -81,7 +81,7 @@ A grade describes the evidence, not the method: a C function is not known to be 
 | `huberman_kandel` | A | statsmodels' multivariate regression (Wilks' lambda); exact size; robust version equals statsmodels for one asset |
 | `kan_zhou_f2`, `step_down`, `kempf_memmel` | A | statsmodels regressions; exact size |
 | `characteristic_premia` | A | linearmodels' `FamaMacBeth`; new in 2.0 |
-| `giglio_liao_xiu` (new in 2.1) | C | the paper's algorithms written out step by step; its simulation design, in part |
+| `giglio_liao_xiu` (new in 2.1) | B | the authors' code, run: the same alphas without gaps; the paper's Table 1 with its own settings |
 | `romano_wolf` | C | a version with a regression per resample; family-wise size; new in 2.0 |
 | `deflated_sharpe` | B | the paper's example (0.1132 and 0.9004); new in 2.0 |
 | `monotonicity_test` | A / B | `method="patton_timmermann"`: the R package monotonicity, given the same resamples and variances; the default method: the same statistic, and the published p-values for size and book-to-market portfolios from an independent version; size; new in 2.0 |

@@ -36,9 +36,18 @@
     With a few large alphas the screen adds the power that the quadratic tests lack; with many small ones `pesaran_yamagata` has more. Under the null an alpha passed the screen in 0.1% to 1.2% of samples.
 
     **Returns that are not normal.** With t-distributed errors (4 or 5 degrees of freedom) or volatility that moves in common, J rejected a true null 4.2% to 5.8% of the time for T = 60, 120 and 300 with 100, 300 and 500 assets (2,000 to 4,000 samples). With factors and residuals drawn separately from the months of Kenneth French's data (his 25 size and book-to-market with 17 industry portfolios, and his 96 size and book-to-market portfolios without gaps; three and five factors, 2,000 samples each), it rejected 9.0% to 11.2% at T = 60 and 3.7% to 8.3% at T = 120, 300 and 600; `pesaran_yamagata` rejected 9.0% to 10.8% and 6.4% to 9.7%. These residuals are correlated across many pairs of portfolios, against the assumption of both tests.
-- **Many alphas with hidden factors.** `giglio_liao_xiu` equals the algorithms of Giglio, Liao and Xiu (2021) written out asset by asset (`tests/independent.py`: Algorithms 5, 7 and 2, with the variance of their equation 18 and T - K - p - 1 degrees of freedom) to `1e-8`, with 0, 1 and 3 hidden factors, traded and not. It has not been compared with the authors' code.
+- **Many alphas with hidden factors.** `giglio_liao_xiu` equals the algorithms of Giglio, Liao and Xiu (2021) written out asset by asset (`tests/independent.py`: Algorithms 5, 7 and 2, with the variance of their equation 18 and T - K - p - 1 degrees of freedom) to `1e-8`, with 0, 1 and 3 hidden factors, traded and not.
 
-    **The paper's Table 1.** T = 240, N = 1,000, five factors of which one may be hidden, alphas a mixture of zero, N(-2s, s²) and N(2s, s²). Two things differ: the paper takes factors and loadings from hedge fund data, here they are normal; and it does not state s, which is chosen here so that the power with 10% bad and 10% good funds and all factors known is the paper's. The other figures are then a comparison. False discovery rate / power, 500 samples here and 1,000 there (`giglio_liao_xiu_rates`):
+    **The authors' code.** Their supplement has the Python code and settings of the simulations. They were run here and are not part of aptests. Without missing returns the alphas are the same as aptests' in 40 samples of 1,000 funds. The t-statistics are nearly so (correlation 0.9999): aptests' are 1% smaller, because of the degrees of freedom. The code screens out alphas below a third of the bound that the paper states. aptests keeps the bound of the paper, which finds a little less and names fewer wrong funds. With the authors' own factors, loadings, alphas and gaps (T = 240, N = 1,000, one hidden factor, about half of the returns missing in the second part), false discovery rate / power:
+
+    | Bad, good funds | No gaps: aptests | Paper, column (e) | Gaps: aptests | Paper, (f) formula | Paper, (g) bootstrap |
+    |---|---|---|---|---|---|
+    | 10%, 10% | 4.3% / 62.2% | 5.6% / 65.5% | 4.6% / 44.7% | 8.4% / 49.9% | 5.6% / 42.7% |
+    | 10%, 30% | 3.2% / 69.3% | 3.9% / 72.0% | 3.4% / 53.0% | 5.2% / 57.5% | 4.6% / 55.5% |
+
+    With 300 samples without gaps and 500 with them; months in which fewer than 20 of the funds had a return were left out.
+
+    **The same design with simulated factors.** T = 240, N = 1,000, five factors of which one may be hidden, alphas a mixture of zero, N(-2s, s²) and N(2s, s²). Two things differ: the paper takes factors and loadings from hedge fund data, here they are normal; and s is chosen here so that the power with 10% bad and 10% good funds and all factors known is the paper's. The other figures are then a comparison. False discovery rate / power, 500 samples here and 1,000 there (`giglio_liao_xiu_rates`):
 
     | Bad, good funds | All factors known | Paper, column (a) | One hidden | Paper, column (e) |
     |---|---|---|---|---|
@@ -60,6 +69,17 @@
     | one, with residual autocorrelation of 0.2 | 21% to 74% | **12% to 15%** |
 
     The number of hidden factors was right in every sample with one or two, and for the weak one in 62% to 100%. One hidden factor too many changed the share of wrong names by at most 1.4 points and cost about 3 points of power at most. In one sample the share can be far from its average: with N = 200 its standard deviation is about 6 points, and with N = 50 about 12.
+
+    **Missing returns, `unbalanced=True`.** The result equals one regression per fund on its own periods (`tests/independent.py`) to `1e-8`, given the hidden factors; those are the same when they are estimated again, period by period, from their loadings. With one gap the t-statistics move by less than 0.002, and without any the result is the ordinary one. Wrong names with N = 200, one and two hidden factors, T = 120 and 240 (500 samples each):
+
+    | Missing returns | Hidden factors ignored | `unbalanced=True` | One hidden factor too many |
+    |---|---|---|---|
+    | 30% at random | 20% to 41% | 4% | 4% |
+    | funds open and close at any time, 24% to 30% | 21% to 42% | 4% to 5% | 5% |
+    | half of the funds may close after a bad year, 10% to 19% | 22% to 44% | 4% | 4% |
+    | four in five funds open halfway, 40% | 17% to 35% | 5% | 5% |
+
+    The number of hidden factors was right in every sample. The weak spot is a sample that few funds span: with 59% of the returns missing and most funds closing after a bad year, the default gave 4% to 5% and one hidden factor too many 15% to 24% (60 samples). When only six of 60 funds had returns in both halves, the default gave 9% to 16%, so fewer than 20 such funds are now refused.
 - **A missing factor in the residuals.** `fama_macbeth(...).missing_factor` and `advise` look at the eigenvalues of the residuals' correlation matrix, after dividing each period by its size. They say that a factor is missing when the largest is significant at 5% (Johnstone 2001, with the gamma approximation of the Tracy-Widom distribution of Chiani 2014) and one of the largest is over 1.5 times the next. The rule is aptests' own and combines published parts; it is conservative, not a 5% test. How often it fired in 2,000 samples (500 for N = 500) with three factors in the model and residual standard deviations of 1% to 3% (`missing_factor_rates`), at T = 60 / 120 / 240 / 600, with the robust `pesaran_cd` over the same T in the last column (lowest and highest over N):
 
     | Residuals | N = 10 | N = 25 | N = 100 | N = 500 | `pesaran_cd` |
