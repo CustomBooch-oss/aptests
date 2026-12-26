@@ -1387,9 +1387,9 @@ def _skilled_funds_sample(
         for i in range(1, t):
             h[i] = 0.95 * h[i - 1] + 0.25 * rng.standard_normal()
         e = rng.standard_t(5, (t, n)) / np.sqrt(5 / 3) * np.exp(h / 2 - 0.16)[:, None]
-    if kind == "autocorrelated":
+    if kind.startswith("autocorrelated"):
         for i in range(1, t):
-            e[i] += 0.2 * e[i - 1]
+            e[i] += float(kind.split()[1]) * e[i - 1]
     r = f @ rng.normal([[0.8], [0.1], [0], [0], [0]], [[0.3], [0.3], [0.3], [0.4], [0.4]], (5, n))
     r += e * rng.uniform(0.01, 0.025, n)
     s = 0.0021 * np.sqrt(240 / t)
@@ -1483,12 +1483,14 @@ def giglio_liao_xiu_rates(reps: int = 1_000) -> None:
         "two hidden factors",
         "weak hidden factor",
         "volatility",
-        "autocorrelated",
+        "autocorrelated 0.1",
+        "autocorrelated 0.2",
+        "autocorrelated 0.4",
     ):
         for t, n in ((60, 200), (120, 50), (120, 200), (240, 50), (240, 200), (600, 200)):
             x = np.array(samples(_skilled_funds_sample, reps, 102, t, n, kind, 0.1, 0.1))
             show(f"{kind}, T={t}, N={n}", x)
-            if kind not in ("weak hidden factor", "autocorrelated"):
+            if kind != "weak hidden factor" and not kind.startswith("autocorrelated"):
                 check(bool(x[:, 4].mean() < 0.085), f"giglio_liao_xiu, {kind}, T={t}, N={n}")
     for gaps in ("30% at random", "opens and closes", "closes after bad returns", "most open halfway"):
         for hidden in (1, 2):

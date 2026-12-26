@@ -5,6 +5,7 @@ from __future__ import annotations
 import warnings
 from pathlib import Path
 
+import independent
 import numpy as np
 import pandas as pd
 import polars as pl
@@ -281,3 +282,16 @@ def test_a_mistyped_value_is_reported_with_its_row_and_ordinary_extremes_are_not
     assert "column 2 has the value 4.12 in row 17" in issue and "typing error" in issue
     r[18, 3] = -0.99999 * 5  # below a loss of 100%: reported as impossible, not twice
     assert sum("typing error" in x for x in apt.check_data(r, f).issues) == 1
+
+
+def test_missing_returns_point_to_the_functions_that_keep_them() -> None:
+    r, f = independent.panel(0, 120, 25, 2)
+    r[:70, 3] = np.nan
+    assert "keep them all with unbalanced=True" in str(apt.check_data(r, f))
+    for call in (apt.fama_macbeth, apt.giglio_liao_xiu):
+        with pytest.raises(ValueError, match="or keep them with unbalanced=True"):
+            call(r, f)
+    with pytest.raises(ValueError, match=r"or pass dropna=True$"):
+        apt.grs(r, f)
+    r[:60, 3] = 0.01 * np.random.default_rng(0).standard_normal(60)
+    assert "unbalanced" not in str(apt.check_data(r, f))

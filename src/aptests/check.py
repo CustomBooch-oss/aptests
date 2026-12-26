@@ -354,6 +354,8 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
     kept = int(complete.sum())
     if kept < t:
         text = f"missing values: dropna=True would keep {kept} of {t} periods"
+        if kept < t / 2 and missing[:n].any():
+            text += " (fama_macbeth, harvey_liu and giglio_liao_xiu keep them all with unbalanced=True)"
         worst = int(np.argmax(alone))
         if alone[worst] > 1:
             panel, source, j = ("test_assets", r_in, worst) if worst < n else ("factors", f_in, worst - n)

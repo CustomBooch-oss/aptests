@@ -350,3 +350,34 @@ def test_giglio_liao_xiu_with_gaps_refuses_what_it_cannot_test() -> None:
     )
     with pytest.raises(ValueError, match="NaN"):
         apt.giglio_liao_xiu(base, f)
+
+
+def _uneven_funds(seed: int) -> tuple[np.ndarray, np.ndarray]:
+    """100 funds with a strong hidden factor, a few with very little noise; 60% live for part of the time."""
+    rng = np.random.default_rng(seed)
+    f, hidden = 0.03 * rng.standard_normal((200, 3)), 0.06 * rng.standard_normal(200)
+    r = f @ rng.normal(0.5, 0.4, (3, 100)) + rng.uniform(0.0005, 0.05, 100) * rng.standard_normal((200, 100))
+    r += np.outer(hidden, rng.standard_normal(100))
+    for i in range(60):
+        life = rng.integers(24, 201)
+        start = rng.integers(0, 201 - life)
+        r[:start, i], r[start + life :, i] = np.nan, np.nan
+    return r, f
+
+
+def test_giglio_liao_xiu_with_gaps_counts_one_hidden_factor_when_some_funds_have_little_noise() -> None:
+    for seed in range(12):
+        r, f = _uneven_funds(seed)
+        assert apt.giglio_liao_xiu(r, f, unbalanced=True).n_components == 1
+
+
+def test_giglio_liao_xiu_with_too_many_hidden_factors_does_not_bend_one_to_a_short_history() -> None:
+    for seed in range(10):  # 60 of 100 funds live for K + 20 = 24 of the 190 periods; nothing is hidden
+        rng = np.random.default_rng(seed)
+        f = 0.03 * rng.standard_normal((190, 4))
+        r = f @ rng.normal(0.5, 0.4, (4, 100))
+        r += rng.uniform(0.001, 0.05, 100) * rng.standard_normal((190, 100))
+        for i in range(60):
+            start = rng.integers(0, 167)
+            r[:start, i], r[start + 24 :, i] = np.nan, np.nan
+        assert np.abs(apt.giglio_liao_xiu(r, f, unbalanced=True, n_components=4).tstats).max() < 7

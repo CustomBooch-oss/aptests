@@ -66,7 +66,9 @@
     | two | 15% to 76% | 4% to 5% |
     | one a third as volatile | 7% to 32% | 4% to 7% |
     | one, with t(5) residuals and volatility that moves in common | 13% to 73% | 4% |
+    | one, with residual autocorrelation of 0.1 | 16% to 73% | **7% to 8%** |
     | one, with residual autocorrelation of 0.2 | 21% to 74% | **12% to 15%** |
+    | one, with residual autocorrelation of 0.4 | 37% to 75% | **29% to 34%** |
 
     The number of hidden factors was right in every sample with one or two, and for the weak one in 62% to 100%. One hidden factor too many changed the share of wrong names by at most 1.4 points and cost about 3 points of power at most. In one sample the share can be far from its average: with N = 200 its standard deviation is about 6 points, and with N = 50 about 12.
 
@@ -75,11 +77,11 @@
     | Missing returns | Hidden factors ignored | `unbalanced=True` | One hidden factor too many |
     |---|---|---|---|
     | 30% at random | 20% to 41% | 4% | 4% |
-    | funds open and close at any time, 24% to 30% | 21% to 42% | 4% to 5% | 5% |
+    | funds open and close at any time, 24% to 30% | 21% to 42% | 4% to 5% | 4% to 5% |
     | half of the funds may close after a bad year, 10% to 19% | 22% to 44% | 4% | 4% |
-    | four in five funds open halfway, 40% | 17% to 35% | 5% | 5% |
+    | four in five funds open halfway, 40% | 17% to 35% | 4% to 5% | 5% |
 
-    The number of hidden factors was right in every sample. The weak spot is a sample that few funds span: with 59% of the returns missing and most funds closing after a bad year, the default gave 4% to 5% and one hidden factor too many 15% to 24% (60 samples). When only six of 60 funds had returns in both halves, the default gave 9% to 16%, so fewer than 20 such funds are now refused.
+    The number of hidden factors was right in every sample. When most funds close after a bad year and 59% of the returns are missing, the default gave 3% to 4% and one hidden factor too many 4% (100 samples). A hidden factor a third as volatile was found in 72% to 100% of the samples with N = 200 in such designs, and 4% to 6% of the names were wrong. The hidden factors of the early and the late periods are linked by the funds that have returns in both. With fewer than 20 of those the test refuses: before it did, 9% to 16% of the names were wrong with six in 60 funds. In 4,000 random panels with odd gaps, funds with very little noise and up to four hidden factors too many, every result was finite with t-statistics below 50, or the call was refused (`tests/test_multiple.py` has two such designs).
 - **A missing factor in the residuals.** `fama_macbeth(...).missing_factor` and `advise` look at the eigenvalues of the residuals' correlation matrix, after dividing each period by its size. They say that a factor is missing when the largest is significant at 5% (Johnstone 2001, with the gamma approximation of the Tracy-Widom distribution of Chiani 2014) and one of the largest is over 1.5 times the next. The rule is aptests' own and combines published parts; it is conservative, not a 5% test. How often it fired in 2,000 samples (500 for N = 500) with three factors in the model and residual standard deviations of 1% to 3% (`missing_factor_rates`), at T = 60 / 120 / 240 / 600, with the robust `pesaran_cd` over the same T in the last column (lowest and highest over N):
 
     | Residuals | N = 10 | N = 25 | N = 100 | N = 500 | `pesaran_cd` |

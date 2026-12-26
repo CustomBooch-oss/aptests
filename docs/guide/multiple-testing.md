@@ -98,7 +98,7 @@ The first list has the 15 skilled funds and no others, which is lucky: a false d
 
 In simulations with one or two hidden factors, 60 to 600 months and 50 to 1,000 funds, 3% to 5% of the names were wrong, against 13% to 76% when the hidden factors were ignored ([validation](../validation/many-assets.md)). What to look out for:
 
-- **Autocorrelated returns.** With residuals of autocorrelation 0.2, 12% to 15% of the names were wrong. Hedge funds with illiquid holdings often have more than that. `advise` reports the autocorrelation, and does not recommend the test then.
+- **Autocorrelated returns.** With residuals of autocorrelation 0.1 about 8% of the names were wrong, with 0.2 about 14%, and with 0.4 a third. Hedge funds with illiquid holdings often have 0.2 or more. `advise` reports the autocorrelation, and does not recommend the test then.
 - **The number of hidden factors** is that of the components that stand out. Set `n_components` one higher and compare: one too many costs little, one too few brings the problem back.
 - **A hidden factor that few funds hold** is not found.
 - **`traded=False`** if some of `factors` are not returns.
@@ -120,7 +120,6 @@ print(
 - Keep the funds that closed: a list of survivors looks more skilled than it was.
 - Each fund needs at least 20 months more than there are factors, and each month 20 funds. The error names the first fund or month with fewer, for you to leave out.
 - With hidden factors, 20 funds must have returns before and after every date. Without them nothing links the hidden factors of the early years with those of the late ones.
-- Do not set `n_components` higher than needed here: if few funds span the sample, one too many gave 15% to 24% wrong names in simulations.
 
 `alphas` and `romano_wolf` need every fund in every month; `dropna=True` keeps only the months in which all exist.
 

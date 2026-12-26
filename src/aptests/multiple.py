@@ -396,8 +396,9 @@ def giglio_liao_xiu(
     eight and possibly none (the rule behind the ``missing_factor`` of ``fama_macbeth``); the paper reads
     it off a plot of the eigenvalues.
 
-    **Returns must not be autocorrelated**, as those of hedge funds with illiquid holdings often are: with
-    residuals of autocorrelation 0.2 about 15% of the names were wrong at a level of 5%.
+    **Returns must not be autocorrelated**, as those of hedge funds with illiquid holdings often are. At a
+    level of 5%, about 8% of the names were wrong with residuals of autocorrelation 0.1, 14% with 0.2 and a
+    third with 0.4.
 
     Try one hidden factor more: if the list changes much, do not rely on it. One too few is worse than one
     too many. A hidden factor that only a few assets load on is not found, and its premium still looks like
@@ -408,11 +409,11 @@ def giglio_liao_xiu(
     ``unbalanced=True`` is for funds that open late, close early or have gaps, marked by NaN; ``dropna`` then
     concerns the factors only. Each fund is tested on its own periods, of which it needs K + 20. Hidden
     factors and loadings come from least squares over the returns there are, in place of the paper's
-    matrix completion and correction (its Algorithm 6), with a small shrinkage in periods that say little
-    about a factor. Every period needs 20 funds, and with hidden factors 20 funds must have returns before
-    and after every date. One hidden factor too many can then do harm: 15% to 24% wrong names in simulations
-    in which few funds spanned the sample. Without missing returns the result is the ordinary one. Keep the
-    funds that closed: a list of survivors looks more skilled than it was.
+    matrix completion and correction (its Algorithm 6), with a small shrinkage while the factors are
+    estimated. Every period needs 20 funds, and with hidden factors 20 funds must have returns before and
+    after every date. Without missing returns the result is the ordinary one. With thousands of funds, one
+    hidden factor too many can take minutes. Keep the funds that closed: a list of survivors looks more
+    skilled than it was.
 
     ```pycon
     >>> import numpy as np

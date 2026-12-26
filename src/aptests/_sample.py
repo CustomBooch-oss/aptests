@@ -60,6 +60,15 @@ def with_sample(function: Callable[P, T]) -> Callable[P, T]:
         token = _RECORD.set(record)
         try:
             out = function(*args, **kwargs)
+        except ValueError as error:
+            text = str(error)
+            if (
+                "unbalanced" in flags
+                and text.startswith("test_assets contains NaN")
+                and "dropna=True" in text
+            ):
+                raise ValueError(f"{text}, or keep them with unbalanced=True") from None
+            raise
         finally:
             _RECORD.reset(token)
         if outer is not None:  # called by another public function, whose result needs them too
