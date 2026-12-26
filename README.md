@@ -4,9 +4,9 @@
 
 **Asset-pricing tests in Python.** Give it the excess returns of test assets and factors. It tests whether the factors price the assets, estimates risk premia with standard errors that hold when the model is wrong, finds useless and weak factors, compares models, and says which of many signals survive multiple testing.
 
-[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/CustomBooch-oss/aptests/blob/main/)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/CustomBooch-oss/aptests/blob/main/notebooks/start-to-finish.ipynb)
 
-The button lists four notebooks. Each runs in the browser on 60 years of real returns, with nothing to install:
+The button opens a notebook that goes [from returns to an answer, start to finish](https://colab.research.google.com/github/CustomBooch-oss/aptests/blob/main/notebooks/start-to-finish.ipynb): read the data, check them, test the model, estimate the premia, compare models and save a table. It runs in the browser on 60 years of real returns, with nothing to install, and one setting puts your own files in their place. Four more go deeper into one test each:
 
 - [GRS test](https://colab.research.google.com/github/CustomBooch-oss/aptests/blob/main/notebooks/grs-test-python.ipynb): do the CAPM and the three-factor model price 25 portfolios, and which portfolios do they miss?
 - [Fama-MacBeth regression](https://colab.research.google.com/github/CustomBooch-oss/aptests/blob/main/notebooks/fama-macbeth-python.ipynb): factor risk premia with four kinds of standard errors side by side
@@ -63,7 +63,7 @@ aptests report portfolios.csv factors.csv --percent --risk-free RF --total-retur
 
 `read_returns`, `align` and `check_data` read your own files, match them by date and look for problems first: see [from raw files to a checked result](https://custombooch-oss.github.io/aptests/from-raw-files/).
 
-Short answers with code to copy, on real data and as notebooks that run in the browser: [GRS test in Python](https://custombooch-oss.github.io/aptests/how-to/grs-test-python/), [Fama-MacBeth regression in Python](https://custombooch-oss.github.io/aptests/how-to/fama-macbeth-python/), [is my factor useless?](https://custombooch-oss.github.io/aptests/how-to/useless-factor/), [comparing two Sharpe ratios](https://custombooch-oss.github.io/aptests/how-to/sharpe-ratio-test-python/) and [coming from R or Stata](https://custombooch-oss.github.io/aptests/coming-from-r-or-stata/).
+Every step on one page: [from returns to an answer](https://custombooch-oss.github.io/aptests/how-to/start-to-finish/). Short answers with code to copy, on real data and as notebooks that run in the browser: [GRS test in Python](https://custombooch-oss.github.io/aptests/how-to/grs-test-python/), [Fama-MacBeth regression in Python](https://custombooch-oss.github.io/aptests/how-to/fama-macbeth-python/), [is my factor useless?](https://custombooch-oss.github.io/aptests/how-to/useless-factor/), [comparing two Sharpe ratios](https://custombooch-oss.github.io/aptests/how-to/sharpe-ratio-test-python/) and [coming from R or Stata](https://custombooch-oss.github.io/aptests/coming-from-r-or-stata/).
 
 ## Know before you use it
 
