@@ -12,7 +12,7 @@ from scipy import stats
 
 from ._base import Lags, check_flag
 from ._inputs import as_panel, check_assets, check_regressors, column_names, paired
-from ._regression import ols
+from ._regression import common_component, ols
 from ._results import Result
 from .identification import beta_test
 from .spanning import pesaran_cd
@@ -96,7 +96,7 @@ def advise(
     - **Pricing, traded factors**: ``alphas`` and, with T > N + K, ``grs`` (exact with normal i.i.d.
       errors). With autocorrelation both use the bandwidth and fixed-b p-values that Lazarus, Lewis, Stock
       and Watson (2018) recommend. With fewer periods ``pesaran_yamagata``, which allows N above T, and
-      ``fan_liao_yao`` for many assets (N >= T) with T >= 300, where its size was checked; both assume
+      ``fan_liao_yao`` for many assets (N >= T) with T >= 120, where its size was checked; both assume
       errors independent over time, so with autocorrelation neither is recommended.
     - **Pricing, other factors** (``traded=False``): an alpha says nothing about the model, so ``csrt``, or
       with autocorrelation or T <= N ``rsquared_value_test``, whose size holds up there.
@@ -105,8 +105,11 @@ def advise(
       many assets. A factor without significant betas has no identified premium (Kan and Zhang 1999):
       ``rank_test`` is added, also bootstrapped, and with one factor and no autocorrelation
       ``premia_interval``, which stays valid when betas are weak.
-    - **Correlated residuals**: ``pesaran_cd``, robust to volatility that moves in common. If significant, a
-      factor is likely missing: ``giglio_xiu`` and, with traded factors, ``omitted_factor_check``.
+    - **Correlated residuals**: ``pesaran_cd``, robust to volatility that moves in common, and whether one
+      component of the residuals stands out (the ``missing_factor`` of ``fama_macbeth``), which also finds a
+      factor whose loadings have both signs. If either fires, a factor is likely missing: ``giglio_xiu``
+      and, with traded factors, ``omitted_factor_check``. The premia of ``fama_macbeth`` and the alphas of
+      single assets may then reflect that factor.
     - With more assets than factors ``fama_macbeth`` (report its misspecification-robust standard errors:
       Kan, Robotti and Shanken 2013) and, with traded factors, ``traded_premia_test`` (Lewellen, Nagel and
       Shanken 2010: a traded factor's premium must equal its mean).
@@ -128,7 +131,7 @@ def advise(
     Findings:
       - T = 240 periods, N = 10 test assets, K = 3 factors
       - residual autocorrelation: not significant (largest 0.07); factor autocorrelation: not significant (largest -0.07)
-      - cross-sectional dependence of the residuals: Pesaran CD p = 0.967
+      - cross-sectional dependence of the residuals: Pesaran CD p = 0.967; no component stands out
       - factors without significant betas (beta_test p > 0.05): none
     Recommended tests:
       - alphas(test_assets, factors)
@@ -210,11 +213,11 @@ def advise(
                     base,
                     f"grs needs T > N + K ({t} <= {n + k}); this test allows N > T",
                 )
-            if n >= t and t >= 300:
+            if n >= t and t >= 120:
                 recommend(
                     "fan_liao_yao",
                     base,
-                    "many assets: it adds power when a few alphas are large (T >= 300)",
+                    "many assets: it adds power when a few alphas are large (T >= 120)",
                 )
     elif n <= k + 1:
         findings.append(f"no test of the model's pricing: csrt needs more than K + 1 = {k + 1} test assets")
@@ -231,14 +234,34 @@ def advise(
                 base,
                 "does the model price the assets exactly? The factors are not traded, so alphas do not say",
             )
+    missing = False
     if n < 2:
         findings.append("cross-sectional dependence of the residuals: not checked, it needs 2 test assets")
     else:
         cd = pesaran_cd(r, f, robust=True)
         doubt = " (too small, as the residuals are autocorrelated)" if auto_e else ""
-        findings.append(f"cross-sectional dependence of the residuals: Pesaran CD p = {cd.pvalue:.3g}{doubt}")
-        if cd.pvalue < 0.05:
-            reason = f"the residuals move together (Pesaran CD p < 0.05{doubt}): a factor may be missing"
+        shared, share = common_component(resid, k)
+        findings.append(
+            f"cross-sectional dependence of the residuals: Pesaran CD p = {cd.pvalue:.3g}{doubt}; "
+            + (
+                f"one component stands out, {share:.0%} of their variation"
+                if shared
+                else "no component stands out"
+            )
+        )
+        missing = shared or cd.pvalue < 0.05
+        if missing:
+            why = "they share a component that stands out" if shared else f"Pesaran CD p < 0.05{doubt}"
+            reason = f"the residuals move together ({why}): a factor may be missing"
+            if any(rec.function == "fan_liao_yao" for rec in recs):
+                recs = [rec for rec in recs if rec.function != "fan_liao_yao"]
+                findings.append(
+                    "fan_liao_yao is left out: with a factor missing it rejects true models too often"
+                )
+            if traded:
+                findings.append(
+                    "if that factor is priced, an asset's alpha may be its premium, not mispricing"
+                )
             if traded and n >= 20 and t >= 60:
                 recommend("omitted_factor_check", nw, reason)
             if n >= 20 and t >= 20:
@@ -278,7 +301,8 @@ def advise(
     recommend(
         "fama_macbeth",
         nw,
-        "risk premia; report the misspecification-robust standard errors (Kan, Robotti and Shanken 2013)",
+        "risk premia; report the misspecification-robust standard errors (Kan, Robotti and Shanken 2013)"
+        + ("; biased if the missing factor is priced, so prefer giglio_xiu" if missing else ""),
     )
     if traded:
         recommend(

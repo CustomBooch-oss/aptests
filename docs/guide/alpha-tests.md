@@ -116,7 +116,7 @@ print(res.wald.pvalue, apt.pesaran_yamagata(stocks, factors).pvalue)  # 0.22 and
 
 `res.screened` names the assets whose alphas passed the screen; when it is empty, the test is the Wald test. `res.to_frame()` has a row per asset with its alpha, the alpha's t-statistic and whether it passed `res.screening_threshold`. \(J_{wald}\) uses the residual covariance with its correlations below `threshold_c` \(\times \sqrt{\log N / T}\) set to zero (`thresholding="soft"`, the default, also shrinks the others; `"hard"` keeps them, and rejected a true null 7% to 11% of the time at N = 100, T = 240, against 2% to 6% for `"soft"`: `hard_threshold_size` in the validation script). The paper leaves the constant open. With the default 1.5 a true null was rejected at most 7% of the time in every simulated design, and up to 11% on 60 months resampled from Kenneth French's portfolios ([validation](../validation/many-assets.md)); a smaller one has more power and rejects a true null more often.
 
-The paper's formulas are meant for long samples: with \(T = 120\) and 300 assets a 5% test based on them rejects a true null about a quarter of the time. aptests therefore corrects them for the sample size by default (`small_sample=True`), as the authors' own code does in part. `small_sample=False, threshold_c=1` gives the uncorrected test, the only one in aptests 2.0.0 and earlier. When many assets each have a small alpha, the screen adds little and `pesaran_yamagata` was the more powerful of the two in the same simulations. Both tests assume residuals that are not autocorrelated.
+By default aptests corrects the paper's formulas for the sample size (`small_sample=True`), as the authors' own code does in part, so the test can be used from about 120 periods. Without the correction it rejects a true null about a quarter of the time with \(T = 120\) and 300 assets: `small_sample=False, threshold_c=1` gives that test, the only one in aptests 2.0.0 and earlier. When many assets each have a small alpha, the screen adds little and `pesaran_yamagata` was the more powerful of the two in the same simulations. Both tests assume residuals that are not autocorrelated.
 
 ## Are the residuals correlated across assets? `pesaran_cd`
 
@@ -134,6 +134,45 @@ print(apt.pesaran_cd(stocks, factors[:, :1]))  # without the second factor: reje
 It works when \(N\) exceeds \(T\). In 10,000 simulated samples it rejected independent residuals 4.6% to 6.2% of the time at the 5% level. The correlations are added with their signs, so a missing factor on which some assets load positively and others negatively can go unnoticed: in the same simulations it found a missing factor with positive loadings at least 92% of the time, and one whose loadings average zero only 4% to 12% of the time. [`residual_factor_check`](fama-macbeth.md#is-a-high-r-squared-real-residual_factor_check) measures what both kinds leave behind.
 
 On French's 25 portfolios, July 1963 to December 2023, the statistic is 135 for the CAPM, 36 for the three-factor model and 21 for the five-factor model: each model leaves less in common, and all leave a great deal.
+
+`advise` and `fama_macbeth` therefore also look for one component of the residuals that stands out, in which loadings of both signs do not cancel. With loadings that average zero and 25 assets or more it found the missing factor in 96% to 100% of simulated samples, the robust `pesaran_cd` in 19% to 65% (`missing_factor_rates`, [validation](../validation/many-assets.md)).
+
+## Betas that change over time
+
+An alpha from constant betas can be a beta that rises when the market pays more. If a variable known *before* each period moves the betas, such as the dividend yield, add the factor times that variable as another factor (Ferson and Schadt 1996):
+
+```python
+rng = np.random.default_rng(4)
+T = 480
+z = rng.standard_normal(T)  # known before each month, standardised
+market = 0.005 + 0.01 * z + 0.04 * rng.standard_normal(T)  # the market pays more when z is high
+slopes = np.linspace(-0.6, 0.6, 10)
+assets = (1 + np.outer(z, slopes)) * market[:, None] + 0.02 * rng.standard_normal((T, 10))
+
+print(apt.grs(assets, market).pvalue)  # 0.001: rejected with constant betas
+print(apt.grs(assets, np.column_stack([market, market * z])).pvalue)  # 0.17: no alpha once the betas move
+```
+
+Subtract the variable's mean first, so that the first beta is the average one. With several variables or factors, add a column for each product.
+
+## Before and after a date
+
+Did an anomaly fade after it was published? Test the *difference* between the two alphas. "Significant before, not significant after" is not evidence of a change: the later sample may only be shorter.
+
+```python
+rng = np.random.default_rng(5)
+factors = 0.005 + 0.04 * rng.standard_normal((600, 3))
+strategy = 0.2 * factors[:, 0] + 0.02 * rng.standard_normal(600)
+strategy[:400] += 0.006  # 0.6% a month in the first 400 months, nothing after
+
+before = apt.alphas(strategy[:400, None], factors[:400])
+after = apt.alphas(strategy[400:, None], factors[400:])
+change = after.alphas[0] - before.alphas[0]
+error = np.hypot(before.std_errors("robust")[0], after.std_errors("robust")[0])
+print(change.round(4), (change / error).round(2))  # -0.0074 -3.8: weaker, significant at 5%
+```
+
+Each period has its own betas, and the two samples share no months, so their errors add up. The date must be fixed in advance: the best-looking of many dates needs other critical values.
 
 ## Which to report
 

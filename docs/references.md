@@ -74,3 +74,6 @@ The papers whose methods aptests implements or follows. Each function's docstrin
 - Lazarus, Lewis, Stock and Watson (2018), HAR inference: recommendations for practice, *Journal of Business & Economic Statistics*.
 - Politis and White (2004), Automatic block-length selection for the dependent bootstrap, *Econometric Reviews*.
 - Patton, Politis and White (2009), Correction to "Automatic block-length selection for the dependent bootstrap", *Econometric Reviews*.
+- Johnstone (2001), On the distribution of the largest eigenvalue in principal components analysis, *Annals of Statistics*.
+- Chiani (2014), Distribution of the largest eigenvalue for real Wishart and Gaussian random matrices and a simple approximation for the Tracy-Widom distribution, *Journal of Multivariate Analysis*.
+- Ferson and Schadt (1996), Measuring fund strategy and performance in changing economic conditions, *Journal of Finance*.

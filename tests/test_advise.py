@@ -196,7 +196,7 @@ def test_results_that_hold_the_frames_given_can_be_compared() -> None:
 
 def test_fan_liao_yao_is_recommended_only_in_long_samples_with_at_least_as_many_assets() -> None:
     rng = np.random.default_rng(0)
-    for t, n, expected in ((120, 150, False), (300, 300, True), (301, 300, False)):
+    for t, n, expected in ((119, 150, False), (120, 150, True), (301, 300, False)):
         f = 0.005 + 0.04 * rng.standard_normal((t, 1))
         r = f @ rng.uniform(0.5, 1.5, (1, n)) + 0.02 * rng.standard_normal((t, n))
         assert ("fan_liao_yao" in _functions(apt.advise(r, f))) == expected
@@ -239,3 +239,16 @@ def test_the_betas_are_checked_from_the_first_sample_beta_test_takes() -> None:
         f = 0.005 + 0.04 * rng.standard_normal((t, 2))
         r = f @ rng.uniform(0.5, 1.5, (2, 10)) + 0.02 * rng.standard_normal((t, 10))
         assert any("without significant betas" in x for x in apt.advise(r, f).findings) == checked
+
+
+def test_a_missing_factor_with_loadings_of_both_signs_is_found_and_a_clean_panel_is_not_flagged() -> None:
+    rng = np.random.default_rng(3)
+    r, f = _panel(n=300)
+    loadings = rng.normal(0, 0.5, 300)
+    hidden = r + 0.03 * rng.standard_normal((240, 1)) @ (loadings - loadings.mean())[None]
+    assert "no component stands out" in apt.advise(r, f).summary()
+    assert "fan_liao_yao" in _functions(apt.advise(r, f))  # from 120 periods on
+    assert apt.pesaran_cd(hidden, f, robust=True).pvalue > 0.05  # the loadings cancel
+    advice = apt.advise(hidden, f)
+    assert "one component stands out" in advice.summary() and "alpha may be its premium" in advice.summary()
+    assert "giglio_xiu" in _functions(advice) and "fan_liao_yao" not in _functions(advice)

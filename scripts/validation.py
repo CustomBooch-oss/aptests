@@ -1307,6 +1307,73 @@ def advise_rates(reps: int = 10_000) -> None:
             check(bool(x[k] > 0.8), f"advise: the {kind} is found")
 
 
+def _missing_factor_flag_sample(rng: np.random.Generator, t: int, n: int, kind: str) -> list[float]:
+    f = 0.04 * rng.standard_normal((t, 3))
+    e = rng.standard_normal((t, n))
+    if kind == "volatility":  # a log volatility common to all the residuals, AR(1) 0.95; t(5) errors
+        h = np.zeros(t)
+        for i in range(1, t):
+            h[i] = 0.95 * h[i - 1] + 0.25 * rng.standard_normal()
+        e = rng.standard_t(5, (t, n)) * np.exp(h / 2)[:, None]
+    if kind == "autocorrelated":
+        for i in range(1, t):
+            e[i] += 0.5 * e[i - 1]
+    e = e * rng.uniform(0.01, 0.03, n)
+    loading = {"missing": 0.5, "weak missing": 0.25}.get(kind)
+    if loading:  # both signs, so that they average zero
+        e += 0.02 * rng.standard_normal((t, 1)) @ rng.normal(0, loading, (1, n))
+    r = f @ rng.uniform(0.5, 1.5, (3, n)) + e
+    return [
+        float(apt.fama_macbeth(r, f).missing_factor),
+        float(apt.pesaran_cd(r, f, robust=True).pvalue < 0.05),
+    ]
+
+
+def _priced_missing_premium_sample(rng: np.random.Generator) -> list[float]:
+    t, n = 600, 100
+    b = rng.normal(0, 0.6, n)
+    c = 0.6 * b + rng.normal(0, 0.5, n)  # loadings on the missing factor, related to the betas
+    f = 0.04 * rng.standard_normal((t, 1))
+    r = 0.002 * b + 0.005 * c + f @ b[None] + 0.03 * rng.standard_normal((t, 1)) @ c[None]
+    r += 0.02 * rng.standard_normal((t, n))
+    fm, gx = apt.fama_macbeth(r, f), apt.giglio_xiu(r, f)
+    out = [float(fm.missing_factor)]
+    for res in (fm, gx):
+        low, high = res.conf_int()[-1]
+        out += [float(res.risk_premia[-1]), float(low <= 0.002 <= high)]
+    return out
+
+
+def missing_factor_rates(reps: int = 2_000) -> None:
+    """The ``missing_factor`` of fama_macbeth and advise: how often it fires on residuals without a common
+    factor (independent; t(5) with volatility that moves in common; AR(1) 0.5) and with one whose loadings
+    average zero (standard deviation 0.5 or 0.25, times a factor of 2%, beside residuals of 1% to 3%), next
+    to the robust pesaran_cd. Then the premium of a factor (0.2% a month) when a priced factor is missing."""
+    for kind in ("independent", "volatility", "autocorrelated", "missing", "weak missing"):
+        for t in (60, 120, 240, 600):
+            cells = []
+            for n in (10, 25, 100, 500):
+                x = np.array(
+                    samples(
+                        _missing_factor_flag_sample, reps if n < 500 else max(2, reps // 4), 97, t, n, kind
+                    )
+                )
+                cells.append(f"N={n} {x[:, 0].mean():.3f} (CD {x[:, 1].mean():.3f})")
+                if "missing" not in kind:
+                    check(x[:, 0].mean() < 0.03, f"missing_factor fires at T={t}, N={n}, {kind}")
+                elif kind == "missing" and n >= 25:
+                    check(x[:, 0].mean() > 0.9, f"missing_factor finds the factor at T={t}, N={n}")
+            print(f"missing_factor, {kind}, T={t}: " + ", ".join(cells), flush=True)
+    x = np.array(samples(_priced_missing_premium_sample, reps, 98))
+    m = x.mean(axis=0)
+    print(
+        f"a priced factor missing, true premium 0.200%: flagged {m[0]:.3f}; "
+        f"fama_macbeth mean {100 * m[1]:.3f}%, 95% coverage {m[2]:.3f}; "
+        f"giglio_xiu mean {100 * m[3]:.3f}%, coverage {m[4]:.3f}"
+    )
+    check(m[0] > 0.99 and m[4] > 0.9 and m[2] < 0.8, "a priced missing factor biases fama_macbeth only")
+
+
 def _autocorrelated_sample(rng: np.random.Generator, n: int, t: int, rho: float) -> list[float]:
     def series(scale: float, columns: int) -> np.ndarray:
         z = rng.standard_normal((t + 50, columns))
@@ -1876,6 +1943,7 @@ CHECKS = (
     kns_shrinkage_rates,
     mcs_rates,
     advise_rates,
+    missing_factor_rates,
     autocorrelated_sizes,
     nested_rsquared_size,
     hard_threshold_size,

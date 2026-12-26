@@ -31,6 +31,8 @@ That is a spanning question: can an investor holding the benchmarks do better by
 
 Use [`fama_macbeth`](guide/fama-macbeth.md). Report the **misspecification-robust** standard errors unless you have a reason to believe the model prices the assets exactly. The guide explains the four choices.
 
+**If factors may be missing from the model, use [`giglio_xiu`](guide/fama-macbeth.md#omitted-factors-giglio_xiu) instead.** The robust standard errors do not repair a premium that is biased by a missing factor.
+
 First check that the premia are identified: a factor with no betas, or betas that are collinear with the intercept, can look priced when it is not.
 
 | Question | Use |
@@ -79,6 +81,8 @@ Use [`sharpe_ratio`](guide/sharpe.md) for each ratio's confidence interval, and 
 
 With the return series of all of them, use [`romano_wolf`](guide/multiple-testing.md#many-signals-against-a-benchmark-romano_wolf): which alphas differ from zero, allowing for all the tests and for the correlation between the series. With only the best strategy's returns and the number tried, use [`deflated_sharpe`](guide/sharpe.md#the-best-of-many-deflated_sharpe).
 
+**Which funds or managers have skill?** See [the guide](guide/multiple-testing.md#which-funds-have-skill): first check that no factor is missing, or its premium will look like skill.
+
 With p-values only, adjust them with [`adjust_pvalues`](guide/multiple-testing.md) (`n_tests` if you have only the best ones): Holm to control the chance of any false positive, Benjamini-Yekutieli to control the share of false discoveries.
 
 To pick factors from many candidates with the adjustment built in, use [`harvey_liu`](guide/multiple-testing.md#choosing-factors-from-many-candidates-harvey_liu). To ask whether one new factor adds to a zoo of hundreds of existing ones, use [`feng_giglio_xiu`](guide/multiple-testing.md#a-new-factor-against-the-zoo-feng_giglio_xiu).
@@ -92,6 +96,10 @@ With dozens of characteristic portfolios, rather than a few factors, estimate on
 ## "Does a stock characteristic predict returns?"
 
 Build portfolios with [`sort_portfolios`](guide/sorts.md), test whether their mean returns rise at every step with [`monotonicity_test`](guide/sorts.md#do-mean-returns-rise-at-every-step-monotonicity_test), and hold other characteristics fixed with [`characteristic_premia`](guide/sorts.md#regressions-on-characteristics-characteristic_premia).
+
+## "Do the betas change, or did the alpha disappear after a date?"
+
+Both work with `alphas` and `grs`: see [betas that change over time](guide/alpha-tests.md#betas-that-change-over-time) and [before and after a date](guide/alpha-tests.md#before-and-after-a-date).
 
 ## "Is my sample long enough?"
 

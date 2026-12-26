@@ -886,3 +886,16 @@ def test_tickers_that_are_numbers_leave_numbers_to_mean_positions() -> None:
     by_position = apt.leave_out(frame, f, groups={"first two": [0, 1]})
     by_name = apt.leave_out(frame, f, groups={"first two": ["1101", "2330"]})
     pd.testing.assert_frame_equal(by_position.to_frame(), by_name.to_frame())
+
+
+def test_the_result_warns_of_a_missing_factor_and_only_then() -> None:
+    rng = np.random.default_rng(8)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 30)) + 0.02 * rng.standard_normal((240, 30))
+    full, short = apt.fama_macbeth(r, f), apt.fama_macbeth(r, f[:, :1])
+    assert full.missing_factor is False and "giglio_xiu" not in str(full)
+    assert short.missing_factor is True and "giglio_xiu" in str(short)
+    assert apt.fama_macbeth(r, f, bootstrap=99, rng=0).missing_factor is False
+    assert apt.fama_macbeth(r, f, unbalanced=True).missing_factor is None
+    own = np.column_stack([r, f[:, 0]])  # a factor among the test assets has no residuals
+    assert apt.fama_macbeth(own, f).missing_factor is False

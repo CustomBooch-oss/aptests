@@ -304,6 +304,10 @@ def sort_portfolios(
 ) -> Any:
     r"""Returns of portfolios of stocks sorted on a characteristic, from the lowest to the highest.
 
+    **Timing: the characteristic of period t is matched with the return of period t + 1.** If your data
+    already hold, beside each return, the characteristic known before it, shift them as
+    ``characteristic_premia`` shows; otherwise the sort is one period late.
+
     At the end of each period the stocks are sorted on the characteristic into ``n_portfolios`` groups,
     whose returns over the next period are averaged: with equal weights, or with ``market_values`` as
     weights (value-weighted). The breakpoints are the quantiles \(1/n, 2/n, \dots\) of the characteristic,
@@ -539,6 +543,14 @@ def characteristic_premia(
     lags: Lags = 0,
 ) -> CharacteristicPremiaResult:
     r"""Premia of stock characteristics by Fama and MacBeth's (1973) cross-sectional regressions.
+
+    **Timing: the characteristics of period t are matched with the returns of period t + 1.** If your data
+    already hold, beside each return, the characteristics known before it, move them back one period, or
+    every regression is one period late and a fast-moving signal seems to predict little. In a long frame
+    with monthly period dates: ``characteristics.assign(date=characteristics["date"] - 1)``. With arrays,
+    add an empty period before the returns and after the characteristics: ``np.concatenate([gap, returns])``
+    and ``np.concatenate([characteristics, gap[:, :, None]])`` with ``gap = np.full((1, N), np.nan)`` and
+    one characteristic.
 
     In each period the returns of the stocks are regressed on a constant and their characteristics at the
     end of the period before; the premia are the averages of the slopes over time, and their standard

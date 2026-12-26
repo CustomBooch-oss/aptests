@@ -69,6 +69,49 @@ print(res)
 
 With the best strategy's returns only, and the number tried, [`deflated_sharpe`](sharpe.md#the-best-of-many-deflated_sharpe) compares its Sharpe ratio with the best that luck would give.
 
+## Which funds have skill?
+
+Test whether each fund's alpha is positive, and allow for the number of funds. Before that, check that the model leaves no common factor out: otherwise every fund that loads on it seems to have skill.
+
+```python
+from scipy import stats
+
+rng = np.random.default_rng(7)
+T, N = 240, 300
+factors = 0.005 + 0.03 * rng.standard_normal((T, 3))
+funds = factors @ rng.normal(0.4, 0.3, (3, N)) + 0.015 * rng.standard_normal((T, N))
+funds[:, :15] += 0.005  # 15 funds have skill
+hidden = 0.006 + 0.03 * rng.standard_normal(T)  # a priced factor that you did not think of
+exposed = funds + np.outer(hidden, rng.normal(0, 0.5, N))
+
+
+def skilled(returns, model):
+    t = apt.alphas(returns, model).tstats("robust")
+    return np.flatnonzero(apt.adjust_pvalues(stats.norm.sf(t), method="bh") < 0.05)
+
+
+for returns, model in [(funds, factors), (exposed, factors), (exposed, np.column_stack([factors, hidden]))]:
+    names = skilled(returns, model)
+    warned = any("one component stands out" in x for x in apt.advise(returns, model).findings)
+    print(len(names), (names < 15).sum(), warned)  # named, truly skilled, warning
+# 17 15 False: nothing missing, all 15 found with 2 wrong names
+# 70 12 True: a factor is missing, 58 of the 70 names are wrong, and advise warns
+# 16 15 False: the missing factor is in the model
+```
+
+`method="bh"` keeps the expected share of wrong names on the list near 5%, but only if the model is right. `romano_wolf(..., alternative="greater")` is stricter: it limits the chance of even one wrong name. If `advise` warns, add the missing factor to the model, for example bonds, momentum or a style index that the funds hold. aptests has no function yet that estimates it from the funds themselves.
+
+**Funds that open and close.** `alphas` and `romano_wolf` need every fund in every month, and `dropna=True` keeps only the months in which all exist. Test each fund on its own months and adjust the p-values together:
+
+```python
+gaps = funds.copy()
+gaps[:100, ::3] = np.nan  # every third fund opens after 100 months
+t = [apt.alphas(gaps[:, [i]], factors, dropna=True).tstats("robust")[0] for i in range(N)]
+print((apt.adjust_pvalues(stats.norm.sf(t), method="bh") < 0.05).sum())  # 16
+```
+
+Leave out funds with only a few years of returns, but keep those that closed: a list of survivors looks more skilled than it was.
+
 ## Choosing factors from many candidates: `harvey_liu`
 
 Harvey and Liu (2021) select factors one at a time and adjust for the number of candidates tried. Each test asset's time-series intercept measures what the model leaves unexplained; a candidate is judged by how much adding it shrinks the intercepts, scaled by their standard errors (the statistic SI, negative when the candidate helps). To ask whether the best candidate's SI could be luck, each candidate is replaced by its part that the factors already selected explain (its regression on them minus the intercept), which by construction adds nothing in the sample, and the periods are resampled. The minimum SI over all candidates in each resample gives the distribution of the best result luck alone produces.

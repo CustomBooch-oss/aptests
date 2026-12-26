@@ -263,3 +263,15 @@ def test_a_risk_free_rate_that_stands_still_is_no_issue() -> None:
     r, f = _frames()
     rate = np.repeat([0.001, 0.002, 0.003, 0.002], 60)
     assert apt.check_data(r, f.assign(RF=rate)).issues == ()
+
+
+def test_a_mistyped_value_is_reported_with_its_row_and_ordinary_extremes_are_not() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.04 * rng.standard_normal((240, 1))
+    r = f + 0.02 * rng.standard_t(4, (240, 5))
+    assert not apt.check_data(r, f).issues
+    r[17, 2] = 4.12  # 4.12% typed without its decimals
+    (issue,) = apt.check_data(r, f).issues
+    assert "column 2 has the value 4.12 in row 17" in issue and "typing error" in issue
+    r[18, 3] = -0.99999 * 5  # below a loss of 100%: reported as impossible, not twice
+    assert sum("typing error" in x for x in apt.check_data(r, f).issues) == 1

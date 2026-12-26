@@ -54,6 +54,8 @@ const        0.01231          4.73     4.64    4.70                     4.38
 Mkt-RF     -0.006412         -2.07    -2.05   -2.04                    -1.92
 SMB         0.001241          1.08     1.07    1.08                     1.08
 HML         0.003286          2.91     2.91    2.92                     2.92
+The residuals share a factor that the model leaves out. If it is priced, these premia are
+biased, and no standard error above corrects that: compare them with giglio_xiu.
 ```
 
 It first regresses each portfolio on the factors to get its betas, then, in every month, the 25 returns on the betas. The estimates are the averages of the monthly slopes: HML earns 0.33% a month per unit of beta. The market premium comes out negative here, a well-known result on these portfolios and a sign that the model is wrong: the market is itself a portfolio, so its premium should be its own mean excess return, which is positive.
@@ -67,7 +69,7 @@ It first regresses each portfolio on the factors to get its betas, then, in ever
 | `robust` | Also that the betas are estimated, without Shanken's assumption that the variance of returns is constant, and autocorrelation with `lags` |
 | `misspecification_robust` | Also that the model is wrong, as factor models usually are (Kan, Robotti and Shanken 2013) |
 
-Report the last one unless you have a reason not to. It matters here: the market premium is significant at 5% with the first three and not with the fourth.
+Report the last one unless you have a reason not to. It does not repair a premium that is biased because the model leaves out a priced factor. It matters here: the market premium is significant at 5% with the first three and not with the fourth.
 
 ```python
 print(result.risk_premia)
@@ -95,6 +97,7 @@ assert np.allclose(errors, result.std_errors("fama_macbeth"))
 ## Before you trust it
 
 - **Check that the factors are not useless.** A factor that no portfolio moves with can still look significant here, and often does: [is my factor useless?](useless-factor.md)
+- **Is a factor missing?** The last two lines of the output say that these residuals share one. A missing factor that is priced biases the premia, whatever the standard errors: compare them with [`giglio_xiu`](../guide/fama-macbeth.md#omitted-factors-giglio_xiu), which needs many test assets.
 - **A factor that is itself a portfolio should earn its own mean return.** [`traded_premia_test`](../guide/fama-macbeth.md) tests that.
 - **Regressions on stock characteristics** such as size or book-to-market, instead of betas, need no first step: use [`characteristic_premia`](../guide/sorts.md).
 - **Missing returns:** `unbalanced=True` lets each month use the assets it has.

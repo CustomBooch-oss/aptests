@@ -28,7 +28,12 @@ for kind in ("fama_macbeth", "shanken", "robust", "misspecification_robust"):
     print(kind, res.tstats(kind))
 ```
 
-Before reading the premia, check that they are identified: a useless factor can look priced. See [Useless factors and identification](identification.md).
+Before reading the premia, check two things:
+
+- **Are they identified?** A useless factor can look priced. See [Useless factors and identification](identification.md).
+- **Does the model leave out a factor?** If you think so, use [`giglio_xiu`](#omitted-factors-giglio_xiu) with many test assets. When a missing factor is priced and its loadings are related to the betas, the premia are biased, and no standard error repairs that.
+
+For regressions on characteristics that you observe, such as size, instead of betas, use [`characteristic_premia`](sorts.md).
 
 ## The four standard errors
 
@@ -40,6 +45,13 @@ Before reading the premia, check that they are identified: a useless factor can 
 | `"misspecification_robust"` | yes | yes | **yes** (Kan, Robotti and Shanken 2013) |
 
 **Which to report.** Factor models are rejected by GRS more often than not, so the model is usually misspecified. The misspecification-robust errors are then the ones that are valid. Report them, and show the others alongside if a conclusion depends on the choice.
+
+!!! warning "Robust to misspecification does not mean unbiased"
+    These errors are right for the premia *of the model as given*. They do not move the estimates towards the true premia when a priced factor is missing. In 2,000 simulations with a missing factor whose loadings are related to the betas (100 assets, T = 600, true premium 0.20% a month), `fama_macbeth` gave 0.50% on average and its 95% interval held the truth 61% of the time; `giglio_xiu` gave 0.21% and 95% (`missing_factor_rates`).
+
+    The printed result warns when the residuals share a factor that stands out (`res.missing_factor`). In the same simulations the warning came in at most 1.5% of samples with nothing missing, also with volatility that moves in common or autocorrelated residuals. It found a missing factor in 96% to 100% of samples with 25 assets or more, but only in 53% to 87% with ten, and a weak one with 25 assets in 14% to 83%. So no warning is no proof.
+
+    Expect it on real data: Kenneth French's 25 size and book-to-market portfolios, his 100 and his ten momentum portfolios all set it off with the CAPM, the three- and the five-factor model; his 17 industries do not.
 
 On the Fama-French 25 portfolios with the three-factor model, the market premium has t = −2.07 with the classic errors and −1.92 once misspecification is allowed (see the [example](../fama-french.md)). With GLS weights and real mispricing, the errors that assume a correct model can be far too small.
 
@@ -237,4 +249,4 @@ where \(\Sigma_F^*\) is the factor covariance, bordered by zeros for the interce
 ## Relation to linearmodels
 
 - `linearmodels.asset_pricing.LinearFactorModel` gives the same \(\hat\gamma\) with `risk_free=True`, or without it the same as `fama_macbeth(intercept=False)`. With `fit(debiased=False)` its standard errors equal `"misspecification_robust"`; by default (`debiased=True`) they are larger by the factor \(\sqrt{T/(T-K-1)}\).
-- `linearmodels.panel.FamaMacBeth`, given estimated betas, gives the classic `"fama_macbeth"` errors (times \(\sqrt{T/(T-1)}\)). It is designed for regressors observed each period, such as firm characteristics.
+- `linearmodels.panel.FamaMacBeth`, given estimated betas, gives the classic `"fama_macbeth"` errors (times \(\sqrt{T/(T-1)}\)). It is designed for regressors observed each period, such as firm characteristics; for those aptests has [`characteristic_premia`](sorts.md#regressions-on-characteristics-characteristic_premia).

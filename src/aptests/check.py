@@ -205,7 +205,9 @@ def _value_issues(x: Array, name: str, source: Any) -> list[str]:
     t, n = x.shape
     kinds = column_kinds(x)
     seen = {j for cols in kinds.values() for j in cols}
+    coded = {j for kind in ("coded", "dates", "prices", "levels", "rows") for j in kinds[kind]}
     large, units, flat = [], [], []
+    spikes: list[tuple[float, int, int]] = []
     for j in range(n):
         v = x[np.isfinite(x[:, j]), j]
         if len(v) < 2 or v.min() == v.max():
@@ -213,6 +215,11 @@ def _value_issues(x: Array, name: str, source: Any) -> list[str]:
         # calm daily returns in percent are not among ``kinds``, but typically above 0.1
         if j not in seen and typical_size(v) < 0.1 and (v.min() < -1.0001 or v.max() > 10):
             large.append(j)
+        away = np.abs(x[:, j] - np.median(v))
+        typical = float(np.median(away[np.isfinite(away)]))
+        worst = int(np.where(np.isfinite(away), away, -1.0).argmax())
+        if name == "test_assets" and j not in coded and 0 < 60 * typical < away[worst]:
+            spikes.append((away[worst] / typical, worst, j))
         size = np.abs(v[v != 0])
         parts = np.array_split(size, min(10, len(size) // 12)) if len(size) >= 24 else []
         med = np.array([np.median(p) for p in parts])
@@ -238,6 +245,16 @@ def _value_issues(x: Array, name: str, source: Any) -> list[str]:
             label = listed(column_labels(source, n, cols))
             has = "s {} have" if len(cols) > 1 else " {} has"
             out.append(f"{name}: column{has.format(label)} values {what}")
+    spikes = [s for s in spikes if s[2] not in units + large]
+    if spikes:
+        ratio, row, j = max(spikes)
+        label = column_labels(source, n, [j])[0]
+        more = f", and {len(spikes) - 1} more column{'s' * (len(spikes) > 2)} with such a value"
+        out.append(
+            f"{name}: column {label} has the value {x[row, j]:.4g} in row {row} (counted from 0), "
+            f"{ratio:.0f} times the column's usual distance from its median"
+            f"{more * (len(spikes) > 1)}; a typing error?"
+        )
     return out
 
 
@@ -262,8 +279,9 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
 
     The check covers dates that differ, repeat or have gaps, missing values and what they would
     cost with ``dropna=True``, returns that look like percent or gross returns, that change units
-    within the sample, are impossibly large or stand still, constant or collinear columns, and the
-    functions that cannot run, for example because there are too few periods for the number of test
+    within the sample, are impossibly large, stand still or have a value far from all the others (over 60
+    times the usual distance from the median, such as 412 typed for 4.12), constant or collinear columns,
+    and the functions that cannot run, for example because there are too few periods for the number of test
     assets. The functions are tried on the data, so their own checks decide, but their results are
     not shown. Nothing is changed, and no problem in panels that can be paired raises an error or a
     warning: read ``issues`` and ``refused``, or print the result.

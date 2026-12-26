@@ -58,6 +58,7 @@ jobs:
           - kns_shrinkage_rates
           - mcs_rates
           - advise_rates
+          - missing_factor_rates
           - autocorrelated_sizes
           - nested_rsquared_size
           - hard_threshold_size

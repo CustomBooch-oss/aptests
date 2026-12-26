@@ -24,7 +24,7 @@ from ._inputs import (
     paired,
     unbalanced_panels,
 )
-from ._regression import residual_cov
+from ._regression import common_component, residual_cov
 from ._results import Estimates, Result, TestResult, fixed_b_test
 from ._sample import with_sample
 
@@ -72,6 +72,10 @@ class TwoPassResult(Estimates):
     - ``"bootstrap"`` (only with ``bootstrap`` draws): the covariance of the estimates over resamples
       of the periods (Burnside 2011). ``bootstrap_draws`` holds the draws, and
       ``conf_int("bootstrap")`` gives percentile intervals.
+
+    ``missing_factor`` says whether the first-pass residuals share a component that stands out (``None``
+    with ``unbalanced=True``, where it is not checked): the model then leaves a factor out, and if that
+    factor is priced the premia are biased, whichever standard errors are used. The printed result says so.
     """
 
     names: list[str]
@@ -87,6 +91,7 @@ class TwoPassResult(Estimates):
     bootstrap_draws: Array | None = None
     n_dropped: int = 0
     lags: int | str | None = None
+    missing_factor: bool | None = None
     _label: ClassVar[str] = "risk_premia"
 
     def _estimates(self) -> Array:
@@ -111,6 +116,11 @@ class TwoPassResult(Estimates):
         for i, name in enumerate(self.names):
             ts = "".join(f"  {self.tstats(k)[i]:{max(len(k), 6)}.2f}" for k in self.cov)
             lines.append(f"{name:{width}s}{self.risk_premia[i]:12.4g}{ts}")
+        if self.missing_factor:
+            lines += [
+                "The residuals share a factor that the model leaves out. If it is priced, these premia are",
+                "biased, and no standard error above corrects that: compare them with giglio_xiu.",
+            ]
         return "\n".join(lines)
 
     def plot(self, ax: Any = None) -> Any:
@@ -237,6 +247,12 @@ def fama_macbeth(
     cross-sectional regression every period and averaging, as Fama and MacBeth (1973) do, gives the
     same \(\hat\gamma\) because \(\hat B\) and \(W\) are fixed.
 
+    **If the model may leave out a factor**, use ``giglio_xiu``. A missing priced factor whose loadings are
+    related to the betas biases the premia themselves. The misspecification-robust standard errors do not
+    repair that: they are valid for the premia of the model as given, not for those of the true one. The
+    printed result warns when the residuals share a factor that stands out (``missing_factor``); no
+    warning is no proof, above all with fewer than 25 test assets.
+
     All moments are sample moments that divide by \(T\). ``lags`` sets Newey-West lags for the two
     robust covariances and the standard error of the R-squared; ``lags="auto"`` chooses one number from
     the moments of the misspecification-robust covariance and uses it for all three. Without an
@@ -301,6 +317,8 @@ def fama_macbeth(
             lags, bootstrap, np.hstack(paired(factors, test_assets, "factors", "test_assets", dropna))
         )
     res, f, r, _, _ = two_pass_estimates(test_assets, factors, weighting, intercept, lags, dropna)
+    resid = r - r.mean(axis=0) - (f - f.mean(axis=0)) @ res.betas.T
+    res = replace(res, missing_factor=common_component(resid, f.shape[1])[0])
     if not bootstrap:
         return res
     need = 1 + max(f.shape[1] + 1, r.shape[1] if weighting == "gls" else 0)

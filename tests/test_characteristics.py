@@ -539,3 +539,25 @@ def test_monotonicity_test_takes_nullable_columns_with_missing_values() -> None:
     nullable = pd.DataFrame(x).astype("Float64")
     options = {"bootstrap": 99, "rng": 1, "dropna": True}
     assert apt.monotonicity_test(nullable, **options) == apt.monotonicity_test(x, **options)
+
+
+def test_data_already_matched_with_the_next_return_can_be_moved_back_a_period_as_the_docstring_says() -> None:
+    rng = np.random.default_rng(0)
+    t, n = 60, 50
+    x = rng.standard_normal((t, n))
+    r = 0.01 * x + 0.1 * rng.standard_normal((t, n))  # x is known before the period of r
+    by_hand = [np.linalg.lstsq(np.column_stack([np.ones(n), x[i]]), r[i], rcond=None)[0] for i in range(t)]
+    gap = np.full((1, n), np.nan)
+    arrays = apt.characteristic_premia(
+        np.concatenate([gap, r]), np.concatenate([x[:, :, None], gap[:, :, None]])
+    )
+    months = pd.period_range("2010-01", periods=t, freq="M")
+    rows = pd.MultiIndex.from_product([months, range(n)], names=["date", "asset"])
+    long = pd.DataFrame({"r": r.ravel(), "x": x.ravel()}, index=rows).reset_index()
+    characteristics = long[["date", "asset", "x"]]
+    frames = apt.characteristic_premia(
+        long[["date", "asset", "r"]], characteristics.assign(date=characteristics["date"] - 1)
+    )
+    for res in (arrays, frames):
+        np.testing.assert_allclose(res.premia, np.mean(by_hand, axis=0), rtol=1e-10)
+        assert res.nobs == t

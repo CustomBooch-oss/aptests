@@ -76,9 +76,9 @@ Short answers with code to copy, on real data and as notebooks that run in the b
 | Question | Start with |
 | :--- | :--- |
 | Do the factors price the assets (all alphas zero)? | `grs`, `alphas`; with more assets than periods `pesaran_yamagata`, `fan_liao_yao`; Bayesian `bayes_alpha_test` |
-| What are the risk premia, if the model may be wrong? | `fama_macbeth`, `sdf_gmm` |
+| What are the risk premia? | `fama_macbeth`, `sdf_gmm`; if factors may be missing, `giglio_xiu` |
 | Is a factor useless, or are the premia not identified? | `beta_test`, `rank_test`, `premia_test`, `premia_interval` |
-| What if the model omits factors or some are weak? | `giglio_xiu`, `supervised_pca`, `four_split`, `omitted_factor_check` |
+| What if the model leaves out factors (which biases the premia) or some are weak? | `giglio_xiu`, `supervised_pca`, `four_split`, `omitted_factor_check` |
 | Which of two models prices the assets better? | `rsquared_test`, `hj_distance_test`, `sharpe_model_test`, `compare_models` |
 | Which of many signals have an alpha, allowing for all the tests? | `romano_wolf`; with the best one only `deflated_sharpe`, `adjust_pvalues(n_tests=...)` |
 | Which of many candidate factors price the assets? | `harvey_liu`, `feng_giglio_xiu`, `bryzgalova_huang_julliard` |

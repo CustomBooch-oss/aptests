@@ -20,6 +20,23 @@ print(portfolios.mean(axis=0).round(4))  # from the lowest to the highest signal
 
 Row t of the characteristic must be known at the end of period t. It sorts the stocks whose returns of period t + 1 the portfolio earns, so there is one period fewer in the result. With arrays, its first row is therefore the second period: pair it with `factors[1:]`. Frames give a result with dates, for `align`. Accounting data are known months after the period they describe: shift them before the call. Long pandas or Polars frames with one row per stock and date work as in [`characteristic_portfolios`](characteristics.md#from-stocks-to-portfolios-characteristic_portfolios). A month missing from both frames is skipped, so the next month's returns are sorted on a characteristic two months old: check that no month is missing.
 
+!!! warning "Data in which each return already stands beside the characteristic known before it"
+    Many files hold, in the row of a month, the stock's return in that month and characteristics known before the month began. Passed as they are, the functions match them one month too late, and a signal that changes fast seems to predict little. Move the characteristics back one month first, as below.
+
+```python
+import pandas as pd
+
+months = pd.period_range("2005-02", periods=T - 1, freq="M")
+rows = pd.MultiIndex.from_product([months, range(N)], names=["date", "stock"])
+known_before = {"ret": returns[1:].ravel(), "signal": signal[:-1].ravel()}  # the signal of the month before
+stocks = pd.DataFrame(known_before, index=rows).reset_index()
+
+ret, known = stocks[["date", "stock", "ret"]], stocks[["date", "stock", "signal"]]
+late = apt.characteristic_premia(ret, known, asset="stock")
+right = apt.characteristic_premia(ret, known.assign(date=known["date"] - 1), asset="stock")
+print(late.premia[1].round(4), right.premia[1].round(4))  # 0.0002 0.004: the truth is 0.004
+```
+
 ## Choices in a sort: `sort_portfolios`
 
 - **Weights.** Equal weights by default, or `market_values`. Equal weights give the many tiny stocks, which are costly to trade, most of the say.

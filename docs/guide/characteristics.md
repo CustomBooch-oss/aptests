@@ -2,6 +2,8 @@
 
 With dozens of stock characteristics, each one gives a long-short portfolio. Kozak, Nagel and Santosh (2020) estimate an SDF on all of them at once and shrink the coefficients instead of picking a few factors. aptests builds the portfolios with `characteristic_portfolios` and estimates the SDF with `kozak_nagel_santosh`.
 
+For one or a few characteristics, start with portfolio sorts and period-by-period regressions of returns on them: [`sort_portfolios` and `characteristic_premia`](sorts.md).
+
 ## From stocks to portfolios: `characteristic_portfolios`
 
 Each period, the stocks are ranked on each characteristic of the period before. The ranks are centred and divided by the sum of their absolute deviations. Every portfolio is then long half a unit and short half a unit, whatever the number of stocks, and outliers in a characteristic do not matter. A missing characteristic weighs zero, and a stock needs a return in the period to be held.
