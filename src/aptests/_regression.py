@@ -17,20 +17,21 @@ def ols(f: Array, r: Array) -> tuple[Array, Array, Array]:
     return rbar - b @ mu, b, r - rbar - (f - mu) @ coef
 
 
-def common_component(e: Array, k: int) -> tuple[bool, float]:
-    """Whether the residuals ``e`` (T x N) of regressions on a constant and ``k`` factors share a component
-    that stands out, and the share of their variation in the largest one.
+def common_components(e: Array, k: int) -> tuple[int, float]:
+    """How many components that stand out the residuals ``e`` (T x N) of regressions on a constant and ``k``
+    factors share, and the part of their variation in the largest one.
 
     It takes the eigenvalues of the residuals' correlation matrix, so loadings of both signs do not cancel
     as they do in ``pesaran_cd``. Two conditions: the largest eigenvalue is significant at 5% (Johnstone
-    2001, with Chiani's 2014 gamma approximation of the Tracy-Widom distribution), and one of the largest is
-    over 1.5 times the next. The second keeps out autocorrelation, which raises them all together, and
-    dividing each period by its size keeps out volatility that moves in common."""
+    2001, with Chiani's 2014 gamma approximation of the Tracy-Widom distribution), and one of the eight
+    largest is over 1.5 times the next; the last one that is gives the number. The second keeps out
+    autocorrelation, which raises them all together, and dividing each period by its size keeps out
+    volatility that moves in common."""
     e = e[:, (e * e).mean(axis=0) > 1e-20 * (e * e).mean()]  # an asset that is itself a factor has none
     t, n = e.shape
     df = t - k - 1
     if min(n, df) < 3:
-        return False, float("nan")
+        return 0, float("nan")
     z = e / np.sqrt((e * e).mean(axis=0))
     size = np.sqrt((z * z).mean(axis=1))
     z = z[size > 0] / size[size > 0, None]
@@ -39,9 +40,9 @@ def common_component(e: Array, k: int) -> tuple[bool, float]:
     a, b = np.sqrt(df - 0.5), np.sqrt(n - 0.5)
     scaled = (values[0] - (a + b) ** 2) / ((a + b) * (1 / a + 1 / b) ** (1 / 3))
     top = max(1, min(8, (min(n, df) - 1) // 2))
-    apart = (values[:top] > 1.5 * values[1 : top + 1]).any()
+    apart = np.flatnonzero(values[:top] > 1.5 * values[1 : top + 1])
     significant = stats.gamma.sf(scaled + 9.84801, 46.446, scale=0.186054) < 0.05
-    return bool(significant and apart), float(values[0] / values.sum())
+    return int(apart[-1]) + 1 if significant and len(apart) else 0, float(values[0] / values.sum())
 
 
 def residual_cov(y: Array, x: Array | None) -> Array:

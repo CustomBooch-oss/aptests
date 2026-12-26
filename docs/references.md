@@ -12,6 +12,7 @@ The papers whose methods aptests implements or follows. Each function's docstrin
 - Shanken (1985), Multivariate tests of the zero-beta CAPM, *Journal of Financial Economics*.
 - Shanken (1992), On the estimation of beta-pricing models, *Review of Financial Studies*.
 - Giglio and Xiu (2021), Asset pricing with omitted factors, *Journal of Political Economy*.
+- Giglio, Liao and Xiu (2021), Thousands of alpha tests, *Review of Financial Studies*.
 - Giglio, Xiu and Zhang (2025), Test assets and weak factors, *Journal of Finance*.
 - Lewellen, Nagel and Shanken (2010), A skeptical appraisal of asset pricing tests, *Journal of Financial Economics*.
 - Kozak, Nagel and Santosh (2020), Shrinking the cross-section, *Journal of Financial Economics*.

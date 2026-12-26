@@ -47,7 +47,14 @@ from .identification import (
     premia_test,
     rank_test,
 )
-from .multiple import RomanoWolfResult, adjust_pvalues, romano_wolf, tests_frame
+from .multiple import (
+    GiglioLiaoXiuResult,
+    RomanoWolfResult,
+    adjust_pvalues,
+    giglio_liao_xiu,
+    romano_wolf,
+    tests_frame,
+)
 from .oos import ModelConfidenceSetResult, OutOfSampleResult, model_confidence_set, out_of_sample
 from .sdf import (
     FactorSelectionResult,
@@ -109,6 +116,7 @@ __all__ = [
     "FactorSelectionResult",
     "FengGiglioXiuResult",
     "FourSplitResult",
+    "GiglioLiaoXiuResult",
     "HJResult",
     "HarveyLiuResult",
     "KozakNagelSantoshResult",
@@ -146,6 +154,7 @@ __all__ = [
     "fan_liao_yao",
     "feng_giglio_xiu",
     "four_split",
+    "giglio_liao_xiu",
     "giglio_xiu",
     "grs",
     "grs_power",

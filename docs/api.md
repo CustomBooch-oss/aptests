@@ -192,6 +192,10 @@ Fields that mean the same in every result that has them:
 
 ::: aptests.adjust_pvalues
 
+::: aptests.giglio_liao_xiu
+
+::: aptests.GiglioLiaoXiuResult
+
 ::: aptests.romano_wolf
 
 ::: aptests.RomanoWolfResult

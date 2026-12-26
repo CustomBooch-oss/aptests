@@ -347,6 +347,7 @@ FEWEST = {
     "fan_liao_yao": (8, 2),
     "feng_giglio_xiu": (20, 5),
     "four_split": (16, 5),
+    "giglio_liao_xiu": (22, 20),
     "giglio_xiu": (20, 20),
     "grs": (28, 1),
     "harvey_liu": (15, 2),

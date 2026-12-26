@@ -69,9 +69,9 @@ print(res)
 
 With the best strategy's returns only, and the number tried, [`deflated_sharpe`](sharpe.md#the-best-of-many-deflated_sharpe) compares its Sharpe ratio with the best that luck would give.
 
-## Which funds have skill?
+## Which funds have skill? `giglio_liao_xiu`
 
-Test whether each fund's alpha is positive, and allow for the number of funds. Before that, check that the model leaves no common factor out: otherwise every fund that loads on it seems to have skill.
+Test whether each fund's alpha is positive, and allow for the number of funds. That is not enough if the model leaves out a priced factor: every fund that loads on it then seems to have skill. `giglio_liao_xiu` (Giglio, Liao and Xiu 2021) finds such hidden factors in what the funds' returns have in common, takes out their premia and tests what is left:
 
 ```python
 from scipy import stats
@@ -84,24 +84,28 @@ funds[:, :15] += 0.005  # 15 funds have skill
 hidden = 0.006 + 0.03 * rng.standard_normal(T)  # a priced factor that you did not think of
 exposed = funds + np.outer(hidden, rng.normal(0, 0.5, N))
 
+res = apt.giglio_liao_xiu(exposed, factors)
+print(
+    res.n_components, len(res.rejected()), (np.flatnonzero(res.pvalues <= 0.05) < 15).sum()
+)  # 1 15 15: all right
 
-def skilled(returns, model):
-    t = apt.alphas(returns, model).tstats("robust")
-    return np.flatnonzero(apt.adjust_pvalues(stats.norm.sf(t), method="bh") < 0.05)
-
-
-for returns, model in [(funds, factors), (exposed, factors), (exposed, np.column_stack([factors, hidden]))]:
-    names = skilled(returns, model)
-    warned = any("one component stands out" in x for x in apt.advise(returns, model).findings)
-    print(len(names), (names < 15).sum(), warned)  # named, truly skilled, warning
-# 17 15 False: nothing missing, all 15 found with 2 wrong names
-# 70 12 True: a factor is missing, 58 of the 70 names are wrong, and advise warns
-# 16 15 False: the missing factor is in the model
+t = apt.alphas(exposed, factors).tstats("robust")
+names = np.flatnonzero(apt.adjust_pvalues(stats.norm.sf(t), method="bh") <= 0.05)
+print(len(names), (names < 15).sum())  # 70 12: 58 are wrong
 ```
 
-`method="bh"` keeps the expected share of wrong names on the list near 5%, but only if the model is right. `romano_wolf(..., alternative="greater")` is stricter: it limits the chance of even one wrong name. If `advise` warns, add the missing factor to the model, for example bonds, momentum or a style index that the funds hold. aptests has no function yet that estimates it from the funds themselves.
+The first list has the 15 skilled funds and no others, which is lucky: a false discovery rate of 5% allows a few wrong names. In the second, which ignores the hidden factor, most names are wrong. `res.to_frame()` has every fund with its alpha, t-statistic and p-values, and `res.components` the hidden factors: compare them with bonds, momentum or a style index to find out what they are.
 
-**Funds that open and close.** `alphas` and `romano_wolf` need every fund in every month, and `dropna=True` keeps only the months in which all exist. Test each fund on its own months and adjust the p-values together:
+In simulations with one or two hidden factors, 60 to 600 months and 50 to 1,000 funds, 3% to 5% of the names were wrong, against 13% to 76% when the hidden factors were ignored ([validation](../validation/many-assets.md)). What to look out for:
+
+- **Autocorrelated returns.** With residuals of autocorrelation 0.2, 12% to 15% of the names were wrong. Hedge funds with illiquid holdings often have more than that. `advise` reports the autocorrelation, and does not recommend the test then.
+- **The number of hidden factors** is that of the components that stand out. Set `n_components` one higher and compare: one too many costs little, one too few brings the problem back.
+- **A hidden factor that few funds hold** is not found.
+- **`traded=False`** if some of `factors` are not returns.
+
+To limit the chance of even one wrong name instead of their share, use `romano_wolf(..., alternative="greater")`, with a model that leaves nothing out.
+
+**Funds that open and close.** `giglio_liao_xiu`, `alphas` and `romano_wolf` need every fund in every month, and `dropna=True` keeps only the months in which all exist. The paper has a version for such funds, which aptests does not have yet. Until then, if no factor is hidden, test each fund on its own months and adjust the p-values together:
 
 ```python
 gaps = funds.copy()

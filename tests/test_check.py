@@ -36,7 +36,13 @@ def test_check_data_finds_nothing_wrong_with_clean_data() -> None:
         assert res.ok and res.issues == () and (res.nobs, res.n_complete) == (240, 240)
         np.testing.assert_allclose(res.means, np.r_[r.mean(), f.mean()])
         np.testing.assert_allclose(res.volatilities, np.r_[r.std(), f.std()])
-        assert set(res.refused) == {"giglio_xiu", "supervised_pca", "omitted_factor_check", "four_split"}
+        assert set(res.refused) == {
+            "giglio_liao_xiu",
+            "giglio_xiu",
+            "supervised_pca",
+            "omitted_factor_check",
+            "four_split",
+        }
     assert "No issues found" in res.summary() and res.start is None
     assert apt.check_data(r, f).start == "2000-01-31"
 

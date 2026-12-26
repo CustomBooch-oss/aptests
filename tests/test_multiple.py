@@ -153,3 +153,104 @@ def test_n_tests_can_be_the_number_of_pvalues_given() -> None:
     p = [0.01, 0.04]
     np.testing.assert_array_equal(apt.adjust_pvalues(p, n_tests=2), apt.adjust_pvalues(p))
     assert apt.adjust_pvalues([0.01], n_tests=1)[0] == 0.01
+
+
+def _funds(seed: int = 0, t: int = 240, n: int = 200) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Funds of which the first ten have skill and all load on a hidden, priced factor."""
+    rng = np.random.default_rng(seed)
+    f = 0.005 + 0.04 * rng.standard_normal((t, 3))
+    hidden = 0.01 + 0.03 * rng.standard_normal((t, 1))
+    r = f @ rng.uniform(0, 1, (3, n)) + 0.015 * rng.standard_normal((t, n))
+    r[:, :10] += 0.007
+    return r + hidden @ rng.normal(0, 0.5, (1, n)), f, hidden
+
+
+@pytest.mark.parametrize("traded", [True, False])
+@pytest.mark.parametrize("p", [0, 1, 3])
+def test_giglio_liao_xiu_equals_the_papers_algorithms_asset_by_asset(p: int, traded: bool) -> None:
+    for seed, t in ((0, 240), (1, 60)):
+        r, f, _ = _funds(seed, t, 90)
+        got = apt.giglio_liao_xiu(r, f, n_components=p, traded=traded)
+        alpha, tstat, pvalues = independent.giglio_liao_xiu(r, f, p, traded)
+        np.testing.assert_allclose(got.alphas, alpha, atol=1e-12)
+        np.testing.assert_allclose(got.tstats, tstat, rtol=1e-8)
+        np.testing.assert_allclose(got.pvalues, pvalues, rtol=1e-8)
+
+
+def test_giglio_liao_xiu_finds_the_skilled_funds_that_a_hidden_factor_buries() -> None:
+    r, f, hidden = _funds()
+    skilled = {f"fund{i}" for i in range(10)}
+    res = apt.giglio_liao_xiu(pd.DataFrame(r).add_prefix("fund"), pd.DataFrame(f))
+    found = set(res.rejected())
+    assert res.n_components == 1 and abs(np.corrcoef(res.components[:, 0], hidden[:, 0])[0, 1]) > 0.98
+    assert len(found & skilled) >= 9 and len(found - skilled) <= 2
+    ignoring = apt.giglio_liao_xiu(r, f, n_components=0)
+    assert len(ignoring.rejected()) > 30 and ignoring.components.shape == (240, 0)
+    assert "1 hidden factor, T = 240" in str(res) and "smaller t-statistics" in str(res)
+    assert list(res.to_frame().columns) == ["alphas", "tstats", "single_pvalues", "pvalues"]
+    assert len(res.rejected(0.5)) >= len(found)
+
+
+def test_giglio_liao_xiu_without_hidden_factors_is_a_test_of_ordinary_alphas() -> None:
+    r, f, hidden = _funds()
+    both = np.column_stack([f, hidden])
+    res = apt.giglio_liao_xiu(r, both)
+    assert res.n_components == 0
+    np.testing.assert_allclose(res.alphas, apt.alphas(r, both).alphas, atol=1e-14)
+
+
+def test_giglio_liao_xiu_screens_out_very_negative_alphas() -> None:
+    r, f, _ = _funds()
+    r[:, 100:] -= 0.02
+    res = apt.giglio_liao_xiu(r, f, n_components=1)
+    assert res.n_tested <= 100 and np.all(res.pvalues[res.tstats < -5] == 1)
+
+
+def test_giglio_liao_xiu_refuses_what_it_cannot_test() -> None:
+    r, f, _ = _funds()
+    with pytest.raises(ValueError, match="at least 20 test assets"):
+        apt.giglio_liao_xiu(r[:, :19], f)
+    with pytest.raises(ValueError, match="T=22"):
+        apt.giglio_liao_xiu(r[:22], f[:22])
+    with pytest.raises(ValueError, match="n_components must be at most 97"):
+        apt.giglio_liao_xiu(r, f, n_components=98)
+    with pytest.raises(TypeError, match="n_components"):
+        apt.giglio_liao_xiu(r, f, n_components=1.0)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="NaN"):
+        gaps = r.copy()
+        gaps[:5, 0] = np.nan
+        apt.giglio_liao_xiu(gaps, f)
+    with pytest.raises(ValueError, match="collinear with a constant"):  # equal betas on a factor
+        apt.giglio_liao_xiu(np.tile(f[:, :1], 30) + _same_residuals(), f[:, :1], traded=False, n_components=0)
+
+
+def _same_residuals() -> np.ndarray:
+    e = np.random.default_rng(1).standard_normal((240, 30))
+    f = _funds()[1][:, :1]
+    x = np.column_stack([np.ones(240), f])
+    return 0.01 * (e - x @ np.linalg.lstsq(x, e, rcond=None)[0])
+
+
+def test_giglio_liao_xiu_does_not_depend_on_the_units_or_the_order_of_funds_and_periods() -> None:
+    r, f, _ = _funds()
+    base = apt.giglio_liao_xiu(r, f)
+    scaled = apt.giglio_liao_xiu(100 * r, 100 * f)
+    np.testing.assert_allclose(scaled.alphas, 100 * base.alphas, rtol=1e-8)
+    np.testing.assert_allclose(scaled.pvalues, base.pvalues, rtol=1e-8)
+    rng = np.random.default_rng(4)
+    funds, periods = rng.permutation(200), rng.permutation(240)
+    mixed = apt.giglio_liao_xiu(r[periods][:, funds], f[periods][:, ::-1])
+    np.testing.assert_allclose(mixed.tstats, base.tstats[funds], rtol=1e-8)
+    np.testing.assert_allclose(mixed.pvalues, base.pvalues[funds], rtol=1e-8)
+
+
+def test_giglio_liao_xiu_refuses_degenerate_funds_and_factors() -> None:
+    r, f, _ = _funds()
+    with pytest.raises(ValueError, match="column 3 is constant or an exact combination"):
+        apt.giglio_liao_xiu(np.column_stack([r[:, :3], f[:, 0], r[:, 3:]]), f)
+    with pytest.raises(ValueError, match="collinear"):
+        apt.giglio_liao_xiu(r, np.column_stack([f, f[:, 0]]))
+    copies = apt.giglio_liao_xiu(np.repeat(r[:, :10], 5, axis=1), f, n_components=1)
+    np.testing.assert_allclose(copies.tstats[::5], copies.tstats[1::5], rtol=1e-8)
+    with pytest.raises(ValueError, match=r"no residual variation|must be at most"):
+        apt.giglio_liao_xiu(np.repeat(r[:, :10], 5, axis=1), f, n_components=10)

@@ -24,7 +24,7 @@ from ._inputs import (
     paired,
     unbalanced_panels,
 )
-from ._regression import common_component, residual_cov
+from ._regression import common_components, residual_cov
 from ._results import Estimates, Result, TestResult, fixed_b_test
 from ._sample import with_sample
 
@@ -318,7 +318,7 @@ def fama_macbeth(
         )
     res, f, r, _, _ = two_pass_estimates(test_assets, factors, weighting, intercept, lags, dropna)
     resid = r - r.mean(axis=0) - (f - f.mean(axis=0)) @ res.betas.T
-    res = replace(res, missing_factor=common_component(resid, f.shape[1])[0])
+    res = replace(res, missing_factor=common_components(resid, f.shape[1])[0] > 0)
     if not bootstrap:
         return res
     need = 1 + max(f.shape[1] + 1, r.shape[1] if weighting == "gls" else 0)

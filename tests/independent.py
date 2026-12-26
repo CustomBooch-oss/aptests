@@ -594,3 +594,44 @@ def deflated_sharpe(x, trials, variance):
     return best, stats.norm.cdf(
         (ratio - best) * np.sqrt(t - 1) / np.sqrt(1 - skew * ratio + (kurt - 1) / 4 * ratio**2)
     )
+
+
+def giglio_liao_xiu(
+    r: np.ndarray, f: np.ndarray, p: int, traded: bool
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Giglio, Liao and Xiu (2021), Algorithms 5, 7 and 2, asset by asset, with the variance of their equation
+    18 and T - K - p - 1 degrees of freedom: alphas, t-statistics and adjusted p-values."""
+    (t, n), k = r.shape, f.shape[1]
+    _, coef, z = ols(r, f)
+    values, vectors = np.linalg.eigh(z.T @ z / t)  # the N x N covariance of the residuals
+    beta_l = vectors[:, np.argsort(-values)[:p]] * np.sqrt(n)
+    v_l = z @ beta_l / n
+    beta = np.column_stack([coef[1:].T, beta_l])
+    v = np.column_stack([f - f.mean(axis=0), v_l])
+    if traded:  # the premia of the factors are their means
+        known = r.mean(axis=0) - coef[1:].T @ f.mean(axis=0)
+        x = np.column_stack([np.ones(n), beta_l])
+        lam = np.concatenate([f.mean(axis=0), (np.linalg.pinv(x) @ known)[1:]])
+        s = beta_l
+    else:
+        x = np.column_stack([np.ones(n), beta])
+        lam, s = (np.linalg.pinv(x) @ r.mean(axis=0))[1:], beta
+    alpha = r.mean(axis=0) - beta @ lam
+    sigma_f = np.cov(v.T, bias=True).reshape(k + p, k + p)
+    tstat = np.empty(n)
+    for i in range(n):
+        u = r[:, i] - r[:, i].mean() - v @ beta[i]
+        first = np.mean((u * (1 - v @ np.linalg.inv(sigma_f) @ lam)) ** 2) / (t - k - p - 1)
+        spread = np.cov(s.T, bias=True).reshape(s.shape[1], s.shape[1])
+        second = np.var(alpha) / n * (s[i] @ np.linalg.inv(spread) @ s[i]) if s.shape[1] else 0.0
+        tstat[i] = alpha[i] / np.sqrt(first + second)
+    single = stats.t.sf(tstat, t - k - p - 1)
+    keep = [i for i in range(n) if tstat[i] > -np.log(np.log(t)) * np.sqrt(np.log(n))]
+    adjusted = np.ones(n)
+    for i in keep:  # the smallest level at which Benjamini and Hochberg reject i
+        adjusted[i] = min(
+            len(keep) * single[j] / sum(single[m] <= single[j] for m in keep)
+            for j in keep
+            if single[j] >= single[i]
+        )
+    return alpha, tstat, np.minimum(adjusted, 1)

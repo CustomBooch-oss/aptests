@@ -207,6 +207,7 @@ def _all_results() -> list:
         apt.sdf_gmm(r, f),
         apt.sharpe_ratio(f),
         apt.giglio_xiu(r, f),
+        apt.giglio_liao_xiu(r, f),
         apt.fama_macbeth(r, f),
         apt.leave_out(r, f),
         apt.harvey_liu(r, f, bootstrap=99, rng=0),

@@ -12,7 +12,7 @@ from scipy import stats
 
 from ._base import Lags, check_flag
 from ._inputs import as_panel, check_assets, check_regressors, column_names, paired
-from ._regression import common_component, ols
+from ._regression import common_components, ols
 from ._results import Result
 from .identification import beta_test
 from .spanning import pesaran_cd
@@ -108,7 +108,7 @@ def advise(
     - **Correlated residuals**: ``pesaran_cd``, robust to volatility that moves in common, and whether one
       component of the residuals stands out (the ``missing_factor`` of ``fama_macbeth``), which also finds a
       factor whose loadings have both signs. If either fires, a factor is likely missing: ``giglio_xiu``
-      and, with traded factors, ``omitted_factor_check``. The premia of ``fama_macbeth`` and the alphas of
+      and, with traded factors, ``omitted_factor_check`` and, without autocorrelation, ``giglio_liao_xiu``. The premia of ``fama_macbeth`` and the alphas of
       single assets may then reflect that factor.
     - With more assets than factors ``fama_macbeth`` (report its misspecification-robust standard errors:
       Kan, Robotti and Shanken 2013) and, with traded factors, ``traded_premia_test`` (Lewellen, Nagel and
@@ -240,7 +240,8 @@ def advise(
     else:
         cd = pesaran_cd(r, f, robust=True)
         doubt = " (too small, as the residuals are autocorrelated)" if auto_e else ""
-        shared, share = common_component(resid, k)
+        hidden, share = common_components(resid, k)
+        shared = hidden > 0
         findings.append(
             f"cross-sectional dependence of the residuals: Pesaran CD p = {cd.pvalue:.3g}{doubt}; "
             + (
@@ -261,6 +262,10 @@ def advise(
             if traded:
                 findings.append(
                     "if that factor is priced, an asset's alpha may be its premium, not mispricing"
+                )
+            if traded and shared and not auto and n >= 20 and t >= k + 20:
+                recommend(
+                    "giglio_liao_xiu", base, "which alphas are positive, with the missing factor allowed for"
                 )
             if traded and n >= 20 and t >= 60:
                 recommend("omitted_factor_check", nw, reason)

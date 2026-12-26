@@ -1374,6 +1374,87 @@ def missing_factor_rates(reps: int = 2_000) -> None:
     check(m[0] > 0.99 and m[4] > 0.9 and m[2] < 0.8, "a priced missing factor biases fama_macbeth only")
 
 
+def _skilled_funds_sample(
+    rng: np.random.Generator, t: int, n: int, kind: str, bad: float, good: float
+) -> list[float]:
+    """Funds on five factors; ``bad`` of them have alphas from N(-2s, s^2) and ``good`` from N(2s, s^2)."""
+    hidden = {"no hidden factor": 0, "two hidden factors": 2}.get(kind, 1)
+    size = np.array([0.045, 0.03, 0.03, 0.02, 0.03 if kind != "weak hidden factor" else 0.01])
+    f = np.array([0.005, 0.002, 0.003, 0.003, 0.2 * size[4]]) + size * rng.standard_normal((t, 5))
+    e = rng.standard_normal((t, n))
+    if kind == "volatility":  # a log volatility common to all the residuals, AR(1) 0.95; t(5) errors
+        h = np.zeros(t)
+        for i in range(1, t):
+            h[i] = 0.95 * h[i - 1] + 0.25 * rng.standard_normal()
+        e = rng.standard_t(5, (t, n)) / np.sqrt(5 / 3) * np.exp(h / 2 - 0.16)[:, None]
+    if kind == "autocorrelated":
+        for i in range(1, t):
+            e[i] += 0.2 * e[i - 1]
+    r = f @ rng.normal([[0.8], [0.1], [0], [0], [0]], [[0.3], [0.3], [0.3], [0.4], [0.4]], (5, n))
+    r += e * rng.uniform(0.01, 0.025, n)
+    s = 0.0021 * np.sqrt(240 / t)
+    u = rng.random(n)
+    alpha = np.where(u < bad, rng.normal(-2 * s, s, n), np.where(u < bad + good, rng.normal(2 * s, s, n), 0))
+    r += alpha
+    known = f[:, : 5 - hidden]
+    out = []
+    for res in (
+        apt.giglio_liao_xiu(r, f),
+        apt.giglio_liao_xiu(r, known, n_components=0),
+        apt.giglio_liao_xiu(r, known),
+        apt.giglio_liao_xiu(r, known, n_components=hidden + 1),
+    ):
+        named = res.pvalues <= 0.05
+        out += [
+            (named & (alpha <= 0)).sum() / max(1, named.sum()),
+            named[alpha > 0].sum() / max(1, (alpha > 0).sum()),
+        ]
+        found = res.n_components
+    return [*out, float(apt.giglio_liao_xiu(r, known).n_components), float(found)]
+
+
+def giglio_liao_xiu_rates(reps: int = 1_000) -> None:
+    """giglio_liao_xiu at a false discovery rate of 5%: the share of wrong names and of the positive alphas
+    found. First as in Giglio, Liao and Xiu (2021), Table 1 (T = 240, N = 1,000, five factors, one hidden):
+    their factors come from hedge fund data and the size of their alphas is not given, so it is chosen here
+    to give the power of their column (a). Then other sample sizes, hidden factors and residuals."""
+
+    def show(label: str, x: np.ndarray, *paper: str) -> None:
+        cells = []
+        for j, name in enumerate(("all factors", "hidden ignored", "default", "one too many")):
+            given = f" [paper {paper[j]}]" if j < len(paper) else ""
+            cells.append(f"{name} {100 * x[:, 2 * j].mean():.1f} / {100 * x[:, 2 * j + 1].mean():.1f}{given}")
+        spread = " ".join(f"{100 * x[:, 2 * j].std():.1f}" for j in range(4))
+        print(
+            f"{label}: {', '.join(cells)}; spread of the share {spread}; found {x[:, 8].mean():.2f}",
+            flush=True,
+        )
+
+    published = {
+        (0.1, 0.1): ("5.2 / 64.8", "8.1 / 53.6", "5.6 / 65.5"),
+        (0.1, 0.3): ("3.7 / 71.3", "4.9 / 60.1", "3.9 / 72.0"),
+        (0.3, 0.1): ("3.9 / 62.1", "6.5 / 51.3", "5.0 / 63.7"),
+    }
+    for (bad, good), paper in published.items():
+        args = (240, 1000, "one hidden factor", bad, good)
+        x = np.array(samples(_skilled_funds_sample, max(2, reps // 2), 101, *args))
+        show(f"their design, {bad:.0%} bad and {good:.0%} good", x, *paper)
+        check(bool(x[:, 4].mean() < 0.065), f"giglio_liao_xiu false discoveries, {bad} bad, {good} good")
+    for kind in (
+        "no hidden factor",
+        "one hidden factor",
+        "two hidden factors",
+        "weak hidden factor",
+        "volatility",
+        "autocorrelated",
+    ):
+        for t, n in ((60, 200), (120, 50), (120, 200), (240, 50), (240, 200), (600, 200)):
+            x = np.array(samples(_skilled_funds_sample, reps, 102, t, n, kind, 0.1, 0.1))
+            show(f"{kind}, T={t}, N={n}", x)
+            if kind not in ("weak hidden factor", "autocorrelated"):
+                check(bool(x[:, 4].mean() < 0.085), f"giglio_liao_xiu, {kind}, T={t}, N={n}")
+
+
 def _autocorrelated_sample(rng: np.random.Generator, n: int, t: int, rho: float) -> list[float]:
     def series(scale: float, columns: int) -> np.ndarray:
         z = rng.standard_normal((t + 50, columns))
@@ -1944,6 +2025,7 @@ CHECKS = (
     mcs_rates,
     advise_rates,
     missing_factor_rates,
+    giglio_liao_xiu_rates,
     autocorrelated_sizes,
     nested_rsquared_size,
     hard_threshold_size,

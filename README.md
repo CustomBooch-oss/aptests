@@ -81,6 +81,7 @@ Short answers with code to copy, on real data and as notebooks that run in the b
 | What if the model leaves out factors (which biases the premia) or some are weak? | `giglio_xiu`, `supervised_pca`, `four_split`, `omitted_factor_check` |
 | Which of two models prices the assets better? | `rsquared_test`, `hj_distance_test`, `sharpe_model_test`, `compare_models` |
 | Which of many signals have an alpha, allowing for all the tests? | `romano_wolf`; with the best one only `deflated_sharpe`, `adjust_pvalues(n_tests=...)` |
+| Which of many funds have skill, if factors may be missing? | `giglio_liao_xiu` |
 | Which of many candidate factors price the assets? | `harvey_liu`, `feng_giglio_xiu`, `bryzgalova_huang_julliard` |
 | Does a stock characteristic predict returns? | `sort_portfolios`, `monotonicity_test`, `characteristic_premia` |
 | Is the sample long enough to tell? | `grs_power` |

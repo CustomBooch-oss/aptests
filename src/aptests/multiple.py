@@ -8,9 +8,10 @@ from typing import Any, Literal
 
 import numpy as np
 from numpy.typing import ArrayLike
+from scipy import stats
 
 from . import _bootstrap
-from ._base import Array, Lags, check_integer, check_lags, check_level, pandas_module
+from ._base import Array, Lags, check_flag, check_integer, check_lags, check_level, pandas_module
 from ._inputs import (
     as_numbers,
     check_assets,
@@ -20,11 +21,18 @@ from ._inputs import (
     column_names,
     paired,
 )
-from ._regression import ols
+from ._regression import common_components, ols
 from ._results import Result, TestResult, shortened
 from ._sample import with_sample
 
-__all__ = ["RomanoWolfResult", "adjust_pvalues", "romano_wolf", "tests_frame"]
+__all__ = [
+    "GiglioLiaoXiuResult",
+    "RomanoWolfResult",
+    "adjust_pvalues",
+    "giglio_liao_xiu",
+    "romano_wolf",
+    "tests_frame",
+]
 
 
 def adjust_pvalues(
@@ -292,3 +300,176 @@ def romano_wolf(
     p[order] = np.maximum.accumulate((1 + (largest >= stat[order]).sum(axis=0)) / (bootstrap + 1))
     single = (1 + (draws >= stat).sum(axis=0)) / (bootstrap + 1)
     return RomanoWolfResult(names, alpha, real, p, single, alternative, bootstrap)
+
+
+@dataclass(frozen=True, eq=False)
+class GiglioLiaoXiuResult(Result):
+    r"""Positive alphas among many, with hidden factors allowed for (``giglio_liao_xiu``).
+
+    ``pvalues`` allow for testing all the alphas: on the list of those at most 0.05, the expected share of
+    alphas that are not positive is at most about 5% (the false discovery rate). An alpha far below zero is
+    screened out beforehand and has a p-value of 1; ``n_tested`` counts the others. ``single_pvalues`` are
+    those of each alpha on its own, one-sided. ``components`` holds the hidden factors, one column each,
+    with mean zero and variance one, the largest first; the sign is that which makes the largest loading
+    positive, and means nothing. Compare them with series you know to find out what they are.
+    """
+
+    names: list[str]
+    alphas: Array
+    tstats: Array
+    pvalues: Array
+    single_pvalues: Array
+    n_tested: int
+    components: Array
+    nobs: int | None = None
+    n_dropped: int = 0
+
+    @property
+    def n_components(self) -> int:
+        """The number of hidden factors."""
+        return int(self.components.shape[1])
+
+    def rejected(self, confidence_level: float = 0.95) -> list[str]:
+        """The names with a positive alpha at this level of the false discovery rate."""
+        check_level(confidence_level)
+        return [n for n, p in zip(self.names, self.pvalues, strict=True) if p <= 1 - confidence_level + 1e-12]
+
+    def to_frame(self) -> Any:
+        """One row per test asset as a pandas DataFrame (needs pandas)."""
+        columns = ("alphas", "tstats", "single_pvalues", "pvalues")
+        return pandas_module().DataFrame({c: getattr(self, c) for c in columns}, index=self.names)
+
+    def summary(self) -> str:
+        """A text table of the alphas; of many, those with the largest t-statistics."""
+        width = max(len(n) for n in self.names) + 2
+        rows = [
+            f"{n:{width}s}{a:12.4g}{t:8.2f}{p1:12.3g}{p:12.3g}"
+            for n, a, t, p1, p in zip(
+                self.names, self.alphas, self.tstats, self.single_pvalues, self.pvalues, strict=True
+            )
+        ]
+        found, hidden = len(self.rejected()), self.n_components
+        return "\n".join(
+            [
+                f"Giglio-Liao-Xiu test for positive alphas, {len(self.names)} test assets, "
+                f"{hidden} hidden factor{'s' * (hidden != 1)}, T = {self._periods()}",
+                f"{'':{width}s}{'alpha':>12s}{'t':>8s}{'single p':>12s}{'p':>12s}",
+                *shortened(rows, self.tstats),
+                f"{found} positive alpha{'s' * (found != 1)} with a false discovery rate of 5%",
+            ]
+        )
+
+
+@with_sample
+def giglio_liao_xiu(
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    n_components: int | None = None,
+    traded: bool = True,
+    dropna: bool = False,
+) -> GiglioLiaoXiuResult:
+    r"""Which of many alphas are positive, when factors may be missing (Giglio, Liao and Xiu 2021).
+
+    For example, which of 500 funds have skill. If the model leaves out a priced factor, every fund that
+    loads on it seems to have an alpha, and no adjustment for multiple testing helps. The test finds such
+    hidden factors in the funds themselves (their Algorithms 2, 5 and 7):
+
+    1. time-series regressions on the factors, with loadings \(\hat\beta_o\) and residuals; the
+       ``n_components`` largest principal components of the residuals are the hidden factors, with
+       loadings \(\hat\beta_l\);
+    2. a cross-sectional regression of the mean returns on a constant and the loadings gives the premia
+       \(\hat\lambda\). With ``traded=True`` the premia of ``factors``, excess returns, are their means, and
+       only those of the hidden factors are estimated;
+    3. \(\hat\alpha_i = \bar r_i - \hat\beta_i'\hat\lambda\), so a common alpha of all the assets stays in;
+    4. one-sided p-values; alphas with \(t_i \le -\log(\log T)\sqrt{\log N}\) are screened out, and the
+       others are adjusted by Benjamini and Hochberg (1995).
+
+    Two things differ from the paper. The variance of an alpha is its equation 18, with both terms, the
+    first with the degrees of freedom \(T - K - p - 1\), whose t-distribution gives the p-value; the paper's
+    tests keep the first term only and divide by T, for large samples. With 60 periods and 200 assets
+    that selected 13% wrong names in simulations at a level of 5%, and the version here 5% to 6%. And
+    ``n_components=None`` takes the number of hidden factors that stand out in the residuals, at most
+    eight and possibly none (the rule behind the ``missing_factor`` of ``fama_macbeth``); the paper reads
+    it off a plot of the eigenvalues.
+
+    **Returns must not be autocorrelated**, as those of hedge funds with illiquid holdings often are: with
+    residuals of autocorrelation 0.2 about 15% of the names were wrong at a level of 5%.
+
+    Try one hidden factor more: if the list changes much, do not rely on it. One too few is worse than one
+    too many. A hidden factor that only a few assets load on is not found, and its premium still looks like
+    an alpha. Skill that many assets share looks like a hidden factor, and is taken out only so far as it
+    moves their returns together. The test needs excess returns of many test assets (at least 20,
+    preferably hundreds), each with a return in every period.
+
+    ```pycon
+    >>> import numpy as np
+    >>> import aptests as apt
+    >>> rng = np.random.default_rng(1)
+    >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
+    >>> hidden = 0.006 + 0.03 * rng.standard_normal((240, 1))
+    >>> funds = factors @ rng.uniform(0, 1, (3, 300)) + 0.015 * rng.standard_normal((240, 300))
+    >>> funds += hidden @ rng.normal(0, 0.5, (1, 300))  # a priced factor that the model leaves out
+    >>> funds[:, :6] += 0.006  # six funds have skill
+    >>> result = apt.giglio_liao_xiu(funds, factors)
+    >>> print(result.n_components, result.rejected())
+    1 ['asset_0', 'asset_1', 'asset_2', 'asset_3', 'asset_4', 'asset_5']
+    ```
+    """
+    check_flag(traded, "traded")
+    f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
+    (t, k), n = f.shape, r.shape[1]
+    names = column_names(test_assets, n, "asset")
+    check_unique(names, "test_assets")
+    if n < 20 or t < k + 20:
+        raise ValueError(
+            f"giglio_liao_xiu needs at least 20 test assets and K + 20 periods; got N={n}, T={t}, K={k}"
+        )
+    check_regressors(f, "factors", factors)
+    check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
+    fixed, loadings, e = ols(f, r)
+    left, sing, right = np.linalg.svd(e, full_matrices=False)
+    distinct = int((sing > 1e-8 * sing[0]).sum())
+    most = max(0, min(t - k - 11, n // 2 - k, distinct - 1))
+    if n_components is None:
+        p = min(common_components(e, k)[0], most)
+    else:
+        p = check_integer(n_components, "n_components", 0)
+        if p > most:
+            raise ValueError(
+                f"n_components must be at most {most} here: N / 2 - K, T - K - 11 and one less than the test "
+                "assets that are not combinations of others"
+            )
+    v = np.sqrt(t) * left[:, :p]
+    hidden = (sing[:p, None] * right[:p] / np.sqrt(t)).T  # (N, p)
+    sign = np.sign(hidden[np.abs(hidden).argmax(axis=0), np.arange(p)])  # else it depends on the machine
+    v, hidden = v * sign, hidden * sign
+    # the constant keeps the mean alpha out of the premia; it is part of every alpha
+    b = hidden if traded else np.hstack([loadings, hidden])
+    y = fixed if traded else r.mean(axis=0)
+    x, centred = np.hstack([np.ones((n, 1)), b]), b - b.mean(axis=0)
+    if b.shape[1] and np.linalg.matrix_rank(x / np.linalg.norm(x, axis=0), tol=1e-8) < x.shape[1]:
+        raise ValueError(
+            "the loadings are collinear with a constant or each other, so the premia are not identified"
+        )
+    premia = np.linalg.lstsq(x, y, rcond=None)[0][1:]
+    alpha = y - b @ premia
+    both = np.hstack([f - f.mean(axis=0), v])
+    prices = np.concatenate([f.mean(axis=0), premia]) if traded else premia
+    u = e - v @ hidden.T
+    weight = 1.0 - both @ np.linalg.solve(both.T @ both / t, prices)
+    df = t - k - p - 1
+    variance = ((u * weight[:, None]) ** 2).sum(axis=0) / t / df
+    if (variance <= 1e-20 * r.var(axis=0)).any():
+        raise ValueError(f"with {p} hidden factors a test asset has no residual variation left")
+    if b.shape[1]:  # the premia are estimated from N assets
+        variance = variance + alpha.var() / n * np.einsum(
+            "ij,ij->i", b, np.linalg.solve(centred.T @ centred / n, b.T).T
+        )
+    tstats = alpha / np.sqrt(variance)
+    single = stats.t.sf(tstats, df)
+    tested = tstats > -np.log(np.log(t)) * np.sqrt(np.log(n))
+    pvalues = np.ones(n)
+    if tested.any():
+        pvalues[tested] = adjust_pvalues(single[tested], method="bh")
+    return GiglioLiaoXiuResult(names, alpha, tstats, pvalues, single, int(tested.sum()), v)

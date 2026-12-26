@@ -26,6 +26,7 @@ from ._results import Result
 from .bayes import bayes_alpha_test, bryzgalova_huang_julliard
 from .data import all_by_date, match_dates
 from .identification import beta_test, premia_test, rank_test
+from .multiple import giglio_liao_xiu
 from .sdf import hj_distance, hj_factor_selection, sdf_gmm
 from .spanning import (
     alphas,
@@ -72,6 +73,7 @@ _FUNCTIONS: dict[str, Callable[[Any, Any], object]] = {
     "rsquared_value_test": lambda r, f: rsquared_value_test(r, f, dropna=True),
     "traded_premia_test": lambda r, f: traded_premia_test(r, f, dropna=True),
     "residual_factor_check": lambda r, f: residual_factor_check(r, f, dropna=True),
+    "giglio_liao_xiu": lambda r, f: giglio_liao_xiu(r, f, dropna=True),
     "giglio_xiu": lambda r, f: giglio_xiu(r, f, dropna=True),
     "supervised_pca": lambda r, f: supervised_pca(r, f, dropna=True),
     "omitted_factor_check": lambda r, f: omitted_factor_check(r, f, dropna=True),

@@ -250,5 +250,6 @@ def test_a_missing_factor_with_loadings_of_both_signs_is_found_and_a_clean_panel
     assert "fan_liao_yao" in _functions(apt.advise(r, f))  # from 120 periods on
     assert apt.pesaran_cd(hidden, f, robust=True).pvalue > 0.05  # the loadings cancel
     advice = apt.advise(hidden, f)
+    assert "giglio_liao_xiu" in _functions(advice) and "giglio_liao_xiu" not in _functions(apt.advise(r, f))
     assert "one component stands out" in advice.summary() and "alpha may be its premium" in advice.summary()
     assert "giglio_xiu" in _functions(advice) and "fan_liao_yao" not in _functions(advice)
