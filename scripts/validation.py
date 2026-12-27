@@ -1522,6 +1522,24 @@ def _hard_funds_sample(
     return out
 
 
+def _shared_style_sample(rng: np.random.Generator, good: float, tilt: float) -> list[float]:
+    """400 funds over 240 months with a hidden style, on which the skilled funds load by ``tilt`` more."""
+    t, n = 240, 400
+    f = np.array([0.005, 0.002, 0.003, 0.003]) + np.array([0.045, 0.03, 0.03, 0.03]) * rng.standard_normal(
+        (t, 4)
+    )
+    style = 0.006 + 0.03 * rng.standard_normal((t, 1))
+    size, skilled = rng.uniform(0.01, 0.025, n), np.arange(n) < good * n
+    r = f @ rng.normal([[0.8], [0.1], [0], [0]], [[0.3], [0.3], [0.3], [0.4]], (4, n))
+    r += style * (rng.normal(0, 0.4, n) + tilt * skilled) + size * rng.standard_normal((t, n))
+    r += 0.3 * size * skilled
+    out = []
+    for x in (np.hstack([f, style]), f):
+        named = apt.giglio_liao_xiu(r, x).pvalues <= 0.05
+        out += [100 * (named & ~skilled).sum() / max(1, named.sum()), 100 * named[skilled].mean()]
+    return out
+
+
 def hard_funds_rates(reps: int = 1_000) -> None:
     """giglio_liao_xiu where hidden factors are weak or held by few funds, or volatilities differ."""
     for t, n, hidden, share, size, sharpe, kind in (
@@ -1546,6 +1564,14 @@ def hard_funds_rates(reps: int = 1_000) -> None:
         )
         if kind != "ordinary":
             check(bool(m[5] < 8), f"giglio_liao_xiu, {hidden} hidden, {kind}, Sharpe {sharpe}")
+    for good in (0.1, 0.3):
+        for tilt in (0.0, 0.4, 0.8):
+            m = np.mean(samples(_shared_style_sample, reps, 106, good, tilt), axis=0)
+            print(
+                f"{good:.0%} skilled, which load {tilt} more on a hidden style: wrong / found: all factors "
+                f"{m[0]:.1f} / {m[1]:.0f}, default {m[2]:.1f} / {m[3]:.0f}",
+                flush=True,
+            )
 
 
 def _smoothed_funds_sample(rng: np.random.Generator, t: int, n: int, gaps: bool, kind: str) -> list[float]:

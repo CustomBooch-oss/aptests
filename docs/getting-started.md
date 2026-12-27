@@ -99,7 +99,7 @@ Every test returns a `TestResult` with the same fields:
 | `df` | its degrees of freedom |
 | `null` | the null hypothesis in words, e.g. `"alpha = 0"` |
 | `nobs`, `n_dropped` | the periods used, and those that `dropna=True` left out |
-| `lags` | the Newey-West lags used (the number chosen with `lags="auto"`, or `"andrews"`; `None` for a function without that option) |
+| `lags` | the Newey-West lags used (the number chosen with `lags="auto"` or `"llsw"`; the word `"andrews"` with that option, whose bandwidth is not a whole number; `None` for a function without that option) |
 
 `fama_macbeth`, `hj_distance` and `bayes_alpha_test` return richer result objects, described in their guides. Each prints a readable report (`print(result)`, or `result.summary()` for the text), which is also what a notebook shows for a result at the end of a cell. They also record `nobs`, `n_dropped` and, where the function takes them, `lags`.
 

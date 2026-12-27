@@ -403,29 +403,34 @@ def giglio_liao_xiu(
     selected 13% wrong names in simulations at a level of 5%, and the version here 4% to 5%.
     ``n_components=None`` takes the number of hidden factors that stand out in the residuals, at most
     eight and possibly none (the rule behind the ``missing_factor`` of ``fama_macbeth``); the paper reads
-    it off a plot of the eigenvalues. And with hidden factors the estimates allow for volatilities that
-    differ, between funds or over time, and for noise in the loadings, which pulls the premia towards zero:
-    the residuals are divided by each fund's volatility (at least the median one), turbulent periods count
-    less in the regressions, and the variance of that noise is taken out of the loadings' second moments, up
-    to half of them. With a hidden factor of moderate size and volatilities from 0.3% to 6% a month, 13% to
-    17% of the names were wrong without this and 5% with it, for 2 points of power.
+    it off a plot of the eigenvalues. Third, with hidden factors, funds more volatile than the median and
+    turbulent periods count less in the search for hidden factors and in the regressions (weights of one
+    over the residual variance). The loadings are estimates, too, and their noise makes premia look smaller
+    than they are, as in any regression on a variable measured with error: the variance of that noise is
+    subtracted, by at most half of the loadings' own variance. With volatilities from 0.3% to 6% a month
+    and hidden factors of moderate size, 7% to 17% of the names were wrong without this and 5% with it; it
+    found 1 to 4 points fewer of the skilled funds.
 
     **Autocorrelated returns**, as hedge funds with illiquid holdings often have, need ``lags``: 4 for
     monthly data. Without it, at a level of 5%, 8% of the names were wrong with residuals of autocorrelation
-    0.1, 14% with 0.2 and 30% with 0.4; with it 4% to 6%, from 60 months on. ``lags`` is aptests' own
-    addition and not a Newey-West bandwidth: what is left of each asset's returns is an autoregression with
-    so many lags and a common decay after them, whose partial autocorrelations are shrunk towards their
-    averages over the assets. Newey-West errors, one asset at a time, are too noisy for so many tests: they
-    left 8% to 15% wrong. If the funds smooth their returns, last month's factors also move this month's
-    returns: add the lagged factors to ``factors``. Even then 5% to 9% were wrong. Do not set more lags than
-    needed: with few funds or short histories each adds noise.
+    0.1, 14% with 0.2 and 30% with 0.4; with it 4% to 6%, from 60 months on (7% with 0.6 and 60 months).
+    ``lags`` is aptests' own addition and not a Newey-West bandwidth: what is left of each asset's returns
+    is an autoregression with so many lags and a common decay after them, whose partial autocorrelations are
+    shrunk towards their averages over the assets. Newey-West errors, one asset at a time, are too noisy for
+    so many tests: they left 8% to 15% wrong. If the funds smooth their returns, last month's factors also
+    move this month's returns: add the lagged factors to ``factors``. Even then 5% to 9% were wrong. Do not
+    set more lags than needed: with few funds or short histories each adds noise.
 
     Try one hidden factor more: if the list changes much, do not rely on it. One too few is worse than one
     too many. A hidden factor that only a few assets load on, or that is weak and held by a fifth of them,
     may not be found, and its premium still looks like an alpha: in such designs 9% to 23% of the names
-    were wrong. Skill that many assets share looks like a hidden factor, and is taken out only so far as it
-    moves their returns together. The test needs excess returns of many test assets (at least 20, preferably
-    hundreds).
+    were wrong.
+
+    **Skill that goes with a style.** If the skilled funds also hold more of a hidden factor than the others,
+    nothing in the returns tells their skill from its premium. With 10% skilled funds that loaded 0.8 more on
+    it, 15% of the names were wrong and 63% of the skilled funds were found; with 30%, 21% and 46%. Given
+    the factor it was 4% to 5% and over 95%: put an index of the style in ``factors``. The test needs excess
+    returns of many test assets (at least 20, preferably hundreds).
 
     ``unbalanced=True`` is for funds that open late, close early or have gaps, marked by NaN; ``dropna`` then
     concerns the factors only. Each fund is tested on its own periods, of which it needs K + 20. Hidden

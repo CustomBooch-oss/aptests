@@ -9,7 +9,7 @@ aptests report portfolios.csv factors.csv --percent --risk-free RF --total-retur
 
 `aptests check portfolios.csv factors.csv --percent --risk-free RF --total-returns` reads the same files and prints what `check_data` finds, without running the report. Its exit code is 1 when there are issues.
 
-`--lags` takes an integer, `auto`, `andrews` or `llsw`, `--dropna` drops dates with missing values, `--bootstrap 999 --seed 1` adds bootstrap results (premia, rank test, HJ test) that are the same on every run, and `aptests report --help` lists every option. `python -m aptests` is the same command.
+`--lags` takes an integer, `auto`, `andrews` or `llsw`, `--dropna` drops dates with missing values, `--bootstrap 999 --seed 1` adds bootstrap results (premia, rank test, HJ test) that are the same on every run (with an integer or `auto` for `--lags`), and `aptests report --help` lists every option. `python -m aptests` is the same command.
 
 ## What it accepts, and what it refuses
 

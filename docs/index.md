@@ -1,6 +1,6 @@
 # aptests
 
-**Asset-pricing tests in Python.** Give it the excess returns of test assets and factors, one row per period. The [validation page](validation.md) shows how often the tests reject a true null in realistic samples, so you can tell which to trust with your data.
+**Asset-pricing tests in Python.** Give it the excess returns of test assets and factors, one row per period. The [validation page](validation.md) shows how often the tests reject a true null in simulated samples of many sizes and kinds, so you can see which suit data like yours.
 
 | Question | Start with |
 | :--- | :--- |

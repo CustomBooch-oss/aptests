@@ -97,9 +97,10 @@ print("Suggested:", ", ".join(r.function for r in advice.recommendations))
 ```
 - T = 726 periods, N = 25 test assets, K = 3 factors
 - residual autocorrelation: significant (largest -0.24); factor autocorrelation: significant (largest 0.16)
-- cross-sectional dependence of the residuals: Pesaran CD p = 2.73e-09 (too small, as the residuals are autocorrelated)
+- cross-sectional dependence of the residuals: Pesaran CD p = 2.73e-09 (too small, as the residuals are autocorrelated); one component stands out, 16% of their variation
+- if that factor is priced, an asset's alpha may be its premium, not mispricing
 - factors without significant betas (beta_test p > 0.05): none
-Suggested: alphas, grs, omitted_factor_check, giglio_xiu, beta_test, fama_macbeth, traded_premia_test
+Suggested: alphas, grs, giglio_liao_xiu, omitted_factor_check, giglio_xiu, beta_test, fama_macbeth, traded_premia_test
 ```
 
 `print(advice)` also gives the options to use and the reasons. The findings here matter later: the residuals move together, so a factor may be missing from the model.
@@ -165,7 +166,7 @@ Robust beta test, HML: 3.791e+04 ~ chi2(25), p < 1e-300 (null: beta = 0)
 Kleibergen-Paap rank test: 275.2 ~ wild bootstrap, 499 draws, p = 0.002 (null: rank([1, B]) = K)
 ```
 
-Small p-values are good here: the factors move the assets, and the exposures differ enough to tell the premia apart. If one is above 5%, do not trust the premia below. Then the regression of Fama and MacBeth (1973):
+Small p-values are good here. The first three say that each factor moves the assets; the rank test says that the exposures differ enough between assets to tell the premia apart (0.002 is the smallest p-value that 499 draws can give). If one is above 5%, do not trust the premia below. Then the regression of Fama and MacBeth (1973):
 
 ```python
 premia = apt.fama_macbeth(assets, factors)
@@ -216,10 +217,10 @@ Deeper: [comparing models](../guide/model-comparison.md), [compare two Sharpe ra
 
 ## 6. Output: one table of answers
 
-Several tests on the same data give several chances of a false alarm, so the last table also has p-values adjusted for that (Holm 1979):
+Several tests on the same data give several chances of a false alarm, so the last table also has p-values adjusted for that (Holm 1979). The rank test is not in it: it checks that the premia can be estimated, not whether the model is right.
 
 ```python
-tests = [grs, rank] + ([better] if better else [])
+tests = [grs] + ([better] if better else [])
 results = apt.tests_frame(*tests, method="holm")
 print(results[["name", "pvalue", "adjusted_pvalues"]])
 
@@ -229,17 +230,16 @@ premia.to_frame("misspecification_robust", confidence_level=0.95).to_csv("premia
 ```
 
 ```
-                        name        pvalue  adjusted_pvalues
-0                        GRS  2.569207e-09      7.707622e-09
-1  Kleibergen-Paap rank test  2.000000e-03      4.000000e-03
-2   Nested Sharpe ratio test  2.627290e-03      4.000000e-03
+                       name        pvalue  adjusted_pvalues
+0                       GRS  2.569207e-09      5.138415e-09
+1  Nested Sharpe ratio test  2.627290e-03      2.627290e-03
 ```
 
 In Colab the three files appear under the folder icon on the left, to download.
 
 **The answer for these data.** The three factors are real and explain far more than the market alone, but they do not explain everything: six portfolios keep an alpha, and the smallest growth stocks are the main failure.
 
-`evaluate` runs the standard checks in one call and puts them in one report. Its last table also needs the risk-free rate, `risk_free=...`:
+`evaluate` runs the standard checks in one call and puts them in one report. Its last table also needs the risk-free rate, `risk_free=...`. As written it ignores autocorrelation; `lags="auto"` allows for it in the tests that can:
 
 ```python
 print(apt.evaluate(assets, factors))

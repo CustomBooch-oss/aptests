@@ -120,4 +120,4 @@ The older user-written commands (`grstest`, `grstest2`, `grsftest`, `xtfmb` and 
 
 ## What aptests adds
 
-Standard errors that hold when the model is wrong, tests for [useless factors](how-to/useless-factor.md), and comparisons of models: [which test do I need?](choosing-a-test.md) lists everything. Start with [the GRS test](how-to/grs-test-python.md) or [Fama-MacBeth](how-to/fama-macbeth-python.md) in Python.
+Standard errors that allow for a model that is wrong, tests for [useless factors](how-to/useless-factor.md), and comparisons of models: [which test do I need?](choosing-a-test.md) lists everything. Start with [the GRS test](how-to/grs-test-python.md) or [Fama-MacBeth](how-to/fama-macbeth-python.md) in Python.

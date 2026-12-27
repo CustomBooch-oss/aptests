@@ -331,11 +331,13 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
         else:
             r_in, f_in = match_dates(pd, dated, names)
             lost = [len(x) - len(r_in) for x in dated]
-            how = "differ" if any(lost) else "are in another order or of another type"
-            issues.append(
-                f"the dates {how} ({lost[0]} of {len(dated[0])} in test_assets and {lost[1]} of "
-                f"{len(dated[1])} in factors are not in both); call align(test_assets, factors) first"
-            )
+            how = "match, but are in another order or of another type, which the tests refuse"
+            if any(lost):
+                how = (
+                    f"differ ({lost[0]} of {len(dated[0])} in test_assets and {lost[1]} of "
+                    f"{len(dated[1])} in factors are not in both)"
+                )
+            issues.append(f"the dates {how}; call align(test_assets, factors) first")
             index = r_in.index
             issues += _date_issues(index.to_timestamp() if hasattr(index, "to_timestamp") else index)
         start, end = day_label(min(r_in.index)), day_label(max(r_in.index))

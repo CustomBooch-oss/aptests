@@ -42,7 +42,7 @@ factors = factors[["Mkt-RF", "SMB", "HML"]]
 print(len(excess), "months")
 ```
 
-`align` keeps the months that both files have, here 234. It matches monthly data by month, so `200007` and `2000-07-31` are the same period. Match before subtracting: pandas lines up two different indexes by filling in missing values.
+`align` keeps the months that both files have, here 234. It matches monthly data by month, so `200007` and `2000-07-31` are the same period. Match before subtracting: if one table has month-end dates and the other month starts, pandas finds no date in common and `assets.sub(...)` gives nothing but missing values.
 
 ## 3. Check the data
 
