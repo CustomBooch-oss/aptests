@@ -824,19 +824,18 @@ def fan_liao_yao(
     """
     if thresholding not in ("soft", "hard"):
         raise ValueError(f'thresholding must be "soft" or "hard"; got {thresholding!r}')
-    c = threshold_c
-    if isinstance(c, bool) or not isinstance(c, int | float | np.number):
-        raise TypeError(f"threshold_c must be a number, got {type(c).__name__}")
-    if not (np.isfinite(c) and c >= 0):
-        raise ValueError(f"threshold_c must be a number of at least 0; got {c!r}")
+    if isinstance(threshold_c, bool) or not isinstance(threshold_c, int | float | np.number):
+        raise TypeError(f"threshold_c must be a number, got {type(threshold_c).__name__}")
+    if not (np.isfinite(threshold_c) and threshold_c >= 0):
+        raise ValueError(f"threshold_c must be a number of at least 0; got {threshold_c!r}")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     if n < 2:
         raise ValueError("fan_liao_yao needs at least 2 test assets")
     if small_sample and t - k - 1 <= 4:
         raise ValueError(f"fan_liao_yao needs T - K - 1 > 4; got T = {t}, K = {k}")
-    if t - k - 1 < 1 or t < 3:
-        raise ValueError(f"fan_liao_yao needs T > K + 1 and T >= 3; got T = {t}, K = {k}")
+    if t - k - 1 < 1:
+        raise ValueError(f"fan_liao_yao needs T > K + 1; got T = {t}, K = {k}")
     check_regressors(f, "factors", factors)
     check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
     alpha, _, e = ols(f, r)
@@ -847,7 +846,7 @@ def fan_liao_yao(
     sd = np.sqrt((e * e).sum(axis=0))
     corr = (e.T @ e) / np.outer(sd, sd)
     rate, soft = np.sqrt(np.log(n) / t), thresholding == "soft"
-    c = float(c)
+    c = float(threshold_c)
     rho = _thresholded(corr, c * rate, soft)
     if np.linalg.eigvalsh(rho)[0] <= 1e-8:  # exactly singular matrices can round to tiny positives
         raise ValueError(

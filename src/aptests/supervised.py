@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import Any, ClassVar, NamedTuple
 
 import numpy as np
-from numpy.typing import ArrayLike, NDArray
+from numpy.typing import ArrayLike
 from scipy import linalg
 
 from ._base import Array, Lags, check_integer, check_lags, pandas_module
@@ -31,7 +31,6 @@ class _Fit(NamedTuple):
     latent: Array  # (p, T): the components, orthogonal, with unit variance
     gamma: Array  # (p,): their premia
     eta: Array  # (K, p): loadings of the observable factors
-    selected: list[NDArray[np.intp]]
 
 
 def _components(r: Array, g: Array, p: int, q: int) -> _Fit:
@@ -42,7 +41,7 @@ def _components(r: Array, g: Array, p: int, q: int) -> _Fit:
     x, gc = (r - mean).T, (g - g.mean(axis=0)).T
     left_over = gc  # the factors with the components so far projected out
     weights, betas = np.zeros((n, p)), np.zeros((n, p))
-    latent, gamma, selected = np.zeros((p, t)), np.zeros(p), []
+    latent, gamma = np.zeros((p, t)), np.zeros(p)
     # what the components span exactly is left as rounding error, which must not be correlated
     square = np.empty_like(x)  # for the squares and the products taken out of ``x``: no new array each round
     floor, floor_g = (1e-10 * np.sqrt((y**2).sum(axis=1)) for y in (x, gc))
@@ -67,8 +66,7 @@ def _components(r: Array, g: Array, p: int, q: int) -> _Fit:
         x -= np.multiply.outer(betas[:, k], latent[k], out=square)  # ``x`` is ours, not the caller's
         mean = mean - betas[:, k] * gamma[k]
         left_over = left_over - np.outer(left_over @ latent[k] / t, latent[k])
-        selected.append(pick)
-    return _Fit(weights, betas, latent, gamma, gc @ latent.T / t, selected)
+    return _Fit(weights, betas, latent, gamma, gc @ latent.T / t)
 
 
 def _tune(r: Array, g: Array, components: list[int], sizes: list[int]) -> tuple[int, int]:

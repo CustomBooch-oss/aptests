@@ -225,7 +225,7 @@ class Evaluation(Result):
                 "Fama-MacBeth risk premia", notes=["The regression " + report.why_missing(fm)]
             )
         kinds = list(fm.cov)
-        x = np.column_stack([np.ones(len(fm.betas)), fm.betas]) if fm.names[0] == "const" else fm.betas
+        x = np.column_stack([np.ones(len(fm.betas)), fm.betas])
         fitted = x @ fm.risk_premia
         return report.Table(
             "Fama-MacBeth risk premia",
@@ -477,8 +477,6 @@ def evaluate(
             chosen=ran,
         )
     _bootstrap.check_draws(bootstrap)
-    if bootstrap:
-        np.random.default_rng(rng)  # a bad seed raises here, not as a reason in the report
     rf = None
     if risk_free is not None:
         rf = risk_free_column(risk_free, test_assets, factors)

@@ -1,4 +1,4 @@
-# Optional: `pre-commit install` runs these before each commit. CI runs the same checks.
+# Optional: `pre-commit install` runs these before each commit. CI runs ruff and zizmor.
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.17.6

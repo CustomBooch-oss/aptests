@@ -5,6 +5,7 @@ from __future__ import annotations
 import dataclasses
 import inspect
 import re
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -170,7 +171,7 @@ def _results() -> list[apt.TestResult]:
     rng = np.random.default_rng(0)
     f = 0.005 + 0.04 * rng.standard_normal((240, 2))
     r = f @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((240, 6))
-    out = [
+    return [
         apt.grs(r, f),
         apt.grs(r, f, robust=True, lags=2),
         apt.csrt(r, f),
@@ -205,7 +206,6 @@ def _results() -> list[apt.TestResult]:
         *apt.four_split(r, f, bootstrap=99, rng=0).traded_premia_test(),
         *apt.traded_premia_test(r, f),
     ]
-    return out
 
 
 def test_test_results_use_the_conventional_labels() -> None:
@@ -277,16 +277,12 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
 
 
 def test_every_public_name_is_documented_in_the_api_reference() -> None:
-    from pathlib import Path
-
     api = (Path(__file__).parents[1] / "docs" / "api.md").read_text(encoding="utf-8")
     missing = [n for n in apt.__all__ if n != "SE_TYPES" and f"::: aptests.{n}\n" not in api + "\n"]
     assert not missing
 
 
 def test_markdown_files_have_no_runs_of_blank_lines() -> None:
-    from pathlib import Path
-
     root = Path(__file__).parents[1]
     for path in [*root.glob("*.md"), *(root / "docs").rglob("*.md")]:
         text = path.read_bytes().decode("utf-8").replace("\r\n", "\n")
@@ -302,7 +298,6 @@ def test_every_public_function_has_a_one_sentence_summary() -> None:
 
 def test_the_version_has_one_source_and_the_citation_file_matches_it() -> None:
     import tomllib
-    from pathlib import Path
 
     root = Path(__file__).resolve().parents[1]
     version = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
@@ -314,7 +309,6 @@ def test_the_modules_import_only_from_layers_below_them() -> None:
     """No cycles, and none hidden in a function: each module can be read and tested on its own."""
     import ast
     from graphlib import TopologicalSorter
-    from pathlib import Path
 
     graph: dict[str, set[str]] = {}
     for path in Path(apt.__file__).parent.glob("*.py"):

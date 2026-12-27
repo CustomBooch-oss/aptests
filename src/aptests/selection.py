@@ -133,39 +133,16 @@ def _sums(mult: Array, y: Array, present: Array, f1: Array, value: Array | None 
     )
 
 
-def _intercepts(
-    y: Array,
-    present: Array,
-    base: Array,
-    cand: Array,
-    ok: np.ndarray,
-    shift: Array | None = None,
-    mult: Array | None = None,
-) -> tuple[Array, Array, Array, np.ndarray]:
-    """Each asset's intercept and its standard error in the baseline model ``[1, base]``, its
-    intercepts in each augmented model ``[1, base, cand_j - shift_ij]``, and the assets that enter
-    the statistic: those in ``ok`` with a positive standard error. ``y`` holds 0 where ``present``
-    is 0. ``mult`` counts each period's repeats in the sample (a resample's, with no copy of the panel).
-    Shifting a regressor by a constant moves only the intercept, by the slope times the shift."""
-    t, k = base.shape[0], base.shape[1] + 1
-    f1 = np.hstack([np.ones((t, 1)), base, cand])
-    sums = _sums(np.ones((1, t)) if mult is None else mult[None], y, present, f1)
-    a, se, plus, good = _fit(sums, np.arange(k), np.arange(k, f1.shape[1]), ok[None], shift)
-    return a[0], se[0], plus[0], good[0]
-
-
 def _fit(
     sums: _Sums, model: np.ndarray, cand: np.ndarray, ok: np.ndarray, shift: Array | None
 ) -> tuple[Array, Array, Array, np.ndarray]:
-    """``_intercepts`` for every resample of ``sums`` at once (a leading axis), the regressors being the
+    """Intercepts for every resample of ``sums`` at once (a leading axis), the regressors being the
     columns ``model`` of f1 and the candidates its columns ``cand``."""
     xy, yc, yy, counts = sums.yf[:, :, model], sums.yf[:, :, cand], sums.yy, sums.n_obs
     ok = ok.copy()
     # The products of the regressors have one entry on the asset axis when every asset has the same periods,
     # and are then factorised once for all assets.
     ff = sums.ff
-    if ff.shape[1] == 1 and not (ok == ok[:, :1]).all():
-        ff = np.broadcast_to(ff, (*yy.shape, ff.shape[2]))
     alike, k, at = ff.shape[1] == 1, len(model), _pairs(sums.yf.shape[2])[2]
     xx = ff[:, :, at[model[:, None], model]]  # cross-products of the regressors, with the candidates
     xc = ff[:, :, at[model[:, None], cand]]
@@ -290,9 +267,7 @@ def harvey_liu(
     ```
     """
     check_level(confidence_level)
-    _bootstrap.check_draws(bootstrap)
-    if bootstrap == 0:
-        raise ValueError("harvey_liu is a bootstrap test and needs at least 99 draws; 999 is a common choice")
+    _bootstrap.check_draws(bootstrap, "harvey_liu")
     if method not in ("mean", "median"):
         raise ValueError(f"method must be 'mean' or 'median', got {method!r}")
     if method == "median" and market_values is not None:
@@ -592,7 +567,7 @@ def feng_giglio_xiu(
     check_lags(lags)
     _, _ = same_periods(factors, test_assets, "factors", "test_assets")
     g0, h0 = same_periods(factors, controls, "factors", "controls")
-    d = g0.shape[1] if g0.ndim == 2 else 1
+    d = g0.shape[1]
     both, r = paired(np.column_stack([g0, h0]), test_assets, "factors and controls", "test_assets", dropna)
     t, n = r.shape
     g, h = both[:, :d], both[:, d:]
@@ -690,7 +665,7 @@ def feng_giglio_xiu(
     lam = coef[1:]
     v = np.column_stack([gc, hc[:, selected]])
     keep = sorted(set(variance))
-    z = gc - hc[:, keep] @ np.linalg.lstsq(hc[:, keep], gc, rcond=None)[0] if keep else gc
+    z = gc - hc[:, keep] @ np.linalg.lstsq(hc[:, keep], gc, rcond=None)[0]
     sz = z.T @ z / t
     u = (1.0 - v @ lam)[:, None] * np.linalg.solve(sz, z.T).T
     check_lags_below(lags, t)

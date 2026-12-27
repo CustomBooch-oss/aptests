@@ -12,7 +12,7 @@ from ._base import Array, Lags
 from ._sample import record_lag
 
 
-def check_draws(bootstrap: int) -> None:
+def check_draws(bootstrap: int, bootstrap_test: str = "") -> None:
     if isinstance(bootstrap, bool) or not isinstance(bootstrap, int | np.integer):
         raise TypeError(f"bootstrap must be an integer number of draws, got {type(bootstrap).__name__}")
     if bootstrap < 0:
@@ -25,6 +25,8 @@ def check_draws(bootstrap: int) -> None:
         )
     if bootstrap > 1_000_000:
         raise ValueError("bootstrap is the number of draws, at most 1,000,000; 999 is a common choice")
+    if bootstrap_test and bootstrap == 0:
+        raise ValueError(f"{bootstrap_test} is a bootstrap test and needs at least 99 draws; 999 is common")
 
 
 def block_lags(x: Array) -> int:

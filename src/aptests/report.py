@@ -119,13 +119,9 @@ def to_text(title: str, tables: list[Table], *, meta: Sequence[str] = (), color:
 
 
 def _footer() -> str:
-    from importlib.metadata import PackageNotFoundError, version
+    from . import __version__  # lazy: __init__ imports this module before defining it
 
-    try:
-        v = version("aptests")
-    except PackageNotFoundError:  # pragma: no cover - a source tree that was never installed
-        v = "(development)"
-    return f"Computed with aptests {v} on {datetime.date.today().isoformat()}."
+    return f"Computed with aptests {__version__} on {datetime.date.today().isoformat()}."
 
 
 def to_markdown(title: str, tables: list[Table], *, meta: Sequence[str] = ()) -> str:

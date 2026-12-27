@@ -9,9 +9,17 @@ import pytest
 import aptests as apt
 from aptests import _bootstrap, _lasso, selection
 from aptests._lasso import _GRID
-from aptests.selection import _fit, _intercepts, _null_shift, _sums
+from aptests.selection import _fit, _null_shift, _sums
 
 T, N = 240, 20
+
+
+def _intercepts(y, present, base, cand, ok, shift=None, mult=None):  # type: ignore[no-untyped-def]
+    """One sample's intercepts: ``_fit`` of the sums of ``[1, base, cand]`` (``mult`` counts repeats)."""
+    t, k = base.shape[0], base.shape[1] + 1
+    f1 = np.hstack([np.ones((t, 1)), base, cand])
+    sums = _sums(np.ones((1, t)) if mult is None else mult[None], y, present, f1)
+    return tuple(x[0] for x in _fit(sums, np.arange(k), np.arange(k, f1.shape[1]), ok[None], shift))
 
 
 def _panel(seed: int, premium: float = 0.006, missing: float = 0.0) -> tuple[np.ndarray, np.ndarray]:
@@ -115,7 +123,7 @@ def test_names_from_pandas_columns_reach_the_result_its_summary_and_frame() -> N
     f = pd.DataFrame(f, columns=["mkt", "noise1", "noise2"])
     res = apt.harvey_liu(r, f, baseline=["noise2"], bootstrap=99, rng=0)
     assert res.baseline == ["noise2"] and res.selected == ["mkt"]
-    assert "noise1" not in res.steps[0] or set(res.steps[0]) == {"mkt", "noise1"}
+    assert set(res.steps[0]) == {"mkt", "noise1"}
     text = str(res)
     assert "Baseline: noise2" in text and "Step 1: mkt" in text and "Selected: mkt" in text
     frame = res.to_frame()

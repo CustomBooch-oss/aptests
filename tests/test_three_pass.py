@@ -106,3 +106,17 @@ def test_one_strong_component_is_counted_as_one() -> None:
     f = 0.005 + 0.04 * rng.standard_normal((240, 1))
     r = f @ rng.uniform(0.5, 1.5, (1, 60)) + 0.02 * rng.standard_normal((240, 60))
     assert apt.giglio_xiu(r, f).n_components == 1
+
+
+def test_giglio_xiu_lags_add_the_newey_west_autocovariances_of_the_influence_function() -> None:
+    r, g, _ = _omitted(np.random.default_rng(52), n=30, t=200)
+    t, n = r.shape
+    rc, gc = r - r.mean(0), (g - g.mean())[:, None]
+    v = np.sqrt(t) * np.linalg.svd(rc.T / np.sqrt(n * t))[2][:3]
+    x = np.column_stack([np.ones(n), rc.T @ v.T / t])
+    gamma = np.linalg.lstsq(x, r.mean(0), rcond=None)[0]
+    eta = np.linalg.solve(v @ v.T, v @ gc).T
+    h = ((gc.T - eta @ v) * (v.T @ np.linalg.solve(v @ v.T / t, gamma[1:]))).T + v.T @ eta.T
+    extra = sum((1 - j / 4) * 2 * (h[j:, 0] @ h[:-j, 0]) / t for j in (1, 2, 3)) / t
+    cov = [apt.giglio_xiu(r, g, n_components=3, lags=lags).cov["robust"][1, 1] for lags in (0, 3)]
+    assert cov[1] - cov[0] == pytest.approx(extra, rel=1e-9)

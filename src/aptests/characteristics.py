@@ -229,11 +229,7 @@ def characteristic_portfolios(
         raise ValueError("characteristic portfolios need at least two periods")
     if np.isinf(r).any() or np.isinf(c).any():
         raise ValueError("returns and characteristics must be finite numbers or NaN")
-    if coded := column_kinds(r)["coded"]:
-        raise ValueError(
-            f"returns of stock {coded[0]} (counted from 0) hold a code for a missing value, such as -99.99, "
-            "-999 or -99: replace it with NaN"
-        )
+    _check_stock_returns(r)
     for k in range(c.shape[2]):
         _check_codes(c[:, :, k], f"characteristic {k}")
     held = np.isfinite(r[1:])
@@ -463,9 +459,7 @@ def monotonicity_test(
     Monotonicity test: 1.721 ~ block bootstrap, 999 draws, p = 0.047 (null: a step is flat or falls)
     ```
     """
-    _bootstrap.check_draws(bootstrap)
-    if bootstrap == 0:
-        raise ValueError("monotonicity_test is a bootstrap test and needs at least 99 draws; 999 is common")
+    _bootstrap.check_draws(bootstrap, "monotonicity_test")
     if method not in ("conservative", "patton_timmermann"):
         raise ValueError(f"method must be 'conservative' or 'patton_timmermann', got {method!r}")
     check_lags(lags)

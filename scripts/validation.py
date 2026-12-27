@@ -196,8 +196,6 @@ def premia_size(reps: int = 10_000) -> None:
     chi-square versions of FAR and JGLS over-reject. (2) A traded factor drawn afresh in each sample
     and tested at its true mean: the i.i.d. methods, which condition on the factors, over-reject;
     the robust "ar" does not."""
-    from scipy import stats as st
-
     from aptests.identification import _kleibergen, _moments
 
     rng = np.random.default_rng(21)
@@ -213,9 +211,9 @@ def premia_size(reps: int = 10_000) -> None:
         for m in exact:
             exact[m] += apt.premia_test(r, f, [2.0], method=m, factor_means="fixed").pvalue < 0.05
         s = _kleibergen(_moments(f, r[:, :-1] - r[:, -1:]), np.array([2.0]))
-        asym["far"] += st.chi2.sf(s["far"], n - 1) < 0.05
-        asym["jgls"] += st.chi2.sf(s["far"] - s["gls_lm"], n - 2) < 0.05
-        asym["fm_lm"] += st.chi2.sf(s["fm_lm"], 1) < 0.05
+        asym["far"] += stats.chi2.sf(s["far"], n - 1) < 0.05
+        asym["jgls"] += stats.chi2.sf(s["far"] - s["gls_lm"], n - 2) < 0.05
+        asym["fm_lm"] += stats.chi2.sf(s["fm_lm"], 1) < 0.05
     print(f"Kleibergen-Kong-Zhan design, T={t}, N={n}, fixed factor, {reps} samples")
     print(
         "  exact:",

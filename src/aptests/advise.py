@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, NamedTuple
 
 import numpy as np
@@ -13,7 +14,7 @@ from scipy import stats
 from ._base import Lags, check_flag
 from ._inputs import as_panel, check_assets, check_regressors, column_names, paired
 from ._regression import common_components, ols
-from ._results import Result
+from ._results import Result, value_or_reason
 from .identification import beta_test
 from .spanning import pesaran_cd
 
@@ -51,15 +52,12 @@ class AdviceResult(Result):
         """Run every recommended test on the data, in order; returns ``{function: result}``."""
         import aptests
 
-        out: dict[str, Any] = {}
-        for rec in self.recommendations:
-            try:
-                out[rec.function] = getattr(aptests, rec.function)(
-                    self.test_assets, self.factors, **rec.options
-                )
-            except (ValueError, np.linalg.LinAlgError) as exc:
-                out[rec.function] = str(exc)
-        return out
+        return {
+            rec.function: value_or_reason(
+                partial(getattr(aptests, rec.function), self.test_assets, self.factors, **rec.options)
+            )
+            for rec in self.recommendations
+        }
 
     def summary(self) -> str:
         """The findings, then each recommended call with its reason."""

@@ -15,34 +15,19 @@ import argparse
 import io
 import urllib.request
 import zipfile
-
-import numpy as np
+from tempfile import TemporaryDirectory
 
 import aptests as apt
 
 BASE = "https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/ftp/"
 
 
-def first_monthly_table(name: str) -> tuple[list[str], np.ndarray, np.ndarray]:
-    """First table of a library CSV (monthly, value-weighted): column names, YYYYMM dates, values."""
+def french(name: str):
+    """A monthly table of a library CSV as a pandas DataFrame, in decimals, indexed by date."""
     req = urllib.request.Request(BASE + name, headers={"User-Agent": "aptests-example"})
-    with urllib.request.urlopen(req, timeout=60) as resp:
-        raw = zipfile.ZipFile(io.BytesIO(resp.read()))
-    text = raw.read(raw.namelist()[0]).decode("latin-1").splitlines()
-    start = next(
-        i
-        for i, line in enumerate(text)
-        if line.startswith(",") and i + 1 < len(text) and text[i + 1].split(",")[0].strip().isdigit()
-    )
-    columns = [c.strip() for c in text[start].split(",")[1:]]
-    dates, rows = [], []
-    for line in text[start + 1 :]:
-        cells = [c.strip() for c in line.split(",")]
-        if not cells[0].isdigit() or len(cells[0]) != 6:
-            break
-        dates.append(int(cells[0]))
-        rows.append([float(c) for c in cells[1:]])
-    return columns, np.array(dates), np.array(rows) / 100.0
+    with urllib.request.urlopen(req, timeout=60) as resp, TemporaryDirectory() as folder:
+        archive = zipfile.ZipFile(io.BytesIO(resp.read()))
+        return apt.read_returns(archive.extract(archive.namelist()[0], folder), percent=True)
 
 
 def main() -> None:
@@ -51,18 +36,18 @@ def main() -> None:
     parser.add_argument("--end", type=int, default=202312)
     args = parser.parse_args()
 
-    fcols, fdates, factors = first_monthly_table("F-F_Research_Data_Factors_CSV.zip")
-    _, pdates, portfolios = first_monthly_table("25_Portfolios_5x5_CSV.zip")
-    dates = np.intersect1d(fdates, pdates)
-    dates = dates[(dates >= args.start) & (dates <= args.end)]
-    f = factors[np.isin(fdates, dates)]
-    p = portfolios[np.isin(pdates, dates)]
-    if np.any(p <= -0.99):
+    factors, portfolios = french("F-F_Research_Data_Factors_CSV.zip"), french("25_Portfolios_5x5_CSV.zip")
+    dates = factors.index.intersection(portfolios.index)
+    months = dates.year * 100 + dates.month
+    dates = dates[(months >= args.start) & (months <= args.end)]
+    ff3, rf, p = factors.loc[dates, ["Mkt-RF", "SMB", "HML"]], factors.loc[dates, "RF"], portfolios.loc[dates]
+    if p.isna().any(axis=None):
         raise SystemExit("missing-data codes (-99.99) in the sample; choose another period")
-    mkt, smb, hml, rf = f[:, 0], f[:, 1], f[:, 2], f[:, 3]
-    excess = p - rf[:, None]
-    ff3 = np.column_stack([mkt, smb, hml])
-    print(f"{fcols[:3]} and 25 portfolios, {dates[0]}-{dates[-1]}, T = {len(dates)} months\n")
+    mkt = ff3["Mkt-RF"]
+    excess = p.sub(rf, axis=0)
+    print(
+        f"{list(ff3.columns)} and 25 portfolios, {dates[0]:%Y%m}-{dates[-1]:%Y%m}, T = {len(dates)} months\n"
+    )
 
     for label, fac in (("CAPM", mkt), ("FF3", ff3)):
         g = apt.grs(excess, fac)

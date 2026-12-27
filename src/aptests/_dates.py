@@ -8,7 +8,6 @@ from typing import Any
 
 DATE_RANGES = ((1800, 2200), (180001, 220012), (18000101, 22001231))
 
-# A field that is a date: 200001, 2000-01-31, 1/31/2000 00:00:00, Jan 2000, 31-Jan-2000 or 2000Q1
 _MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
 
 

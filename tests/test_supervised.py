@@ -124,7 +124,7 @@ def test_supervised_methods_refuse_bad_settings_and_degenerate_data_without_warn
         with pytest.raises(ValueError, match="only 2 components"):
             call(f @ np.random.default_rng(8).normal(size=(2, 30)), f, n_components=4, n_selected=20)
         twice = call(np.column_stack([r, r[:, 0], f[:, 0]]), f)  # duplicates and a factor are fine
-        assert np.isfinite([float(v) for v in vars(twice).values() if isinstance(v, float)]).all()
+        assert all(np.isfinite(v).all() for v in vars(twice).values() if isinstance(v, float | np.ndarray))
         a, b = call(r, f), call(100 * r, 100 * f)
         assert (a.n_components, a.n_selected) == (b.n_components, b.n_selected)
 

@@ -249,9 +249,7 @@ def romano_wolf(
     1 rejected with a family-wise error rate of 5%
     ```
     """
-    _bootstrap.check_draws(bootstrap)
-    if bootstrap == 0:
-        raise ValueError("romano_wolf is a bootstrap test and needs at least 99 draws; 999 is common")
+    _bootstrap.check_draws(bootstrap, "romano_wolf")
     if alternative not in ("two-sided", "greater"):
         raise ValueError(f"alternative must be 'two-sided' or 'greater', got {alternative!r}")
     check_lags(lags)

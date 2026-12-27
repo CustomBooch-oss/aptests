@@ -12,7 +12,7 @@ import pytest
 import aptests as apt
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
-from thimme_reference import panel
+from thimme_reference import PREMIA, panel, panel_gx
 
 REF = json.loads((Path(__file__).parent / "data" / "thimme_reference.json").read_text(encoding="utf-8"))
 PROVENANCE = REF.pop("_provenance")
@@ -59,8 +59,6 @@ def test_csrt_and_robust_grs_match_thimme(seed: str) -> None:
 
 @pytest.mark.parametrize("seed", sorted(REF))
 def test_kleibergen_premia_tests_match_thimme(seed: str) -> None:
-    from thimme_reference import PREMIA
-
     r, f = panel(int(seed))
     ref = REF[seed]
     for method, key in [("grs_far", "grs_far"), ("gls_lm", "gls_lm"), ("fm_lm", "fm_lm_f"), ("jfm", "jfm")]:
@@ -110,8 +108,6 @@ def test_krs_rsquared_tests_and_premia_wald_test_match_thimme(seed: str) -> None
 
 @pytest.mark.parametrize("seed", sorted(REF))
 def test_giglio_xiu_matches_thimme(seed: str) -> None:
-    from thimme_reference import panel_gx
-
     r, g = panel_gx(int(seed))
     ref = REF[seed]
     for lags, key in [(3, "gx_nw3"), (0, "gx_nw0")]:

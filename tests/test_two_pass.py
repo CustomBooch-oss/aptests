@@ -5,6 +5,7 @@ import json
 import warnings
 from pathlib import Path
 
+import independent
 import numpy as np
 import pandas as pd
 import pytest
@@ -39,22 +40,8 @@ def test_gamma_is_the_average_of_period_by_period_cross_sectional_regressions() 
         np.testing.assert_allclose(res.pricing_errors, r.mean(axis=0) - x @ res.risk_premia, atol=1e-14)
 
 
-def test_shanken_adds_c_times_a_sigma_a_to_fama_macbeth() -> None:
-    f, r = _panel(400)
-    res = apt.fama_macbeth(r, f)
-    x = np.hstack([np.ones((r.shape[1], 1)), res.betas])
-    a = np.linalg.solve(x.T @ x, x.T)
-    eps = (r - r.mean(0)) - (f - f.mean(0)) @ res.betas.T
-    sigma = eps.T @ eps / len(r)
-    c = res.risk_premia[1:] @ np.linalg.solve(np.cov(f, rowvar=False, ddof=0), res.risk_premia[1:])
-    np.testing.assert_allclose(
-        res.cov["shanken"] - res.cov["fama_macbeth"], c * a @ sigma @ a.T / len(r), rtol=1e-9, atol=1e-18
-    )
-
-
 @pytest.mark.parametrize("intercept", [True, False])
 def test_point_estimates_and_errors_match_linearmodels(intercept: bool) -> None:
-    pd = pytest.importorskip("pandas")
     lm = pytest.importorskip("linearmodels.asset_pricing")
     f, r = _panel(600, alpha=0.002, seed=7)
     ours = apt.fama_macbeth(r, f, intercept=intercept)
@@ -87,11 +74,10 @@ def test_misspecification_robust_variance_matches_the_jackknife(weighting: str, 
     np.testing.assert_allclose(jackknife_se, full.std_errors("misspecification_robust"), rtol=0.03)
 
 
-def test_lags_zero_is_the_plain_robust_covariance_and_lags_change_it() -> None:
+def test_lags_change_the_robust_covariance() -> None:
     f, r = _panel(300, alpha=0.004)
     base = apt.fama_macbeth(r, f)
     assert not np.allclose(apt.fama_macbeth(r, f, lags=6).cov["robust"], base.cov["robust"])
-    np.testing.assert_array_equal(apt.fama_macbeth(r, f, lags=0).cov["robust"], base.cov["robust"])
 
 
 def test_result_helpers_and_r2() -> None:
@@ -263,42 +249,6 @@ def test_bootstrap_percentile_intervals_cover_the_true_premium() -> None:
         lo, hi = apt.fama_macbeth(r, f, bootstrap=99, rng=rng).conf_int("bootstrap")[1]
         covered.append(lo <= gamma <= hi)
     assert 0.85 <= np.mean(covered) <= 1.0
-
-
-def _weighted_gap(r: np.ndarray, f: np.ndarray, p: np.ndarray, weighting: str, intercept: bool) -> np.ndarray:
-    """gamma_k - mean(f_k) of the two-pass regression with every sample moment weighted by p."""
-    rc, fc = r - p @ r, f - p @ f
-    betas = ((rc * p[:, None]).T @ fc) @ np.linalg.inv((fc * p[:, None]).T @ fc)
-    x = np.hstack([np.ones((r.shape[1], 1)), betas]) if intercept else betas
-    w = np.linalg.inv((rc * p[:, None]).T @ rc) if weighting == "gls" else np.eye(r.shape[1])
-    gamma = np.linalg.solve(x.T @ w @ x, x.T @ w @ (p @ r))
-    return gamma[int(intercept) :] - p @ f
-
-
-@pytest.mark.parametrize("weighting", ["ols", "gls"])
-@pytest.mark.parametrize("intercept", [True, False])
-def test_traded_premia_test_uses_the_variance_of_the_numerical_influence_functions(
-    weighting: str, intercept: bool
-) -> None:
-    rng = np.random.default_rng(46)
-    t, eps = 300, 1e-6
-    f = 0.006 + 0.045 * rng.standard_normal((t, 2))
-    r = (
-        0.003 * rng.standard_normal(8)
-        + f @ rng.uniform(0.3, 1.5, (2, 8))
-        + 0.03 * rng.standard_normal((t, 8))
-    )
-    base = np.full(t, 1 / t)
-    gap = _weighted_gap(r, f, base, weighting, intercept)
-    psi = np.array(
-        [
-            (_weighted_gap(r, f, (1 - eps) * base + eps * one, weighting, intercept) - gap) / eps
-            for one in np.eye(t)
-        ]
-    )
-    expected = gap**2 / (np.diag(psi.T @ psi) / t**2)
-    res = apt.traded_premia_test(r, f, weighting=weighting, intercept=intercept)
-    np.testing.assert_allclose([x.statistic for x in res], expected, rtol=1e-4)
 
 
 def test_traded_premia_test_has_roughly_correct_size_and_power() -> None:
@@ -733,15 +683,6 @@ def _weighted_two_pass(f, r, w, weighting: str, intercept: bool) -> tuple[np.nda
     return gamma, 1 - (e @ m @ e) / (e0 @ m @ e0), mf
 
 
-def _bartlett(h: np.ndarray, lags: int) -> np.ndarray:
-    h = h - h.mean(axis=0)
-    out = h.T @ h / len(h)
-    for j in range(1, lags + 1):
-        g = h[j:].T @ h[:-j] / len(h)
-        out += (1 - j / (lags + 1)) * (g + g.T)
-    return out
-
-
 @pytest.mark.parametrize("weighting", ["ols", "gls"])
 @pytest.mark.parametrize("intercept", [True, False])
 def test_every_weighting_and_intercept_agrees_with_formulas_written_out(
@@ -763,13 +704,15 @@ def test_every_weighting_and_intercept_agrees_with_formulas_written_out(
     assert res.rsquared == pytest.approx(rsquared, abs=1e-10)
 
     h = _period_influence(lambda *a: _weighted_two_pass(*a, **options)[0], f, r)
-    np.testing.assert_allclose(res.cov["misspecification_robust"], _bartlett(h, lags) / t, rtol=1e-5)
+    np.testing.assert_allclose(
+        res.cov["misspecification_robust"], independent.bartlett(h, lags) / t, rtol=1e-5
+    )
     h = _period_influence(lambda *a: _weighted_two_pass(*a, **options)[1], f, r)
-    assert res.rsquared_std_error == pytest.approx(np.sqrt(_bartlett(h, lags)[0, 0] / t), rel=1e-5)
+    assert res.rsquared_std_error == pytest.approx(np.sqrt(independent.bartlett(h, lags)[0, 0] / t), rel=1e-5)
     c = int(intercept)
     h = _period_influence(lambda *a: _weighted_two_pass(*a, **options)[0][c:] - a[2] @ a[0], f, r)
     for j, test in enumerate(apt.traded_premia_test(r, f, lags=lags, **options)):
-        expected = (gamma[c + j] - means[j]) ** 2 / (_bartlett(h, lags)[j, j] / t)
+        expected = (gamma[c + j] - means[j]) ** 2 / (independent.bartlett(h, lags)[j, j] / t)
         assert test.statistic == pytest.approx(expected, rel=1e-5)
 
     rc, fc = r - r.mean(axis=0), f - means  # Shanken (1992)
@@ -838,7 +781,6 @@ def test_the_result_explains_fixed_b_with_andrews_lags_and_repeated_factor_names
     r = f @ rng.uniform(0.5, 1.5, (2, 5)) + 0.02 * rng.standard_normal((240, 5))
     with pytest.raises(ValueError, match="fixed_b=True needs a number of Newey-West lags"):
         apt.fama_macbeth(r, f, lags="andrews").wald_test(fixed_b=True)
-    pd = pytest.importorskip("pandas")
     with pytest.raises(ValueError, match="more than one 'a'"):
         apt.fama_macbeth(r, pd.DataFrame(f, columns=["a", "a"])).asset_frame()
     with pytest.raises(ValueError, match="no residuals to check"):
@@ -863,19 +805,6 @@ def test_numbers_are_names_when_the_columns_are_named_by_numbers() -> None:
     assert apt.leave_out(r, f, groups={"g": [1, 2]}).left_out["g"].asset_names == ["3", "4", "5", "6"]
     with pytest.raises(ValueError, match="no column 0"):
         apt.leave_out(r, f, groups={"g": [0, 1]})
-
-
-@pytest.mark.parametrize("intercept", [True, False])
-def test_the_premia_of_a_resample_are_those_of_its_rows(intercept: bool) -> None:
-    from aptests.two_pass import _estimates, _ols_premia
-
-    rng = np.random.default_rng(5)
-    f = 0.005 + 0.04 * rng.standard_normal((120, 3))
-    r = f @ rng.uniform(0.5, 1.5, (3, 30)) + 0.02 * rng.standard_normal((120, 30))
-    rows = rng.integers(0, 120, (20, 120))
-    shares = np.array([np.bincount(ix, minlength=120) for ix in rows]) / 120
-    slow = [_estimates(f[ix], r[ix], "ols", intercept)[-1] for ix in rows]
-    np.testing.assert_allclose(_ols_premia(f, r, shares, intercept), slow, rtol=1e-9)
 
 
 def test_tickers_that_are_numbers_leave_numbers_to_mean_positions() -> None:

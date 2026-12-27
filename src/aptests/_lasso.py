@@ -22,8 +22,6 @@ def lars_path(x: Array, y: Array) -> tuple[Array, Array]:
     corr = x.T @ y
     top = float(np.max(np.abs(corr), initial=0.0))
     alphas, coefs = [top / n], [beta.copy()]
-    if top <= 0.0:
-        return np.array(alphas), np.array(coefs)
     tiny = 1e-12 * top
     active: list[int] = []
     inv = np.zeros((0, 0))  # inverse Gram of the active columns

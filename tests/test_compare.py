@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+import independent
 import numpy as np
 import pandas as pd
 import pytest
@@ -192,11 +193,7 @@ def test_non_nested_rsquared_test_equals_the_delta_method_on_sample_moments(
         up[i] += h
         down[i] -= h
         grad[i] = (diff(up) - diff(down)) / (2 * h)
-    d = m - theta
-    s = d.T @ d / t
-    for j in range(1, lags + 1):
-        gam = d[j:].T @ d[:-j] / t
-        s += (1 - j / (lags + 1)) * (gam + gam.T)
+    s = independent.bartlett(m, lags)
     z = diff(theta) / np.sqrt(grad @ s @ grad / t)
     res = apt.rsquared_test(r, g[:, [0, 1]], g[:, [0, 2]], weighting=weighting, lags=lags)
     assert res.statistic == pytest.approx(z, rel=1e-7)

@@ -490,8 +490,7 @@ def compare_models(
     for f, label in zip(panels, labels, strict=True):
         x, _ = paired(f, assets, label, "test_assets")
         check_regressors(x, label, f)
-        mu, fc = x.mean(axis=0), x - x.mean(axis=0)
-        sharpe.append(float(np.sqrt(mu @ np.linalg.solve(fc.T @ fc / len(x), mu))))
+        sharpe.append(float(np.sqrt(_sharpe_influence(x)[0])))
     gross = None if rf is None else 1.0 + as_panel(assets, "test_assets") + rf
     by_name = dict(zip(names, panels, strict=True))
     return ModelComparisonResult(

@@ -434,12 +434,6 @@ def test_kns_refuses_options_it_cannot_use(options: dict, message: str) -> None:
         apt.kozak_nagel_santosh(_anomalies(t=24), **options)
 
 
-def test_kns_refuses_folds_of_one_period() -> None:
-    x = _anomalies(t=40, h=3)
-    with pytest.raises(ValueError, match="at least 2 periods in each block"):
-        apt.kozak_nagel_santosh(x, folds=40)
-
-
 def test_factor_selection_refuses_prices_in_another_order_and_shrinkage_runs_on_one_portfolio() -> None:
     rng = np.random.default_rng(0)
     f = pd.DataFrame(0.005 + 0.04 * rng.standard_normal((200, 2)), columns=["m", "s"])

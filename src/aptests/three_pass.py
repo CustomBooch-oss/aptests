@@ -139,8 +139,7 @@ def giglio_xiu(
     x = np.hstack([np.ones((n, 1)), beta])
     gamma = np.linalg.solve(x.T @ x, x.T @ r.mean(axis=0))
     alpha = r.mean(axis=0) - x @ gamma
-    sigma_v = v @ v.T / t
-    eta = np.linalg.solve(v @ v.T, v @ fc).T  # (K, p)
+    eta = (v @ fc).T / t  # (K, p); v v' / T = I
     w = fc.T - eta @ v  # (K, T), residuals of the factors on the latent factors
     premia = eta @ gamma[1:]
     demeaned, bc = r.mean(axis=0) - r.mean(), beta - beta.mean(axis=0)
@@ -151,7 +150,7 @@ def giglio_xiu(
     # the cross-sectional part comes from the dispersion of the pricing errors.
     s2 = float(np.var(alpha, ddof=1))
     bbar = beta.mean(axis=0)
-    h = (w * (v.T @ np.linalg.solve(sigma_v, gamma[1:]))).T + v.T @ eta.T
+    h = (w * (v.T @ gamma[1:])).T + v.T @ eta.T
     cs = np.linalg.inv(beta.T @ beta / n - np.outer(bbar, bbar))
     cov = np.zeros((k + 1, k + 1))
     cov[0, 0] = s2 / n / (1.0 - float(bbar @ np.linalg.solve(beta.T @ beta / n, bbar)))

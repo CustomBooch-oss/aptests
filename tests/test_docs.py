@@ -27,7 +27,7 @@ def _made_up_library(url: str, path: str) -> tuple[str, None]:
 
 
 @pytest.mark.parametrize("page", PAGES, ids=lambda p: p.relative_to(DOCS).as_posix())
-def test_every_python_example_in_the_docs_runs(page, capsys, monkeypatch, tmp_path):
+def test_every_python_example_in_the_docs_runs(page, monkeypatch, tmp_path):
     monkeypatch.setattr("urllib.request.urlretrieve", _made_up_library)
     monkeypatch.chdir(tmp_path)  # some examples write files
     blocks = re.findall(r"```python\n(.*?)```", page.read_text(encoding="utf-8"), re.S)

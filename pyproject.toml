@@ -55,7 +55,6 @@ minversion = "7"
 testpaths = ["tests"]
 addopts = ["-ra", "--strict-config", "--strict-markers"]
 xfail_strict = true
-log_level = "INFO"
 filterwarnings = ["error"]
 
 [tool.ruff]

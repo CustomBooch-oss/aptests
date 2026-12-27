@@ -119,15 +119,13 @@ class Result(_Shown):
 
 
 def _read_only(x: Any) -> Any:
-    """``x`` with every array in it, also inside a dict or list, as a view that cannot be written to."""
+    """``x`` with every array in it, also inside a dict, as a view that cannot be written to."""
     if type(x) is np.ndarray:
         x = x.view()
         x.setflags(write=False)
         return x
     if type(x) is dict:
         return {k: _read_only(v) for k, v in x.items()}
-    if type(x) in (list, tuple):
-        return type(x)(_read_only(v) for v in x)
     return x
 
 

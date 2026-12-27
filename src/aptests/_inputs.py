@@ -251,8 +251,6 @@ def column_kinds(x: Array) -> dict[str, list[int]]:
     }
     ok = np.isfinite(x)
     use = ok.any(axis=0)
-    if not use.any():
-        return kinds
     full = bool(ok.all())  # the NaN-aware functions are several times slower
     v = x if full else np.where(ok, x, np.nan)[:, use]
     cols = np.arange(x.shape[1]) if full else np.flatnonzero(use)
@@ -444,8 +442,6 @@ def _repeated_runs(rows: Array, n1: str, n2: str) -> None:
     runs = runs.reshape(len(runs), -1)
     srt = np.sort(runs, axis=1)
     keep = np.flatnonzero((np.diff(srt, axis=1) != 0).all(axis=1))
-    if len(keep) < 2:
-        return
     _, group, counts = np.unique(runs[keep], axis=0, return_inverse=True, return_counts=True)
     group = group.ravel()
     if (counts > 1).any():
@@ -733,7 +729,6 @@ def unbalanced_panels(test_assets: ArrayLike, factors: ArrayLike, dropna: bool) 
     f, rows = paired(factors, np.arange(len(r)), "factors", "test_assets", dropna, values=False)
     keep = rows[:, 0].astype(int)
     r = r[keep]
-    check_size(f, "factors", factors)
     check_values(f, "factors", factors)
     check_size(r, "test_assets", test_assets)
     check_values(r, "test_assets", test_assets)

@@ -62,8 +62,6 @@ def _betas(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array, Array, 
     a = fc @ v_f_inv  # T x K
     if lags == "auto":
         lags = nw_bandwidth((a[:, :, None] * e[:, None, :]).reshape(t, -1))
-    elif lags == "llsw":
-        lags = llsw_lags(t)
     return b, e, v_f, a, lags
 
 
@@ -402,7 +400,7 @@ def rank_test(
     _bootstrap.check_draws(bootstrap)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors", factors)
-    if r.shape[0] > r.shape[1] + f.shape[1] + 1:
+    if r.shape[0] > r.shape[1] + f.shape[1]:  # fewer periods are refused below
         check_assets(f, r, "test_assets", "factors", test_assets)
     if intercept:
         if r.shape[1] < 2:

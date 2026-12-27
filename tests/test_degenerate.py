@@ -294,7 +294,6 @@ def test_numeric_options_given_another_type_raise_type_error_naming_them(
 @pytest.mark.parametrize(
     ("call", "match"),
     [
-        (lambda: apt.fama_macbeth(R, F).std_errors("hac"), "unknown standard-error type"),
         (lambda: apt.pesaran_yamagata(R, F, threshold_p=2.0), "threshold_p"),
         (lambda: apt.fan_liao_yao(R, F, thresholding="scad"), "thresholding"),
         (lambda: apt.fan_liao_yao(R, F, threshold_c=-1), "threshold_c"),

@@ -232,7 +232,6 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
                 f"r2_{weighting}/ff3_vs_mkt_mom/{aname}",
                 apt.rsquared_test(r, d["ff3"], mkt_mom, weighting=weighting, lags=3),
             )
-        gross = 1.0 + r + d["rf"][:, None]
         put(
             f"hjcmp/ff5_first3_vs_ff5/{aname}", apt.hj_distance_test(gross, d["ff5"][:, :3], d["ff5"], lags=3)
         )

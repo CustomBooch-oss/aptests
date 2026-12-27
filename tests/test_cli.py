@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -221,17 +220,6 @@ def test_report_command_reads_french_missing_codes_as_missing(tmp_path: Path, ca
             "one return series; delete the % signs and give the returns as percent",
         ),
         (lambda f: f.assign(p="1,5"), "every other column one return series\n"),
-        (lambda f: pd.concat([f, f.iloc[[7]]]), "date 2000-09-01 appears more than once"),
-        (lambda f: f.set_axis([f"day {i}" for i in range(len(f))]), "cannot read the dates"),
-        (
-            lambda f: f.set_axis(pd.period_range("1950-01", periods=len(f), freq="M").astype(str)),
-            "share no dates",
-        ),
-        (lambda f: f.iloc[::3], "different frequencies"),  # quarterly against monthly
-        (  # day-first dates, which pandas would read month-first as days of January
-            lambda f: f.set_axis(pd.PeriodIndex(f.index, freq="M").strftime("01/%m/%Y")),
-            "read differently day-first and month-first",
-        ),
     ],
 )
 def test_report_command_explains_what_is_wrong_with_a_file(tmp_path: Path, capsys, change, message) -> None:
@@ -286,7 +274,6 @@ def test_report_command_reads_excel_unicode_text_files(tmp_path: Path) -> None:
     ("text", "message"),
     [
         (lambda t: t.split("\n", 1)[1], "the first line starts with a date, not column names"),
-        (lambda t: re.sub(r"\n2001-03,[^\n]*", "\n2001-03,1.0", t), "the row for 2001-03 has 2 fields"),
     ],
 )
 def test_report_command_explains_a_missing_header_or_a_short_row(

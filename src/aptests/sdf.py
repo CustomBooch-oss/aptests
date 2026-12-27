@@ -459,9 +459,8 @@ def sdf_gmm(
         raise ValueError(f"sdf_gmm needs T > N - P for its J test; got T={t}, N={n}, P={p}")
     check_regressors(f, "factors", factors)
     rc, fc = r - r.mean(axis=0), f - f.mean(axis=0)
-    if weighting == "gls":
-        if t <= n:
-            raise ValueError(f"GLS weights need T > N to invert the return covariance; got T={t}, N={n}")
+    if weighting == "gls" and t <= n:
+        raise ValueError(f"GLS weights need T > N to invert the return covariance; got T={t}, N={n}")
     d = rc.T @ fc / t
     x = np.hstack([np.ones((n, 1)), d]) if intercept else d
     size = np.abs(x).max(axis=0)

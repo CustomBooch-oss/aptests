@@ -11,7 +11,7 @@ def test_sign_weights_are_plus_or_minus_one_and_constant_within_blocks() -> None
     w = _bootstrap.sign_weights(10, 50, 2, np.random.default_rng(0))
     assert w.shape == (50, 10)
     assert set(np.unique(w)) == {-1.0, 1.0}
-    assert np.all(w[:, 0] == w[:, 2]) and np.all(w[:, 3] == w[:, 5]) and np.all(w[:, 9] == w[:, 9])
+    assert np.all(w[:, 0] == w[:, 2]) and np.all(w[:, 3] == w[:, 5]) and np.all(w[:, 6] == w[:, 8])
 
 
 def test_block_indices_are_circular_runs_of_consecutive_periods() -> None:

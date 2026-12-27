@@ -217,10 +217,7 @@ def test_every_recommended_test_runs_in_the_smallest_panels() -> None:
                 rng = np.random.default_rng([t, n, k])
                 f = 0.005 + 0.04 * rng.standard_normal((t, k))
                 r = f @ rng.uniform(0.5, 1.5, (k, n)) + 0.02 * rng.standard_normal((t, n))
-                try:
-                    advice = apt.advise(r, f)
-                except ValueError:
-                    continue
+                advice = apt.advise(r, f)
                 refused = {name: res for name, res in advice.run().items() if isinstance(res, str)}
                 assert not refused, (t, n, k, refused)
 

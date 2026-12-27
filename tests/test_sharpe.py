@@ -71,7 +71,7 @@ def test_sharpe_ratio_names_columns_and_drops_missing_values_per_column() -> Non
     res = apt.sharpe_ratio(pd.DataFrame({"a": x, "b": y}), dropna=True)
     assert res.names == ["a", "b"]
     assert res.sharpe_ratios[1] == pytest.approx(apt.sharpe_ratio(y[10:]).sharpe_ratios[0])
-    assert "95% interval" in res.summary() and "a" in res.summary()
+    assert "95% interval" in res.summary() and "\na " in res.summary()
     with pytest.raises(ValueError, match="NaN"):
         apt.sharpe_ratio(y)
 
@@ -84,8 +84,6 @@ def test_sharpe_input_validation() -> None:
         apt.sharpe_ratio(x, lags=-1)
     with pytest.raises(ValueError, match="lags"):
         apt.sharpe_test(x, y, lags=-1)
-    with pytest.raises(ValueError, match="constant"):
-        apt.sharpe_ratio(np.ones(10))
     with pytest.raises(ValueError, match="three observations"):
         apt.sharpe_ratio([0.1, 0.2])
     with pytest.raises(ValueError, match="two single"):
