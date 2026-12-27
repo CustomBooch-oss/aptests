@@ -66,41 +66,70 @@ def masked_ols(x: Array, y: Array, w: Array, penalty: Array | float = 0.0) -> Ar
     return out
 
 
-def masked_components(x: Array, y: Array, w: Array, p: int) -> tuple[Array, Array, Array]:
+def masked_components(
+    x: Array, y: Array, w: Array, p: int, time: Array | float = 1.0
+) -> tuple[Array, Array, Array]:
     """Regressions of ``y`` (T x N, seen where ``w`` is 1) on ``x``, which has a constant, and ``p`` unknown
     components: the components (T x p; uncorrelated with ``x``, variance one, the largest first), all the
-    slopes (N x (k + p)) and the residuals (0 where ``w`` is).
+    slopes (N x (k + p)) and the residuals (0 where ``w`` is). ``time`` (T x 1) weights the periods.
 
     Without gaps the components are the principal components of the residuals. With gaps there is no formula,
     and loadings and components take turns. Both are shrunk on the way, by the residual variance over their
     own, so that a component does not bend to fit a few returns; without gaps that changes nothing, and it
     changes little for a component that many assets load on. The slopes returned are not shrunk."""
     t, k = x.shape
-    b = masked_ols(x, y, w)
+    weights = w * time
+    b = masked_ols(x, y, weights)
     e = (y - x @ b.T) * w
     if p == 0:
         return np.empty((t, 0)), b, e
-    loadings = thin_svd(e / np.sqrt(w.mean(axis=0)))[2][:p].T
-    loadings = e.T @ np.linalg.qr(e @ loadings)[0] / np.sqrt(t)
-    fitted, noise = np.zeros_like(y), float((e * e).sum() / w.sum())
-    size, penalty = np.sqrt(noise), np.zeros((k + p, k + p))
-    for _ in range(1_000):  # a few dozen do, unless a component is noise: then it hardly matters which one
-        v = masked_ols(loadings, (y - x @ b.T).T, w.T, noise * np.eye(p))
-        v -= x @ np.linalg.lstsq(x, v, rcond=None)[0]
-        v = np.linalg.qr(v)[0] * np.sqrt(t)
-        both = np.hstack([x, v])
-        spread = loadings.T @ loadings / len(loadings) + noise / t * np.eye(p)
-        penalty[k:, k:] = noise * np.linalg.inv(spread)
-        slopes = masked_ols(both, y, w, penalty)
-        b, loadings = slopes[:, :k], slopes[:, k:]
-        before, fitted = fitted, both @ slopes.T
-        noise = float((((y - fitted) * w) ** 2).sum() / w.sum())
-        if np.abs(fitted - before).max() <= 1e-8 * size:
-            break
-    v = v @ thin_svd(loadings)[2].T
+    loadings = thin_svd(e * np.sqrt(time) / np.sqrt(w.mean(axis=0)))[2][:p].T
+    if w.all():
+        v = e @ loadings
+    else:
+        loadings = e.T @ np.linalg.qr(e @ loadings)[0] / np.sqrt(t)
+        fitted, noise = np.zeros_like(y), float((e * e * time).sum() / w.sum())
+        size, penalty = np.sqrt(noise), np.zeros((k + p, k + p))
+        for _ in range(1_000):  # a few dozen do, unless a component is noise: then it hardly matters which
+            v = masked_ols(loadings, (y - x @ b.T).T, w.T, noise * np.eye(p))
+            v = _uncorrelated(v, x)
+            both = np.hstack([x, v])
+            spread = loadings.T @ loadings / len(loadings) + noise / t * np.eye(p)
+            penalty[k:, k:] = noise * np.linalg.inv(spread)
+            slopes = masked_ols(both, y, weights, penalty)
+            b, loadings = slopes[:, :k], slopes[:, k:]
+            before, fitted = fitted, both @ slopes.T
+            noise = float((((y - fitted) * w) ** 2 * time).sum() / w.sum())
+            if np.abs(fitted - before).max() <= 1e-8 * size:
+                break
+    v = _uncorrelated(v, x)
+    v = v @ thin_svd(masked_ols(np.hstack([x, v]), y, weights)[:, k:])[2].T
     both = np.hstack([x, v])
-    slopes = masked_ols(both, y, w)
+    slopes = masked_ols(both, y, weights)
     return v, slopes, (y - both @ slopes.T) * w
+
+
+def _uncorrelated(v: Array, x: Array) -> Array:
+    """The columns of ``v`` made uncorrelated with ``x``, which has a constant, and each other."""
+    out: Array = np.linalg.qr(v - x @ np.linalg.lstsq(x, v, rcond=None)[0])[0] * np.sqrt(len(v))
+    return out
+
+
+def weighted_components(x: Array, y: Array, w: Array, p: int) -> tuple[Array, Array, Array, Array]:
+    """``masked_components`` by weighted least squares, and the weights of the periods (T x 1, mean one).
+
+    Neither volatile assets nor turbulent periods should decide what the components are. Assets are divided
+    by their residual volatility without components, or by its median if that is larger: a component would
+    bend to a very quiet asset. Periods count by the inverse of their average squared residual after that."""
+    v, slopes, e = masked_components(x, y, w, 0)
+    if p == 0:
+        return v, slopes, e, np.ones((len(y), 1))
+    size = np.sqrt((e * e).sum(axis=0) / (w.sum(axis=0) - x.shape[1]))
+    size = np.maximum(size, np.median(size))
+    time = w.sum(axis=1, keepdims=True) / np.maximum(((e / size) ** 2).sum(axis=1, keepdims=True), 1e-3)
+    time = time / time.mean()
+    v, slopes, e = masked_components(x, y / size, w, p, time)
+    return v, slopes * size[:, None], e * size, time
 
 
 def _masked_eigenvalues(e: Array, w: Array) -> Array:

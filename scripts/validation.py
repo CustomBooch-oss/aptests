@@ -1492,6 +1492,62 @@ def giglio_liao_xiu_rates(reps: int = 1_000) -> None:
                 check(bool(x[:, 4].mean() < 0.085), f"giglio_liao_xiu, {gaps}, {hidden} hidden, T={t}, N={n}")
 
 
+def _hard_funds_sample(
+    rng: np.random.Generator, t: int, n: int, hidden: int, share: float, size: float, sharpe: float, kind: str
+) -> list[float]:
+    """The same funds; the hidden factors, of volatility ``size`` and yearly Sharpe ratio ``sharpe``, are held
+    by ``share`` of the funds each, with loadings N(0.5, 0.2^2)."""
+    f = np.array([0.005, 0.002, 0.003, 0.003]) + np.array([0.045, 0.03, 0.03, 0.03]) * rng.standard_normal(
+        (t, 4)
+    )
+    h = size * (sharpe / np.sqrt(12) + rng.standard_normal((t, hidden)))
+    e = rng.standard_normal((t, n))
+    if kind == "volatility moves together":
+        level = np.zeros(t)
+        for i in range(1, t):
+            level[i] = 0.9 * level[i - 1] + 0.3 * rng.standard_normal()
+        e *= np.exp(level - level.std() ** 2)[:, None]
+    unequal = kind == "volatilities 0.3% to 6%"
+    e *= np.exp(rng.uniform(np.log(0.003), np.log(0.06), n)) if unequal else rng.uniform(0.01, 0.025, n)
+    r = f @ rng.normal([[0.8], [0.1], [0], [0]], [[0.3], [0.3], [0.3], [0.4]], (4, n)) + e
+    r += h @ (rng.normal(0.5, 0.2, (hidden, n)) * (rng.random((hidden, n)) < share))
+    s, u = 0.0021 * np.sqrt(240 / t), rng.random(n)
+    alpha = np.where(u < 0.1, rng.normal(-2 * s, s, n), np.where(u < 0.2, rng.normal(2 * s, s, n), 0))
+    out = []
+    for x, p in ((np.hstack([f, h]), 0), (f, None), (f, hidden), (f, hidden + 1)):
+        res = apt.giglio_liao_xiu(r + alpha, x, n_components=p)
+        named = res.pvalues <= 0.05
+        out += [(named & (alpha <= 0)).sum() / max(1, named.sum()), named[alpha > 0].mean()]
+        out += [res.n_components] if p is None else []
+    return out
+
+
+def hard_funds_rates(reps: int = 1_000) -> None:
+    """giglio_liao_xiu where hidden factors are weak or held by few funds, or volatilities differ."""
+    for t, n, hidden, share, size, sharpe, kind in (
+        (240, 200, 1, 0.05, 0.015, 0.7, "ordinary"),
+        (240, 200, 1, 0.05, 0.015, 1.4, "ordinary"),
+        (240, 200, 1, 0.2, 0.01, 1.4, "ordinary"),
+        (120, 500, 1, 0.2, 0.02, 0.5, "volatility moves together"),
+        (120, 500, 1, 0.2, 0.02, 1.0, "volatility moves together"),
+        (120, 500, 3, 0.2, 0.02, 0.7, "volatility moves together"),
+        (120, 500, 1, 0.2, 0.02, 0.5, "volatilities 0.3% to 6%"),
+        (120, 500, 1, 0.2, 0.02, 1.0, "volatilities 0.3% to 6%"),
+        (120, 500, 3, 0.2, 0.02, 0.7, "volatilities 0.3% to 6%"),
+    ):
+        x = np.array(samples(_hard_funds_sample, reps, 105, t, n, hidden, share, size, sharpe, kind))
+        x[:, [0, 1, 2, 3, 5, 6, 7, 8]] *= 100
+        m = x.mean(axis=0)
+        print(
+            f"{hidden} held by {share:.0%}, volatility {size:.1%}, Sharpe {sharpe}, {kind}, T={t}, N={n}: "
+            f"wrong / found: all factors {m[0]:.1f} / {m[1]:.0f}, default {m[2]:.1f} / {m[3]:.0f} "
+            f"({m[4]:.2f} counted), right number {m[5]:.1f} / {m[6]:.0f}, one more {m[7]:.1f} / {m[8]:.0f}",
+            flush=True,
+        )
+        if kind != "ordinary":
+            check(bool(m[5] < 8), f"giglio_liao_xiu, {hidden} hidden, {kind}, Sharpe {sharpe}")
+
+
 def _smoothed_funds_sample(rng: np.random.Generator, t: int, n: int, gaps: bool, kind: str) -> list[float]:
     """The same funds with autocorrelated residuals of the same variance, or with returns that are moving
     averages (Getmansky, Lo and Makarov 2004); the alphas are larger where the means are less certain."""
@@ -2143,6 +2199,7 @@ CHECKS = (
     missing_factor_rates,
     giglio_liao_xiu_rates,
     smoothed_funds_rates,
+    hard_funds_rates,
     autocorrelated_sizes,
     nested_rsquared_size,
     hard_threshold_size,

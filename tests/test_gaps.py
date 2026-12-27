@@ -478,10 +478,6 @@ def test_the_summary_of_many_alphas_shows_the_largest_of_either_sign() -> None:
 def test_assets_that_hidden_factors_explain_exactly_are_refused() -> None:
     rng = np.random.default_rng(1)
     f = 0.04 * rng.standard_normal((200, 1))
-    q = np.linalg.qr(np.column_stack([np.ones(200), f, rng.standard_normal((200, 30))]))[0][:, 2:]
-    one = 0.002 + q * np.r_[1.0, np.full(29, 0.01)]  # the first asset is the only component
-    with pytest.raises(ValueError, match="no residual variation left"):
-        apt.giglio_liao_xiu(one, f, n_components=1)
     two = 0.002 + 0.03 * rng.standard_normal((200, 2)) @ rng.uniform(0.3, 1.5, (2, 30))
     two += 1e-12 * rng.standard_normal(two.shape)
     two[5:40, 1] = np.nan

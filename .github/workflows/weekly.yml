@@ -61,6 +61,7 @@ jobs:
           - missing_factor_rates
           - giglio_liao_xiu_rates
           - smoothed_funds_rates
+          - hard_funds_rates
           - autocorrelated_sizes
           - nested_rsquared_size
           - hard_threshold_size

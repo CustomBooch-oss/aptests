@@ -24,7 +24,14 @@ from ._inputs import (
     paired,
     unbalanced_panels,
 )
-from ._regression import common_components, masked_common_components, masked_components, ols, thin_svd
+from ._regression import (
+    common_components,
+    masked_common_components,
+    masked_components,
+    ols,
+    thin_svd,
+    weighted_components,
+)
 from ._results import Result, TestResult, shortened
 from ._sample import with_sample
 
@@ -380,9 +387,9 @@ def giglio_liao_xiu(
     loads on it seems to have an alpha, and no adjustment for multiple testing helps. The test finds such
     hidden factors in the funds themselves (their Algorithms 2, 5 and 7):
 
-    1. time-series regressions on the factors, with loadings \(\hat\beta_o\) and residuals; the
-       ``n_components`` largest principal components of the residuals are the hidden factors, with
-       loadings \(\hat\beta_l\);
+    1. the ``n_components`` largest principal components of the residuals of time-series regressions on the
+       factors are the hidden factors; regressions on both give the loadings \(\hat\beta_o\) and
+       \(\hat\beta_l\);
     2. a cross-sectional regression of the mean returns on a constant and the loadings gives the premia
        \(\hat\lambda\). With ``traded=True`` the premia of ``factors``, excess returns, are their means, and
        only those of the hidden factors are estimated;
@@ -390,13 +397,18 @@ def giglio_liao_xiu(
     4. one-sided p-values; alphas with \(t_i \le -\log(\log T)\sqrt{\log N}\) are screened out, and the
        others are adjusted by Benjamini and Hochberg (1995).
 
-    Two things differ from the paper. The variance of an alpha is its equation 18, with both terms, the
+    Three things differ from the paper. The variance of an alpha is its equation 18, with both terms, the
     first with the degrees of freedom \(T - K - p - 1\), whose t-distribution gives the p-value; the paper
     divides by T and takes the normal distribution, for large samples. With 60 periods and 200 assets that
-    selected 13% wrong names in simulations at a level of 5%, and the version here 5% to 6%. And
+    selected 13% wrong names in simulations at a level of 5%, and the version here 4% to 5%.
     ``n_components=None`` takes the number of hidden factors that stand out in the residuals, at most
     eight and possibly none (the rule behind the ``missing_factor`` of ``fama_macbeth``); the paper reads
-    it off a plot of the eigenvalues.
+    it off a plot of the eigenvalues. And with hidden factors the estimates allow for volatilities that
+    differ, between funds or over time, and for noise in the loadings, which pulls the premia towards zero:
+    the residuals are divided by each fund's volatility (at least the median one), turbulent periods count
+    less in the regressions, and the variance of that noise is taken out of the loadings' second moments, up
+    to half of them. With a hidden factor of moderate size and volatilities from 0.3% to 6% a month, 13% to
+    17% of the names were wrong without this and 5% with it, for 2 points of power.
 
     **Autocorrelated returns**, as hedge funds with illiquid holdings often have, need ``lags``: 4 for
     monthly data. Without it, at a level of 5%, 8% of the names were wrong with residuals of autocorrelation
@@ -410,7 +422,7 @@ def giglio_liao_xiu(
 
     Try one hidden factor more: if the list changes much, do not rely on it. One too few is worse than one
     too many. A hidden factor that only a few assets load on, or that is weak and held by a fifth of them,
-    may not be found, and its premium still looks like an alpha: in such designs 10% to 25% of the names
+    may not be found, and its premium still looks like an alpha: in such designs 9% to 23% of the names
     were wrong. Skill that many assets share looks like a hidden factor, and is taken out only so far as it
     moves their returns together. The test needs excess returns of many test assets (at least 20, preferably
     hundreds).
@@ -432,10 +444,10 @@ def giglio_liao_xiu(
     >>> hidden = 0.006 + 0.03 * rng.standard_normal((240, 1))
     >>> funds = factors @ rng.uniform(0, 1, (3, 300)) + 0.015 * rng.standard_normal((240, 300))
     >>> funds += hidden @ rng.normal(0, 0.5, (1, 300))  # a priced factor that the model leaves out
-    >>> funds[:, :6] += 0.006  # six funds have skill
+    >>> funds[:, :6] += 0.006  # six funds have skill, one of which is missed
     >>> result = apt.giglio_liao_xiu(funds, factors)
     >>> print(result.n_components, result.rejected())
-    1 ['asset_0', 'asset_1', 'asset_2', 'asset_3', 'asset_4', 'asset_5']
+    1 ['asset_0', 'asset_2', 'asset_3', 'asset_4', 'asset_5']
     ```
     """
     check_flag(traded, "traded")
@@ -457,8 +469,8 @@ def giglio_liao_xiu(
     if np.isnan(r).any():
         return _screened(names, *_alphas_with_gaps(f, r, n_components, traded, lags, test_assets))
     check_assets(f, r, "test_assets", "factors", test_assets, joint=False)
-    fixed, loadings, e = ols(f, r)
-    left, sing, right = thin_svd(e)
+    e = ols(f, r)[2]
+    sing = thin_svd(e)[1]
     distinct = int((sing > 1e-8 * sing[0]).sum())
     most = max(0, min(t - k - 11, n // 2 - k, distinct - 1))
     if n_components is None:
@@ -470,37 +482,7 @@ def giglio_liao_xiu(
                 f"n_components must be at most {most} here: N / 2 - K, T - K - 11 and one less than the test "
                 "assets that are not combinations of others"
             )
-    v = np.sqrt(t) * left[:, :p]
-    hidden = (sing[:p, None] * right[:p] / np.sqrt(t)).T  # (N, p)
-    sign = np.sign(hidden[np.abs(hidden).argmax(axis=0), np.arange(p)])  # else it depends on the machine
-    v, hidden = v * sign, hidden * sign
-    # the constant keeps the mean alpha out of the premia; it is part of every alpha
-    b = hidden if traded else np.hstack([loadings, hidden])
-    y = fixed if traded else r.mean(axis=0)
-    x, centred = np.hstack([np.ones((n, 1)), b]), b - b.mean(axis=0)
-    if b.shape[1] and np.linalg.matrix_rank(x / np.linalg.norm(x, axis=0), tol=1e-8) < x.shape[1]:
-        raise ValueError(
-            "the loadings are collinear with a constant or each other, so the premia are not identified"
-        )
-    premia = np.linalg.lstsq(x, y, rcond=None)[0][1:]
-    alpha = y - b @ premia
-    both = np.hstack([f - f.mean(axis=0), v])
-    prices = np.concatenate([f.mean(axis=0), premia]) if traded else premia
-    u = e - v @ hidden.T
-    weight = 1.0 - both @ np.linalg.solve(both.T @ both / t, prices)
-    df: int | Array = t - k - p - 1
-    score = u * weight[:, None]
-    variance = (score**2).sum(axis=0) / t / df
-    if (variance <= 1e-20 * r.var(axis=0)).any():
-        raise ValueError(f"with {p} hidden factors a test asset has no residual variation left")
-    if lags:
-        ratio, loss = shared_inflation(score, np.ones(r.shape), lags, df)
-        variance, df = variance * ratio, df / loss
-    if b.shape[1]:  # the premia are estimated from N assets
-        variance = variance + alpha.var() / n * np.einsum(
-            "ij,ij->i", b, np.linalg.solve(centred.T @ centred / n, b.T).T
-        )
-    return _screened(names, alpha, alpha / np.sqrt(variance), df, v)
+    return _screened(names, *_alphas(f, r, np.ones(r.shape), p, traded, lags))
 
 
 def _alphas_with_gaps(
@@ -554,27 +536,53 @@ def _alphas_with_gaps(
             f"{30 + int(linked.argmin())}; at least 20 are needed to follow the hidden factors through the "
             "sample, so test the two parts separately"
         )
-    v, slopes, u = masked_components(x, y, w, p)
+    return _alphas(f, r, w, p, traded, lags)
+
+
+def _alphas(
+    f: Array, r: Array, w: Array, p: int, traded: bool, lags: int
+) -> tuple[Array, Array, Array, Array]:
+    """Alphas with ``p`` hidden factors, t-statistics, their degrees of freedom and the hidden factors;
+    ``w`` is 1 where ``r`` is not missing."""
+    (t, k), n = f.shape, r.shape[1]
+    own, mu, sd = w.sum(axis=0), f.mean(axis=0), f.std(axis=0)
+    mean = np.where(w > 0, r, 0.0).sum(axis=0) / own
+    y = np.where(w > 0, r - mean, 0.0)  # digits, if a mean is large
+    x = np.hstack([np.ones((t, 1)), (f - mu) / sd])
+    v, slopes, u, time = weighted_components(x, y, w, p)
     sign = np.sign(slopes[np.abs(slopes[:, k + 1 :]).argmax(axis=0), np.arange(k + 1, k + 1 + p)])
-    v, slopes[:, k + 1 :] = v * sign, slopes[:, k + 1 :] * sign
+    v, slopes[:, k + 1 :] = v * sign, slopes[:, k + 1 :] * sign  # else it depends on the machine
+    both, df = np.hstack([x, v]), own - k - p - 1
     # the mean return if every factor had its mean over all the periods, not over the asset's own
-    level = slopes[:, 0] + mean
-    b = slopes[:, k + 1 :] if traded else slopes[:, 1:]
-    fixed = level - slopes[:, 1 : k + 1] @ (mu / sd) if traded else level
+    centre = w.T @ both / own[:, None]
+    level = mean - (slopes[:, 1:] * centre[:, 1:]).sum(axis=1)
+    first = k + 1 if traded else 1  # of the slopes whose premia are estimated
+    b = slopes[:, first:]
+    fixed = level - slopes[:, 1:first] @ (mu / sd)[: first - 1]
     design, centred = np.hstack([np.ones((n, 1)), b]), b - b.mean(axis=0)
     if b.shape[1] and np.linalg.matrix_rank(design / np.linalg.norm(design, axis=0), tol=1e-8) <= b.shape[1]:
         raise ValueError(
             "the loadings are collinear with a constant or each other, so the premia are not identified"
         )
-    premia = np.linalg.lstsq(design, fixed, rcond=None)[0][1:]
-    alpha = fixed - b @ premia
-    prices = np.concatenate([mu / sd, premia]) if traded else premia
-    # alpha_i is a combination of asset i's slopes, so a weighted sum of its returns
-    both, combination = np.hstack([x, v]), np.concatenate([[1.0], -prices])
     pairs = (both[:, :, None] * both[:, None, :]).reshape(t, -1)
-    inverse = np.linalg.inv((w.T @ pairs).reshape(n, k + p + 1, k + p + 1))
-    weight = both @ (inverse @ combination).T
-    df = own - k - p - 1
+    square = (n, k + p + 1, k + p + 1)
+    inverse = np.linalg.inv(((w * time).T @ pairs).reshape(square))
+    prices, spread = (mu / sd)[: first - 1], np.zeros((0, 0))
+    alpha = fixed
+    if b.shape[1]:
+        # Loadings are estimated, and their noise pulls the premia towards zero: it is taken out of their
+        # second moments, up to half of any combination of them.
+        noise = inverse @ (((u * time) ** 2).T @ pairs).reshape(square) @ inverse
+        noise = (noise * (own / df)[:, None, None]).mean(axis=0)[first:, first:]
+        moment = centred.T @ centred / n
+        part = float(np.linalg.eigvals(np.linalg.solve(moment, noise)).real.max())
+        left = np.linalg.inv(moment - noise * min(1.0, 0.5 / part))
+        premia, spread = left @ (centred.T @ fixed) / n, left @ moment @ left
+        alpha, prices = fixed - b @ premia, np.concatenate([prices, premia])
+    # alpha_i is asset i's mean less its slopes times known numbers, so a weighted sum of its returns
+    known = centre + np.concatenate([[0.0], prices])
+    known[:, 0] = 0.0
+    weight = 1.0 / own - time * (both @ np.einsum("ijk,ik->ij", inverse, known).T)
     score = u * weight
     variance = (score**2).sum(axis=0) * own / df
     if (variance <= 1e-20 * (y * y).mean(axis=0)).any():
@@ -582,10 +590,8 @@ def _alphas_with_gaps(
     if lags:
         ratio, loss = shared_inflation(score, w, lags, df)
         variance, df = variance * ratio, df / loss
-    if b.shape[1]:
-        variance = variance + alpha.var() / n * np.einsum(
-            "ij,ij->i", b, np.linalg.solve(centred.T @ centred / n, b.T).T
-        )
+    if b.shape[1]:  # the premia are estimated from N assets
+        variance = variance + alpha.var() / n * np.einsum("ij,jk,ik->i", b, spread, b)
     return alpha, alpha / np.sqrt(variance), df, v
 
 

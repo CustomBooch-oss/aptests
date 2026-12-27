@@ -10,6 +10,7 @@ from statsmodels.stats.multitest import multipletests
 import aptests as apt
 from aptests import _bootstrap
 from aptests._hac import shared_inflation
+from aptests._regression import masked_components, weighted_components
 
 STATSMODELS = {"bonferroni": "bonferroni", "holm": "holm", "bh": "fdr_bh", "by": "fdr_by"}
 
@@ -168,14 +169,30 @@ def _funds(seed: int = 0, t: int = 240, n: int = 200) -> tuple[np.ndarray, np.nd
 
 @pytest.mark.parametrize("traded", [True, False])
 @pytest.mark.parametrize("p", [0, 1, 3])
-def test_giglio_liao_xiu_equals_the_papers_algorithms_asset_by_asset(p: int, traded: bool) -> None:
+def test_giglio_liao_xiu_equals_weighted_regressions_fund_by_fund(p: int, traded: bool) -> None:
     for seed, t in ((0, 240), (1, 60)):
         r, f, _ = _funds(seed, t, 90)
+        r[: t // 4] += 0.03 * np.random.default_rng(seed).standard_normal((t // 4, 90))  # turbulent months
         got = apt.giglio_liao_xiu(r, f, n_components=p, traded=traded)
-        alpha, tstat, pvalues = independent.giglio_liao_xiu(r, f, p, traded)
-        np.testing.assert_allclose(got.alphas, alpha, atol=1e-12)
-        np.testing.assert_allclose(got.tstats, tstat, rtol=1e-8)
-        np.testing.assert_allclose(got.pvalues, pvalues, rtol=1e-8)
+        v, time = independent.hidden_factors(r, f, p) if p else (got.components, np.ones(t))
+        alpha, tstat = independent.giglio_liao_xiu_weighted(r, f, v, time, traded)
+        np.testing.assert_allclose(got.alphas, alpha, atol=1e-11)
+        np.testing.assert_allclose(got.tstats, tstat, rtol=1e-7)
+        np.testing.assert_allclose(np.abs(np.sum(v * got.components, axis=0)) / t, 1, rtol=1e-8)
+
+
+def test_giglio_liao_xiu_is_the_papers_test_where_volatilities_are_equal_and_samples_long() -> None:
+    r, f, _ = _funds(0, 240, 90)
+    got = apt.giglio_liao_xiu(r, f, n_components=0)
+    alpha, tstat, pvalues = independent.giglio_liao_xiu(r, f, 0, True)  # exactly, without hidden factors
+    np.testing.assert_allclose(got.alphas, alpha, atol=1e-12)
+    np.testing.assert_allclose(got.tstats, tstat, rtol=1e-8)
+    np.testing.assert_allclose(got.pvalues, pvalues, rtol=1e-8)
+    for traded in (True, False):
+        r, f, _ = _funds(2, 3000, 300)
+        got = apt.giglio_liao_xiu(r, f, traded=traded)
+        alpha, tstat, _ = independent.giglio_liao_xiu(r, f, 1, traded)
+        assert np.corrcoef(got.alphas, alpha)[0, 1] > 0.999 < np.corrcoef(got.tstats, tstat)[0, 1]
 
 
 def test_giglio_liao_xiu_finds_the_skilled_funds_that_a_hidden_factor_buries() -> None:
@@ -272,18 +289,55 @@ def _with_gaps(r: np.ndarray, seed: int = 0) -> np.ndarray:
 
 @pytest.mark.parametrize("traded", [True, False])
 @pytest.mark.parametrize("p", [0, 1, 2])
-def test_giglio_liao_xiu_with_gaps_equals_regressions_fund_by_fund(p: int, traded: bool) -> None:
+def test_giglio_liao_xiu_with_gaps_equals_weighted_regressions_fund_by_fund(p: int, traded: bool) -> None:
     r, f, _ = _funds(3, 120, 90)
     gaps = _with_gaps(r)
     got = apt.giglio_liao_xiu(gaps, f, n_components=p, traded=traded, unbalanced=True)
-    alpha, tstat, again = independent.giglio_liao_xiu_gaps(gaps, f, got.components, traded)
-    np.testing.assert_allclose(got.alphas, alpha, atol=1e-10)
-    np.testing.assert_allclose(got.tstats, tstat, rtol=1e-8)
-    # the hidden factors are a fixed point: estimated again from their own loadings they are the same
-    np.testing.assert_allclose(again, got.components, atol=1e-5)
-    x = np.column_stack([np.ones(120), f, got.components])
-    np.testing.assert_allclose(x[:, 4:].T @ x[:, 4:] / 120, np.eye(p), atol=1e-10)
-    np.testing.assert_allclose(x[:, :4].T @ x[:, 4:], 0, atol=1e-9)
+    x, w = np.column_stack([np.ones(120), f]), np.isfinite(gaps).astype(float)
+    v, _, _, time = weighted_components(x, np.where(w > 0, gaps, 0.0), w, p)
+    np.testing.assert_allclose(np.abs(np.sum(v * got.components, axis=0)) / 120, 1, rtol=1e-8)
+    alpha, tstat = independent.giglio_liao_xiu_weighted(gaps, f, v, time[:, 0], traded)
+    np.testing.assert_allclose(got.alphas, alpha, atol=1e-9)
+    np.testing.assert_allclose(got.tstats, tstat, rtol=1e-6)
+    np.testing.assert_allclose(v.T @ v / 120, np.eye(p), atol=1e-10)
+    np.testing.assert_allclose(x.T @ v, 0, atol=1e-9)
+
+
+@pytest.mark.parametrize("p", [1, 2])
+def test_hidden_factors_with_gaps_are_a_fixed_point_period_by_period(p: int) -> None:
+    r, f, _ = _funds(3, 120, 90)
+    gaps, x = _with_gaps(r), np.column_stack([np.ones(120), f])
+    w = np.isfinite(gaps).astype(float)
+    time = np.random.default_rng(0).uniform(0.5, 1.5, (120, 1))
+    v, slopes, e = masked_components(x, np.where(w > 0, gaps, 0.0), w, p, time)
+    ridge, again = (e * e * time).sum() / w.sum(), np.empty((120, p))
+    for s in range(120):  # estimated again from their own loadings they are the same
+        here = w[s] > 0
+        loads, rest = slopes[here, 4:], gaps[s, here] - slopes[here, :4] @ x[s]
+        again[s] = np.linalg.solve(loads.T @ loads + ridge * np.eye(p), loads.T @ rest)
+    again -= x @ np.linalg.lstsq(x, again, rcond=None)[0]
+    again = v @ np.linalg.lstsq(v, again, rcond=None)[0] @ np.linalg.inv(v.T @ again / 120)
+    np.testing.assert_allclose(again, v, atol=1e-5)
+
+
+@pytest.mark.parametrize("volatility", ["of funds", "of months"])
+def test_giglio_liao_xiu_keeps_its_rate_when_volatilities_differ(volatility: str) -> None:
+    wrong = []
+    for seed in range(30):  # a fifth of the funds load on a hidden factor of moderate size
+        rng = np.random.default_rng(seed)
+        f, hidden = 0.005 + 0.04 * rng.standard_normal((120, 3)), 0.006 + 0.02 * rng.standard_normal((120, 1))
+        size = np.full((120, 300), 0.018)
+        if volatility == "of funds":
+            size = size * np.exp(rng.uniform(-1.7, 1.2, 300))
+        else:
+            size[:30] *= 3
+        r = f @ rng.uniform(0, 1, (3, 300)) + size * rng.standard_normal((120, 300))
+        r[:, :60] += hidden @ rng.normal(0.5, 0.3, (1, 60))
+        skilled = np.arange(300) % 10 == 0  # also among those with the hidden factor
+        r[:, skilled] += 0.01
+        named = apt.giglio_liao_xiu(r, f, n_components=1).pvalues <= 0.05
+        wrong.append(named[~skilled].sum() / max(1, named.sum()))
+    assert np.mean(wrong) < 0.08
 
 
 def test_giglio_liao_xiu_with_gaps_finds_the_skilled_funds() -> None:

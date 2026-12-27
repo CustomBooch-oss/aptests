@@ -36,24 +36,24 @@
     With a few large alphas the screen adds the power that the quadratic tests lack; with many small ones `pesaran_yamagata` has more. Under the null an alpha passed the screen in 0.1% to 1.2% of samples.
 
     **Returns that are not normal.** With t-distributed errors (4 or 5 degrees of freedom) or volatility that moves in common, J rejected a true null 4.2% to 5.8% of the time for T = 60, 120 and 300 with 100, 300 and 500 assets (2,000 to 4,000 samples). With factors and residuals drawn separately from the months of Kenneth French's data (his 25 size and book-to-market with 17 industry portfolios, and his 96 size and book-to-market portfolios without gaps; three and five factors, 2,000 samples each), it rejected 9.0% to 11.2% at T = 60 and 3.7% to 8.3% at T = 120, 300 and 600; `pesaran_yamagata` rejected 9.0% to 10.8% and 6.4% to 9.7%. These residuals are correlated across many pairs of portfolios, against the assumption of both tests.
-- **Many alphas with hidden factors.** `giglio_liao_xiu` equals the algorithms of Giglio, Liao and Xiu (2021) written out asset by asset (`tests/independent.py`: Algorithms 5, 7 and 2, with the variance of their equation 18 and T - K - p - 1 degrees of freedom) to `1e-8`, with 0, 1 and 3 hidden factors, traded and not.
+- **Many alphas with hidden factors.** `giglio_liao_xiu` equals a version written out asset by asset (`tests/independent.py`: weighted regressions, the hidden factors from the eigenvectors of a weighted covariance, the variance of each alpha from its derivative with respect to each return) to `1e-7`, with 0, 1 and 3 hidden factors, traded and not. Without hidden factors it equals the algorithms of Giglio, Liao and Xiu (2021), also written out (Algorithms 5, 7 and 2, with the variance of their equation 18 and T - K - p - 1 degrees of freedom), to `1e-8`. With them it departs from the paper by its weights and by the correction for noise in the loadings; with 3,000 months and equal volatilities the alphas and t-statistics of the two have correlations above 0.999.
 
-    **The authors' code.** Their supplement has the Python code and settings of the simulations. They were run here and are not part of aptests. Without missing returns the alphas are the same as aptests' in 40 samples of 1,000 funds. The t-statistics are nearly so (correlation 0.9999): aptests' are 1% smaller, because of the degrees of freedom. The code screens out alphas below a third of the bound that the paper states. aptests keeps the bound of the paper, which finds a little less and names fewer wrong funds. With the authors' own factors, loadings, alphas and gaps (T = 240, N = 1,000, one hidden factor, about half of the returns missing in the second part), false discovery rate / power:
+    **The authors' code.** Their supplement has the Python code and settings of the simulations. They were run here and are not part of aptests. Without missing returns, in 40 samples of 1,000 funds, the t-statistics have a correlation of 0.9998 with aptests', which are 1.5% smaller; the two lists of about 65 funds differ by 3 names on average. The alphas were the same before the weights and the correction were added. The code screens out alphas below a third of the bound that the paper states. aptests keeps the bound of the paper, which finds a little less and names fewer wrong funds. With the authors' own factors, loadings, alphas and gaps (T = 240, N = 1,000, one hidden factor, about half of the returns missing in the second part), false discovery rate / power:
 
     | Bad, good funds | No gaps: aptests | Paper, column (e) | Gaps: aptests | Paper, (f) formula | Paper, (g) bootstrap |
     |---|---|---|---|---|---|
-    | 10%, 10% | 4.3% / 62.2% | 5.6% / 65.5% | 4.6% / 44.7% | 8.4% / 49.9% | 5.6% / 42.7% |
-    | 10%, 30% | 3.2% / 69.3% | 3.9% / 72.0% | 3.4% / 53.0% | 5.2% / 57.5% | 4.6% / 55.5% |
+    | 10%, 10% | 4.5% / 62.8% | 5.6% / 65.5% | 4.7% / 44.9% | 8.4% / 49.9% | 5.6% / 42.7% |
+    | 10%, 30% | 3.3% / 69.5% | 3.9% / 72.0% | 3.4% / 53.0% | 5.2% / 57.5% | 4.6% / 55.5% |
 
-    With 300 samples without gaps and 500 with them; months in which fewer than 20 of the funds had a return were left out.
+    With 300 samples; months in which fewer than 20 of the funds had a return were left out.
 
     **The same design with simulated factors.** T = 240, N = 1,000, five factors of which one may be hidden, alphas a mixture of zero, N(-2s, s²) and N(2s, s²). Two things differ: the paper takes factors and loadings from hedge fund data, here they are normal; and s is chosen here so that the power with 10% bad and 10% good funds and all factors known is the paper's. The other figures are then a comparison. False discovery rate / power, 500 samples here and 1,000 there (`giglio_liao_xiu_rates`):
 
     | Bad, good funds | All factors known | Paper, column (a) | One hidden | Paper, column (e) |
     |---|---|---|---|---|
-    | 10%, 10% | 4.4% / 65.4% | 5.2% / 64.8% | 4.3% / 65.3% | 5.6% / 65.5% |
-    | 10%, 30% | 3.2% / 73.8% | 3.7% / 71.3% | 3.2% / 73.6% | 3.9% / 72.0% |
-    | 30%, 10% | 3.6% / 63.4% | 3.9% / 62.1% | 3.7% / 63.1% | 5.0% / 63.7% |
+    | 10%, 10% | 4.4% / 65.4% | 5.2% / 64.8% | 4.3% / 65.0% | 5.6% / 65.5% |
+    | 10%, 30% | 3.2% / 73.8% | 3.7% / 71.3% | 3.2% / 73.3% | 3.9% / 72.0% |
+    | 30%, 10% | 3.6% / 63.4% | 3.9% / 62.1% | 3.6% / 62.8% | 5.0% / 63.7% |
 
     With the hidden factor ignored, 25% to 45% of the names were wrong here and 5% to 8% in the paper, column (b): the hidden factor here has a larger premium. The figures here are also a little lower because of the degrees of freedom and the second variance term.
 
@@ -64,51 +64,55 @@
     | nothing hidden | 4% to 5% | 4% to 5% |
     | one hidden factor | 13% to 73% | 4% to 5% |
     | two | 15% to 76% | 4% to 5% |
-    | one a third as volatile | 7% to 32% | 4% to 7% |
+    | one a third as volatile | 7% to 32% | 4% to 6% |
     | one, with t(5) residuals and volatility that moves in common | 13% to 73% | 4% |
 
-    The number of hidden factors was right in every sample with one or two, and for the weak one in 62% to 100%. One hidden factor too many changed the share of wrong names by at most 1.4 points and cost about 3 points of power at most. In one sample the share can be far from its average: with N = 200 its standard deviation is about 6 points, and with N = 50 about 12.
+    The number of hidden factors was right in every sample with one or two, and for the weak one in 62% to 100%. One hidden factor too many changed the share of wrong names by at most 1.5 points and cost 1 to 2 points of power with 200 funds and 2 to 5 with 50. In one sample the share can be far from its average: with N = 200 its standard deviation is about 6 points, and with N = 50 about 12.
 
     **Autocorrelated returns, `lags=4`.** The correction is aptests' own, so it is tested harder. It equals a version written fund by fund, with the variance of each sum as a quadratic form (`tests/independent.py`), to `1e-8`. Wrong names with one hidden factor and N = 200 (500 samples each, `smoothed_funds_rates`); "open and close" has funds that live for any 36 months or more:
 
     | Residuals | No lags | `lags=4`, T = 240 | T = 120 | T = 60 | Open and close, T = 240 | T = 120 |
     |---|---|---|---|---|---|---|
-    | not autocorrelated | 4% to 5% | 4.2% | 4.0% | 4.5% | 4.3% | 4.2% |
-    | autocorrelation 0.1 | 8% to 9% | 4.3% | 4.3% | 4.6% | 4.3% | 4.6% |
-    | 0.2 | 13% to 14% | 4.4% | 4.4% | 4.8% | 4.4% | 4.5% |
-    | 0.4 | 29% to 32% | 4.6% | 5.0% | 5.6% | 4.6% | 4.9% |
-    | 0.6 | 48% to 51% | 4.8% | 5.3% | 6.8% | 4.9% | 5.5% |
-    | between 0 and 0.6, by fund | 25% to 28% | 4.8% | 4.7% | 6.4% | 5.0% | 5.4% |
-    | half the funds a moving average, weights 0.5, 0.3, 0.2 | 22% to 24% | 4.1% | 4.0% | 4.7% | 3.8% | 4.2% |
-    | half white noise, half with 0.8 | 53% to 56% | 5.1% | 5.8% | **8.6%** | 5.5% | 6.4% |
+    | not autocorrelated | 4% to 5% | 4.2% | 4.1% | 4.3% | 3.9% | 4.1% |
+    | autocorrelation 0.1 | 8% | 4.4% | 4.2% | 4.5% | 4.2% | 4.3% |
+    | 0.2 | 13% to 14% | 4.6% | 4.6% | 4.7% | 4.4% | 4.3% |
+    | 0.4 | 28% to 33% | 4.9% | 5.1% | 5.5% | 4.6% | 4.7% |
+    | 0.6 | 47% to 51% | 5.0% | 5.6% | 7.2% | 5.1% | 5.5% |
+    | between 0 and 0.6, by fund | 24% to 28% | 4.7% | 5.1% | 6.4% | 4.8% | 5.9% |
+    | half the funds a moving average, weights 0.5, 0.3, 0.2 | 21% to 24% | 4.5% | 4.0% | 4.7% | 4.2% | 3.9% |
+    | half white noise, half with 0.8 | 53% to 55% | 5.0% | 6.2% | **9.0%** | 5.7% | 6.6% |
 
-    A test that knows every factor and the true variance ratio had 3% to 5% in these designs. With N = 1,000 and T = 240 the shares were 3.9% to 4.8%. Without autocorrelation `lags=4` changed the share of skilled funds found by less than 1 point. Ordinary Newey-West errors with 4 lags, one fund at a time, left 8% to 15% wrong at autocorrelations of 0.2 and 0.4 and T of 120 or more, and fixed-b p-values 6% to 12% (200 samples or fewer).
+    A test that knows every factor and the true variance ratio had 3% to 5% in these designs. With N = 1,000 and T = 240 the shares were 3.9% to 4.9%. Without autocorrelation `lags=4` changed the share of skilled funds found by less than 1 point. Ordinary Newey-West errors with 4 lags, one fund at a time, left 8% to 15% wrong at autocorrelations of 0.2 and 0.4 and T of 120 or more, and fixed-b p-values 6% to 12% (200 samples or fewer).
 
     When half of the funds report such a moving average of their whole returns, lags alone do not suffice, because last month's factors move this month's returns. Wrong names, by T and gaps:
 
     | T, gaps | No lags | `lags=4` | and the factors of the last two months | and three hidden factors |
     |---|---|---|---|---|
-    | 240 | 31% | 11% | 5% | 4% |
-    | 120 | 29% | 9% | 7% | 5% |
-    | 60 | 27% | 9% | 9% | |
-    | 240, open and close | 36% | 12% | 8% | 6% |
-    | 120, open and close | 30% | 9% | 9% | 9% |
+    | 240 | 28% | 10% | 5% | 5% |
+    | 120 | 26% | 8% | 7% | 5% |
+    | 60 | 22% | 7% | 9% | 8% |
+    | 240, open and close | 33% | 10% | 8% | 7% |
+    | 120, open and close | 26% | 8% | 9% | 7% |
 
     The last column is from 300 other samples.
 
-    **Where it fails.** A search for designs in which the test names too many wrong funds, against the same test given every factor (400 samples each, T = 240 and N = 200 unless stated). About 40 designs passed, among them t(3) returns, skewed alphas, option-like payoffs, clusters of related funds, share classes of one fund, 25 to 2,000 funds, up to 30 factors, daily data and funds that close after losses. These did not:
+    **Volatilities that differ, and hidden factors that are hard to see.** The hidden factors are held by 5% or 20% of the funds each, with loadings N(0.5, 0.2²); Sharpe ratios are yearly (1,000 samples, `hard_funds_rates`). "Paper's estimates" are those without weights and correction. Wrong names:
 
-    | Hidden factor | Its Sharpe ratio a year | Wrong | Every factor known |
-    |---|---|---|---|
-    | held by 5% of the funds, volatility 1.5% a month | 0.7 | 10% | 5% |
-    | the same | 1.4 | 25% | 5% |
-    | held by 20% of the funds with half the loadings, 1.5% | 1.4 | 19% | 5% |
-    | held by 20%, 2%; volatility of all funds moves together, T = 120, N = 500 | 0.5 | 8% | 6% |
-    | the same | 1.0 | 16% | 8% |
-    | held by 20%, 2%; volatilities of the funds from 0.3% to 6%, T = 120, N = 500 | 0.5 | 7% | 5% |
-    | the same | 1.0 | 13% | 5% |
+    | Hidden factors, volatility a month, Sharpe ratio | Funds | Every factor known | Paper's estimates | `giglio_liao_xiu` | Right number of hidden factors given |
+    |---|---|---|---|---|---|
+    | one, 2%, 0.5 | volatilities from 0.3% to 6%, T = 120, N = 500 | 4% | 7% | 5% | 5% |
+    | one, 2%, 1.0 | the same | 4% | 13% | 5% | 5% |
+    | three, 2%, 0.7 | the same | 5% | 17% | 5% | 5% |
+    | one, 2%, 0.5 | volatility moves together, T = 120, N = 500 | 4% | 6% | 3% | 3% |
+    | one, 2%, 1.0 | the same | 4% | 12% | 3% | 3% |
+    | three, 2%, 0.7 | the same | 4% | 11% | 4% | 3% |
+    | one held by 5%, 1.5%, 0.7 | ordinary, T = 240, N = 200 | 4% | 9% | **9%** | 5% |
+    | one held by 5%, 1.5%, 1.4 | the same | 4% | 23% | **23%** | 10% |
+    | one held by 20%, 1%, 1.4 | the same | 4% | 19% | **17%** | 7% |
 
-    In the first three the factor is too weak to stand out, and one more hidden factor halves the excess. In the others it is found but estimated with too much error, and one more does not help.
+    The better list costs 2 to 4 points of the skilled funds found where the paper's estimates named over 10% wrong, and 1 to 2 points elsewhere. In the last three rows the factor is too weak to stand out and is mostly not counted: one more hidden factor than the default helps, an index of the style helps most.
+
+    **Where else it fails.** In 120 other designs (100 to 400 samples each) with t(3) returns, skewed alphas, clusters of related funds, share classes of one fund, 25 to 2,000 funds, up to 30 factors, daily data and funds that close after losses, the share of wrong names was that of the test given every factor, within sampling error, unless a hidden factor was too weak to be counted. Exceptions: betas that change much over time (11%, and 10% given every factor), and everything at once: 120 months, volatilities from 0.3% to 6% that also move together and by fund, t(5) returns, clusters, option-like payoffs and three hidden factors of which one was found. There 46% of the names were wrong, and 16% given every factor. Do not trust the list when the data look like that.
 
     **Missing returns, `unbalanced=True`.** The result equals one regression per fund on its own periods (`tests/independent.py`) to `1e-8`, given the hidden factors; those are the same when they are estimated again, period by period, from their loadings. With one gap the t-statistics move by less than 0.002, and without any the result is the ordinary one. Wrong names with N = 200, one and two hidden factors, T = 120 and 240 (500 samples each):
 
@@ -119,7 +123,7 @@
     | half of the funds may close after a bad year, 10% to 19% | 22% to 44% | 4% | 4% |
     | four in five funds open halfway, 40% | 17% to 35% | 4% to 5% | 5% |
 
-    The number of hidden factors was right in every sample. When most funds close after a bad year and 59% of the returns are missing, the default gave 3% to 4% and one hidden factor too many 4% (100 samples). A hidden factor a third as volatile was found in 72% to 100% of the samples with N = 200, and in 27% when few funds had returns in both halves of 120 months; 4% to 7% of the names were wrong. The hidden factors of the early and the late periods are linked by the funds that have returns in both. With fewer than 20 of those the test refuses: before it did, 9% to 16% of the names were wrong with six in 60 funds. In 4,000 random panels with odd gaps, funds with very little noise and up to four hidden factors too many, every result was finite with t-statistics below 50, or the call was refused (`tests/test_multiple.py` has two such designs).
+    The number of hidden factors was right in every sample. When most funds close after a bad year and 59% of the returns are missing, the default gave 3% to 4% and one hidden factor too many 4% (100 samples). A hidden factor a third as volatile was found in 72% to 100% of the samples with N = 200, and in 27% when few funds had returns in both halves of 120 months; 4% to 7% of the names were wrong. The hidden factors of the early and the late periods are linked by the funds that have returns in both. With fewer than 20 of those the test refuses: before it did, 9% to 16% of the names were wrong with six in 60 funds. In 4,000 random panels with odd gaps, funds with very little noise and up to four hidden factors too many, every result was finite with t-statistics below 8, or the call was refused (`tests/test_multiple.py` has two such designs).
 - **A missing factor in the residuals.** `fama_macbeth(...).missing_factor` and `advise` look at the eigenvalues of the residuals' correlation matrix, after dividing each period by its size. They say that a factor is missing when the largest is significant at 5% (Johnstone 2001, with the gamma approximation of the Tracy-Widom distribution of Chiani 2014) and one of the largest is over 1.5 times the next. The rule is aptests' own and combines published parts; it is conservative, not a 5% test. How often it fired in 2,000 samples (500 for N = 500) with three factors in the model and residual standard deviations of 1% to 3% (`missing_factor_rates`), at T = 60 / 120 / 240 / 600, with the robust `pesaran_cd` over the same T in the last column (lowest and highest over N):
 
     | Residuals | N = 10 | N = 25 | N = 100 | N = 500 | `pesaran_cd` |

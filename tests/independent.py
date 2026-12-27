@@ -637,43 +637,65 @@ def giglio_liao_xiu(
     return alpha, tstat, np.minimum(adjusted, 1)
 
 
-def giglio_liao_xiu_gaps(
-    r: np.ndarray, f: np.ndarray, v: np.ndarray, traded: bool
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """The alphas and t-statistics of ``giglio_liao_xiu`` with missing returns, one regression per fund on its
-    own periods, given the hidden factors ``v``; and those factors estimated again, period by period."""
-    (t, n), k, p = r.shape, f.shape[1], v.shape[1]
-    x = np.column_stack([np.ones(t), f, v])
+def hidden_factors(r: np.ndarray, f: np.ndarray, p: int) -> tuple[np.ndarray, np.ndarray]:
+    """The hidden factors of ``giglio_liao_xiu`` without missing returns, up to sign, and the weights of the
+    periods, by weighted regressions fund by fund and the eigenvectors of a weighted covariance."""
+    (t, n), k = r.shape, f.shape[1]
+    x = np.column_stack([np.ones(t), f])
+    e = np.column_stack([r[:, i] - x @ np.linalg.pinv(x) @ r[:, i] for i in range(n)])
+    size = np.array([np.sqrt(e[:, i] @ e[:, i] / (t - k - 1)) for i in range(n)])
+    size = np.array([max(one, np.median(size)) for one in size])
+    time = np.array([1 / np.mean((e[s] / size) ** 2) for s in range(t)])
+    time /= time.mean()
+    root = np.sqrt(time)[:, None]
+    z = r / size
+    z = z - x @ np.linalg.lstsq(root * x, root * z, rcond=None)[0]
+    values, vectors = np.linalg.eigh(z.T @ np.diag(time) @ z)
+    v = z @ vectors[:, np.argsort(-values)[:p]]
+    v = np.linalg.qr(v - x @ np.linalg.pinv(x) @ v)[0] * np.sqrt(t)
+    coef = np.linalg.lstsq(root * np.column_stack([x, v]), root * r / size, rcond=None)[0]
+    order, turn = np.linalg.eigh(coef[k + 1 :] @ coef[k + 1 :].T)
+    return v @ turn[:, np.argsort(-order)], time
+
+
+def giglio_liao_xiu_weighted(
+    r: np.ndarray, f: np.ndarray, v: np.ndarray, time: np.ndarray, traded: bool
+) -> tuple[np.ndarray, np.ndarray]:
+    """The alphas and t-statistics of ``giglio_liao_xiu``, one weighted regression per fund on the periods it
+    has, given the hidden factors ``v`` and the weights of the periods. The variance of an alpha takes the
+    derivative of the alpha with respect to each of its returns, with the premia held fixed."""
+    n, k, p = r.shape[1], f.shape[1], v.shape[1]
+    x = np.column_stack([f - f.mean(axis=0), v])
     own = [np.flatnonzero(np.isfinite(r[:, i])) for i in range(n)]
-    coef = np.array([np.linalg.lstsq(x[own[i]], r[own[i], i], rcond=None)[0] for i in range(n)])
-    if traded:
-        y, b = coef[:, 0], coef[:, k + 1 :]
-    else:
-        y, b = coef[:, : k + 1] @ np.r_[1.0, f.mean(axis=0)], coef[:, 1:]
-    lam = (np.linalg.pinv(np.column_stack([np.ones(n), b])) @ y)[1:]
-    alpha = y - b @ lam
-    known = np.zeros(k) if traded else f.mean(axis=0) - lam[:k]
-    combine = np.r_[1.0, known, -lam[len(lam) - p :]]
-    tstat, squares = np.empty(n), 0.0
+    maps, coef, e, noise = [], np.empty((n, k + p)), [], np.zeros((k + p, k + p))
     for i in range(n):
-        u = r[own[i], i] - x[own[i]] @ coef[i]
-        weight = combine @ np.linalg.pinv(x[own[i]])
-        first = np.sum((weight * u) ** 2) * len(u) / (len(u) - k - p - 1)
-        spread = np.cov(b.T, bias=True).reshape(b.shape[1], b.shape[1])
-        second = np.var(alpha) / n * (b[i] @ np.linalg.inv(spread) @ b[i]) if b.shape[1] else 0.0
-        tstat[i] = alpha[i] / np.sqrt(first + second)
-        squares += u @ u
-    if p == 0:
-        return alpha, tstat, v
-    ridge = squares / sum(map(len, own))
-    again = np.empty((t, p))
-    for s in range(t):
-        here = np.isfinite(r[s])
-        loads = coef[here, k + 1 :]
-        rest = r[s, here] - coef[here, : k + 1] @ x[s, : k + 1]
-        again[s] = np.linalg.solve(loads.T @ loads + ridge * np.eye(p), loads.T @ rest)
-    again -= x[:, : k + 1] @ np.linalg.lstsq(x[:, : k + 1], again, rcond=None)[0]
-    return alpha, tstat, v @ np.linalg.lstsq(v, again, rcond=None)[0] @ np.linalg.inv(v.T @ again / t)
+        root = np.sqrt(time[own[i]])[:, None]
+        here = np.column_stack([np.ones(len(own[i])), x[own[i]]])
+        maps.append((np.linalg.pinv(root * here) * root.T)[1:])  # the slopes are this matrix times returns
+        coef[i] = maps[i] @ r[own[i], i]
+        rest = r[own[i], i] - x[own[i]] @ coef[i]
+        e.append(rest - np.average(rest, weights=time[own[i]]))
+        adjust = len(own[i]) / (len(own[i]) - k - p - 1)
+        noise += maps[i] @ np.diag(e[i] ** 2) @ maps[i].T * adjust / n
+    level = np.array([np.mean(r[own[i], i] - x[own[i]] @ coef[i]) for i in range(n)])
+    first = k if traded else 0
+    y, b = level - coef[:, :first] @ f.mean(axis=0)[:first], coef[:, first:]
+    prices, middle = f.mean(axis=0)[:first], np.zeros((0, 0))
+    alpha = y
+    if b.shape[1]:
+        moment = np.cov(b.T, bias=True).reshape(b.shape[1], b.shape[1])
+        noise = noise[first:, first:]
+        part = max(np.linalg.eigvals(np.linalg.inv(moment) @ noise).real)
+        inverse = np.linalg.inv(moment - noise * min(1, 0.5 / part))
+        premia = inverse @ np.array([np.cov(b[:, j], y, bias=True)[0, 1] for j in range(b.shape[1])])
+        alpha, prices, middle = y - b @ premia, np.r_[prices, premia], inverse @ moment @ inverse
+    tstat = np.empty(n)
+    for i in range(n):
+        m = len(own[i])
+        weight = np.ones(m) / m - (x[own[i]].mean(axis=0) + prices) @ maps[i]
+        first_part = np.sum((weight * e[i]) ** 2) * m / (m - k - p - 1)
+        tstat[i] = alpha[i] / np.sqrt(first_part + np.var(alpha) / n * (b[i] @ middle @ b[i]))
+    return alpha, tstat
 
 
 def shared_inflation(
