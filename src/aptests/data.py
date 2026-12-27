@@ -8,6 +8,7 @@ import io
 import itertools
 import os
 import re
+import zipfile
 from collections.abc import Sequence
 from typing import Any
 
@@ -150,6 +151,8 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
             content = raw.decode("utf-8-sig")
         except UnicodeDecodeError:  # older Windows exports
             content = raw.decode("cp1252", errors="replace")
+    if zipfile.is_zipfile(path) and not path.lower().endswith((".xlsx", ".xlsm")):
+        raise ValueError(f"{path} is a zip file: unzip it and give the CSV file inside")
     if re.search(r"[\x00-\x08\x0e-\x1f]", content):
         raise ValueError(f"{path} is not a text CSV file (if it is a spreadsheet, save it as CSV)")
     lines = content.splitlines()

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import warnings
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -129,6 +130,14 @@ def test_read_returns_reads_the_first_table_of_a_french_file(tmp_path: Path) -> 
     assert list(raw.columns) == ["Mkt-RF", "SMB"] and isinstance(raw.index, pd.DatetimeIndex)
     np.testing.assert_array_equal(raw, [[-4.74, 5.77], [2.45, np.nan], [5.20, -17.28]])
     np.testing.assert_allclose(decimals, raw / 100)
+
+
+def test_read_returns_says_to_unzip_a_zip_file(tmp_path: Path) -> None:
+    path = tmp_path / "factors.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("factors.csv", FRENCH)
+    with pytest.raises(ValueError, match="unzip it"):
+        apt.read_returns(path)
 
 
 def test_check_command_prints_the_result_and_signals_issues(tmp_path: Path, capsys) -> None:

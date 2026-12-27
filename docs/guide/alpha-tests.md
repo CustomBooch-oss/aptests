@@ -66,7 +66,7 @@ print(apt.grs(mispriced, factors).pvalue)  # tiny: the model is rejected
 
 ## Is the sample long enough? `grs_power`
 
-A GRS test that does not reject may only lack power. `grs_power` gives the chance of a rejection when the test assets would raise the highest attainable Sharpe ratio from that of the factors to a given level (Gibbons, Ross and Shanken 1989), both per period:
+A GRS test that does not reject may only lack power. Nor does a smaller p-value make a model the worse one: more factors leave less noise in the residuals, so the test finds smaller alphas. To compare models use [`compare_models`](model-comparison.md) or `rsquared_test`. `grs_power` gives the chance of a rejection when the test assets would raise the highest attainable Sharpe ratio from that of the factors to a given level (Gibbons, Ross and Shanken 1989), both per period:
 
 ```python
 annual = np.sqrt(12)

@@ -27,6 +27,7 @@ Faster, and mostly in less memory, with the same results up to rounding (eight d
 - `romano_wolf` counts draws equal to the statistic whatever the rounding, and `rsquared_value_test` keeps its digits when the fit is nearly perfect
 - `characteristic_portfolios` and the other functions for long frames take characteristics named by numbers, and refuse two names that read the same, such as 1 and "1", which gave one column twice
 - `out_of_sample` refuses test assets that are zero in every out-of-sample period; its R-squared were minus infinity
+- `check_data` ends with a reminder that it cannot see whether the test assets are excess returns, and `read_returns` says to unzip a zip file
 - `omitted_factor_check` no longer says that a higher ratio of the latent factors proves a missing factor; the guides say where p-values are approximate and what a test that does not reject leaves open
 - a result at the end of a notebook cell shows the text that `print` gives instead of its raw arrays; `repr()` is unchanged
 - every function has an example in its docstring and on the API page, with its output, which the test suite runs

@@ -81,6 +81,7 @@ assets, factors = assets[complete], factors[complete]  # the months without miss
 ```
 25 test assets, 3 factors, 726 periods, 1963-07-31 to 2023-12-31; 726 without missing values
 No issues found.
+Check yourself that the test assets are excess returns, which the numbers do not show.
 ```
 
 If it lists issues, read them before going on: a test on wrong data gives a confident wrong answer. If it says that one asset costs you many months, drop that column instead.

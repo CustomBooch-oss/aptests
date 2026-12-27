@@ -141,6 +141,7 @@ class DataCheckResult(Result):
             f"{self.n_complete} without missing values",
             "Issues:" if self.issues else "No issues found.",
             *(f"- {issue}" for issue in self.issues),
+            "Check yourself that the test assets are excess returns, which the numbers do not show.",
         ]
         if self.refused:
             lines.append("Functions that cannot run on these data:")
@@ -315,6 +316,7 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
     25 test assets, 3 factors, 240 periods; 239 without missing values
     Issues:
     - missing values: dropna=True would keep 239 of 240 periods
+    Check yourself that the test assets are excess returns, which the numbers do not show.
     ```
     """
     r_in: Any = test_assets

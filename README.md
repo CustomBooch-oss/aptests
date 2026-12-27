@@ -61,7 +61,7 @@ The estimates are premia per period, in the units of the returns: 0.0064 is 0.64
 aptests report portfolios.csv factors.csv --percent --risk-free RF --total-returns -o report.html
 ```
 
-`read_returns`, `align` and `check_data` read your own files, match them by date and look for problems first: see [from raw files to a checked result](https://custombooch-oss.github.io/aptests/from-raw-files/).
+`read_returns`, `align` and `check_data` read your own files, match them by date and look for problems. Run `check_data` first: a test does not warn about a risk-free rate among the factors, and nothing can warn about one that was not subtracted from the test assets. See [from raw files to a checked result](https://custombooch-oss.github.io/aptests/from-raw-files/).
 
 Every step on one page: [from returns to an answer](https://custombooch-oss.github.io/aptests/how-to/start-to-finish/). Short answers with code to copy, on real data and as notebooks that run in the browser: [GRS test in Python](https://custombooch-oss.github.io/aptests/how-to/grs-test-python/), [Fama-MacBeth regression in Python](https://custombooch-oss.github.io/aptests/how-to/fama-macbeth-python/), [is my factor useless?](https://custombooch-oss.github.io/aptests/how-to/useless-factor/), [comparing two Sharpe ratios](https://custombooch-oss.github.io/aptests/how-to/sharpe-ratio-test-python/) and [coming from R or Stata](https://custombooch-oss.github.io/aptests/coming-from-r-or-stata/).
 
