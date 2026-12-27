@@ -9,7 +9,7 @@ Everything listed in the [API reference](api.md): the functions and result class
 ## What a release may change
 
 - **Patch (1.0.x):** bug fixes, and speed or memory improvements that leave the results the same up to the last digits. A fix may change a number when the old one was wrong; the changelog says which, and why.
-- **Minor (1.x):** new functions, new keyword-only options with defaults that keep the old behaviour, new result attributes.
+- **Minor (1.x):** new functions, new keyword-only options with defaults that keep the old behaviour, new result attributes. A minor release may also change a default when the old one gave badly wrong rejection rates; the changelog says so.
 - **Major (2.0):** removing or renaming anything public, changing a default, or changing what a function returns.
 
 Before anything public is removed, it is deprecated for at least one minor release, with a `DeprecationWarning` that names the replacement. Version 2.0 makes a few smaller changes without a warning before them: `conf_int` takes `confidence_level` by keyword only, arrays in results cannot be written to, and more data that cannot be returns, or is out of time order, is refused (see [upgrading](upgrading.md)).
