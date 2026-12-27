@@ -310,3 +310,29 @@ def test_missing_returns_point_to_the_functions_that_keep_them() -> None:
         apt.grs(r, f)
     r[:60, 3] = 0.01 * np.random.default_rng(0).standard_normal(60)
     assert "unbalanced" not in str(apt.check_data(r, f))
+
+
+def test_a_risk_free_rate_among_the_factors_gives_one_warning_for_each_call() -> None:
+    rng = np.random.default_rng(0)
+    f = pd.DataFrame(0.04 * rng.standard_normal((120, 2)), columns=["Mkt", "RF"])
+    r = 0.004 + f.to_numpy() @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((120, 8))
+    calls = (
+        lambda x: apt.grs(r, x),
+        lambda x: apt.fama_macbeth(r, factors=x),
+        lambda x: apt.evaluate(r, x),
+        lambda x: apt.advise(r, x),
+        lambda x: apt.compare_models(r, {"one": x[["Mkt"]], "two": x}),
+        lambda x: apt.out_of_sample(r, {"two": x}),
+        lambda x: apt.rsquared_test(r, x[["Mkt"]], x),
+        lambda x: apt.premia_confidence_set(r, x.iloc[:, 1:], np.linspace(-0.01, 0.01, 3)),
+        lambda x: apt.grs(r, x.iloc[:, 1]),
+    )
+    for call in calls:
+        with pytest.warns(UserWarning, match="a column 'RF'") as caught:
+            call(f)
+        assert len(caught) == 1 and caught[0].filename == __file__
+        call(f.rename(columns={"RF": "SMB"}))  # warnings are errors in this suite
+    assert any("'RF'" in issue for issue in apt.check_data(r, f).issues)
+    with pytest.warns(UserWarning, match="'RF'"):
+        advice = apt.advise(r, f)
+    advice.run()

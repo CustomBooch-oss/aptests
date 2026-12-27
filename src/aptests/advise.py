@@ -15,6 +15,7 @@ from ._base import Lags, check_flag
 from ._inputs import as_panel, check_assets, check_regressors, column_names, paired
 from ._regression import common_components, ols
 from ._results import Result, value_or_reason
+from ._sample import warns_of_risk_free
 from .identification import beta_test
 from .spanning import pesaran_cd
 
@@ -48,6 +49,7 @@ class AdviceResult(Result):
     nobs: int | None = None
     n_dropped: int = 0
 
+    @warns_of_risk_free  # advise has warned
     def run(self) -> dict[str, Any]:
         """Run every recommended test on the data, in order; returns ``{function: result}``."""
         import aptests
@@ -80,6 +82,7 @@ def _autocorrelated(x: Any, tests: int) -> tuple[bool, float]:
     return bool((np.abs(rho) > crit).any()), float(rho[np.argmax(np.abs(rho))])
 
 
+@warns_of_risk_free
 def advise(
     test_assets: ArrayLike, factors: ArrayLike, *, traded: bool = True, dropna: bool = False
 ) -> AdviceResult:

@@ -21,6 +21,7 @@ from ._inputs import (
     same_periods,
 )
 from ._results import Result
+from ._sample import warns_of_risk_free
 
 __all__ = ["ModelConfidenceSetResult", "OutOfSampleResult", "model_confidence_set", "out_of_sample"]
 
@@ -173,6 +174,7 @@ def _moving_fits(
         yield slice(start, start + len(ends)), lam, beta, weights, good
 
 
+@warns_of_risk_free
 def out_of_sample(
     test_assets: ArrayLike,
     models: Mapping[str, ArrayLike],

@@ -16,7 +16,7 @@ import numpy as np
 
 from . import __version__
 from ._base import Lags
-from ._inputs import named_risk_free
+from ._sample import named_risk_free
 from .check import check_data
 from .data import match_dates, read_table
 from .evaluate import evaluate

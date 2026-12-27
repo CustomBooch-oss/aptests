@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import warnings
+from collections.abc import Callable, Iterable, Mapping
 from contextvars import ContextVar
 from dataclasses import dataclass, field, fields, replace
 from functools import wraps
@@ -36,6 +37,46 @@ def record_lag(lag: int) -> int:
     if record is not None:
         record.lags.append(lag)
     return lag
+
+
+_INSIDE: ContextVar[bool] = ContextVar("aptests_inside", default=False)
+_FACTORS = ("factors", "factors1", "factors2", "controls", "models")
+
+
+def named_risk_free(names: Iterable[Any]) -> list[Any]:
+    """Those of the column names that say risk-free rate, such as RF in Kenneth French's files."""
+    return [c for c in names if str(c).strip().lower().replace("-", "_") in {"rf", "risk_free", "riskfree"}]
+
+
+def warns_of_risk_free(function: Callable[P, T], warn: bool = True) -> Callable[P, T]:
+    """Warn if a column of the factors is named like the risk-free rate, once for each call by the user and
+    not for the functions that ``function`` calls. ``warn=False`` only keeps those quiet."""
+    names = list(signature(function).parameters)
+
+    @wraps(function)
+    def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
+        if warn and not _INSIDE.get():
+            given = {**dict(zip(names, args, strict=False)), **kwargs}
+            panels = [given.get(name) for name in _FACTORS]
+            panels += [x for panel in panels if isinstance(panel, Mapping) for x in panel.values()]
+            for panel in panels:
+                columns = getattr(panel, "columns", None)
+                found = named_risk_free([getattr(panel, "name", "")] if columns is None else columns)
+                if found:
+                    warnings.warn(
+                        f"the factors include a column {found[0]!r}, which looks like the risk-free rate and "
+                        "is used as a factor. Leave it out, after subtracting it from the test assets if "
+                        "they are not excess returns yet; if it is a factor, rename it",
+                        stacklevel=2,
+                    )
+                    break
+        token = _INSIDE.set(True)
+        try:
+            return function(*args, **kwargs)
+        finally:
+            _INSIDE.reset(token)
+
+    return wrapper
 
 
 def with_sample(function: Callable[P, T]) -> Callable[P, T]:
@@ -91,7 +132,7 @@ def with_sample(function: Callable[P, T]) -> Callable[P, T]:
             filled = _fixed_b_all(filled, lags, record.kept[0])
         return filled
 
-    return wrapper
+    return warns_of_risk_free(wrapper)
 
 
 def _fixed_b_all(x: Any, lags: Any, nobs: int) -> Any:

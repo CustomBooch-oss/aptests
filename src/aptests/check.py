@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 import numpy as np
@@ -18,12 +19,12 @@ from ._inputs import (
     column_labels,
     column_names,
     listed,
-    named_risk_free,
     refuse_lazy,
     same_periods,
     typical_size,
 )
 from ._results import Result
+from ._sample import named_risk_free, warns_of_risk_free
 from .bayes import bayes_alpha_test, bryzgalova_huang_julliard
 from .data import all_by_date, match_dates
 from .identification import beta_test, premia_test, rank_test
@@ -286,6 +287,7 @@ def _date_issues(index: Any) -> list[str]:
     return out
 
 
+@partial(warns_of_risk_free, warn=False)  # it is one of the issues
 def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
     """Look for common problems in the data before any test is run.
 

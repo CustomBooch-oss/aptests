@@ -26,7 +26,7 @@ from ._inputs import (
 )
 from ._regression import logdet, residual_cov
 from ._results import Result, TestResult
-from ._sample import with_sample
+from ._sample import warns_of_risk_free, with_sample
 
 __all__ = [
     "PremiaIntervalResult",
@@ -774,6 +774,7 @@ def premia_test(
     return TestResult(_NAMES[method], stat, p, dist, df, null)
 
 
+@warns_of_risk_free
 def premia_confidence_set(
     test_assets: ArrayLike,
     factors: ArrayLike,
