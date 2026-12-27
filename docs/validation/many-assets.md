@@ -73,14 +73,14 @@
 
     | Residuals | No lags | `lags=4`, T = 240 | T = 120 | T = 60 | Open and close, T = 240 | T = 120 |
     |---|---|---|---|---|---|---|
-    | not autocorrelated | 4% to 5% | 4.2% | 4.1% | 4.3% | 3.9% | 4.1% |
-    | autocorrelation 0.1 | 8% | 4.4% | 4.2% | 4.5% | 4.2% | 4.3% |
-    | 0.2 | 13% to 14% | 4.6% | 4.6% | 4.7% | 4.4% | 4.3% |
-    | 0.4 | 28% to 33% | 4.9% | 5.1% | 5.5% | 4.6% | 4.7% |
-    | 0.6 | 47% to 51% | 5.0% | 5.6% | 7.2% | 5.1% | 5.5% |
-    | between 0 and 0.6, by fund | 24% to 28% | 4.7% | 5.1% | 6.4% | 4.8% | 5.9% |
-    | half the funds a moving average, weights 0.5, 0.3, 0.2 | 21% to 24% | 4.5% | 4.0% | 4.7% | 4.2% | 3.9% |
-    | half white noise, half with 0.8 | 53% to 55% | 5.0% | 6.2% | **9.0%** | 5.7% | 6.6% |
+    | not autocorrelated | 4% to 5% | 4.1% | 4.1% | 4.2% | 3.9% | 4.3% |
+    | autocorrelation 0.1 | 8% | 4.3% | 4.1% | 4.4% | 4.2% | 4.4% |
+    | 0.2 | 13% to 14% | 4.4% | 4.5% | 4.7% | 4.5% | 4.4% |
+    | 0.4 | 28% to 32% | 4.6% | 4.8% | 5.4% | 4.6% | 4.8% |
+    | 0.6 | 47% to 51% | 4.8% | 5.4% | 7.1% | 4.9% | 5.8% |
+    | between 0 and 0.6, by fund | 24% to 28% | 4.8% | 4.7% | 6.3% | 4.7% | 5.5% |
+    | half the funds a moving average, weights 0.5, 0.3, 0.2 | 21% to 24% | 4.2% | 3.8% | 4.5% | 4.2% | 4.1% |
+    | half white noise, half with 0.8 | 52% to 55% | 5.1% | 5.8% | **8.7%** | 5.5% | 6.5% |
 
     A test that knows every factor and the true variance ratio had 3% to 5% in these designs. With N = 1,000 and T = 240 the shares were 3.9% to 4.9%. Without autocorrelation `lags=4` changed the share of skilled funds found by less than 1 point. Ordinary Newey-West errors with 4 lags, one fund at a time, left 8% to 15% wrong at autocorrelations of 0.2 and 0.4 and T of 120 or more, and fixed-b p-values 6% to 12% (200 samples or fewer).
 
@@ -88,15 +88,15 @@
 
     | T, gaps | No lags | `lags=4` | and the factors of the last two months | and three hidden factors |
     |---|---|---|---|---|
-    | 240 | 28% | 10% | 5% | 5% |
-    | 120 | 26% | 8% | 7% | 5% |
-    | 60 | 22% | 7% | 9% | 8% |
-    | 240, open and close | 33% | 10% | 8% | 7% |
-    | 120, open and close | 26% | 8% | 9% | 7% |
+    | 240 | 28.5% | 10.2% | 4.6% | 5% |
+    | 120 | 25.9% | 7.7% | 6.7% | 5% |
+    | 60 | 23.4% | 7.7% | 8.8% | 8% |
+    | 240, open and close | 32.8% | 10.2% | 7.5% | 7% |
+    | 120, open and close | 26.6% | 7.6% | 8.1% | 7% |
 
-    The last column is from 300 other samples.
+    The last column is from 300 other samples, before the weights described below were added.
 
-    **Volatilities that differ, and hidden factors that are hard to see.** The hidden factors are held by 5% or 20% of the funds each, with loadings N(0.5, 0.2²); Sharpe ratios are yearly (1,000 samples, `hard_funds_rates`). "Paper's estimates" are those without weights and correction. Wrong names:
+    **Volatilities that differ, and hidden factors that are hard to see.** The hidden factors are held by 5% or 20% of the funds each, with loadings N(0.5, 0.2²); Sharpe ratios are yearly (1,000 samples, `hard_funds_rates`). "Paper's estimates" are those without weights and correction, from an earlier version of the code; the script gives the other columns. Wrong names:
 
     | Hidden factors, volatility a month, Sharpe ratio | Funds | Every factor known | Paper's estimates | `giglio_liao_xiu` | Right number of hidden factors given |
     |---|---|---|---|---|---|

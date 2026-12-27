@@ -1,7 +1,9 @@
 # Releasing
 
 1. On `main`, set the version in `pyproject.toml` and `CITATION.cff` (with `date-released`), and give the changes and
-   the date a section in `CHANGELOG.md`. Wait for CI to pass on that commit.
+   the date a section in `CHANGELOG.md`. Wait for CI to pass on that commit. Run the `weekly` workflow on it too, and
+   compare what each simulation prints with the figures in the docs: the seeds are fixed, so a figure that differs is
+   out of date.
 2. Draft a GitHub release with the tag `v<version>` and the changelog section as its notes, and publish it. Publishing
    creates the tag, and Zenodo gives the release a DOI.
 3. The release starts `.github/workflows/publish.yml`. Its build job checks that the tag equals the version, runs the
