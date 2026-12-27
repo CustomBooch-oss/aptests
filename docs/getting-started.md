@@ -69,7 +69,7 @@ print(apt.check_data(portfolios, factors))
 
 - **`read_returns(path, percent=False)`** reads a CSV file into a DataFrame indexed by date: Kenneth French's files as downloaded (pass `percent=True`) and most spreadsheet exports. The [command-line page](command-line.md) says what it accepts.
 - **`align(portfolios, factors, ...)`** keeps the dates that every panel has, in order. Annual data are matched by year and monthly data by month, so dates at the start and at the end of a year or month match. It takes pandas objects with the dates in the index and Polars frames with a date column, and returns pandas objects.
-- **`check_data(portfolios, factors)`** looks for gaps in the dates, missing values, suspicious units, constant or collinear columns and a risk-free rate (`RF`) left among the factors, and lists the functions that cannot run on the data, with the reason. In the example it reports that `dropna=True` would keep 120 of 168 periods, and all 168 without column `C`. `result.issues` holds the findings, and `result.to_frame()` the mean, volatility and missing values of each column.
+- **`check_data(portfolios, factors)`** looks for gaps in the dates, missing values, suspicious units, constant or collinear columns and a risk-free rate (`RF`) left among the factors or test assets, and lists the functions that cannot run on the data, with the reason. In the example it reports that `dropna=True` would keep 120 of 168 periods, and all 168 without column `C`. `result.issues` holds the findings, and `result.to_frame()` the mean, volatility and missing values of each column.
 
 [From raw files to a checked result](from-raw-files.md) goes through these steps, the tests and the tables on one example.
 

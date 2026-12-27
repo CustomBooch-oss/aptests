@@ -273,13 +273,15 @@ def test_a_risk_free_rate_that_stands_still_is_no_issue() -> None:
 
 
 @pytest.mark.parametrize("name", ["RF", "rf", "Risk-Free"])
-def test_a_risk_free_rate_among_the_factors_is_reported(name: str) -> None:
+def test_a_risk_free_rate_among_the_factors_or_test_assets_is_reported(name: str) -> None:
     r, f = _frames()
     rate = 0.002 + 0.001 * np.random.default_rng(1).standard_normal(len(f))
     with_rate = f.assign(**{name: rate})
     for factors in (with_rate, pl.from_pandas(with_rate)):
         (issue,) = apt.check_data(r.to_numpy(), factors).issues
         assert f"column '{name}' looks like the risk-free rate" in issue
+    (issue,) = apt.check_data(r.assign(**{name: rate}), f).issues
+    assert issue.startswith(f"test_assets: column '{name}' looks like the risk-free rate")
     assert apt.check_data(r, f.rename(columns={f.columns[0]: "Mkt-RF"})).ok
 
 
