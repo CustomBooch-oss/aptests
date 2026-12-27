@@ -44,7 +44,7 @@ For regressions on characteristics that you observe, such as size, instead of be
 | `"robust"` | yes | yes (`lags` for Newey-West) | no |
 | `"misspecification_robust"` | yes | yes | **yes** (Kan, Robotti and Shanken 2013) |
 
-**Which to report.** Factor models are rejected by GRS more often than not, so the model is usually misspecified. The misspecification-robust errors are then the ones that are valid. Report them, and show the others alongside if a conclusion depends on the choice.
+**Which to report.** That a model prices the assets exactly is a strong assumption. Without it, only the misspecification-robust errors are valid. Report them, and show the others alongside if a conclusion depends on the choice.
 
 !!! warning "Robust to misspecification does not mean unbiased"
     These errors are right for the premia *of the model as given*. They do not move the estimates towards the true premia when a priced factor is missing. In 2,000 simulations with a missing factor whose loadings are related to the betas (100 assets, T = 600, true premium 0.20% a month), `fama_macbeth` gave 0.50% on average and its 95% interval held the truth 61% of the time; `giglio_xiu` gave 0.21% and 95% (`missing_factor_rates`).
@@ -71,7 +71,7 @@ Every function with `lags` takes the same values:
 |---|---|
 | `0` (default) | robust to heteroskedasticity, not to autocorrelation |
 | a number | Newey-West with that many lags |
-| `"auto"` | Newey-West with the number of lags chosen by the Newey and West (1994) rule, as R's `sandwich::bwNeweyWest` does without prewhitening; the result's `lags` holds the number. The rule adds up the columns of the moments (each estimate's influence function, period by period), each first divided by its root mean square, so that the number does not depend on units. In tests of several assets or factors it can still change with their signs, and with which asset is subtracted from the others where a test uses differences; pass a number for a result that does not. With `bootstrap`, the block length instead, by Politis and White (2004) as corrected by Patton, Politis and White (2009) |
+| `"auto"` | Newey-West with the number of lags chosen by the Newey and West (1994) rule, as R's `sandwich::bwNeweyWest` does without prewhitening, except that a negative estimate of the long-run variance gives 0 lags; the result's `lags` holds the number. The rule adds up the columns of the moments (each estimate's influence function, period by period), each first divided by its root mean square, so that the number does not depend on units. In tests of several assets or factors it can still change with their signs, and with which asset is subtracted from the others where a test uses differences; pass a number for a result that does not. With `bootstrap`, the block length instead, by Politis and White (2004) as corrected by Patton, Politis and White (2009) |
 | `"llsw"` | Newey-West with \(1.3\sqrt T - 1\) lags, rounded (19 at T = 240), the bandwidth Lazarus, Lewis, Stock and Watson (2018) recommend together with `fixed_b=True` |
 | `"andrews"` | a first-order vector autoregression takes out most of the autocorrelation (prewhitening), and the quadratic-spectral kernel with Andrews' (1991) automatic bandwidth handles the rest (Andrews and Monahan 1992); equal to R's `sandwich::lrvar(type = "Andrews", adjust = FALSE)` on moments of the same size. It can change a little with the order of the assets where a test uses differences, and it is not the same with time reversed |
 
@@ -91,7 +91,7 @@ Too many lags make p-values too small even without autocorrelation, because the 
 
 The automatic choices grow slowly with T and pick few lags when the autocorrelation is weak. Choose a number by hand only for a known reason, such as overlapping returns over \(h\) periods, which need \(h - 1\).
 
-`fixed_b=True` takes the p-values (and intervals) from the fixed-b distribution of Kiefer and Vogelsang (2005) for the lags used instead of the normal or chi-square one, so many lags no longer make them too small. The distribution is simulated, with 10,000 draws that are the same in every call, so a p-value is accurate to about half a point. With more than 1,000 periods, few lags and about 100 restrictions it is also a little too large (5.4% for a true 5.0%, 52% for 50%); with 40 it is not. In the design above (`fixed_b_rates`, 10,000 samples), the 5% t-tests rejected 4.9% to 5.0% of the time at every number of lags from 0 to 120, and the robust GRS of five assets 5.0% to 5.1% with 4 and 24 lags (8.2% and 26.1% without). With AR(1) residuals of 0.5 they rejected 5.5% to 6.4% with 12 to 120 lags (8.4% to 21.9% without). Fixed-b does not repair too few lags: with 0 or 4 lags, or `"auto"` (7.9%), the residuals' autocorrelation is still left out. `lags="llsw"` (19 lags at T = 240) with `fixed_b=True` rejected 4.9% with independent and 5.9% with AR(1) residuals, with power 27%. It costs power: with every alpha 0.3% a month, the t-tests rejected 29% with 12 lags and 21% with 120, against 34% and 50% for the over-sized usual tests.
+`fixed_b=True` takes the p-values (and intervals) from the fixed-b distribution of Kiefer and Vogelsang (2005) for the lags used instead of the normal or chi-square one, so many lags no longer make them too small. The distribution is simulated, with 10,000 draws that are the same in every call, so a p-value near 5% is accurate to about half a point. With more than 1,000 periods, few lags and about 100 restrictions it is also a little too large (5.4% for a true 5.0%, 52% for 50%); with 40 it is not. In the design above (`fixed_b_rates`, 10,000 samples), the 5% t-tests rejected 4.9% to 5.0% of the time at every number of lags from 0 to 120, and the robust GRS of five assets 5.0% to 5.1% with 4 and 24 lags (8.2% and 26.1% without). With AR(1) residuals of 0.5 they rejected 5.5% to 6.4% with 12 to 120 lags (8.4% to 21.9% without). Fixed-b does not repair too few lags: with 0 or 4 lags, or `"auto"` (7.9%), the residuals' autocorrelation is still left out. `lags="llsw"` (19 lags at T = 240) with `fixed_b=True` rejected 4.9% with independent and 5.9% with AR(1) residuals, with power 27%. It costs power: with every alpha 0.3% a month, the t-tests rejected 29% with 12 lags and 21% with 120, against 34% and 50% for the over-sized usual tests.
 
 ```python
 res = apt.alphas(portfolios, factors, lags=24)
@@ -184,7 +184,7 @@ In 10,000 simulations with 100 assets on three latent factors and one observed f
 
 `four_split` needs excess returns: it has no zero-beta rate, and one that is not zero goes into the premia. When a factor is weak (small betas) and the errors share a strong factor that the model leaves out, the two-pass premium is not even consistent, and its t-statistics are not normal (Anatolyev and Mikusheva 2022). Their four-split estimator splits the periods into four consecutive blocks and estimates the betas in each. The difference between two blocks' betas is a proxy for the loadings on the missing factor, and the betas of the other two blocks are instruments that remove the errors in both. It averages the four rotations of the blocks.
 
-**If the missing factor may earn a premium, use `giglio_xiu` instead.** `four_split` removes the missing factor's movements but not a large premium of its own, which then biases the others. The two can therefore disagree, and `giglio_xiu` is the one to believe: in simulations its 95% intervals covered the true premium 95% to 96% of the time, and those of `four_split` 73% to 93%, less often the larger the missing premium.
+**If the missing factor may earn a premium, use `giglio_xiu` instead.** `four_split` removes the missing factor's movements but not a large premium of its own, which then biases the others. The two can therefore disagree. If the missing factors move many of the test assets, believe `giglio_xiu`: in simulations its 95% intervals covered the true premium 95% to 96% of the time, and those of `four_split` 73% to 93%, less often the larger the missing premium.
 
 !!! warning "A missing factor with a large premium"
     The estimator removes the missing factor's movements, not a large premium of its own. When the t-statistic of that premium (Sharpe ratio times \(\sqrt T\)) is about 5, its 95% intervals cover the true premium 79% to 89% of the time, against 95% to 96% for `giglio_xiu` (`unstated_assumptions`, [validation](../validation/many-assets.md)). If the factor you leave out may be priced, use `giglio_xiu`.
@@ -219,7 +219,7 @@ print(res.n_components, res.n_selected)
 ```
 
 - **Factors:** they need not be traded and may be measured with noise, and the model may omit others. Between them they should be correlated with every latent factor: a weak factor unrelated to all of them is not found.
-- **Test assets:** excess returns, at least 20 and preferably hundreds. A wide set matters more here than anywhere else in the package.
+- **Test assets:** excess returns, preferably hundreds; 20 is only what the computation needs. A wide set matters more here than anywhere else in the package.
 - **Settings:** left out, they are chosen by three-fold cross-validation, without random numbers. The fit is flat once every factor has been found, so aptests takes the fewest components within one standard error of the best; Giglio, Xiu and Zhang take the best. An extra component costs little; one too few brings the bias back.
 - **`res.rsquared`:** each factor's share of variance that the components explain. A low value means that the test assets barely hedge the factor, so its premium is the premium of a small part of it.
 
@@ -233,7 +233,7 @@ An alpha test such as `grs` says that a model of traded factors fails, not why. 
 print(apt.omitted_factor_check(portfolios, factors, lags=3))
 ```
 
-- **The latent factors' ratio is higher:** the model misses a priced factor.
+- **The latent factors' ratio is higher:** the test assets hold a premium that the model misses, if the test rejects that the two are equal.
 - **The model's ratio is higher:** the test assets may have too little exposure to one of its factors, so a richer set is needed. This is weak evidence alone, because estimation noise also lowers the latent factors' ratio.
 
 The authors compare the ratios by eye. aptests adds the Ledoit-Wolf `sharpe_test` of the difference as `res.test` (two-sided, positive statistic when the latent factors' ratio is higher), because half a sample gives noisy ratios. Use `lags` if the returns may be autocorrelated.

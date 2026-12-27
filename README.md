@@ -53,7 +53,7 @@ factor_1      -0.00144         -0.46    -0.46   -0.45                    -0.45
 factor_2      0.005907          2.11     2.10    2.11                     2.08
 ```
 
-The estimates are premia per period, in the units of the returns: 0.0064 is 0.64% a month. The other columns are t-statistics; read the last one unless you are sure that the model is right.
+The estimates are premia per period, in the units of the returns: 0.0064 is 0.64% a month. The other columns are t-statistics; read the last one unless you are sure that the model is right. None holds for a factor without betas: check that with `beta_test`.
 
 `apt.evaluate(portfolios, factors).show()` runs every standard check and prints one report, and `apt.advise(portfolios, factors)` says which tests suit the data, with which options, and why. The same report from the terminal, on Kenneth French's files as downloaded (in percent, with the risk-free rate in the factor file):
 

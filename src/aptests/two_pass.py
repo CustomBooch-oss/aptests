@@ -282,7 +282,8 @@ def fama_macbeth(
     missing: each beta comes from the asset's own periods, each period's cross-sectional regression
     uses the assets present, and \(\hat\gamma\) is the average of the per-period estimates. A period
     with too few assets to identify them is left out and counted in ``n_dropped``. The only standard
-    error is ``"fama_macbeth"``, with ``lags`` if given; it ignores that the betas are estimated, and the
+    error is ``"fama_macbeth"``, with ``lags`` if given (counted in periods used, also across one that was
+    left out); it ignores that the betas are estimated, and the
     other types are not derived for this case. ``pricing_errors`` are each asset's mean return less its
     fitted value, and ``rsquared`` compares them with the spread of the mean returns, so it can be
     negative. ``dropna`` then concerns the factors only. Without missing returns the estimates and the
@@ -773,7 +774,7 @@ def rsquared_value_test(
         if lags == "auto":  # as in csrt
             lags = nw_bandwidth((g @ (p_perp.T @ res.pricing_errors))[:, None])
         mat = long_run(g, lags) / q0
-        stat, hypothesis = t * (1.0 - res.rsquared), "R^2 = 1"
+        stat, hypothesis = t * float(res.pricing_errors @ res.pricing_errors) / q0, "R^2 = 1"
     else:
         xx_inv = np.linalg.inv(x.T @ x)
         z = np.hstack([np.zeros((t, 1)), np.linalg.solve(fc.T @ fc / t, fc.T).T])
@@ -846,6 +847,11 @@ def traded_premia_test(
         if np.abs(h).max() <= 1e-7 * f[:, j].std():
             h = np.zeros(t)  # the factor is priced by construction: what is left is rounding error
         d = float(res.risk_premia[i] - f[:, j].mean())
+        if not h.any() and abs(d) > 1e-7 * f[:, j].std():
+            raise ValueError(
+                f"the premium of {name} differs from its mean by a fixed amount, so the test has no standard "
+                "error: is a test asset the factor plus a constant?"
+            )
         stat = d * d / (long_run(h[:, None] - h.mean(), lags)[0, 0] / t) if h.any() else 0.0
         out.append(
             TestResult(

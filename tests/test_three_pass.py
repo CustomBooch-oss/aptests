@@ -120,3 +120,17 @@ def test_giglio_xiu_lags_add_the_newey_west_autocovariances_of_the_influence_fun
     extra = sum((1 - j / 4) * 2 * (h[j:, 0] @ h[:-j, 0]) / t for j in (1, 2, 3)) / t
     cov = [apt.giglio_xiu(r, g, n_components=3, lags=lags).cov["robust"][1, 1] for lags in (0, 3)]
     assert cov[1] - cov[0] == pytest.approx(extra, rel=1e-9)
+
+
+def test_giglio_xiu_takes_the_best_number_of_factors_from_one_on() -> None:
+    rng = np.random.default_rng(0)
+    q = np.linalg.qr(rng.standard_normal((60, 21)) - 0.0)[0]
+    q = np.linalg.qr(np.c_[np.ones(60), q])[0][:, 1:22]
+    a = np.linalg.qr(rng.standard_normal((30, 21)))[0]
+    size = np.r_[1.0, 0.95, np.full(19, 0.42)]
+    r = 0.01 * rng.uniform(0.5, 1.5, 30) + 0.04 * (q * np.sqrt(size)) @ a.T
+    eig = np.sort(size)[::-1]
+    phi = 0.5 * np.median(eig[:20]) * (np.log(30) + np.log(60)) * (30**-0.5 + 60**-0.5)
+    want = min(range(1, 20), key=lambda j: eig[j] + j * phi)
+    assert want == 2 and eig[0] < eig[want] + want * phi  # the criterion itself is lowest at none
+    assert apt.giglio_xiu(r, q[:, :1]).n_components == want

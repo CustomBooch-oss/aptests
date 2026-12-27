@@ -54,7 +54,7 @@ First check that the premia are identified: a factor with no betas, or betas tha
 | Does a traded factor's four-split premium equal its mean? | [`four_split(bootstrap=999)` and `traded_premia_test()`](guide/fama-macbeth.md#weak-and-missing-factors-together-four_split) |
 | Small-sample intervals for the premia? | `fama_macbeth(bootstrap=999)` and `conf_int("bootstrap")` |
 
-Which `premia_test` method? With i.i.d. returns and a small sample, use the exact versions: `"grs_far"` for the joint test, which keeps its size however weak the betas are. With many test assets, `"gls_lm"` (or `"clr"` for one factor) has more power, because its degrees of freedom are the number of factors, not of assets. `"clr"` treats the factor means as known and rejects a true premium too often when the factor is a return: use `"gls_lm"` there. With heteroskedastic or autocorrelated returns, use the default `"ar"` with `lags`.
+Which `premia_test` method? With i.i.d. returns and a small sample, use the small-sample version `"grs_far"` for the joint test, which keeps its size however weak the betas are. With many test assets, `"gls_lm"` (or `"clr"` for one factor) has more power, because its degrees of freedom are the number of factors, not of assets; but on its own `"gls_lm"` can accept premia where the model fits worst, so run `"jgls"` beside it. `"clr"` treats the factor means as known and rejects a true premium too often when the factor is a return: use `"gls_lm"` with `"jgls"` there. With heteroskedastic or autocorrelated returns, use the default `"ar"` with `lags`.
 
 ## "Is this smaller model as good as the bigger one?"
 
@@ -67,7 +67,7 @@ The test assets drop out of this comparison (Barillas and Shanken 2018), so you 
 
 For the usual statistics of several models side by side, use [`compare_models`](guide/model-comparison.md#several-models-side-by-side-compare_models). It describes each model and does not test which is better.
 
-To compare two models by how well they price the same test assets, nested or not and with traded or non-traded factors, use [`rsquared_test`](guide/model-comparison.md): it tests whether their cross-sectional R-squared are equal. [`hj_distance_test`](guide/model-comparison.md#comparing-by-hj-distance-hj_distance_test) compares two SDFs by their HJ distances, and [`sharpe_model_test`](guide/model-comparison.md#comparing-by-sharpe-ratio-sharpe_model_test) compares models of traded factors by the highest Sharpe ratio their factors attain, without test assets.
+To compare two models by how well they price the same test assets, nested or not and with traded or non-traded factors, use [`rsquared_test`](guide/model-comparison.md): it tests whether their cross-sectional R-squared are equal. For models that are not nested, read the conditions on that page first. [`hj_distance_test`](guide/model-comparison.md#comparing-by-hj-distance-hj_distance_test) compares two SDFs by their HJ distances, and [`sharpe_model_test`](guide/model-comparison.md#comparing-by-sharpe-ratio-sharpe_model_test) compares models of traded factors by the highest Sharpe ratio their factors attain, without test assets.
 
 ## "How far is my SDF from pricing the assets?"
 
@@ -85,7 +85,7 @@ With the return series of all of them, use [`romano_wolf`](guide/multiple-testin
 
 With p-values only, adjust them with [`adjust_pvalues`](guide/multiple-testing.md) (`n_tests` if you have only the best ones): Holm to control the chance of any false positive, Benjamini-Yekutieli to control the share of false discoveries.
 
-To pick factors from many candidates with the adjustment built in, use [`harvey_liu`](guide/multiple-testing.md#choosing-factors-from-many-candidates-harvey_liu). To ask whether one new factor adds to a zoo of hundreds of existing ones, use [`feng_giglio_xiu`](guide/multiple-testing.md#a-new-factor-against-the-zoo-feng_giglio_xiu).
+To pick factors from many candidates with the adjustment built in, use [`harvey_liu`](guide/multiple-testing.md#choosing-factors-from-many-candidates-harvey_liu); it selects a useless candidate too often if the candidate's mean is far from zero. To ask whether one new factor adds to a zoo of hundreds of existing ones, use [`feng_giglio_xiu`](guide/multiple-testing.md#a-new-factor-against-the-zoo-feng_giglio_xiu).
 
 For a posterior probability that each candidate belongs in the SDF instead, robust to weak factors, use [`bryzgalova_huang_julliard`](guide/bayesian.md#which-factors-belong-in-the-sdf-bryzgalova_huang_julliard).
 

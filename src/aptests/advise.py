@@ -116,6 +116,7 @@ def advise(
     The thresholds are tests at the 5% level, so with clean data a diagnostic fires by chance about 5%
     of the time. The bootstrap ``beta_test`` finds betas for a useless factor about 10% of the time when N
     is close to T, and with AR(1) data of 0.5 and N = 25 13% of the time at T = 240 and 23% at T = 120.
+    The advice comes from the same returns as the tests, and their p-values do not allow for that.
     ``run()`` on the result runs the recommended tests. Constant or collinear test assets are refused.
 
     ```pycon

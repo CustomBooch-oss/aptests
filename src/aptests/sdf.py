@@ -454,13 +454,11 @@ def sdf_gmm(
     if n <= p:
         raise ValueError(f"sdf_gmm needs more test assets than parameters: N={n} <= {p}")
     check_lags(lags)
-    if t <= n - p:
-        # The pricing errors' covariance then has rank T - 1 < N - P, the J test's degrees of freedom.
-        raise ValueError(f"sdf_gmm needs T > N - P for its J test; got T={t}, N={n}, P={p}")
+    if t <= n:
+        # The pricing errors' covariance has rank T - K - 1 at most and the J test N - P degrees of freedom.
+        raise ValueError(f"sdf_gmm needs T > N for its J test; got T={t}, N={n}")
     check_regressors(f, "factors", factors)
     rc, fc = r - r.mean(axis=0), f - f.mean(axis=0)
-    if weighting == "gls" and t <= n:
-        raise ValueError(f"GLS weights need T > N to invert the return covariance; got T={t}, N={n}")
     d = rc.T @ fc / t
     x = np.hstack([np.ones((n, 1)), d]) if intercept else d
     size = np.abs(x).max(axis=0)
@@ -470,8 +468,7 @@ def sdf_gmm(
             + (" with the intercept" if intercept else "")
             + ", so b is not identified (see rank_test)"
         )
-    if t > n:  # a copy of an asset would count in the degrees of freedom of the J test
-        check_returns(r, "test_assets", test_assets)
+    check_returns(r, "test_assets", test_assets)  # a copy would count in the J test's degrees of freedom
     w = np.linalg.inv(rc.T @ rc / t) if weighting == "gls" else np.eye(n)
     h_inv = np.linalg.inv(x.T @ w @ x)
     params = h_inv @ x.T @ w @ r.mean(axis=0)

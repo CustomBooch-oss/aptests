@@ -25,9 +25,9 @@ factors = np.column_stack([market, noise])
 assets = np.outer(market, rng.uniform(0.5, 1.5, N)) + 0.02 * rng.standard_normal((T, N))
 
 for name, res in zip(["market", "noise"], apt.beta_test(assets, factors)):
-    print(name, res.pvalue)  # market: tiny; noise: large, so its betas are all zero
+    print(name, res.pvalue)  # market: tiny; noise: large, so betas of zero are not rejected
 
-print(apt.rank_test(assets, factors).pvalue)  # large: the premia are not identified
+print(apt.rank_test(assets, factors).pvalue)  # large: no sign that the premia are identified
 print(apt.rank_test(assets, factors, bootstrap=199, rng=0).pvalue)  # the same, by bootstrap
 ```
 
@@ -71,7 +71,7 @@ If a factor's betas are small, Fama-MacBeth t-statistics are unreliable even whe
 
 where the returns are differenced against the last asset to remove the zero-beta rate, and \(\hat\Omega(\gamma)\) is the robust covariance of the pricing errors, which includes the error in \(\hat B\). Its distribution does not depend on how well the betas identify the premia, so it keeps its size for weak and useless factors. In simulations with \(N = 10\), \(T = 600\) and heteroskedastic errors, it rejected a true null 5% to 7% of the time at the 5% level, whether the betas were strong, ten times smaller, or zero.
 
-For one factor, `premia_interval` inverts the test and gives the whole confidence set. It needs no grid: the ends are found by root-finding over the real line. The set can be one interval, unbounded (the betas are too weak to identify the premium) or empty (no premium makes the model price the assets), and `print` says which:
+For one factor, `premia_interval` inverts the test and gives the whole confidence set. It needs no grid: the ends are found by root-finding over the real line. The set can be one interval, two separate pieces, unbounded (the betas are too weak to identify the premium) or empty (no premium makes the model price the assets), and `print` says which:
 
 ```python
 print(apt.premia_interval(assets, market))
@@ -84,7 +84,7 @@ print(apt.premia_interval(assets, noise))  # the useless factor: not identified
 grid = np.linspace(-0.02, 0.03, 101)
 print(apt.premia_test(assets, market[:, None], [0.006]).pvalue)
 cs = apt.premia_confidence_set(assets, market[:, None], grid)
-print(cs.min(), cs.max())  # the market premium's 95% set
+print(cs.min(), cs.max())  # the lowest and highest premium in the 95% set
 print(len(apt.premia_confidence_set(assets, noise[:, None], grid)))  # the whole grid: not identified
 ```
 
@@ -93,6 +93,8 @@ The set is the whole grid when the factor is useless, which is the honest answer
 ### More power, and small samples: `method`
 
 Kleibergen (2009) splits the factor Anderson-Rubin (FAR) statistic into a part that tests the premia and a part that tests whether the model prices the assets at all. Kleibergen, Kong and Zhan (2023) give their exact distributions when the errors are normal. `method` chooses among them. All but `"ar"` assume errors independent over time with constant covariance, so they take no `lags`:
+
+The exact distributions in the table are for `factor_means="fixed"` and i.i.d. normal errors; with the default, `"estimated"`, they are approximations.
 
 | `method` | Tests | Distribution | Use when |
 |---|---|---|---|

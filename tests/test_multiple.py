@@ -416,7 +416,17 @@ def test_giglio_liao_xiu_with_gaps_refuses_what_it_cannot_test() -> None:
         x[:120, 5:100] = np.nan
         x[120:, 100:] = np.nan
 
-    refused("test assets have 10 returns both before and after period", generations, n_components=1)
+    refused(
+        "test assets have 10 returns both up to period 1.. .counted from 0. and after it",
+        generations,
+        n_components=1,
+    )
+
+    def every_other(x: np.ndarray) -> None:
+        x[:] = r
+        x[1::2, 15:100], x[::2, 100:] = np.nan, np.nan
+
+    refused("only 15 test assets have 10 pairs of returns 1 apart in time", every_other, lags=1)
     late = np.column_stack([f, np.r_[np.zeros(100), np.random.default_rng(0).standard_normal(140)]])
     refused(
         "collinear in the periods with a return of test_assets column", put(slice(100, None), 4, np.nan), late
@@ -528,3 +538,22 @@ def test_results_do_not_change_when_the_fast_svd_fails(monkeypatch: pytest.Monke
     monkeypatch.setattr(np.linalg, "svd", fails)
     for call, expected in zip(calls, before, strict=True):
         np.testing.assert_allclose(call(), expected, rtol=1e-6)
+
+
+def test_romano_wolf_counts_ties_and_takes_any_integer_number_of_draws() -> None:
+    r, f = independent.panel(0, 60, 4, 1)
+    small, plain = (apt.romano_wolf(r, f, bootstrap=b, rng=0) for b in (np.int8(127), 127))
+    np.testing.assert_array_equal(small.pvalues, plain.pvalues)
+    assert small.pvalues.min() > 0
+    x = 0.01 * np.random.default_rng(0).integers(-2, 3, (12, 2))  # many resamples give the same t
+    scaled = [apt.romano_wolf(x * c, None, rng=0).pvalues for c in (1.0, 3.0, 0.7)]
+    np.testing.assert_array_equal(scaled[0], scaled[1])
+    np.testing.assert_array_equal(scaled[0], scaled[2])
+
+
+def test_giglio_liao_xiu_refuses_two_generations_of_funds_in_a_short_sample() -> None:
+    r, f, _ = _funds()
+    r, f = r[:60].copy(), f[:60]
+    r[:30, :100], r[30:, 100:] = np.nan, np.nan
+    with pytest.raises(ValueError, match=r"only 0 test assets have \d+ returns both up to period"):
+        apt.giglio_liao_xiu(r, f, n_components=1, unbalanced=True)

@@ -14,7 +14,7 @@ from scipy import signal, stats
 import aptests as apt
 from aptests import _bootstrap
 from aptests._bootstrap import block_lags
-from aptests._hac import long_run
+from aptests._hac import long_run, nw_bandwidth
 from aptests.two_pass import _four_split
 
 
@@ -828,3 +828,28 @@ def test_the_result_warns_of_a_missing_factor_and_only_then() -> None:
     assert apt.fama_macbeth(r, f, unbalanced=True).missing_factor is None
     own = np.column_stack([r, f[:, 0]])  # a factor among the test assets has no residuals
     assert apt.fama_macbeth(own, f).missing_factor is False
+
+
+def test_automatic_lags_are_zero_where_the_pilot_variance_is_negative() -> None:
+    x = np.tile([1.0, -1.0], 30)[:, None]
+    assert nw_bandwidth(x) == 0
+
+
+def test_rsquared_value_test_keeps_its_digits_when_the_fit_is_nearly_perfect() -> None:
+    f, r = _panel(240)
+    b = np.linalg.lstsq(np.c_[np.ones(240), f], r, rcond=None)[0][1:]
+    r = r - r.mean(axis=0) + 0.002 + np.array([0.004, 0.003]) @ b  # priced by its betas but for the next line
+    r = r + 1e-10 * np.resize([1.0, -1.0, 0.0], 10)
+    res = apt.fama_macbeth(r, f)
+    e, m = res.pricing_errors, r.mean(axis=0)
+    assert apt.rsquared_value_test(r, f).statistic == pytest.approx(
+        240 * float(e @ e) / float(((m - m.mean()) ** 2).sum()), rel=1e-10
+    )
+
+
+def test_traded_premia_test_refuses_a_fixed_difference_and_accepts_an_exact_factor() -> None:
+    f, r = _panel(120, n=6, k=1)
+    exact = apt.traded_premia_test(np.c_[r, f], f, weighting="gls", intercept=False)[0]
+    assert (exact.statistic, exact.pvalue) == (0.0, 1.0)
+    with pytest.raises(ValueError, match="by a fixed amount"):
+        apt.traded_premia_test(f + 0.01, f, intercept=False)

@@ -84,10 +84,10 @@ def giglio_xiu(
 
     The observable factors need not be traded and may be measured with noise; only their
     projection on the latent factors is priced. ``n_components=None`` chooses the number of latent
-    factors by Giglio and Xiu's criterion, the argmin over \(j\) of
+    factors by Giglio and Xiu's criterion, the argmin over \(j \ge 1\) of
     \(\lambda_{j+1} + j\,\phi(N, T)\) over at most 20 components, with \(\lambda_j\) the eigenvalues of
     \(\bar R'\bar R / (NT)\) and \(\phi = \tfrac12 \mathrm{median}(\lambda)(\log N + \log T)
-    (N^{-1/2} + T^{-1/2})\), the median over the 20 largest (at least 1). The
+    (N^{-1/2} + T^{-1/2})\), the median over the 20 largest. The
     asymptotics need many test assets: use hundreds, such as several of Kenneth French's portfolio sets
     together. In short samples the zero-beta rate comes out somewhat too high and its test rejects too
     often: 7% of the time at the 5% level with 100 assets and T = 120.
@@ -124,7 +124,7 @@ def giglio_xiu(
     if n_components is None:
         jmax = min(20, len(eig))
         phi = 0.5 * np.median(eig[:jmax]) * (np.log(n) + np.log(t)) * (n**-0.5 + t**-0.5)
-        p = min(max(int(np.argmin(eig[:jmax] + np.arange(1, jmax + 1) * phi)), 1), most)
+        p = min(int(np.argmin(eig[1:jmax] + np.arange(1, jmax) * phi)) + 1, most)
     else:
         if isinstance(n_components, bool) or not isinstance(n_components, int | np.integer):
             raise TypeError(f"n_components must be an integer, got {type(n_components).__name__}")

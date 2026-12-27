@@ -303,10 +303,11 @@ def romano_wolf(
     draws = np.vstack([tstats(w, np.zeros(n)) for w in rows.counts()])
     stat, draws = (np.abs(real), np.abs(draws)) if alternative == "two-sided" else (real, draws)
     order = np.argsort(-stat, kind="stable")
+    reach = stat - 1e-12 * np.maximum(np.abs(stat), 1.0)  # rounding must not decide a tie
     largest = np.maximum.accumulate(draws[:, order[::-1]], axis=1)[:, ::-1]  # among the j-th and those after
     p = np.empty(n)
-    p[order] = np.maximum.accumulate((1 + (largest >= stat[order]).sum(axis=0)) / (bootstrap + 1))
-    single = (1 + (draws >= stat).sum(axis=0)) / (bootstrap + 1)
+    p[order] = np.maximum.accumulate((1 + (largest >= reach[order]).sum(axis=0)) / (len(draws) + 1))
+    single = (1 + (draws >= reach).sum(axis=0)) / (len(draws) + 1)
     return RomanoWolfResult(names, alpha, real, p, single, alternative, bootstrap)
 
 
@@ -541,14 +542,23 @@ def _alphas_with_gaps(
                 f"n_components must be at most {most} here: N / 2 - K, the shortest history less K + 11, and "
                 "half the test assets in the period with the fewest"
             )
-    before = w.cumsum(axis=0)[30:-30]
-    linked = ((before >= 10) & (own - before >= 10)).sum(axis=1)
-    if p and len(linked) and linked.min() < 20:
+    before, since = w.cumsum(axis=0)[:-1], np.arange(1, t)
+    need = np.minimum(np.ceil(np.minimum(since, t - since) / 3), 10)[:, None]  # fewer near the two ends
+    linked = ((before >= need) & (own - before >= need)).sum(axis=1)
+    if p and linked.min() < 20:
+        at = int(linked.argmin())
         raise ValueError(
-            f"only {int(linked.min())} test assets have 10 returns both before and after period "
-            f"{30 + int(linked.argmin())}; at least 20 are needed to follow the hidden factors through the "
+            f"only {int(linked[at])} test assets have {int(need[at, 0])} returns both up to period {at} "
+            f"(counted from 0) and after it; at least 20 are needed to follow the hidden factors through the "
             "sample, so test the two parts separately"
         )
+    for j in range(1, lags + 1):
+        enough = int(((w[j:] * w[:-j]).sum(axis=0) >= 10).sum())
+        if enough < 20:
+            raise ValueError(
+                f"only {enough} test assets have 10 pairs of returns {j} apart in time, and lags={lags} "
+                "needs 20: use fewer lags or, if the funds report every few periods, returns over those"
+            )
     return _alphas(f, r, w, p, traded, lags)
 
 

@@ -48,6 +48,9 @@ def test_block_lags_are_zero_for_noise_longer_for_persistent_series_and_the_long
     both = np.hstack([noise, persistent])
     assert _bootstrap.block_lags(both) == _bootstrap.block_lags(persistent)
     assert _bootstrap.block_lags(np.hstack([np.ones((500, 1)), noise])) == 0  # a constant column is skipped
+    assert (
+        _bootstrap.block_lags(np.r_[1.0, -1.0, np.zeros(10)][:, None]) == 3
+    )  # no long-run variance: the most
 
 
 def test_auto_lags_change_only_automatic_lags_with_a_bootstrap() -> None:

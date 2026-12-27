@@ -374,7 +374,7 @@ FEWEST = {
     "residual_factor_check": (4, 4),
     "rsquared_test": (3, 3),
     "rsquared_value_test": (4, 4),
-    "sdf_gmm": (23, 4),
+    "sdf_gmm": (26, 4),
     "sharpe_model_test": (3, 0),
     "sharpe_ratio": (3, 1),
     "sharpe_test": (3, 1),

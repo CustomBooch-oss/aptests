@@ -21,7 +21,7 @@ Each model is fitted by `fama_macbeth` with the same `weighting` ("ols" or "gls"
 
 ## Nested models
 
-When every column of one factor set is a column of the other, the two population R-squared are equal exactly when the extra factors have zero prices of covariance risk, \(\lambda = V_f^{-1}\gamma\) with \(\gamma\) the risk premia (Kan, Robotti and Shanken 2013). The test is the Wald test of those prices with the misspecification-robust covariance; chi-square with one degree of freedom per extra factor. The t-statistic of an extra factor's premium in `fama_macbeth` answers another question when the factors are correlated: such a factor can have a premium and add nothing to the R-squared, or add to it without a premium. (Before 1.5.4 the test was of the premia.) The result's name is "Nested R-squared test".
+When every column of one factor set is a column of the other, the two population R-squared are equal exactly when the extra factors have zero prices of covariance risk, \(\lambda = V_f^{-1}\gamma\) with \(\gamma\) the risk premia (Kan, Robotti and Shanken 2013). The test is the Wald test of those prices with the misspecification-robust covariance; chi-square with one degree of freedom per extra factor. Like every such t- or Wald test it needs extra factors with betas: check them with `beta_test`. The t-statistic of an extra factor's premium in `fama_macbeth` answers another question when the factors are correlated: such a factor can have a premium and add nothing to the R-squared, or add to it without a premium. (Before 1.5.4 the test was of the premia.) The result's name is "Nested R-squared test".
 
 ## Non-nested models
 

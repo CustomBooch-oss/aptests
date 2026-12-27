@@ -25,7 +25,9 @@ def nw_bandwidth(h: Array) -> int:
     square so that their units do not matter, up to
     \(n = \lfloor 4 (T/100)^{2/9} \rfloor\), \(s_0 = \hat\sigma_0 + 2\sum_j \hat\sigma_j\),
     \(s_1 = 2\sum_j j\hat\sigma_j\) and the lag is \(\lfloor 1.1447\,|s_1/s_0|^{2/3}\,T^{1/3}\rfloor\),
-    the bandwidth R's ``sandwich::bwNeweyWest`` computes without prewhitening.
+    the bandwidth R's ``sandwich::bwNeweyWest`` computes without prewhitening. Where \(s_0 \le 0\), which
+    happens in short samples with negative autocorrelation, the lag is 0: the formula divides by noise there
+    and its lag can span most of the sample.
     """
     t = h.shape[0]
     x = (h / _sizes(h)).sum(axis=1)
@@ -40,7 +42,7 @@ def nw_pilot(t: int) -> int:
 def nw_lag(sig: Array, t: int) -> int:
     """The lag of ``nw_bandwidth`` from the autocovariances ``sig`` of the sum of the columns."""
     s0 = sig[0] + 2 * sig[1:].sum()
-    if not s0 > 0:  # also NaN, when the means do not differ
+    if not s0 > 0:  # noise, see nw_bandwidth; also NaN, when the means do not differ
         return 0
     s1 = 2 * float(np.arange(1, len(sig)) @ sig[1:])
     return record_lag(int(min(1.1447 * abs(s1 / s0) ** (2 / 3) * t ** (1 / 3), t - 1)))
@@ -164,7 +166,7 @@ def _shrunk_partials(r: Array, known: Array) -> tuple[Array, Array]:
         # at an even lag that of noise is too low by the mean of a squared autocorrelation, 1 / T
         x = (r[j] - (phi * r[1:j][::-1]).sum(axis=0)) / left + (j % 2 == 0) / known[j]
         x = np.clip(x, -0.95, 0.95)
-        noise = (1 - x**2) / known[j]
+        noise = np.where(known[j] < 10, 1e6, (1 - x**2) / known[j])  # too few pairs: take the average
         mean = np.average(x, weights=1 / noise)
         spread = max(0.0, np.average((x - mean) ** 2 - noise, weights=1 / noise))
         out[j - 1] = mean + spread / (spread + noise) * (x - mean)

@@ -65,8 +65,9 @@ def block_lags(x: Array) -> int:
         lam = np.clip(2 * (1 - k / big_m), 0, 1)
         g = 2 * float(lam * k @ acov[1 : big_m + 1])
         d = 4 / 3 * (acov[0] + 2 * float(lam @ acov[1 : big_m + 1])) ** 2
-        if d > 0:
-            out = max(out, int(np.round(min((2 * g * g / d) ** (1 / 3) * t ** (1 / 3), b_max))))
+        if g:
+            length = (2 * g * g / d) ** (1 / 3) * t ** (1 / 3) if d > 0 else b_max
+            out = max(out, int(np.round(min(length, b_max))))
     return out - 1
 
 

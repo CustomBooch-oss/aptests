@@ -289,7 +289,7 @@ class OmittedFactorResult(Result):
             f"Model's factors: {self.model_sharpe:.4f}\n"
             f"Latent factors:  {self.latent_sharpe:.4f} ({self.n_components} from {self.n_selected} "
             f"selected assets each)\n{self.test._line()}\n"
-            "Latent higher: the model misses a priced factor.\n"
+            "Latent higher: the test assets hold a premium that the model misses, or chance (see the test).\n"
             "Model higher: the test assets barely load on one of its factors, or estimation noise."
         )
 
@@ -311,7 +311,7 @@ def omitted_factor_check(
     the latent factors behind the test assets, guided by the model's factors; the second half
     compares the Sharpe ratios of the two optimal portfolios formed in the first:
 
-    - a higher ratio for the latent factors means that the model misses a priced factor;
+    - a higher ratio for the latent factors suggests that the model misses a priced factor;
     - a higher ratio for the model means that the test assets have too little exposure to some of
       its factors, so a richer set of test assets is needed, or that the latent factors are
       estimated with noise, which lowers their ratio even when the model is right.
@@ -335,7 +335,7 @@ def omitted_factor_check(
     Model's factors: 0.0249
     Latent factors:  0.2118 (3 from 50 selected assets each)
     Ledoit-Wolf Sharpe ratio test: 1.52 ~ normal, p = 0.129 (null: SR_1 = SR_2)
-    Latent higher: the model misses a priced factor.
+    Latent higher: the test assets hold a premium that the model misses, or chance (see the test).
     Model higher: the test assets barely load on one of its factors, or estimation noise.
     ```
     """

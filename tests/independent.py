@@ -48,6 +48,8 @@ def newey_west_1994(h: np.ndarray) -> int:
     u = (h / np.sqrt(np.mean(h**2, axis=0))).sum(axis=1)
     cov = np.array([u[j:] @ u[: t - j] / t for j in range(int(4 * (t / 100) ** (2 / 9)) + 1)])
     s0, s1 = cov[0] + 2 * cov[1:].sum(), 2 * np.arange(len(cov)) @ cov
+    if s0 <= 0:
+        return 0
     return int(1.1447 * ((s1 / s0) ** 2) ** (1 / 3) * t ** (1 / 3))
 
 
