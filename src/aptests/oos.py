@@ -261,6 +261,11 @@ def out_of_sample(
             f"(two periods out of sample), got {window}"
         )
     rows = t - window
+    size = float(np.sum(r[window:] ** 2))
+    if size == 0:
+        raise ValueError(
+            f"test_assets are zero in all {rows} out-of-sample periods, so no R-squared is defined"
+        )
     returns, losses = np.empty((rows, len(panels))), np.empty((rows, len(panels)))
     sharpe, rms, total, predictive = (np.empty(len(panels)) for _ in range(4))
     for m, f in enumerate(panels):
@@ -285,8 +290,8 @@ def out_of_sample(
         losses[:, m] = ((out - predicted) ** 2).mean(axis=1)
         sharpe[m] = returns[:, m].mean() / returns[:, m].std(ddof=1)
         rms[m] = np.sqrt(np.mean(alpha**2))
-        total[m] = 1 - np.sum((out - fitted) ** 2) / np.sum(out**2)
-        predictive[m] = 1 - np.sum((out - predicted) ** 2) / np.sum(out**2)
+        total[m] = 1 - np.sum((out - fitted) ** 2) / size
+        predictive[m] = 1 - np.sum((out - predicted) ** 2) / size
     return OutOfSampleResult(
         names, sharpe, rms, total, predictive, returns, losses, int(window), bool(expanding), t, periods - t
     )
@@ -413,7 +418,10 @@ def model_confidence_set(
             dd = draws[:, idx] - draws[:, idx].mean(axis=1, keepdims=True)
             se = np.sqrt((dd**2).mean(axis=0))
             if (se <= floor).any():
-                raise ValueError("two or more models have identical losses; drop the copies")
+                raise ValueError(
+                    "a model's loss differs from the average over the models by the same amount in every "
+                    "period; drop copies and averages of other models"
+                )
             stat, sim = d / se, (dd / se).max(axis=1)
             worst = int(np.argmax(stat))
             p = float(np.mean(sim > stat[worst]))
@@ -422,7 +430,9 @@ def model_confidence_set(
             dd = draws[:, idx, None] - draws[:, None, idx]
             se = np.sqrt((dd**2).mean(axis=0))
             if (se[~np.eye(len(idx), dtype=bool)] <= floor).any():
-                raise ValueError("two or more models have identical losses; drop the copies")
+                raise ValueError(
+                    "the losses of two models differ by the same amount in every period; drop one"
+                )
             se += np.eye(len(idx))  # the diagonal, a model against itself, is zero
             z = d / se
             sim = (dd / se).max(axis=(1, 2))

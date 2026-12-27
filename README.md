@@ -23,7 +23,7 @@ The [validation page](https://custombooch-oss.github.io/aptests/validation/) sho
 pip install aptests
 ```
 
-Python 3.11 or later. It needs NumPy and SciPy only; pandas and Polars frames work if you have them, and the command line and the CSV reader need pandas. For the development version: `pip install git+https://github.com/CustomBooch-oss/aptests`.
+Python 3.11 or later. It needs NumPy and SciPy only; pandas and Polars frames work if you have them, and the command line, the CSV reader and long frames of stocks need pandas. For the development version: `pip install git+https://github.com/CustomBooch-oss/aptests`.
 
 ## Quick start
 
@@ -53,7 +53,7 @@ factor_1      -0.00144         -0.46    -0.46   -0.45                    -0.45
 factor_2      0.005907          2.11     2.10    2.11                     2.08
 ```
 
-The estimates are premia per period, in the units of the returns: 0.0064 is 0.64% a month. The other columns are t-statistics; read the last one unless you are sure that the model is right. None holds for a factor without betas: check that with `beta_test`.
+The estimates are premia per period, in the units of the returns: 0.0064 is 0.64% a month. The other columns are t-statistics; read the last one unless you are sure that the model is right. None holds if the betas do not identify the premia: check that with `beta_test` and `rank_test`.
 
 `apt.evaluate(portfolios, factors).show()` runs every standard check and prints one report, and `apt.advise(portfolios, factors)` says which tests suit the data, with which options, and why. The same report from the terminal, on Kenneth French's files as downloaded (in percent, with the risk-free rate in the factor file):
 

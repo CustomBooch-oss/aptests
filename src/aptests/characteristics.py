@@ -19,6 +19,7 @@ from ._inputs import (
     as_panel,
     check_regressors,
     check_returns,
+    check_unique,
     column_kinds,
     listed,
     paired,
@@ -141,9 +142,11 @@ def _stock_frames(
     values = r.columns.get_level_values(0).unique()
     if len(values) != 1:
         raise ValueError(f"returns must have one column besides {date} and {asset}, got {len(values)}")
-    names = [str(n) for n in c.columns.get_level_values(0).unique()]
+    columns = list(c.columns.get_level_values(0).unique())
+    names = [str(n) for n in columns]
     if not names:
         raise ValueError(f"{label} has no column besides {date} and {asset}")
+    check_unique(names, label)
     try:
         dates = r.index.union(c.index).sort_values()
     except TypeError:
@@ -165,7 +168,7 @@ def _stock_frames(
     stocks = given.union(known)
     r = r[values[0]].reindex(index=dates, columns=stocks)
     _refuse_odd_dates(r.notna().to_numpy().sum(axis=1), dates, date)
-    cube = np.stack([_long_values(c[n].reindex(index=dates, columns=stocks), n) for n in names], axis=-1)
+    cube = np.stack([_long_values(c[n].reindex(index=dates, columns=stocks), n) for n in columns], axis=-1)
     return _long_values(r, "returns"), cube, dates, stocks, names
 
 

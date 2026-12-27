@@ -166,11 +166,14 @@ def _shrunk_partials(r: Array, known: Array) -> tuple[Array, Array]:
         # at an even lag that of noise is too low by the mean of a squared autocorrelation, 1 / T
         x = (r[j] - (phi * r[1:j][::-1]).sum(axis=0)) / left + (j % 2 == 0) / known[j]
         x = np.clip(x, -0.95, 0.95)
-        noise = np.where(known[j] < 10, 1e6, (1 - x**2) / known[j])  # too few pairs: take the average
-        mean = np.average(x, weights=1 / noise)
-        spread = max(0.0, np.average((x - mean) ** 2 - noise, weights=1 / noise))
-        out[j - 1] = mean + spread / (spread + noise) * (x - mean)
-        left_in.append(spread * noise / (spread + noise))
+        noise, enough = (1 - x**2) / known[j], known[j] >= 10
+        weight = enough / noise
+        mean = np.average(x, weights=weight)
+        spread = max(0.0, np.average((x - mean) ** 2 - noise, weights=weight))
+        noise = np.where(enough, noise, np.inf)  # too few pairs: take the average
+        own = spread / (spread + noise)
+        out[j - 1] = mean + own * (x - mean)
+        left_in.append(spread * (1 - own))
         phi, left = np.vstack([phi - x * phi[::-1], x]), left * (1 - x**2)
     return out, left_in[0]
 

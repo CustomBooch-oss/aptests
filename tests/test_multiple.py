@@ -9,7 +9,7 @@ from statsmodels.stats.multitest import multipletests
 
 import aptests as apt
 from aptests import _bootstrap
-from aptests._hac import shared_inflation
+from aptests._hac import _shrunk_partials, shared_inflation
 from aptests._regression import masked_components, weighted_components
 
 STATSMODELS = {"bonferroni": "bonferroni", "holm": "holm", "bh": "fdr_bh", "by": "fdr_by"}
@@ -557,3 +557,11 @@ def test_giglio_liao_xiu_refuses_two_generations_of_funds_in_a_short_sample() ->
     r[:30, :100], r[30:, 100:] = np.nan, np.nan
     with pytest.raises(ValueError, match=r"only 0 test assets have \d+ returns both up to period"):
         apt.giglio_liao_xiu(r, f, n_components=1, unbalanced=True)
+
+
+def test_funds_with_too_few_pairs_leave_the_autocorrelation_of_the_others_alone() -> None:
+    r, known = np.zeros((2, 60)), np.full((2, 60), 100.0)
+    r[0], r[1, :10], r[1, 10:20], known[1, 20:] = 1, -0.5, 0.5, 5
+    few, alone = _shrunk_partials(r, known)[0], _shrunk_partials(r[:, :20], known[:, :20])[0]
+    np.testing.assert_allclose(few[:, :20], alone, atol=1e-12)
+    np.testing.assert_allclose(few[:, 20:], 0, atol=1e-12)

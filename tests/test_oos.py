@@ -109,8 +109,8 @@ def test_auto_lags_choose_the_block_length_from_the_losses() -> None:
         (None, {"method": "sum"}, "method must be 'range' or 'max'"),
         (None, {"bootstrap": 0}, "needs bootstrap draws"),
         (None, {"lags": "andrews"}, "needs a block length"),
-        (np.column_stack([_losses()[:, 0]] * 2), {}, "identical losses"),
-        (np.column_stack([_losses()[:, 0]] * 2), {"method": "max"}, "identical losses"),
+        (np.column_stack([_losses()[:, 0]] * 2), {}, "by the same amount in every period"),
+        (np.column_stack([_losses()[:, 0]] * 2), {"method": "max"}, "by the same amount in every period"),
         (np.where(np.arange(300)[:, None] == 4, np.nan, _losses()), {}, "dropna=True"),
     ],
 )
@@ -163,7 +163,7 @@ def test_the_result_holds_the_method_given_and_copies_up_to_rounding_error_are_r
     f = 0.005 + 0.04 * rng.standard_normal((120, 1))
     r = f @ rng.uniform(0.5, 1.5, (1, 5)) + 0.02 * rng.standard_normal((120, 5))
     for method in ("range", "max"):
-        with pytest.raises(ValueError, match="identical losses"):
+        with pytest.raises(ValueError, match="by the same amount in every period"):
             apt.out_of_sample(r, {"decimals": f, "percent": 100 * f}).model_confidence_set(method=method)
 
 
@@ -224,3 +224,12 @@ def test_a_spike_that_has_left_the_window_leaves_no_rounding_error(in_factor: fl
             np.testing.assert_allclose(beta[j], np.linalg.lstsq(x, y, rcond=None)[0], rtol=1e-6, atol=1e-7)
             checked += 1
     assert checked  # the others go to _fit
+
+
+def test_out_of_sample_refuses_an_evaluation_sample_of_zeros() -> None:
+    rng = np.random.default_rng(7)
+    f = 0.005 + 0.04 * rng.standard_normal((60, 1))
+    r = 0.8 * f + 0.02 * rng.standard_normal((60, 2))
+    r[40:] = 0
+    with pytest.raises(ValueError, match="zero in all 20 out-of-sample periods"):
+        apt.out_of_sample(r, {"model": f}, window=40)

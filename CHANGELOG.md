@@ -17,7 +17,7 @@ Faster, and mostly in less memory, with the same results up to rounding (eight d
 - the bootstrap of `beta_test(robust=True)` with `lags` works on blocks of periods instead of rerunning the regressions: with 15,000 days and 25 assets 0.2 seconds instead of 6, and `advise` on autocorrelated daily data 0.4 seconds instead of 13. The bootstraps that resample periods (`fama_macbeth`, `romano_wolf`, `model_confidence_set`, `monotonicity_test`, `hj_distance`) are 1.5 to 4 times as fast on daily data and take about a quarter of the memory
 - `premia_interval` and `premia_confidence_set` go through the periods once instead of once for every premium: with 15,000 days and 25 assets 0.1 seconds instead of 6, and 0.1 instead of 17 with 20 lags
 - `out_of_sample` updates its moving windows instead of starting each from its first period: with 15,000 days 0.2 seconds instead of 8. A window in which the factors are nearly collinear, or vary far less than before, is still computed from its own periods
-- a bootstrap draw equal to the statistic, which happens in samples of a few periods or with a statistic of exactly 0, counts as at least as large on every machine; rounding could decide
+- a bootstrap draw equal to the statistic, which happens in samples of a few periods or with a statistic of exactly 0, counts as at least as large on every machine; rounding could decide (`model_confidence_set` still leaves such draws out, as `arch` does)
 - `giglio_xiu` no longer stops with numpy's "SVD did not converge" on rare ordinary data, a fault of the OpenBLAS in recent NumPy versions
 - `rank_test` with `intercept=True` refuses test assets that are combinations of each other in a sample of exactly T = N + K + 1 periods too, where it gave a meaningless p-value
 - `bryzgalova_huang_julliard` says that a test asset is nearly a combination of the others instead of raising numpy's "Matrix is not positive definite"
@@ -25,6 +25,8 @@ Faster, and mostly in less memory, with the same results up to rounding (eight d
 - `traded_premia_test` refuses a premium that differs from the factor's mean by a fixed amount, as when the only test asset is the factor plus a constant; it gave a p-value of 1
 - `giglio_xiu` chooses the best number of latent factors among those from 1 on. If its criterion was lowest at none it took 1 even where 2 or more were better
 - `romano_wolf` counts draws equal to the statistic whatever the rounding, and `rsquared_value_test` keeps its digits when the fit is nearly perfect
+- `characteristic_portfolios` and the other functions for long frames take characteristics named by numbers, and refuse two names that read the same, such as 1 and "1", which gave one column twice
+- `out_of_sample` refuses test assets that are zero in every out-of-sample period; its R-squared were minus infinity
 - `omitted_factor_check` no longer says that a higher ratio of the latent factors proves a missing factor; the guides say where p-values are approximate and what a test that does not reject leaves open
 - a result at the end of a notebook cell shows the text that `print` gives instead of its raw arrays; `repr()` is unchanged
 - every function has an example in its docstring and on the API page, with its output, which the test suite runs

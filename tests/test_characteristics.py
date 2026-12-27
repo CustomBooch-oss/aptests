@@ -561,3 +561,13 @@ def test_data_already_matched_with_the_next_return_can_be_moved_back_a_period_as
     for res in (arrays, frames):
         np.testing.assert_allclose(res.premia, np.mean(by_hand, axis=0), rtol=1e-10)
         assert res.nobs == t
+
+
+def test_characteristics_named_by_numbers_keep_their_own_columns() -> None:
+    idx = pd.MultiIndex.from_product([range(3), range(4)], names=["date", "asset"])
+    x = np.tile(np.arange(4.0), 3)
+    r = pd.DataFrame({"ret": np.tile([0.0, 0.01, 0.02, 0.03], 3)}, index=idx).reset_index()
+    c = pd.DataFrame({1: x, 2: -x}, index=idx).reset_index()
+    np.testing.assert_allclose(apt.characteristic_portfolios(r, c), [[0.0125, -0.0125]] * 2)
+    with pytest.raises(ValueError, match="more than one '1'"):
+        apt.characteristic_portfolios(r, c.rename(columns={2: "1"}))

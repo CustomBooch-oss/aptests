@@ -428,7 +428,8 @@ def _repeated_periods(a: Array, b: Array, n1: str, n2: str) -> None:
         raise ValueError(
             f"periods {same[0] + 1} and {same[1] + 1} have the same values in every column of {n1}"
             f"{' and ' * bool(n2)}{n2}; "
-            "is the data repeated (stacked twice or rows copied)?"
+            "is the data repeated (stacked twice or rows copied)? If you resample the periods yourself, "
+            "add noise too small to matter, such as 1e-10, to the factors"
         )
 
 

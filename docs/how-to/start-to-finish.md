@@ -17,7 +17,7 @@ This page takes one question through every step, from two tables of returns to a
 
 One row per month in both. The **test assets** are what you want to explain, here 25 portfolios of US stocks sorted by size and book-to-market. The **factors** are what you explain them with, here the market, size (SMB) and value (HML). Both come from [Kenneth French's library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html).
 
-To use your own data, set `MY_FILES` to the names of two CSV files, for example `("assets.csv", "factors.csv")`, with dates in the first column. In Colab, first upload them with the folder icon on the left. A factor column named `RF` is taken as the risk-free rate and subtracted from the assets; leave it out if the returns are already in excess of it. The comments after each result are about the 25 portfolios; read your own numbers the same way.
+To use your own data, set `MY_FILES` to the names of two CSV files, for example `("assets.csv", "factors.csv")`, with dates in the first column. In Colab, first upload them with the folder icon on the left. A factor column named `RF` is taken as the risk-free rate and subtracted from the assets, not from the factors: give the market factor in excess of it. Leave `RF` out if the assets' returns are already in excess of it. The comments after each result are about the 25 portfolios; read your own numbers the same way.
 
 ```python
 import tempfile
@@ -144,7 +144,7 @@ SMALL HiBM    0.16  2.59      0.0398
 BIG LoBM      0.17  4.10      0.0005
 ```
 
-The three-factor model misses six of the 25 portfolios. The worst is the smallest growth stocks, which earn 0.52% a month less than the model says.
+Six of the 25 alphas pass at the 5% level after the adjustment for many tests. These p-values do not allow for the autocorrelation found above; `apt.alphas(assets, factors, lags="auto")` does. The worst is the smallest growth stocks, which earn 0.52% a month less than the model says.
 
 Deeper: [GRS test in Python](grs-test-python.md), [all the alpha tests](../guide/alpha-tests.md).
 
@@ -183,7 +183,7 @@ HML          0.0033      0.0011  2.9190   0.0035  0.0011  0.0055
 Share of the differences in average returns explained: 0.63
 ```
 
-The first column is the premium per month, and the last two are its 95% interval. Value has a premium of 0.33% a month. The intervals of size and the market include zero. `const` is what an asset without any exposure would earn; for returns in excess of the risk-free rate it should be near zero, and 1.2% a month is a second sign that something is missing.
+The first column is the premium per month, and the last two are its 95% interval. The estimated premium of value is 0.33% a month; if a factor is missing from the model, as the residuals suggest, it can be biased, and these standard errors do not repair that. The intervals of size and the market include zero. `const` is what an asset without any exposure would earn; for returns in excess of the risk-free rate it should be near zero, and 1.2% a month is a second sign that something is missing.
 
 The step before rejected the model, so these are the standard errors that allow for a wrong model (Kan, Robotti and Shanken 2013); the usual ones are often too small.
 
