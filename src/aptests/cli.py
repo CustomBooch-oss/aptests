@@ -16,6 +16,7 @@ import numpy as np
 
 from . import __version__
 from ._base import Lags
+from ._inputs import named_risk_free
 from .check import check_data
 from .data import match_dates, read_table
 from .evaluate import evaluate
@@ -155,7 +156,7 @@ def _load(pd: Any, args: argparse.Namespace) -> tuple[Any, Any, Any]:
             fail(f"--factor-columns not in {args.factors}: {', '.join(missing)}")
         factors = factors[wanted]
     elif args.risk_free is None:
-        rf = [c for c in factors.columns if c.lower().replace("-", "_") in {"rf", "risk_free", "riskfree"}]
+        rf = named_risk_free(factors.columns)
         if rf:
             fail(
                 f"{args.factors} has a column {rf[0]!r}, which looks like the risk-free rate; pass "

@@ -694,6 +694,11 @@ def in_percent(x: Array) -> bool:
     return size > 0.2 and bool(x.min() < -1.5 or size > 1.0)
 
 
+def named_risk_free(names: Iterable[Any]) -> list[Any]:
+    """Those of the column names that say risk-free rate, such as RF in Kenneth French's files."""
+    return [c for c in names if str(c).strip().lower().replace("-", "_") in {"rf", "risk_free", "riskfree"}]
+
+
 def risk_free_column(risk_free: ArrayLike, test_assets: ArrayLike, factors: ArrayLike) -> Array:
     """The risk-free rate as a column, one rate per period of the panels."""
     check_same_index(test_assets, risk_free, "test_assets", "risk_free")

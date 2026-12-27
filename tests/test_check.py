@@ -269,7 +269,18 @@ def test_values_that_stand_still_are_reported(periods: int, found: int) -> None:
 def test_a_risk_free_rate_that_stands_still_is_no_issue() -> None:
     r, f = _frames()
     rate = np.repeat([0.001, 0.002, 0.003, 0.002], 60)
-    assert apt.check_data(r, f.assign(RF=rate)).issues == ()
+    assert apt.check_data(r, f.assign(bills=rate)).issues == ()
+
+
+@pytest.mark.parametrize("name", ["RF", "rf", "Risk-Free"])
+def test_a_risk_free_rate_among_the_factors_is_reported(name: str) -> None:
+    r, f = _frames()
+    rate = 0.002 + 0.001 * np.random.default_rng(1).standard_normal(len(f))
+    with_rate = f.assign(**{name: rate})
+    for factors in (with_rate, pl.from_pandas(with_rate)):
+        (issue,) = apt.check_data(r.to_numpy(), factors).issues
+        assert f"column '{name}' looks like the risk-free rate" in issue
+    assert apt.check_data(r, f.rename(columns={f.columns[0]: "Mkt-RF"})).ok
 
 
 def test_a_mistyped_value_is_reported_with_its_row_and_ordinary_extremes_are_not() -> None:

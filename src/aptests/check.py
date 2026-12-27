@@ -18,6 +18,7 @@ from ._inputs import (
     column_labels,
     column_names,
     listed,
+    named_risk_free,
     refuse_lazy,
     same_periods,
     typical_size,
@@ -279,14 +280,14 @@ def _date_issues(index: Any) -> list[str]:
 def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
     """Look for common problems in the data before any test is run.
 
-    The check covers dates that differ, repeat or have gaps, missing values and what they would
-    cost with ``dropna=True``, returns that look like percent or gross returns, that change units
-    within the sample, are impossibly large, stand still or have a value far from all the others (over 60
-    times the usual distance from the median, such as 412 typed for 4.12), constant or collinear columns,
-    and the functions that cannot run, for example because there are too few periods for the number of test
-    assets. The functions are tried on the data, so their own checks decide, but their results are
-    not shown. Nothing is changed, and no problem in panels that can be paired raises an error or a
-    warning: read ``issues`` and ``refused``, or print the result.
+    The check covers dates that differ, repeat or have gaps, missing values and what they would cost with
+    ``dropna=True``, returns that look like percent or gross returns, that change units within the sample,
+    are impossibly large, stand still or have a value far from all the others (over 60 times the usual
+    distance from the median, such as 412 typed for 4.12), constant or collinear columns, a factor column
+    named like the risk-free rate (``RF``), and the functions that cannot run, for example because there
+    are too few periods for the number of test assets. The functions are tried on the data, so their own
+    checks decide, but their results are not shown. Nothing is changed, and no problem in panels that can
+    be paired raises an error or a warning: read ``issues`` and ``refused``, or print the result.
 
     Panels with dates (see ``align``) are matched by date first, and a difference between their
     dates is an issue. Panels that cannot be paired, with no common date, with a date that repeats in one
@@ -368,6 +369,12 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
         issues.append(f"no test can run on {kept} complete period{'s' * (kept != 1)}")
     for a, panel, source in ((r, "test_assets", r_in), (f, "factors", f_in)):
         issues += _unit_issues(a, panel, source) + _value_issues(a, panel, source)
+    factor_names = column_names(f_in, k, "factor")
+    issues += [
+        f"factors: column {c!r} looks like the risk-free rate, which every test would use as a factor; leave "
+        "it out, after subtracting it from the test assets if they are not excess returns yet"
+        for c in named_risk_free(factor_names)
+    ]
 
     refused: dict[str, str] = {}
     if kept > 1:
@@ -394,7 +401,7 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
         n_factors=k,
         start=start,
         end=end,
-        names=[*column_names(r_in, n, "asset"), *column_names(f_in, k, "factor")],
+        names=[*column_names(r_in, n, "asset"), *factor_names],
         missing=missing,
         missing_alone=alone,
         means=np.array([v.mean() if len(v) else np.nan for v in values]),
