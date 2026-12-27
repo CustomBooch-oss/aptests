@@ -88,15 +88,13 @@
 
     When half of the funds report such a moving average of their whole returns, lags alone do not suffice, because last month's factors move this month's returns. Wrong names, by T and gaps:
 
-    | T, gaps | No lags | `lags=4` | and the factors of the last two months | and three hidden factors |
-    |---|---|---|---|---|
-    | 240 | 28.5% | 10.2% | 4.6% | 5% |
-    | 120 | 25.9% | 7.7% | 6.7% | 5% |
-    | 60 | 23.4% | 7.7% | 8.8% | 8% |
-    | 240, open and close | 32.8% | 10.2% | 7.5% | 7% |
-    | 120, open and close | 26.6% | 7.6% | 8.1% | 7% |
-
-    The last column is from 300 other samples, before the weights described below were added.
+    | T, gaps | No lags | `lags=4` | and the factors of the last two months |
+    |---|---|---|---|
+    | 240 | 28.5% | 10.2% | 4.6% |
+    | 120 | 25.9% | 7.7% | 6.7% |
+    | 60 | 23.4% | 7.7% | 8.8% |
+    | 240, open and close | 32.8% | 10.2% | 7.5% |
+    | 120, open and close | 26.6% | 7.6% | 8.1% |
 
     **Volatilities that differ, and hidden factors that are hard to see.** The hidden factors are held by 5% or 20% of the funds each, with loadings N(0.5, 0.2²); Sharpe ratios are yearly (1,000 samples, `hard_funds_rates`). "As the paper prints it" is `small_sample=False`. Wrong names:
 
@@ -127,7 +125,7 @@
 
     The premium is estimated from the funds' own mean returns, so skill that goes with the loadings is taken for premium. No number of hidden factors changes that, and neither did the paper's estimates (within 1 or 2 points).
 
-    **Where else it fails.** In 120 other designs (100 to 400 samples each) with t(3) returns, skewed alphas, clusters of related funds, share classes of one fund, 25 to 2,000 funds, up to 30 factors, daily data and funds that close after losses, the share of wrong names was that of the test given every factor, within sampling error, unless a hidden factor was too weak to be counted. Exceptions: betas that change much over time (11%, and 10% given every factor), and everything at once: 120 months, volatilities from 0.3% to 6% that also move together and by fund, t(5) returns, clusters, option-like payoffs and three hidden factors of which one was found. There 46% of the names were wrong, and 16% given every factor. Do not trust the list when the data look like that.
+    **Where else it fails.** These are single runs that `scripts/validation.py` does not repeat. In 120 other designs (100 to 400 samples each) with t(3) returns, skewed alphas, clusters of related funds, share classes of one fund, 25 to 2,000 funds, up to 30 factors, daily data and funds that close after losses, the share of wrong names was that of the test given every factor, within sampling error, unless a hidden factor was too weak to be counted. Exceptions: betas that change much over time (11%, and 10% given every factor), and everything at once: 120 months, volatilities from 0.3% to 6% that also move together and by fund, t(5) returns, clusters, option-like payoffs and three hidden factors of which one was found. There 46% of the names were wrong, and 16% given every factor. Do not trust the list when the data look like that.
 
     **Missing returns, `unbalanced=True`.** The result equals one regression per fund on its own periods (`tests/independent.py`) to `1e-8`, given the hidden factors; those are the same when they are estimated again, period by period, from their loadings. With one gap the t-statistics move by less than 0.002, and without any the result is the ordinary one. Wrong names with N = 200, one and two hidden factors, T = 120 and 240 (500 samples each):
 
