@@ -261,6 +261,14 @@ def _value_issues(x: Array, name: str, source: Any) -> list[str]:
     return out
 
 
+def _barely_moves(x: Array, j: int) -> bool:
+    """Whether column j varies less than a fifth as much as the typical other column, as a risk-free rate does
+    beside stocks or portfolios."""
+    spread = [np.std(v[np.isfinite(v)]) if np.isfinite(v).any() else 0.0 for v in x.T]
+    others = spread[:j] + spread[j + 1 :]
+    return not others or bool(spread[j] < 0.2 * np.median(others))
+
+
 def _date_issues(index: Any) -> list[str]:
     """Dates out of order, repeated or with gaps in a DatetimeIndex."""
     out = []
@@ -374,6 +382,7 @@ def check_data(test_assets: ArrayLike, factors: ArrayLike) -> DataCheckResult:
         f"test_assets: column {c!r} looks like the risk-free rate, which every test would use as an "
         "asset; leave it out, after subtracting it from the others if they are not excess returns yet"
         for c in named_risk_free(asset_names)
+        if _barely_moves(r, asset_names.index(c))  # RF is also the ticker of a stock, Regions Financial
     ]
     issues += [
         f"factors: column {c!r} looks like the risk-free rate, which every test would use as a factor; leave "

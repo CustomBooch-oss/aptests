@@ -283,6 +283,8 @@ def test_a_risk_free_rate_among_the_factors_or_test_assets_is_reported(name: str
     (issue,) = apt.check_data(r.assign(**{name: rate}), f).issues
     assert issue.startswith(f"test_assets: column '{name}' looks like the risk-free rate")
     assert apt.check_data(r, f.rename(columns={f.columns[0]: "Mkt-RF"})).ok
+    assert apt.check_data(r.rename(columns={r.columns[0]: name}), f).ok  # the stock with the ticker RF
+    assert not apt.check_data(pd.Series(rate, f.index, name=name), f).ok  # nothing to compare with
 
 
 def test_a_mistyped_value_is_reported_with_its_row_and_ordinary_extremes_are_not() -> None:
