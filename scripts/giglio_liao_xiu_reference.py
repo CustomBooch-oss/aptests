@@ -104,6 +104,7 @@ def _same_sample(job: tuple[str, int]) -> list[float]:
     theirs, t = np.ravel(chosen) == 1, np.ravel(a) / np.ravel(se)
     ours = apt.giglio_liao_xiu(r, f[:, :4], n_components=1, traded=False)
     mine = ours.pvalues <= 0.05
+    printed = apt.giglio_liao_xiu(r, f[:, :4], n_components=1, traded=False, small_sample=False)
     return [
         np.corrcoef(ours.tstats, t)[0, 1],
         float(np.median(ours.tstats / t)),
@@ -112,6 +113,9 @@ def _same_sample(job: tuple[str, int]) -> list[float]:
         np.sum(theirs != mine),
         *_score(theirs, alpha),
         *_score(mine, alpha),
+        float(np.abs(printed.alphas - np.ravel(a)).max() / np.ravel(a).std()),
+        np.corrcoef(printed.tstats, t)[0, 1],
+        float(np.median(printed.tstats / t)),
     ]
 
 
@@ -135,7 +139,9 @@ def main() -> None:
         print(
             f"40 samples without gaps: t-statistics correlated {x[0]:.5f}, aptests' {x[1]:.4f} times theirs; "
             f"names {x[2]:.1f} (theirs) and {x[3]:.1f}, {x[4]:.1f} of them in one list only; wrong names / "
-            f"skilled funds found {x[5]:.3f} / {x[6]:.3f} (theirs) and {x[7]:.3f} / {x[8]:.3f}",
+            f"skilled funds found {x[5]:.3f} / {x[6]:.3f} (theirs) and {x[7]:.3f} / {x[8]:.3f}\n"
+            f"small_sample=False: alphas at most {x[9]:.1e} of their spread apart, t-statistics correlated "
+            f"{x[10]:.5f}, {x[11]:.4f} times theirs",
             flush=True,
         )
         for bad, good in ((0.1, 0.1), (0.1, 0.3)):

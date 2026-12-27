@@ -597,10 +597,10 @@ def deflated_sharpe(x, trials, variance):
 
 
 def giglio_liao_xiu(
-    r: np.ndarray, f: np.ndarray, p: int, traded: bool
+    r: np.ndarray, f: np.ndarray, p: int, traded: bool, small_sample: bool = True
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Giglio, Liao and Xiu (2021), Algorithms 5, 7 and 2, asset by asset, with the variance of their equation
-    18 and T - K - p - 1 degrees of freedom: alphas, t-statistics and adjusted p-values."""
+    """Giglio, Liao and Xiu (2021), Algorithms 5, 7 and 2, asset by asset: alphas, t-statistics and adjusted
+    p-values. ``small_sample`` with the variance of their equation 18 and T - K - p - 1 degrees of freedom."""
     (t, n), k = r.shape, f.shape[1]
     _, coef, z = ols(r, f)
     values, vectors = np.linalg.eigh(z.T @ z / t)  # the N x N covariance of the residuals
@@ -624,8 +624,10 @@ def giglio_liao_xiu(
         first = np.mean((u * (1 - v @ np.linalg.inv(sigma_f) @ lam)) ** 2) / (t - k - p - 1)
         spread = np.cov(s.T, bias=True).reshape(s.shape[1], s.shape[1])
         second = np.var(alpha) / n * (s[i] @ np.linalg.inv(spread) @ s[i]) if s.shape[1] else 0.0
+        if not small_sample:  # their equation 20
+            first, second = first * (t - k - p - 1) / t, 0.0
         tstat[i] = alpha[i] / np.sqrt(first + second)
-    single = stats.t.sf(tstat, t - k - p - 1)
+    single = stats.t.sf(tstat, t - k - p - 1) if small_sample else stats.norm.sf(tstat)
     keep = [i for i in range(n) if tstat[i] > -np.log(np.log(t)) * np.sqrt(np.log(n))]
     adjusted = np.ones(n)
     for i in keep:  # the smallest level at which Benjamini and Hochberg reject i

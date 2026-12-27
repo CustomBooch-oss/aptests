@@ -195,6 +195,24 @@ def test_giglio_liao_xiu_is_the_papers_test_where_volatilities_are_equal_and_sam
         assert np.corrcoef(got.alphas, alpha)[0, 1] > 0.999 < np.corrcoef(got.tstats, tstat)[0, 1]
 
 
+@pytest.mark.parametrize("traded", [True, False])
+@pytest.mark.parametrize("p", [0, 1, 3])
+def test_giglio_liao_xiu_without_the_corrections_is_the_test_the_paper_prints(p: int, traded: bool) -> None:
+    for seed, t in ((0, 240), (1, 60)):
+        r, f, _ = _funds(seed, t, 90)
+        r *= np.random.default_rng(seed).uniform(0.3, 3, 90)  # the corrections would react to this
+        got = apt.giglio_liao_xiu(r, f, n_components=p, traded=traded, small_sample=False)
+        alpha, tstat, pvalues = independent.giglio_liao_xiu(r, f, p, traded, small_sample=False)
+        np.testing.assert_allclose(got.alphas, alpha, atol=1e-11)
+        np.testing.assert_allclose(got.tstats, tstat, rtol=1e-7)
+        np.testing.assert_allclose(got.pvalues, pvalues, rtol=1e-6)
+    with pytest.raises(ValueError, match="which has no lags"):
+        apt.giglio_liao_xiu(r, f, lags=4, small_sample=False)
+    r[3, 5] = np.nan
+    with pytest.raises(ValueError, match="matrix completion"):
+        apt.giglio_liao_xiu(r, f, unbalanced=True, small_sample=False)
+
+
 def test_giglio_liao_xiu_finds_the_skilled_funds_that_a_hidden_factor_buries() -> None:
     r, f, hidden = _funds()
     skilled = {f"fund{i}" for i in range(10)}

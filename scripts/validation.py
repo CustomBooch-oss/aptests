@@ -1405,7 +1405,10 @@ def _skilled_funds_sample(
             named[alpha > 0].sum() / max(1, (alpha > 0).sum()),
         ]
         found = res.n_components
-    return [*out, float(apt.giglio_liao_xiu(r, known).n_components), float(found)]
+    printed = apt.giglio_liao_xiu(r, known, small_sample=False)
+    named = printed.pvalues <= 0.05
+    out += [float(printed.n_components), float(found), (named & (alpha <= 0)).sum() / max(1, named.sum())]
+    return [*out, named[alpha > 0].sum() / max(1, (alpha > 0).sum())]
 
 
 def _funds_with_gaps_sample(rng: np.random.Generator, t: int, n: int, hidden: int, gaps: str) -> list[float]:
@@ -1456,6 +1459,8 @@ def giglio_liao_xiu_rates(reps: int = 1_000) -> None:
         for j, name in enumerate(("all factors", "hidden ignored", "default", "one too many")):
             given = f" [paper {paper[j]}]" if j < len(paper) else ""
             cells.append(f"{name} {100 * x[:, 2 * j].mean():.1f} / {100 * x[:, 2 * j + 1].mean():.1f}{given}")
+        if x.shape[1] > 10:
+            cells.append(f"as the paper prints it {100 * x[:, 10].mean():.1f} / {100 * x[:, 11].mean():.1f}")
         spread = " ".join(f"{100 * x[:, 2 * j].std():.1f}" for j in range(4))
         print(
             f"{label}: {', '.join(cells)}; spread of the share {spread}; found {x[:, 8].mean():.2f}",
@@ -1519,7 +1524,8 @@ def _hard_funds_sample(
         named = res.pvalues <= 0.05
         out += [(named & (alpha <= 0)).sum() / max(1, named.sum()), named[alpha > 0].mean()]
         out += [res.n_components] if p is None else []
-    return out
+    named = apt.giglio_liao_xiu(r + alpha, f, small_sample=False).pvalues <= 0.05
+    return [*out, (named & (alpha <= 0)).sum() / max(1, named.sum()), named[alpha > 0].mean()]
 
 
 def _shared_style_sample(rng: np.random.Generator, good: float, tilt: float) -> list[float]:
@@ -1554,12 +1560,13 @@ def hard_funds_rates(reps: int = 1_000) -> None:
         (120, 500, 3, 0.2, 0.02, 0.7, "volatilities 0.3% to 6%"),
     ):
         x = np.array(samples(_hard_funds_sample, reps, 105, t, n, hidden, share, size, sharpe, kind))
-        x[:, [0, 1, 2, 3, 5, 6, 7, 8]] *= 100
+        x[:, [0, 1, 2, 3, 5, 6, 7, 8, 9, 10]] *= 100
         m = x.mean(axis=0)
         print(
             f"{hidden} held by {share:.0%}, volatility {size:.1%}, Sharpe {sharpe}, {kind}, T={t}, N={n}: "
             f"wrong / found: all factors {m[0]:.1f} / {m[1]:.0f}, default {m[2]:.1f} / {m[3]:.0f} "
-            f"({m[4]:.2f} counted), right number {m[5]:.1f} / {m[6]:.0f}, one more {m[7]:.1f} / {m[8]:.0f}",
+            f"({m[4]:.2f} counted), right number {m[5]:.1f} / {m[6]:.0f}, one more {m[7]:.1f} / {m[8]:.0f}, "
+            f"as the paper prints it {m[9]:.1f} / {m[10]:.0f}",
             flush=True,
         )
         if kind != "ordinary":

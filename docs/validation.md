@@ -104,6 +104,21 @@ A grade describes the evidence, not the method: a C function is not known to be 
 
 `evaluate`, `compare_models` and `tests_frame` run and tabulate the functions above. `read_returns`, `align`, `characteristic_portfolios`, `sort_portfolios` and `check_data` handle data and are covered by unit tests (`characteristic_portfolios` against the weights of Kozak, Nagel and Santosh 2020, eqs. 31-32, computed stock by stock). `fixed_b=True` p-values come from a simulated limit, checked against more draws and in simulations (C).
 
+## Where aptests departs from the published method
+
+A function named after a paper follows the paper. The exceptions are here, with the option that gives the published version. In each case the published version rests on long samples or on an assumption that monthly returns often break, and the change was tested in simulations; no paper covers it. The rates are of a true null rejected at the 5% level or, for `giglio_liao_xiu`, of wrong names at a false discovery rate of 5%.
+
+| Function | What differs | Published version | aptests | The published version |
+|---|---|---|---|---|
+| `fan_liao_yao` | corrected for the sample size, by default | 48% with 60 months and 100 assets | 6.5% | `small_sample=False, threshold_c=1` |
+| `giglio_liao_xiu` | t-distribution and the second variance term; volatile funds and turbulent months count less; noise in the loadings is taken out; by default | 9% to 10% with 60 months; 11% to 29% when volatilities differ widely | 5% | `small_sample=False` |
+| `giglio_liao_xiu(lags=...)` | allows for autocorrelated returns, on request | 28% to 32% with an autocorrelation of 0.4 | 5% | `lags=0`, the default |
+| `giglio_liao_xiu(unbalanced=True)` | least squares in place of matrix completion for missing returns, on request | | 4% to 5% | not available |
+| `premia_test` and its confidence sets | allows for the estimated means of the factors, by default where possible | up to 25% with a traded factor | 4% to 6% | `factor_means="fixed"` |
+| `supervised_pca` | cross-validation over consecutive blocks, with the fewest components close to the best | | | give `n_components` and `n_selected` |
+
+The third column for `lags` is `giglio_liao_xiu` without them. Two rules are aptests' own and not from a paper: `advise`, and when the residuals share a component that stands out (`missing_factor` of `fama_macbeth`, the default `n_components` of `giglio_liao_xiu`).
+
 ## The checks, chapter by chapter
 
 - [Classical tests](validation/classical.md)

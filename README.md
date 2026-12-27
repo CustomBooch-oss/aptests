@@ -99,6 +99,8 @@ The [validation page](https://custombooch-oss.github.io/aptests/validation/) gra
 - **B**: reproduces published results or the authors' code.
 - **C**: rests on exact identities, numerical derivatives and simulation.
 
+Where a published test goes wrong in samples of the usual size, a few functions correct it by default; [the list](https://custombooch-oss.github.io/aptests/validation/#where-aptests-departs-from-the-published-method) gives each change and the option for the published version.
+
 Fast versions of the checks run on every commit and the simulations every week, the six longest with fewer samples. The [scripts](https://github.com/CustomBooch-oss/aptests/blob/main/scripts/validation.py) have fixed seeds, and random procedures take an `rng`, so results can be repeated.
 
 ## Related packages

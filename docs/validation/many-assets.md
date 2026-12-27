@@ -38,9 +38,9 @@
     With a few large alphas the screen adds the power that the quadratic tests lack; with many small ones `pesaran_yamagata` has more. Under the null an alpha passed the screen in 0.1% to 1.2% of samples.
 
     **Returns that are not normal.** With t-distributed errors (4 or 5 degrees of freedom) or volatility that moves in common, J rejected a true null 4.2% to 5.8% of the time for T = 60, 120 and 300 with 100, 300 and 500 assets (2,000 to 4,000 samples). With factors and residuals drawn separately from the months of Kenneth French's data (his 25 size and book-to-market with 17 industry portfolios, and his 96 size and book-to-market portfolios without gaps; three and five factors, 2,000 samples each), it rejected 9.0% to 11.2% at T = 60 and 3.7% to 8.3% at T = 120, 300 and 600; `pesaran_yamagata` rejected 9.0% to 10.8% and 6.4% to 9.7%. These residuals are correlated across many pairs of portfolios, against the assumption of both tests.
-- **Many alphas with hidden factors.** `giglio_liao_xiu` equals a version written out asset by asset (`tests/independent.py`: weighted regressions, the hidden factors from the eigenvectors of a weighted covariance, the variance of each alpha from its derivative with respect to each return) to `1e-7`, with 0, 1 and 3 hidden factors, traded and not. Without hidden factors it equals the algorithms of Giglio, Liao and Xiu (2021), also written out (Algorithms 5, 7 and 2, with the variance of their equation 18 and T - K - p - 1 degrees of freedom), to `1e-8`. With them it departs from the paper by its weights and by the correction for noise in the loadings; with 3,000 months and equal volatilities the alphas and t-statistics of the two have correlations above 0.999.
+- **Many alphas with hidden factors.** `giglio_liao_xiu` equals a version written out asset by asset (`tests/independent.py`: weighted regressions, the hidden factors from the eigenvectors of a weighted covariance, the variance of each alpha from its derivative with respect to each return) to `1e-7`, with 0, 1 and 3 hidden factors, traded and not. Without hidden factors it equals the algorithms of Giglio, Liao and Xiu (2021), also written out (Algorithms 5, 7 and 2, with the variance of their equation 18 and T - K - p - 1 degrees of freedom), to `1e-8`. With them it departs from the paper by its weights and by the correction for noise in the loadings; with 3,000 months and equal volatilities the alphas and t-statistics of the two have correlations above 0.999. `small_sample=False` gives the test as the paper prints it, with the standard errors of its equation 20 and the normal distribution, and equals that version, also written out, to `1e-7`.
 
-    **The authors' code.** Their supplement has the Python code and settings of the simulations. They were run here and are not part of aptests. Without missing returns, in 40 samples of 1,000 funds, the t-statistics have a correlation of 0.9998 with aptests', which are 1.5% smaller; the two lists of about 65 funds differ by 3 names on average. The alphas were the same before the weights and the correction were added. The code screens out alphas below a third of the bound that the paper states. aptests keeps the bound of the paper, which finds a little less and names fewer wrong funds. With the authors' own factors, loadings, alphas and gaps (T = 240, N = 1,000, one hidden factor, about half of the returns missing in the second part), false discovery rate / power:
+    **The authors' code.** Their supplement has the Python code and settings of the simulations. They were run here and are not part of aptests. Without missing returns, in 40 samples of 1,000 funds, the t-statistics have a correlation of 0.9998 with aptests', which are 1.5% smaller; the two lists of about 65 funds differ by 3 names on average. With `small_sample=False` the alphas equal theirs to `1e-13` of their spread and the t-statistics have the same correlation, 1.3% larger, as their code adds the second term of equation 18 and assumes a constant volatility. The code screens out alphas below a third of the bound that the paper states. aptests keeps the bound of the paper, which finds a little less and names fewer wrong funds. With the authors' own factors, loadings, alphas and gaps (T = 240, N = 1,000, one hidden factor, about half of the returns missing in the second part), false discovery rate / power:
 
     | Bad, good funds | No gaps: aptests | Paper, column (e) | Gaps: aptests | Paper, (f) formula | Paper, (g) bootstrap |
     |---|---|---|---|---|---|
@@ -98,21 +98,21 @@
 
     The last column is from 300 other samples, before the weights described below were added.
 
-    **Volatilities that differ, and hidden factors that are hard to see.** The hidden factors are held by 5% or 20% of the funds each, with loadings N(0.5, 0.2²); Sharpe ratios are yearly (1,000 samples, `hard_funds_rates`). "Paper's estimates" are those without weights and correction, from an earlier version of the code; the script gives the other columns. Wrong names:
+    **Volatilities that differ, and hidden factors that are hard to see.** The hidden factors are held by 5% or 20% of the funds each, with loadings N(0.5, 0.2²); Sharpe ratios are yearly (1,000 samples, `hard_funds_rates`). "As the paper prints it" is `small_sample=False`. Wrong names:
 
-    | Hidden factors, volatility a month, Sharpe ratio | Funds | Every factor known | Paper's estimates | `giglio_liao_xiu` | Right number of hidden factors given |
+    | Hidden factors, volatility a month, Sharpe ratio | Funds | Every factor known | As the paper prints it | `giglio_liao_xiu` | Right number of hidden factors given |
     |---|---|---|---|---|---|
-    | one, 2%, 0.5 | volatilities from 0.3% to 6%, T = 120, N = 500 | 4% | 7% | 5% | 5% |
-    | one, 2%, 1.0 | the same | 4% | 13% | 5% | 5% |
-    | three, 2%, 0.7 | the same | 5% | 17% | 5% | 5% |
-    | one, 2%, 0.5 | volatility moves together, T = 120, N = 500 | 4% | 6% | 3% | 3% |
-    | one, 2%, 1.0 | the same | 4% | 12% | 3% | 3% |
-    | three, 2%, 0.7 | the same | 4% | 11% | 4% | 3% |
-    | one held by 5%, 1.5%, 0.7 | ordinary, T = 240, N = 200 | 4% | 9% | **9%** | 5% |
-    | one held by 5%, 1.5%, 1.4 | the same | 4% | 23% | **23%** | 10% |
-    | one held by 20%, 1%, 1.4 | the same | 4% | 19% | **17%** | 7% |
+    | one, 2%, 0.5 | volatilities from 0.3% to 6%, T = 120, N = 500 | 4% | 11% | 5% | 5% |
+    | one, 2%, 1.0 | the same | 4% | 20% | 5% | 5% |
+    | three, 2%, 0.7 | the same | 5% | 29% | 5% | 5% |
+    | one, 2%, 0.5 | volatility moves together, T = 120, N = 500 | 4% | 9% | 3% | 3% |
+    | one, 2%, 1.0 | the same | 4% | 15% | 3% | 3% |
+    | three, 2%, 0.7 | the same | 4% | 16% | 4% | 3% |
+    | one held by 5%, 1.5%, 0.7 | ordinary, T = 240, N = 200 | 4% | 10% | **9%** | 5% |
+    | one held by 5%, 1.5%, 1.4 | the same | 4% | 24% | **23%** | 10% |
+    | one held by 20%, 1%, 1.4 | the same | 4% | 21% | **17%** | 7% |
 
-    The better list costs 2 to 4 points of the skilled funds found where the paper's estimates named over 10% wrong, and 1 to 2 points elsewhere. In the last three rows the factor is too weak to stand out and is mostly not counted: one more hidden factor than the default helps, an index of the style helps most.
+    The better list costs 3 to 7 points of the skilled funds found in the first six rows and 1 to 3 in the others. With nothing unusual in the data (the designs above with N = 200) the test as printed named 9% to 10% wrong with 60 months, 6% to 7% with 120 and 5% to 6% with 240 or more (`giglio_liao_xiu_rates`). In the last three rows the factor is too weak to stand out and is mostly not counted: one more hidden factor than the default helps, an index of the style helps most.
 
     **Skill that goes with a style.** 400 funds, T = 240, a hidden style with loadings N(0, 0.4²), on which the skilled funds load by more (1,000 samples, `hard_funds_rates`). Wrong names / skilled funds found:
 

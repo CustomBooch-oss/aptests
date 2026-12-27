@@ -378,6 +378,7 @@ def giglio_liao_xiu(
     n_components: int | None = None,
     traded: bool = True,
     unbalanced: bool = False,
+    small_sample: bool = True,
     lags: int = 0,
     dropna: bool = False,
 ) -> GiglioLiaoXiuResult:
@@ -397,19 +398,21 @@ def giglio_liao_xiu(
     4. one-sided p-values; alphas with \(t_i \le -\log(\log T)\sqrt{\log N}\) are screened out, and the
        others are adjusted by Benjamini and Hochberg (1995).
 
-    Three things differ from the paper. The variance of an alpha is its equation 18, with both terms, the
-    first with the degrees of freedom \(T - K - p - 1\), whose t-distribution gives the p-value; the paper
-    divides by T and takes the normal distribution, for large samples. With 60 periods and 200 assets that
-    selected 13% wrong names in simulations at a level of 5%, and the version here 4% to 5%.
+    ``small_sample=False`` gives the test as the paper prints it (its Algorithms 5, 7 and 2), apart from the
+    choice of ``n_components``, for returns without gaps. By default three things differ. The variance of an
+    alpha is the paper's equation 18, with both terms, the first with the degrees of freedom
+    \(T - K - p - 1\), whose t-distribution gives the p-value; the paper's test (equation 20) has the first
+    term only, divides by T and takes the normal distribution, for large samples. With 60 periods and 200
+    assets it selected 9% to 10% wrong names in simulations at a level of 5%, and the default 4% to 5%.
     ``n_components=None`` takes the number of hidden factors that stand out in the residuals, at most
     eight and possibly none (the rule behind the ``missing_factor`` of ``fama_macbeth``); the paper reads
     it off a plot of the eigenvalues. Third, with hidden factors, funds more volatile than the median and
     turbulent periods count less in the search for hidden factors and in the regressions (weights of one
     over the residual variance). The loadings are estimates, too, and their noise makes premia look smaller
     than they are, as in any regression on a variable measured with error: the variance of that noise is
-    subtracted, by at most half of the loadings' own variance. With volatilities from 0.3% to 6% a month
-    and hidden factors of moderate size, 7% to 17% of the names were wrong without this and 5% with it; it
-    found 1 to 4 points fewer of the skilled funds.
+    subtracted, by at most half of the loadings' own variance. With 120 periods, volatilities from 0.3% to 6%
+    a month and hidden factors of moderate size, 11% to 29% of the names were wrong with the paper's test and
+    5% by default.
 
     **Autocorrelated returns**, as hedge funds with illiquid holdings often have, need ``lags``: 4 for
     monthly data. Without it, at a level of 5%, 8% of the names were wrong with residuals of autocorrelation
@@ -464,6 +467,11 @@ def giglio_liao_xiu(
         f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     (t, k), n = f.shape, r.shape[1]
     lags = check_integer(lags, "lags", 0, t // 4)
+    if not small_sample and (lags or np.isnan(r).any()):
+        raise ValueError(
+            "small_sample=False is the paper's test, which has no lags; its matrix completion for missing "
+            "returns is not available here"
+        )
     names = column_names(test_assets, n, "asset")
     check_unique(names, "test_assets")
     if n < 20 or t < k + 20:
@@ -487,12 +495,12 @@ def giglio_liao_xiu(
                 f"n_components must be at most {most} here: N / 2 - K, T - K - 11 and one less than the test "
                 "assets that are not combinations of others"
             )
-    return _screened(names, *_alphas(f, r, np.ones(r.shape), p, traded, lags))
+    return _screened(names, *_alphas(f, r, np.ones(r.shape), p, traded, lags, small_sample))
 
 
 def _alphas_with_gaps(
     f: Array, r: Array, n_components: int | None, traded: bool, lags: int, source: object
-) -> tuple[Array, Array, Array, Array]:
+) -> tuple[Array, Array, float | Array, Array]:
     """Alphas, t-statistics, their degrees of freedom and the hidden factors when returns are missing."""
     (t, k), n = f.shape, r.shape[1]
     w = np.isfinite(r).astype(float)
@@ -545,8 +553,8 @@ def _alphas_with_gaps(
 
 
 def _alphas(
-    f: Array, r: Array, w: Array, p: int, traded: bool, lags: int
-) -> tuple[Array, Array, Array, Array]:
+    f: Array, r: Array, w: Array, p: int, traded: bool, lags: int, small_sample: bool = True
+) -> tuple[Array, Array, float | Array, Array]:
     """Alphas with ``p`` hidden factors, t-statistics, their degrees of freedom and the hidden factors;
     ``w`` is 1 where ``r`` is not missing."""
     (t, k), n = f.shape, r.shape[1]
@@ -554,7 +562,10 @@ def _alphas(
     mean = np.where(w > 0, r, 0.0).sum(axis=0) / own
     y = np.where(w > 0, r - mean, 0.0)  # digits, if a mean is large
     x = np.hstack([np.ones((t, 1)), (f - mu) / sd])
-    v, slopes, u, time = weighted_components(x, y, w, p)
+    if small_sample:
+        v, slopes, u, time = weighted_components(x, y, w, p)
+    else:
+        (v, slopes, u), time = masked_components(x, y, w, p), np.ones((t, 1))
     sign = np.sign(slopes[np.abs(slopes[:, k + 1 :]).argmax(axis=0), np.arange(k + 1, k + 1 + p)])
     v, slopes[:, k + 1 :] = v * sign, slopes[:, k + 1 :] * sign  # else it depends on the machine
     both, df = np.hstack([x, v]), own - k - p - 1
@@ -581,7 +592,7 @@ def _alphas(
         noise = (noise * (own / df)[:, None, None]).mean(axis=0)[first:, first:]
         moment = centred.T @ centred / n
         part = float(np.linalg.eigvals(np.linalg.solve(moment, noise)).real.max())
-        left = np.linalg.inv(moment - noise * min(1.0, 0.5 / part))
+        left = np.linalg.inv(moment - noise * min(1.0, 0.5 / part) * small_sample)
         premia, spread = left @ (centred.T @ fixed) / n, left @ moment @ left
         alpha, prices = fixed - b @ premia, np.concatenate([prices, premia])
     # alpha_i is asset i's mean less its slopes times known numbers, so a weighted sum of its returns
@@ -592,6 +603,8 @@ def _alphas(
     variance = (score**2).sum(axis=0) * own / df
     if (variance <= 1e-20 * (y * y).mean(axis=0)).any():
         raise ValueError(f"with {p} hidden factors a test asset has no residual variation left")
+    if not small_sample:  # their equation 20, with the normal distribution
+        return alpha, alpha / np.sqrt((score**2).sum(axis=0)), np.inf, v
     if lags:
         ratio, loss = shared_inflation(score, w, lags, df)
         variance, df = variance * ratio, df / loss
@@ -601,7 +614,7 @@ def _alphas(
 
 
 def _screened(
-    names: list[str], alpha: Array, tstats: Array, df: int | Array, v: Array
+    names: list[str], alpha: Array, tstats: Array, df: float | Array, v: Array
 ) -> GiglioLiaoXiuResult:
     """One-sided p-values, without the clearly negative alphas and adjusted for the number of the others."""
     t, n = len(v), len(alpha)
