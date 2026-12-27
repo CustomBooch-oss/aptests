@@ -801,8 +801,8 @@ def fan_liao_yao(
     with independent errors rejected a true null 48% of the time at \(T = 60\) with 100 test assets, 27%
     at \(T = 120\) with 300 and 11% at \(T = 300\) with 300. The defaults reject 6.5%, 6.0% and 6.2% of
     the time (10,000 samples), and are conservative when residuals are correlated in blocks and \(T\) is
-    300 or more (0.8% to 2.4%). Resampled from Kenneth French's portfolios, a true null was rejected 9% to
-    11% of the time at \(T = 60\) and 4% to 8% at \(T\) of 120 to 600.
+    300 or more (0.8% to 2.4%). For returns that resemble Kenneth French's 25 and 95 size and
+    book-to-market portfolios, it was 7% to 13% at \(T = 60\), 6% to 10% at 120 and 4% to 6% at 750.
 
     The test assumes residuals that are not autocorrelated and a sparse residual covariance: with a factor
     as volatile as the residuals missing from the model, even one without a premium, it refused 36% of the

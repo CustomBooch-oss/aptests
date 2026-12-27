@@ -2196,6 +2196,51 @@ def unstated_assumptions(reps: int = 2_000) -> None:
         )
 
 
+def _french_sample(
+    rng: np.random.Generator, t: int, f: np.ndarray, beta: np.ndarray, chol: np.ndarray, scale: np.ndarray
+) -> list[float]:
+    month = rng.integers(0, len(f), t)
+    x = f[month] + 1e-10 * rng.standard_normal((t, f.shape[1]))  # a month drawn twice is refused as repeated
+    r = x @ beta + scale[month, None] * (rng.standard_normal((t, len(chol))) @ chol.T)
+    n = len(chol)
+    return [
+        apt.grs(r, x).pvalue < 0.05 if t > n + f.shape[1] else np.nan,
+        apt.pesaran_yamagata(r, x).pvalue < 0.05,
+        apt.fan_liao_yao(r, x).test.pvalue < 0.05,
+        apt.fan_liao_yao(r, x, small_sample=False, threshold_c=1.0).test.pvalue < 0.05,
+        apt.sdf_gmm(r, x).test.pvalue < 0.05 if t > n else np.nan,
+    ]
+
+
+def french_portfolio_rates(reps: int = 5_000) -> None:
+    """Size at 5% of five tests on returns that resemble Kenneth French's 25 and 100 size and book-to-market
+    portfolios (those without gaps from July 1963 to December 2025; downloaded at run time), with his three
+    and five factors and alphas of zero. The betas and the residual covariance are those of the data. Factors
+    are drawn from its months, and the residuals are normal times the size of the residuals in that month,
+    which keeps fat tails and volatility that moves in common."""
+    from real_data import _first_monthly_table
+
+    names = ("grs", "pesaran_yamagata", "fan_liao_yao", "fan_liao_yao, the paper's formulas", "sdf_gmm")
+    print(f"Returns that resemble French's portfolios, alphas of zero, {reps} samples, at 5%:")
+    for file in ("25_Portfolios_5x5_CSV.zip", "100_Portfolios_10x10_CSV.zip"):
+        for model in ("F-F_Research_Data_Factors_CSV.zip", "F-F_Research_Data_5_Factors_2x3_CSV.zip"):
+            (_, dates, p), (_, months, x) = _first_monthly_table(file), _first_monthly_table(model)
+            p, x = (v[(d >= 196307) & (d <= 202512)] for d, v in ((dates, p), (months, x)))
+            f = x[:, :-1]
+            r = p[:, (p > -0.99).all(axis=0)] - x[:, -1:]
+            z = np.column_stack([np.ones(len(f)), f])
+            coef = np.linalg.lstsq(z, r, rcond=None)[0]
+            e = r - z @ coef
+            cov = e.T @ e / (len(e) - z.shape[1])
+            scale = np.sqrt((e * np.linalg.solve(cov, e.T).T).mean(axis=1))
+            for t in (60, 120, 750):
+                draws = samples(_french_sample, reps, 105, t, f, coef[1:], np.linalg.cholesky(cov), scale)
+                rate = np.mean(draws, axis=0)
+                line = "  ".join(f"{name} {v:.4f}" for name, v in zip(names, rate, strict=True))
+                print(f"  N={r.shape[1]} K={f.shape[1]} T={t}  {line}", flush=True)
+                check(bool(np.isnan(rate[0]) or abs(rate[0] - 0.05) < 0.02), f"GRS size (T={t})")
+
+
 CHECKS = (
     spanning_size,
     alpha_and_beta_rates,
@@ -2218,6 +2263,7 @@ CHECKS = (
     grs_robust_size,
     gls_coverage,
     fan_liao_yao_short_samples,
+    french_portfolio_rates,
     bootstrap_coverage,
     rsquared_value_size,
     giglio_xiu_coverage,

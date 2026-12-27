@@ -14,7 +14,7 @@ ROOT = Path(__file__).parents[1]
 SCRIPT = ROOT / "scripts" / "validation.py"
 BENCHMARK = ROOT / "scripts" / "benchmark.py"
 CHECKS = re.findall(r"^    (\w+),$", SCRIPT.read_text(encoding="utf-8").split("CHECKS = (")[1], re.M)
-DOWNLOADS = {"four_split_rates"}  # its design is calibrated to Kenneth French's data
+DOWNLOADS = {"four_split_rates", "french_portfolio_rates"}  # calibrated to Kenneth French's data
 SLOW = {"jackknife_convergence", "gkr_selection"}  # no number of samples to turn down
 
 

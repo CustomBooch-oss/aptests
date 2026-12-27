@@ -43,6 +43,7 @@ jobs:
           - grs_robust_size
           - gls_coverage
           - fan_liao_yao_short_samples
+          - french_portfolio_rates
           - bootstrap_coverage
           - rsquared_value_size
           - giglio_xiu_coverage
