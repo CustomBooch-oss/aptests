@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Iterator
-from itertools import islice
 from typing import Any
 
 import numpy as np
@@ -136,10 +135,20 @@ class Resamples:
 
     def counts(self, size: int = 0) -> Iterator[Array]:
         """How often each period is in each resample (draws x T), for ``size`` resamples at a time (by default
-        as many as fit in 8 MB)."""
-        size, each = size or max(1, 1_000_000 // self.t), iter(self)
-        for _ in range(0, len(self), size):
-            yield np.array([np.bincount(ix, minlength=self.t) for ix in islice(each, size)], dtype=np.float64)
+        as many as fit in 8 MB). Every part is written into the same array: use it before the next."""
+        t, block = self.t, self.block
+        size, cut = size or max(1, 1_000_000 // t), np.arange(t - (self.starts.shape[1] - 1) * block, block)
+        room = np.empty((min(size, len(self)), t))
+        for i in range(0, len(self), size):
+            part = self.starts[i : i + size]
+            out = room[: len(part)]
+            for count, start in zip(out, part, strict=True):
+                count[:] = np.bincount(start, minlength=t)
+                if block > 1:  # a period is in the blocks that begin at it or up to block - 1 periods before
+                    total = np.cumsum(np.concatenate([[0], count[1 - block :], count]))
+                    count[:] = total[block:] - total[:-block]
+                    count[(int(start[-1]) + cut) % t] -= 1  # the last block is cut short at T periods
+            yield out
 
 
 def block_indices(t: int, draws: int, lags: Lags, rng: np.random.Generator, need: int) -> Resamples:
@@ -151,7 +160,7 @@ def block_indices(t: int, draws: int, lags: Lags, rng: np.random.Generator, need
     block = _block(t, lags)
     n_blocks = -(-t // block)
     starts = np.empty((draws, n_blocks), dtype=np.min_scalar_type(t))
-    size = max(1, 1_000_000 // n_blocks)  # drawn in parts, which gives the same numbers in less memory
+    size = max(1, 125_000 // n_blocks)  # drawn in parts, which gives the same numbers in less memory
     for i in range(0, draws, size):
         starts[i : i + size] = rng.integers(0, t, (min(size, draws - i), n_blocks))
     out = Resamples(starts, block, t)
@@ -189,7 +198,7 @@ def reweight(rows: Resamples, estimate: Callable[[Array], Array]) -> Array:
     """``resample`` for an estimate that needs only averages over the periods: ``estimate(w)`` gives one row
     for each row of ``w``, the share of every period in a resample."""
     try:
-        return np.concatenate([estimate(counts / rows.t) for counts in rows.counts()])
+        return np.concatenate([estimate(np.divide(c, rows.t, out=c)) for c in rows.counts()])
     except (np.linalg.LinAlgError, ValueError) as err:
         raise ValueError(DEGENERATE) from err
 

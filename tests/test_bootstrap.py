@@ -21,8 +21,14 @@ def test_block_indices_are_circular_runs_of_consecutive_periods() -> None:
     assert idx.min() >= 0 and idx.max() <= 9
     iid = _bootstrap.block_indices(10, 5, 0, np.random.default_rng(1), 1)
     np.testing.assert_array_equal(np.array(list(iid)), np.random.default_rng(1).integers(0, 10, (5, 10)))
-    (counts,) = iid.counts()
-    np.testing.assert_array_equal(counts, [np.bincount(ix, minlength=10) for ix in iid])
+
+
+@pytest.mark.parametrize(("t", "lags"), [(10, 0), (10, 1), (10, 4), (11, 1), (11, 2), (23, 3), (23, 6)])
+def test_counts_say_how_often_each_period_is_in_a_resample(t: int, lags: int) -> None:
+    rows = _bootstrap.block_indices(t, 40, lags, np.random.default_rng(1), 1)
+    want = [np.bincount(ix, minlength=t) for ix in rows]
+    for size in (0, 1, 7):
+        np.testing.assert_array_equal(np.concatenate([c.copy() for c in rows.counts(size)]), want)
 
 
 def test_a_draw_equal_to_the_statistic_counts_whatever_its_last_digit() -> None:

@@ -21,8 +21,8 @@
  },
  "fama_macbeth_bootstrap_daily": {
   "answer": 0.0003661420147,
-  "time": 18.98849097,
-  "memory": 48.875584
+  "time": 12.62425659,
+  "memory": 41.581862
  },
  "leave_out": {
   "answer": 0.004626770435,
@@ -31,8 +31,8 @@
  },
  "harvey_liu": {
   "answer": 0.002,
-  "time": 18.72574166,
-  "memory": 39.609222
+  "time": 19.43502505,
+  "memory": 39.059162
  },
  "feng_giglio_xiu_lasso": {
   "answer": 2.438425448,
@@ -61,13 +61,13 @@
  },
  "romano_wolf_500_signals": {
   "answer": -0.0798949822,
-  "time": 8.803631383,
-  "memory": 65.888858
+  "time": 7.43046281,
+  "memory": 64.690743
  },
  "model_confidence_set_daily": {
   "answer": 0.0,
-  "time": 16.53072963,
-  "memory": 55.245262
+  "time": 6.457298701,
+  "memory": 25.320605
  },
  "check_data_daily": {
   "answer": 0.01389756105,
@@ -86,8 +86,8 @@
  },
  "harvey_liu_daily": {
   "answer": 0.005,
-  "time": 45.4890333,
-  "memory": 73.607632
+  "time": 36.56351403,
+  "memory": 67.800561
  },
  "feng_giglio_xiu_daily": {
   "answer": 3.339005772,
