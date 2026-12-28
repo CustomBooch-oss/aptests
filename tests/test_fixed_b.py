@@ -65,8 +65,10 @@ def test_every_test_with_fixed_b_has_the_fixed_b_p_value_of_its_statistic() -> N
     calls = [
         lambda **kw: apt.grs(r, f, robust=True, lags=12, **kw),
         lambda **kw: apt.huberman_kandel(f, r[:, :2], robust=True, lags="auto", **kw),
-        lambda **kw: apt.beta_test(r, f, robust=True, lags=6, **kw),
+        lambda **kw: apt.beta_test(r, f, robust=True, lags=6, bootstrap=0, **kw),
         lambda **kw: apt.premia_test(r, f, [0.006], lags=6, **kw),
+        lambda **kw: apt.csrt(r, f, robust=True, lags=6, **kw),
+        lambda **kw: apt.sdf_gmm(r, f, lags=6, **kw).test,
         lambda **kw: apt.sharpe_test(r[:, 0], r[:, 1], lags=12, **kw),
         lambda **kw: apt.traded_premia_test(r, f, lags=6, **kw),
         lambda **kw: apt.rsquared_test(r, np.hstack([f, g]), f, lags=6, **kw),
@@ -76,7 +78,8 @@ def test_every_test_with_fixed_b_has_the_fixed_b_p_value_of_its_statistic() -> N
         lambda **kw: apt.hj_distance_test(1 + r, g, f, lags=6, **kw),
     ]
     for call in calls:
-        plain, fixed = call(), call(fixed_b=True)
+        plain, fixed, default = call(fixed_b=False), call(fixed_b=True), call()
+        assert default == (plain if call is calls[2] else fixed)  # beta_test: here without the bootstrap
         plain, fixed = (plain, fixed) if isinstance(plain, tuple) else ((plain,), (fixed,))
         for a, b in zip(plain, fixed, strict=True):
             assert a.distribution in ("chi2", "normal") and b.distribution == "fixed-b"
@@ -147,9 +150,14 @@ def test_automatic_lags_are_one_number_per_test_so_fixed_b_uses_the_lag_behind_t
     for i in range(1, 240):
         e[i] += 0.5 * e[i - 1]
     r = f @ rng.uniform(0.5, 1.5, (2, 12)) + e
-    for fn, data in [(apt.fama_macbeth, r), (apt.sdf_gmm, r), (apt.hj_distance, 1 + r)]:
-        auto = fn(data, f, lags="auto")
-        assert isinstance(auto.lags, int) and auto == fn(data, f, lags=auto.lags), fn.__name__
+    for fn, data, options in [
+        (apt.fama_macbeth, r, {}),
+        (apt.sdf_gmm, r, {}),
+        (apt.hj_distance, 1 + r, {"rng": 0}),
+        (apt.hj_distance, 1 + r, {"bootstrap": 0}),
+    ]:
+        auto = fn(data, f, lags="auto", **options)
+        assert isinstance(auto.lags, int) and auto == fn(data, f, lags=auto.lags, **options), fn.__name__
     for fn, data in [(apt.rsquared_test, r), (apt.hj_distance_test, 1 + r)]:
         auto = fn(data, f[:, :1], f, lags="auto", fixed_b=True)
         assert auto == fn(data, f[:, :1], f, lags=auto.lags, fixed_b=True), fn.__name__

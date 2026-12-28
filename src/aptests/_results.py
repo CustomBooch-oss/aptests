@@ -34,8 +34,10 @@ class TestResult(_Shown):
     """Outcome of a hypothesis test.
 
     ``df`` holds the degrees of freedom of the reference distribution (``(d1, d2)`` for an F test,
-    ``(d,)`` for a chi-square test, ``()`` for a standard normal reference, and ``(p, b)`` for the
-    ``"fixed-b"`` reference of ``fixed_b=True``: ``p`` restrictions and the bandwidth ``b = (lags + 1) / T``).
+    ``(d,)`` for a chi-square test, also less its mean and
+    over its standard deviation (``"standardized chi2"``), ``()`` for a standard normal reference, and ``(p,
+    b)`` for the ``"fixed-b"`` reference (see ``fixed_b`` in the tests that have it): ``p`` restrictions and
+    the bandwidth ``b = (lags + 1) / T``).
 
     ``nobs`` is the number of periods the test used and ``n_dropped`` the number that ``dropna=True``
     left out. ``lags`` are the Newey-West lags used: with ``lags="auto"`` or ``"llsw"`` the number chosen,
@@ -71,12 +73,38 @@ class TestResult(_Shown):
         if self.df:
             dist += "(" + ", ".join(f"{d:g}" for d in self.df) + ")"
         # a simulated p-value can be 0
-        exact = self.distribution in ("F", "chi2", "normal", "weighted chi2")
+        exact = self.distribution in ("F", "chi2", "normal", "weighted chi2", "standardized chi2")
         p = "p < 1e-300" if exact and self.pvalue == 0 else f"p = {self.pvalue:.3g}"
         return (
             f"{self.name}: {self.statistic:.4g} ~ {dist}, {p} "
             f"(null: {self.null}{note * (self.n_dropped > 0)})"
         )
+
+
+class BetaTests(_Shown, tuple[TestResult, ...]):
+    """The results of ``beta_test``: a tuple of ``TestResult``, one per factor in the order of the columns,
+    that prints one line for each and gives the names, statistics and p-values of all together."""
+
+    @property
+    def names(self) -> list[str]:
+        """The factors."""
+        return [t.name.split(", ", 1)[1] for t in self]
+
+    @property
+    def statistics(self) -> Array:
+        return np.array([t.statistic for t in self])
+
+    @property
+    def pvalues(self) -> Array:
+        return np.array([t.pvalue for t in self])
+
+    def to_frame(self) -> Any:
+        """A pandas DataFrame with a row per factor and the fields of ``TestResult`` (needs pandas)."""
+        rows = [{k: v for k, v in vars(t).items() if k != "name"} for t in self]
+        return pandas_module().DataFrame(rows, index=self.names)
+
+    def __str__(self) -> str:
+        return "\n".join(map(str, self))
 
 
 def fixed_b_test(test: TestResult, lags: Any, nobs: int) -> TestResult:

@@ -155,7 +155,12 @@ def sharpe_ratio(
 
 @with_sample
 def sharpe_test(
-    returns1: ArrayLike, returns2: ArrayLike, *, lags: Lags = 0, fixed_b: bool = False, dropna: bool = False
+    returns1: ArrayLike,
+    returns2: ArrayLike,
+    *,
+    lags: Lags = 0,
+    fixed_b: bool | None = None,
+    dropna: bool = False,
 ) -> TestResult:
     r"""Test that two return series have the same Sharpe ratio (Ledoit and Wolf 2008).
 
@@ -165,8 +170,8 @@ def sharpe_test(
     for fat-tailed and, with ``lags``, autocorrelated returns. Ledoit and Wolf use a prewhitened
     kernel with an automatic bandwidth, and a studentised bootstrap for small samples; here the
     bandwidth is ``lags``. ``returns1`` and ``returns2`` are excess returns over the same periods.
-    ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
-    Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
+    The p-value is from the fixed-b distribution of Kiefer and Vogelsang (2005) for the Newey-West lags used,
+    which over-rejects less than the limit; ``fixed_b=False`` gives the limit.
 
     ```pycon
     >>> import numpy as np
@@ -175,7 +180,7 @@ def sharpe_test(
     >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
     >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
     >>> print(apt.sharpe_test(portfolios[:, 0], portfolios[:, 1]))
-    Ledoit-Wolf Sharpe ratio test: -0.3742 ~ normal, p = 0.708 (null: SR_1 = SR_2)
+    Ledoit-Wolf Sharpe ratio test: -0.3742 ~ fixed-b(1, 0.00416667), p = 0.709 (null: SR_1 = SR_2)
     ```
     """
     check_lags(lags)

@@ -14,7 +14,7 @@ date, ``read_returns`` reads CSV files and ``check_data`` looks for problems in 
 from importlib import metadata as _metadata
 
 from ._chi2 import weighted_chi2_sf
-from ._results import TestResult
+from ._results import BetaTests, TestResult
 from .advise import AdviceResult, Recommendation, advise
 from .bayes import (
     BayesAlphaResult,
@@ -108,6 +108,7 @@ __all__ = [
     "AdviceResult",
     "AlphaResult",
     "BayesAlphaResult",
+    "BetaTests",
     "BryzgalovaHuangJulliardResult",
     "CharacteristicPremiaResult",
     "DataCheckResult",

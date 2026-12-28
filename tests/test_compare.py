@@ -43,8 +43,8 @@ def test_non_nested_standard_error_matches_the_jackknife(weighting: str) -> None
 
 def test_swapping_non_nested_models_flips_the_sign() -> None:
     f, r = _panel(1, 300)
-    ab = apt.rsquared_test(r, f[:, :2], f[:, 1:])
-    ba = apt.rsquared_test(r, f[:, 1:], f[:, :2])
+    ab = apt.rsquared_test(r, f[:, :2], f[:, 1:], fixed_b=False)
+    ba = apt.rsquared_test(r, f[:, 1:], f[:, :2], fixed_b=False)
     assert ba.statistic == pytest.approx(-ab.statistic, rel=1e-12)
     assert ba.pvalue == pytest.approx(ab.pvalue, rel=1e-12)
     assert ab.distribution == "normal"
@@ -107,7 +107,7 @@ def test_nested_sharpe_test_is_the_robust_wald_test_of_the_extra_alpha(lags: int
     ols = sm.OLS(f[:, 1], sm.add_constant(f[:, 0])).fit(**kw)
     res = apt.sharpe_model_test(f[:, [0]], f, lags=lags)
     assert res.statistic == pytest.approx(ols.tvalues[0] ** 2, rel=1e-10)
-    assert res.df == (1.0,)
+    assert res.df == (1.0, (lags + 1) / 500)
 
 
 def _hj_closed_form(r: np.ndarray, f: np.ndarray) -> tuple[np.ndarray, float]:
@@ -328,7 +328,7 @@ def test_nested_models_are_compared_by_the_extra_prices_of_covariance_risk(
     i = np.array([0, 2]) + int(intercept)
     v = fit.cov["misspecification_robust"][np.ix_(i, i)]
     assert res.statistic == pytest.approx(b @ np.linalg.solve(v, b), rel=1e-9)
-    assert res.df == (2.0,)
+    assert res.df == (2.0, (lags + 1) / 300)
     assert apt.rsquared_test(r, large, small, **options).statistic == pytest.approx(res.statistic, rel=1e-10)
 
 

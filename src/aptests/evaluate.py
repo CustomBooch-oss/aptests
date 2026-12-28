@@ -189,10 +189,10 @@ class Evaluation(Result):
                 "their t-statistics may be far too large (Kan and Zhang 1999; Gospodinov, Kan and Robotti "
                 "2014). premia_test and premia_confidence_set remain valid."
             )
-        if not isinstance(rank, str) and rank.distribution == "chi2" and self.n_assets >= 25:
+        if not isinstance(rank, str) and rank.distribution == "chi2" and self.n_assets >= 25:  # "andrews"
             table.notes.append(
                 "The rank test's chi-square p-value over-rejects with many test assets (12% at the "
-                "5% level in simulations with 25 assets, T = 720); use evaluate(..., bootstrap=999)."
+                "5% level in simulations with 25 assets, T = 720); lags as a number give a bootstrap p-value."
             )
         return table
 
@@ -298,7 +298,11 @@ class Evaluation(Result):
             [
                 "m = 1 - b'(f - Ef), by GMM with identity weights; alpha is the common pricing error "
                 f"(Burnside 2011). t-statistics in parentheses. {g.test._line()}.",
-                *([_MANY_ASSETS.format("J test", "27%", "8%")] if self.nobs < 25 * self.n_assets else []),
+                *(
+                    [_MANY_ASSETS.format("J test", "27%", "8%")]
+                    if g.test.distribution == "chi2" and self.nobs < 25 * self.n_assets  # "andrews"
+                    else []
+                ),
             ],
             group=("t-statistic", 2, 2),
         )
@@ -428,9 +432,11 @@ def evaluate(
     ``lags`` goes to the tests with Newey-West errors (``alphas``, ``rank_test``, ``fama_macbeth``,
     ``hj_distance``, ``sdf_gmm``, the R-squared and traded-factor tests), and ``bootstrap`` and ``rng`` to
     ``rank_test``, ``hj_distance`` and ``fama_macbeth`` (an integer seeds each of them anew, a Generator
-    is shared and drawn on in turn). A test that cannot run on these data (for example GRS with more
-    assets than periods) is reported with the reason instead of a result. ``show()`` prints the report,
-    ``summary()``, ``to_markdown()`` and ``to_html()`` return it, and ``save(path)`` writes it to a file.
+    is shared and drawn on in turn). Without ``bootstrap``, ``rank_test`` and ``hj_distance`` still take their
+    p-values from their default 999 draws, seeded with 0. A test that cannot run on these data (for example
+    GRS with more assets than periods) is reported with the reason instead of a result. ``show()`` prints the
+    report, ``summary()``, ``to_markdown()`` and ``to_html()`` return it, and ``save(path)`` writes it to a
+    file.
 
     With ``choose=True`` the tests and their options come from ``advise`` instead: the report holds the
     tests it recommends (the others read "not chosen by advise"), ``advice`` holds its findings and
@@ -452,12 +458,14 @@ def evaluate(
     ```
     """
     check_lags(lags)
+    # rank_test and hj_distance use the bootstrap in any case; the same report each time unless rng is given
+    draws, seed = bootstrap or None, 0 if rng is None and not bootstrap else rng
     if choose:
         if lags != 0 or bootstrap or rng is not None or risk_free is not None:
             raise ValueError(
                 "choose=True picks the tests and options itself; leave out lags, bootstrap, rng and risk_free"
             )
-        advice = advise(test_assets, factors, dropna=dropna)
+        advice = advise(test_assets, factors, traded=True, dropna=dropna)
         _refuse_percent(as_panel(test_assets, "test_assets"), "test_assets", test_assets)
         ran = advice.run()
         return Evaluation(
@@ -494,7 +502,7 @@ def evaluate(
         gross = 1.0 + as_panel(test_assets, "test_assets") + rf
         hj = (
             value_or_reason(
-                lambda: hj_distance(gross, factors, lags=lags, dropna=dropna, bootstrap=bootstrap, rng=rng)
+                lambda: hj_distance(gross, factors, lags=lags, dropna=dropna, bootstrap=draws, rng=seed)
             )
             if np.isfinite(rf).all()
             else "risk_free contains NaN or infinite values"
@@ -510,7 +518,7 @@ def evaluate(
         bayes_alpha_test=value_or_reason(lambda: bayes_alpha_test(test_assets, factors, dropna=dropna)),
         beta_test=value_or_reason(lambda: beta_test(test_assets, factors, dropna=dropna)),
         rank_test=value_or_reason(
-            lambda: rank_test(test_assets, factors, lags=lags, dropna=dropna, bootstrap=bootstrap, rng=rng)
+            lambda: rank_test(test_assets, factors, lags=lags, dropna=dropna, bootstrap=draws, rng=seed)
         ),
         fama_macbeth=value_or_reason(
             lambda: fama_macbeth(test_assets, factors, lags=lags, dropna=dropna, bootstrap=bootstrap, rng=rng)

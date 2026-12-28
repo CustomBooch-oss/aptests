@@ -62,7 +62,7 @@ print(apt.grs(mispriced, factors).pvalue)  # tiny: the model is rejected
 
 `kan_zhou_f1` is the same statistic, reached through the spanning framework.
 
-**Robust version.** `grs(test_assets, factors, robust=True, lags=...)` replaces the F test with the Wald test \(T\hat\alpha'\hat V_\alpha^{-1}\hat\alpha \sim \chi^2(N)\), with the GMM covariance of the intercepts, robust to non-normal, heteroskedastic and (with `lags`) autocorrelated residuals. It needs more periods than the F test to be accurate.
+**Robust version.** `grs(test_assets, factors, robust=True, lags=...)` replaces the F test with the Wald statistic \(T\hat\alpha'\hat V_\alpha^{-1}\hat\alpha\), with the GMM covariance of the intercepts, robust to non-normal, heteroskedastic and (with `lags`) autocorrelated residuals. Its limit is \(\chi^2(N)\), which rejects far too often unless T is many times N, so the p-value is from the fixed-b distribution instead (Hotelling's \(T^2\) without lags); `fixed_b=False` gives the limit. It still needs more periods than the F test: with 95 portfolios and 120 months it rejects a true model far too often in either version ([figures](../validation/many-assets.md#published-tests-and-the-defaults)).
 
 ## Is the sample long enough? `grs_power`
 
@@ -91,11 +91,11 @@ factors = 0.005 + 0.04 * rng.standard_normal((T, 2))
 stocks = factors @ rng.uniform(0.5, 1.5, (2, N)) + 0.05 * rng.standard_normal((T, N))
 
 res = apt.pesaran_yamagata(stocks, factors)
-print(res.statistic, res.pvalue)  # J is standard normal under the null; one-sided
+print(res.statistic, res.pvalue)  # one-sided
 print(apt.pesaran_yamagata(stocks + 0.004, factors).pvalue)  # 0.4% a month of alpha: rejected
 ```
 
-`threshold_p` (default 0.05) controls which residual correlations count when estimating cross-sectional dependence; `None` keeps them all. The default matches the R package spantest.
+`threshold_p` (default 0.05) controls which residual correlations count when estimating cross-sectional dependence; `None` keeps them all. The statistic matches the R package spantest. The paper compares it with a normal distribution; a sum of squares is skewed, so by default aptests uses a chi-square with the same mean and variance, which rejected a true null 5% of the time in simulations where the normal rejected 6% to 7%. `small_sample=False` gives the paper's p-value.
 
 ## A few mispriced assets among many: `fan_liao_yao`
 
@@ -106,7 +106,7 @@ rng = np.random.default_rng(2)
 T, N = 300, 500
 factors = 0.005 + 0.04 * rng.standard_normal((T, 3))
 stocks = factors @ rng.uniform(0.5, 1.5, (3, N)) + 0.05 * rng.standard_normal((T, N))
-print(apt.fan_liao_yao(stocks, factors).test.pvalue)  # 0.63: no alpha
+print(apt.fan_liao_yao(stocks, factors).test.pvalue)  # 0.62: no alpha
 
 stocks[:, :2] += 0.012  # two mispriced stocks, 1.2% a month
 res = apt.fan_liao_yao(stocks, factors)
@@ -116,7 +116,7 @@ print(res.wald.pvalue, apt.pesaran_yamagata(stocks, factors).pvalue)  # 0.22 and
 
 `res.screened` names the assets whose alphas passed the screen; when it is empty, the test is the Wald test. `res.to_frame()` has a row per asset with its alpha, the alpha's t-statistic and whether it passed `res.screening_threshold`. \(J_{wald}\) uses the residual covariance with its correlations below `threshold_c` \(\times \sqrt{\log N / T}\) set to zero (`thresholding="soft"`, the default, also shrinks the others; `"hard"` keeps them, and rejected a true null 7% to 11% of the time at N = 100, T = 240, against 2% to 6% for `"soft"`: `hard_threshold_size` in the validation script). The paper leaves the constant open. With the default 1.5 a true null was rejected at most 7% of the time in every simulated design, and up to 11% on 60 months resampled from Kenneth French's portfolios ([validation](../validation/many-assets.md)); a smaller one has more power and rejects a true null more often.
 
-By default aptests corrects the paper's formulas for the sample size (`small_sample=True`), as the authors' own code does in part, so the test can be used from about 120 periods. Without the correction it rejects a true null about a quarter of the time with \(T = 120\) and 300 assets: `small_sample=False, threshold_c=1` gives that test, the only one in aptests 2.0.0 and earlier. When many assets each have a small alpha, the screen adds little and `pesaran_yamagata` was the more powerful of the two in the same simulations. Both tests assume residuals that are not autocorrelated.
+By default aptests corrects the paper's formulas for the sample size (`small_sample=True`), as the authors' own code does in part, so the test can be used from about 120 periods. Its p-value too is from the chi-square described above. Without the correction it rejects a true null about a quarter of the time with \(T = 120\) and 300 assets: `small_sample=False, threshold_c=1` gives that test, the only one in aptests 2.0.0 and earlier. When many assets each have a small alpha, the screen adds little and `pesaran_yamagata` was the more powerful of the two in the same simulations. Both tests assume residuals that are not autocorrelated.
 
 ## Are the residuals correlated across assets? `pesaran_cd`
 
@@ -124,14 +124,14 @@ By default aptests corrects the paper's formulas for the sample size (`small_sam
 
 \[ CD = \sqrt{\frac{2T}{N(N-1)}} \sum_{i<j} \hat\rho_{ij}, \]
 
-which is standard normal when the residuals are not correlated across assets. A large value means that the assets share something the factors leave out.
+which is standard normal when the residuals are not correlated across assets and their variances are constant. When volatility moves in common, as in turbulent months, that test rejects 15% to 28% of the time at the 5% level. By default the sum is therefore divided by its own spread over the periods and compared with 999 samples in which the residuals keep their size and get random signs (`bootstrap`, with `rng` for a repeatable result); `robust=False` gives Pesaran's test. A large value means that the assets share something the factors leave out.
 
 ```python
-print(apt.pesaran_cd(stocks, factors))
-print(apt.pesaran_cd(stocks, factors[:, :1]))  # without the second factor: rejected
+print(apt.pesaran_cd(stocks, factors, rng=0))
+print(apt.pesaran_cd(stocks, factors[:, :1], rng=0))  # without the second factor: rejected
 ```
 
-It works when \(N\) exceeds \(T\). In 10,000 simulated samples it rejected independent residuals 4.6% to 6.2% of the time at the 5% level. The correlations are added with their signs, so a missing factor on which some assets load positively and others negatively can go unnoticed: in the same simulations it found a missing factor with positive loadings at least 92% of the time, and one whose loadings average zero only 4% to 12% of the time. [`residual_factor_check`](fama-macbeth.md#is-a-high-r-squared-real-residual_factor_check) measures what both kinds leave behind.
+It works when \(N\) exceeds \(T\). In 10,000 simulated samples Pesaran's version rejected independent residuals 4.6% to 6.2% of the time at the 5% level. The correlations are added with their signs, so a missing factor on which some assets load positively and others negatively can go unnoticed: in the same simulations it found a missing factor with positive loadings at least 92% of the time, and one whose loadings average zero only 4% to 12% of the time. [`residual_factor_check`](fama-macbeth.md#is-a-high-r-squared-real-residual_factor_check) measures what both kinds leave behind.
 
 On French's 25 portfolios, July 1963 to December 2023, the statistic is 135 for the CAPM, 36 for the three-factor model and 21 for the five-factor model: each model leaves less in common, and all leave a great deal.
 

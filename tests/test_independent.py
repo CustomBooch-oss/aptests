@@ -8,6 +8,7 @@ import independent as ind
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
+from scipy import stats
 
 import aptests as apt
 
@@ -30,23 +31,30 @@ def test_time_series_tests(shape: tuple[int, int, int, int]) -> None:
     for test, name in zip(apt.step_down(r, f), ("kan_zhou_f1", "kan_zhou_f2"), strict=True):
         same(test, ind.spanning(r, f)[name])
     for lags in (0, 3):
-        same(apt.sharpe_test(r[:, 0], f[:, 0], lags=lags), ind.sharpe_difference(r[:, 0], f[:, 0], lags))
+        same(
+            apt.sharpe_test(r[:, 0], f[:, 0], lags=lags, fixed_b=False),
+            ind.sharpe_difference(r[:, 0], f[:, 0], lags),
+        )
     assert apt.bayes_alpha_test(r, f).bayes_factor == pytest.approx(ind.bayes_factor(r, f), rel=1e-8)
     if r.shape[1] > 1:
         for p in (0.05, 0.01, None):
-            same(apt.pesaran_yamagata(r, f, threshold_p=p), ind.pesaran_yamagata(r, f, p))
-        same(apt.pesaran_cd(r, f), ind.pesaran_cd(r, f))
+            same(apt.pesaran_yamagata(r, f, threshold_p=p, small_sample=False), ind.pesaran_yamagata(r, f, p))
+        same(apt.pesaran_cd(r, f, robust=False), ind.pesaran_cd(r, f))
         for c in (0.5, 1.0, 1.5):
             for small in (True, False):
                 res = apt.fan_liao_yao(r, f, threshold_c=c, small_sample=small)
-                same(res.test, ind.fan_liao_yao(r, f, c, small))
+                statistic, normal = ind.fan_liao_yao(r, f, c, small)
+                v = r.shape[0] - f.shape[1] - 1
+                nu = r.shape[1] * (v - 4) / (v - 1)  # a chi-square with the variance of the sum of squares
+                skewed = float(stats.chi2.sf(nu + np.sqrt(2 * nu) * statistic, nu))
+                same(res.test, (statistic, skewed if small else normal))
 
 
 @pytest.mark.parametrize("lags", [0, 3, "auto", "llsw", "andrews"])
 @pytest.mark.parametrize("shape", WIDE)
 def test_robust_alpha_tests_and_every_choice_of_lags(shape: tuple[int, int, int, int], lags: Any) -> None:
     r, f = ind.panel(*shape)
-    alphas, test = apt.alphas(r, f, lags=lags), apt.grs(r, f, robust=True, lags=lags)
+    alphas, test = apt.alphas(r, f, lags=lags), apt.grs(r, f, robust=True, lags=lags, fixed_b=False)
     h = ind.alpha_influence(r, f)
     used = {"auto": ind.newey_west_1994(h), "llsw": round(1.3 * np.sqrt(len(r))) - 1}.get(lags, lags)
     assert alphas.lags == test.lags == used
@@ -67,13 +75,13 @@ def test_two_pass_regressions(shape: tuple[int, int, int, int], weighting: str, 
         assert res.rsquared_std_error == pytest.approx(expected["rsquared_std_error"], rel=1e-6)
         for kind, cov in res.cov.items():
             assert_allclose(cov, expected[kind], rtol=1e-6, atol=1e-7 * np.abs(cov).max())
-        tests = apt.traded_premia_test(r, f, lags=lags, **options)
+        tests = apt.traded_premia_test(r, f, lags=lags, fixed_b=False, **options)
         for test, *reference in zip(tests, *ind.traded_premia(r, f, lags=lags, **options), strict=True):
             same(test, reference, rtol=1e-5)
         if f.shape[1] > 1:
             pair = f[:, :1], f[:, 1:]
             same(
-                apt.rsquared_test(r, *pair, lags=lags, **options),
+                apt.rsquared_test(r, *pair, lags=lags, fixed_b=False, **options),
                 ind.rsquared_difference(r, *pair, lags=lags, **options),
                 rtol=1e-5,
             )
@@ -84,7 +92,7 @@ def test_specification_tests_and_estimators_robust_to_omitted_factors(shape) -> 
     r, f = ind.panel(*shape)
     for lags in (0, 3):
         reference = ind.specification(r, f, lags)
-        same(apt.csrt(r, f, robust=True, lags=lags), reference["csrt"])
+        same(apt.csrt(r, f, robust=True, lags=lags, fixed_b=False), reference["csrt"])
         same(apt.rsquared_value_test(r, f, lags=lags), reference["rsquared"], rtol=1e-6)
     r, f = ind.panel(shape[0], max(shape[1], 120), 30, shape[3])
     for missing in range(f.shape[1] + 1):
@@ -101,12 +109,12 @@ def test_identification_tests(shape: tuple[int, int, int, int]) -> None:
     r, f = ind.panel(*shape)
     gamma = np.full(f.shape[1], 0.007)
     for lags in (0, 3):
-        for j, test in enumerate(apt.beta_test(r, f, robust=True, lags=lags)):
+        for j, test in enumerate(apt.beta_test(r, f, robust=True, lags=lags, bootstrap=0)):
             same(test, ind.robust_beta(r, f, j, lags))
-        for j, test in enumerate(apt.beta_test(r, f, null="equal", robust=True, lags=lags)):
+        for j, test in enumerate(apt.beta_test(r, f, null="equal", robust=True, lags=lags, bootstrap=0)):
             same(test, ind.robust_beta(r[:, :1] - r[:, 1:], f, j, lags))
-        same(apt.rank_test(r, f, lags=lags), ind.rank(r, f, lags))
-        same(apt.premia_test(r, f, gamma, lags=lags), ind.anderson_rubin(r, f, gamma, lags))
+        same(apt.rank_test(r, f, lags=lags, bootstrap=0), ind.rank(r, f, lags))
+        same(apt.premia_test(r, f, gamma, lags=lags, fixed_b=False), ind.anderson_rubin(r, f, gamma, lags))
     for method, statistic in ind.kleibergen(r, f, gamma).items():
         got = apt.premia_test(r, f, gamma, method=method, factor_means="fixed").statistic  # type: ignore[arg-type]
         assert got == pytest.approx(statistic, rel=1e-8)
@@ -119,7 +127,7 @@ def test_stochastic_discount_factors(shape: tuple[int, int, int, int]) -> None:
     for lags, prices in ((0, np.ones(n)), (3, np.linspace(0.9, 1.1, n))):
         if n > k + 1:
             res, expected = (
-                apt.hj_distance(1 + r, f, prices=prices, lags=lags),
+                apt.hj_distance(1 + r, f, prices=prices, lags=lags, bootstrap=0),
                 ind.hj_distance(1 + r, f, prices, lags),
             )
             assert_allclose(res.params, expected["params"], rtol=1e-7)

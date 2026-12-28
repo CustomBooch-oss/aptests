@@ -64,10 +64,10 @@ print(apt.sharpe_test(small_value, market))
 ```
 
 ```
-Ledoit-Wolf Sharpe ratio test: 1.998 ~ normal, p = 0.0457 (null: SR_1 = SR_2)
+Ledoit-Wolf Sharpe ratio test: 1.998 ~ fixed-b(1, 0.00137741), p = 0.0463 (null: SR_1 = SR_2)
 ```
 
-If the true ratios were equal, a gap this large would turn up 4.6% of the time: just significant at 5%. Two questions remain before believing it.
+`fixed-b` is the distribution behind the p-value, a t-distribution here. If the true ratios were equal, a gap this large would turn up 4.6% of the time: just significant at 5%. Two questions remain before believing it.
 
 ## Are the returns autocorrelated?
 
@@ -78,10 +78,10 @@ print(apt.sharpe_test(small_value, market, lags="auto"))
 ```
 
 ```
-Ledoit-Wolf Sharpe ratio test: 1.562 ~ normal, p = 0.118 (null: SR_1 = SR_2)
+Ledoit-Wolf Sharpe ratio test: 1.562 ~ fixed-b(1, 0.0192837), p = 0.126 (null: SR_1 = SR_2)
 ```
 
-The difference is no longer significant at 5%. The answer depends on the lags: p is 0.044 with one and 0.076 with six. Evidence that comes and goes with such a choice is weak.
+The difference is no longer significant at 5%. The answer depends on the lags: p is 0.045 with one and 0.079 with six. Evidence that comes and goes with such a choice is weak.
 
 ## Was it picked because it looks good?
 
@@ -93,7 +93,7 @@ print(apt.adjust_pvalues(pvalues)[4])  # Holm's method
 ```
 
 ```
-0.9355458280523605
+0.9464165342728086
 ```
 
 Nothing is left of the evidence. Holm's method is strict when the portfolios move together, as these do, but the milder `method="bh"` gives 0.19. If you know only how many strategies were tried, not their returns, `apt.deflated_sharpe(returns, n_trials)` answers a different question: is the ratio above what the best of that many would reach with no skill at all? It does not compare it with the market.

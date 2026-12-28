@@ -100,7 +100,7 @@ Dividing the factors' covariance by \(T - 1\) instead, as some code does, gives 
 
 - **Use excess returns** for the portfolios, and factors that are themselves returns, such as Mkt-RF, SMB and HML. For other factors, such as consumption growth, an alpha of zero is not what the model says: use [`csrt` or `rsquared_value_test`](../guide/fama-macbeth.md).
 - **It needs more periods than portfolios and factors together.** With more assets than that, use [`pesaran_yamagata`](../guide/alpha-tests.md).
-- **It assumes normal returns with constant variance.** `apt.grs(excess, ff3, robust=True)` drops both, but needs many more periods than assets.
+- **It assumes normal returns with constant variance.** `apt.grs(excess, ff3, robust=True)` drops both, but still needs several times as many periods as assets to be accurate.
 - **A model that is not rejected is not proved right.** The sample may be too short to tell: [`grs_power`](../guide/alpha-tests.md#is-the-sample-long-enough-grs_power) gives the chance of finding a model that is wrong by a given amount.
 
 aptests gives the same statistic as the R package spantest and as Stata's `estat grstest, finite`: see [coming from R or Stata](../coming-from-r-or-stata.md) and [how it is validated](../validation.md).

@@ -90,7 +90,7 @@ def hj_distance(
     prices: ArrayLike | None = None,
     lags: Lags = 0,
     dropna: bool = False,
-    bootstrap: int = 0,
+    bootstrap: int | None = None,
     rng: int | np.random.Generator | None = None,
 ) -> HJResult:
     r"""Hansen and Jagannathan (1997) distance of the linear SDF \(m_t = \lambda_0 + \lambda_1' f_t\).
@@ -103,7 +103,13 @@ def hj_distance(
     the assets with unit second moment, so models with different factors can be compared on the same
     assets.
 
-    The test of \(\delta = 0\) uses the Jagannathan and Wang (1996) limit: \(T\hat\delta^2\) is a
+    The p-value of the test of \(\delta = 0\) comes from ``bootstrap`` (999) resamples of the periods, in
+    circular blocks of ``lags + 1``, with the pricing errors recentred at their sample values so that the
+    null holds in the resamples (Hall and Horowitz 1996). ``rng`` seeds them: without it the p-value
+    differs a little from call to call.
+
+    ``bootstrap=0`` (and ``lags="andrews"``, which has no number of lags) uses the Jagannathan and Wang
+    (1996) limit instead: \(T\hat\delta^2\) is a
     weighted sum of \(N - K - 1\) independent \(\chi^2_1\) variables, with weights the non-zero
     eigenvalues of
 
@@ -113,12 +119,9 @@ def hj_distance(
     \(R_t m_t - q\) (Newey-West with ``lags``). The p-value comes from Imhof's (1961) inversion.
     ``lags="auto"`` chooses one number from \(R_t m_t - q\) and uses it for the covariances too.
 
-    The test over-rejects unless T is many times N: with 25 test assets priced exactly by one factor it
-    rejected 25% of the time at the 5% level with T = 120, 13% with T = 240 and 7.5% with T = 600
-    (10,000 samples). ``bootstrap`` replaces its p-value with one
-    from ``bootstrap`` resamples of the periods (in circular blocks of ``lags + 1``), with the
-    pricing errors recentred at their sample values so that the null holds in the resamples
-    (Hall and Horowitz 1996).
+    With the limit the test over-rejects unless T is many times N: with 25 test assets priced exactly by one
+    factor it rejected 25% of the time at the 5% level with T = 120, 13% with T = 240 and 7.5% with T = 600
+    (10,000 samples). The bootstrap rejected 2%, 4% and 4% (2,000 samples): with few periods it is cautious.
 
     ```pycon
     >>> import numpy as np
@@ -126,9 +129,9 @@ def hj_distance(
     >>> rng = np.random.default_rng(0)
     >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
     >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
-    >>> print(apt.hj_distance(1 + portfolios, factors))  # gross returns
+    >>> print(apt.hj_distance(1 + portfolios, factors, rng=0))  # gross returns
     Hansen-Jagannathan distance = 0.1559 (T = 240)
-    Jagannathan-Wang HJ: 5.831 ~ weighted chi2(6), p = 0.475 (null: HJ distance = 0)
+    Jagannathan-Wang HJ: 5.831 ~ block bootstrap, 999 draws, p = 0.53 (null: HJ distance = 0)
     SDF coefficients, misspecification-robust standard errors:
                   estimate   std_error   tstat    pvalue
     const            1.033     0.02671   38.69         0
@@ -138,7 +141,7 @@ def hj_distance(
     ```
     """
     check_lags(lags)
-    _bootstrap.check_draws(bootstrap)
+    bootstrap = _bootstrap.default_draws(bootstrap, lags)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k = f.shape
     n = r.shape[1]
@@ -377,7 +380,7 @@ def hj_factor_selection(
     keep, dropped, steps = list(range(len(names))), [], []
     res: HJResult | None = None
     while keep:
-        res = hj_distance(r, f[:, keep], prices=prices, lags=lags)
+        res = hj_distance(r, f[:, keep], prices=prices, lags=lags, bootstrap=0)
         tstats = res.tstats("misspecification_robust")[1:]
         steps.append({names[j]: float(v) for j, v in zip(keep, tstats, strict=True)})
         weak = [i for i, v in enumerate(tstats) if 2 * stats.norm.sf(abs(v)) > threshold]
@@ -398,6 +401,7 @@ def sdf_gmm(
     weighting: Literal["ols", "gls"] = "ols",
     intercept: bool = True,
     lags: Lags = 0,
+    fixed_b: bool | None = None,
     dropna: bool = False,
 ) -> SDFResult:
     r"""GMM estimate of the linear SDF \(m_t = 1 - b'(f_t - \mu)\) on excess returns (Cochrane 2005, ch. 13).
@@ -418,12 +422,14 @@ def sdf_gmm(
     the terms that vanish only when the model prices the assets exactly (Gospodinov, Kan and
     Robotti 2014). The test of the over-identifying restrictions is
 
-    \[ J = T\,\hat e' \hat\Omega^{+} \hat e \sim \chi^2_{N - P}, \]
+    \[ J = T\,\hat e' \hat\Omega^{+} \hat e, \]
 
     where \(\hat e\) are the pricing errors, \(\hat\Omega\) their asymptotic covariance and
-    \(P\) the number of parameters (Cochrane 2005, ch. 11). It over-rejects unless T is many times N:
-    with 25 test assets priced exactly by one factor it rejected 27% of the time at the 5% level with
-    T = 120, 14% with T = 240 and 8% with T = 600, where the exact GRS test kept 5% (10,000 samples).
+    \(P\) the number of parameters (Cochrane 2005, ch. 11). Its p-value is from the
+    fixed-b distribution (see ``grs``), which allows for the estimation of \(\hat\Omega\).
+    ``fixed_b=False`` gives the usual limit, \(\chi^2_{N - P}\), which over-rejects unless T is many times
+    N: with 25 test assets priced exactly by one factor 27% of the time at the 5% level with T = 120, 14%
+    with T = 240 and 8% with T = 600 (10,000 samples).
     ``lags="auto"`` chooses one number of Newey-West lags from the moments of the
     misspecification-robust covariance and uses it throughout.
 
@@ -435,7 +441,7 @@ def sdf_gmm(
     >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
     >>> print(apt.sdf_gmm(portfolios, factors))
     GMM SDF, m = 1 - b'(f - Ef) (T = 240)
-    GMM J test: 5.532 ~ chi2(6), p = 0.478 (null: E[R m] = alpha)
+    GMM J test: 5.532 ~ fixed-b(6, 0.00416667), p = 0.496 (null: E[R m] = alpha)
     SDF coefficients, misspecification-robust standard errors:
                   estimate   std_error   tstat    pvalue
     alpha         0.001318    0.002166    0.61     0.543

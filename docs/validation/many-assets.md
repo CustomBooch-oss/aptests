@@ -8,49 +8,49 @@
 
     In the script's design at T = 300, N = 500, it rejects a true null 5.3% (\(J_{wald}\)) and 5.6% (J) of the time in 2,000 samples, close to the 5.0% and 5.2% of the paper's Table II (Econometrica 2015; the arXiv version has other figures). On the same 4,000 samples of that design the code rejects 5.4% and 5.7% and the paper's formulas 10.2% and 11.1%. The published sizes are therefore those of the corrected code in its own design, not of the printed formulas; in the design that the paper describes the formulas reject 3.6% and 4.9% (table below). `scripts/fan_liao_yao_reference.py` repeats all of this with your own copy of their files.
 
-    **The correction in aptests.** By default the residual covariance is divided by \(T - K - 1\), \(J_{wald}\) is centred and scaled with the mean and variance of squared t-statistics, the correlations are thresholded at \(1.5 \sqrt{\log N / T}\), and the screen is raised where \(\log(\log T)\sqrt{\log N}\) would let more than 1% of true models through. It is not the authors' code either, whose J rejected a true null 27% of the time in 4,000 samples of their design at T = 60, N = 200; the version here rejects 6% to 7% in the design below.
+    **The correction in aptests.** By default the residual covariance is divided by \(T - K - 1\), \(J_{wald}\) is centred and scaled with the mean and variance of squared t-statistics, the correlations are thresholded at \(1.5 \sqrt{\log N / T}\), and the screen is raised where \(\log(\log T)\sqrt{\log N}\) would let more than 1% of true models through. The p-value of \(J_{wald}\) is from a chi-square distribution scaled to the same mean and variance. It is not the authors' code either, whose J rejected a true null 27% of the time in 4,000 samples of their design at T = 60, N = 200; the version here rejects 6% in the design below.
 
     Rejection rates at 5% in 4,000 samples (standard error at most 0.8 points) of the design in the paper's section 6.1, with the paper's Table 1 calibration of the three Fama-French factors, for a true null. The residuals are correlated in blocks of 4 (equicorrelation drawn from U[0, 0.5]) or uncorrelated (`fan_liao_yao_rates`):
 
     | T | N | Residuals | J | \(J_{wald}\) | J, the paper's formulas | \(J_{wald}\), the paper's formulas | `pesaran_yamagata` |
     |---|---|---|---|---|---|---|---|
-    | 60 | 200 | blocks | 6.8% | 6.1% | 51.0% | 27.2% | 6.8% |
-    | 120 | 300 | blocks | 5.1% | 4.1% | 18.2% | 11.2% | 6.1% |
+    | 60 | 200 | blocks | 6.2% | 5.5% | 51.0% | 27.2% | 6.8% |
+    | 120 | 300 | blocks | 4.8% | 3.7% | 18.2% | 11.2% | 6.0% |
     | 300 | 500 | blocks | 2.4% | 1.2% | 4.9% | 3.6% | 5.0% |
     | 300 | 1000 | blocks | 1.3% | 0.7% | 4.2% | 3.6% | 5.8% |
-    | 500 | 500 | blocks | 1.7% | 1.4% | 2.9% | 2.6% | 5.3% |
+    | 500 | 500 | blocks | 1.6% | 1.3% | 2.9% | 2.6% | 5.3% |
     | 500 | 1000 | blocks | 0.8% | 0.6% | 2.2% | 2.0% | 5.2% |
-    | 60 | 200 | uncorrelated | 6.3% | 5.5% | 57.7% | 36.7% | 5.4% |
-    | 120 | 300 | uncorrelated | 6.6% | 5.7% | 26.1% | 19.8% | 5.7% |
-    | 300 | 500 | uncorrelated | 6.2% | 5.2% | 12.0% | 11.2% | 5.2% |
-    | 500 | 500 | uncorrelated | 5.8% | 5.5% | 8.8% | 8.5% | 5.5% |
-    | 500 | 1000 | uncorrelated | 5.2% | 5.1% | 10.0% | 9.9% | 5.0% |
+    | 60 | 200 | uncorrelated | 5.6% | 4.8% | 57.7% | 36.7% | 5.4% |
+    | 120 | 300 | uncorrelated | 6.3% | 5.4% | 26.1% | 19.8% | 5.7% |
+    | 300 | 500 | uncorrelated | 5.6% | 4.6% | 12.0% | 11.2% | 5.2% |
+    | 500 | 500 | uncorrelated | 5.2% | 4.9% | 8.8% | 8.5% | 5.5% |
+    | 500 | 1000 | uncorrelated | 5.0% | 4.9% | 10.0% | 9.9% | 5.0% |
 
     The correction costs power, in part because the paper's formulas owe some of theirs to rejecting too often. With residuals in blocks, a sparse alternative (alpha 0.3 for the first N/T assets) and a weak one (\(\sqrt{\log N / T}\) for the first \(N^{0.4}\)):
 
     | T | N | Sparse: J | the paper's J | `pesaran_yamagata` | nothing screened | Weak: J | the paper's J | `pesaran_yamagata` |
     |---|---|---|---|---|---|---|---|---|
-    | 300 | 500 | 79.5% | 81.5% | 18.5% | 21.5% | 52.4% | 60.6% | 63.5% |
-    | 300 | 1000 | 91.0% | 92.2% | 45.3% | 9.5% | 40.2% | 48.8% | 61.7% |
-    | 500 | 500 | 98.5% | 98.8% | 34.2% | 1.7% | 44.9% | 50.6% | 62.5% |
-    | 500 | 1000 | 99.2% | 99.4% | 53.7% | 0.9% | 27.2% | 34.7% | 62.5% |
+    | 300 | 500 | 79.4% | 81.5% | 18.5% | 21.5% | 51.6% | 60.6% | 63.5% |
+    | 300 | 1000 | 90.9% | 92.2% | 45.3% | 9.5% | 39.7% | 48.8% | 61.7% |
+    | 500 | 500 | 98.5% | 98.8% | 34.2% | 1.7% | 43.8% | 50.6% | 62.5% |
+    | 500 | 1000 | 99.2% | 99.4% | 53.7% | 0.9% | 26.7% | 34.7% | 62.5% |
 
     With a few large alphas the screen adds the power that the quadratic tests lack; with many small ones `pesaran_yamagata` has more. Under the null an alpha passed the screen in 0.1% to 1.2% of samples.
 
     **Returns that are not normal.** With t-distributed errors (4 or 5 degrees of freedom) or volatility that moves in common, J rejected a true null 4.2% to 5.8% of the time for T = 60, 120 and 300 with 100, 300 and 500 assets (2,000 to 4,000 samples). With factors and residuals drawn separately from the months of Kenneth French's data (his 25 size and book-to-market with 17 industry portfolios, and his 96 size and book-to-market portfolios without gaps; three and five factors, 2,000 samples each), it rejected 9.0% to 11.2% at T = 60 and 3.7% to 8.3% at T = 120, 300 and 600; `pesaran_yamagata` rejected 9.0% to 10.8% and 6.4% to 9.7%. These residuals are correlated across many pairs of portfolios, against the assumption of both tests.
 
-    The next table is for returns made to resemble his 25 and 100 size and book-to-market portfolios from July 1963 to December 2025 (95 of the 100 have no gaps): their betas and residual covariance, his months of factors, residuals with fat tails and volatility that moves in common, and alphas of zero (5,000 samples each; the ranges are over the three- and the five-factor model; `french_portfolio_rates`). Rejections at 5%:
+    The next table is for returns made to resemble his 25 and 100 size and book-to-market portfolios from July 1963 to December 2025 (95 of the 100 have no gaps): their betas and residual covariance, his months of factors, residuals with fat tails and volatility that moves in common, and alphas of zero (5,000 samples each; the ranges are over the three- and the five-factor model; `french_portfolio_rates`). Rejections at 5%, the defaults unless stated:
 
-    | N | T | `grs` | `pesaran_yamagata` | `fan_liao_yao` | `fan_liao_yao`, as in the paper | `sdf_gmm` (J) |
-    |---|---|---|---|---|---|---|
-    | 25 | 60 | 4% to 5% | 8% to 9% | 7% to 8% | 32% to 37% | 62% to 63% |
-    | 25 | 120 | 5% | 7% to 8% | 6% to 7% | 16% to 19% | 26% to 28% |
-    | 25 | 750 | 6% | 7% | 4% to 6% | 6% to 7% | 7% |
-    | 95 | 60 | cannot run | 11% to 12% | 11% to 13% | 43% to 52% | cannot run |
-    | 95 | 120 | 5% to 6% | 9% to 11% | 9% to 10% | 19% to 25% | 100% |
-    | 95 | 750 | 5% to 6% | 6% to 7% | 4% to 5% | 5% to 6% | 31% to 35% |
+    | N | T | `grs` | `pesaran_yamagata` | as in the paper | `fan_liao_yao` | as in the paper | `grs(robust=True)` | as published | `sdf_gmm` | as published |
+    |---|---|---|---|---|---|---|---|---|---|---|
+    | 25 | 60 | 4% to 5% | 7% to 8% | 8% to 9% | 6% to 7% | 32% to 37% | 15% to 28% | 80% to 88% | 12% to 17% | 62% to 63% |
+    | 25 | 120 | 5% | 6% | 7% to 8% | 5% to 6% | 16% to 19% | 9% to 14% | 37% to 47% | 8% to 9% | 26% to 28% |
+    | 25 | 750 | 6% | 5% to 6% | 7% | 4% to 5% | 6% to 7% | 6% to 7% | 8% to 9% | 5% to 6% | 7% |
+    | 95 | 60 | cannot run | 10% to 12% | 11% to 12% | 10% to 12% | 43% to 52% | cannot run | cannot run | cannot run | cannot run |
+    | 95 | 120 | 5% to 6% | 8% to 10% | 9% to 11% | 8% to 9% | 19% to 25% | 25% to 52% | 100% | 21% to 37% | 100% |
+    | 95 | 750 | 5% to 6% | 6% | 6% to 7% | 3% to 4% | 5% to 6% | 8% to 12% | 36% to 43% | 7% to 10% | 31% to 35% |
 
-    `sdf_gmm` tests the same model by its J statistic, which needs T many times N. Where `grs` can run it is the one to use here.
+    The defaults of the robust tests are corrected for the number of periods, but with turbulent months and N close to T the correction falls well short: with 95 portfolios and 120 months they reject a true model 21% to 52% of the time. Where `grs` can run it is the one to use here.
 - **Many alphas with hidden factors.** `giglio_liao_xiu` equals a version written out asset by asset (`tests/independent.py`: weighted regressions, the hidden factors from the eigenvectors of a weighted covariance, the variance of each alpha from its derivative with respect to each return) to `1e-7`, with 0, 1 and 3 hidden factors, traded and not. Without hidden factors it equals the algorithms of Giglio, Liao and Xiu (2021), also written out (Algorithms 5, 7 and 2, with the variance of their equation 18 and T - K - p - 1 degrees of freedom), to `1e-8`. With them it departs from the paper by its weights and by the correction for noise in the loadings; with 3,000 months and equal volatilities the alphas and t-statistics of the two have correlations above 0.999. `small_sample=False` gives the test as the paper prints it, with the standard errors of its equation 20 and the normal distribution, and equals that version, also written out, to `1e-7`.
 
     **The authors' code.** Their supplement has the Python code and settings of the simulations. They were run here and are not part of aptests. Without missing returns, in 40 samples of 1,000 funds, the t-statistics have a correlation of 0.9998 with aptests', which are 1.5% smaller; the two lists of about 65 funds differ by 3 names on average. With `small_sample=False` the alphas equal theirs to `1e-13` of their spread and the t-statistics have the same correlation, 1.3% larger, as their code adds the second term of equation 18 and assumes a constant volatility. The code screens out alphas below a third of the bound that the paper states. aptests keeps the bound of the paper, which finds a little less and names fewer wrong funds. With the authors' own factors, loadings, alphas and gaps (T = 240, N = 1,000, one hidden factor, about half of the returns missing in the second part), false discovery rate / power:
@@ -154,11 +154,11 @@
 
     | Residuals | N = 10 | N = 25 | N = 100 | N = 500 | `pesaran_cd` |
     |---|---|---|---|---|---|
-    | independent | 0% | 0% | 0% | 0% | 5% to 8% |
-    | t(5), volatility that moves in common | 0% | 0% | 0% | 0% | 5% to 9% |
-    | autocorrelated, 0.5 | 1.5 / 0.2 / 0 / 0% | 0.4 / 0 / 0 / 0% | 0% | 0% | 11% to 17% |
-    | a missing factor, loadings N(0, 0.5²) | 53 / 68 / 79 / 87% | 96 / 100 / 100 / 100% | 100% | 100% | 19% to 65% |
-    | a weak one, loadings N(0, 0.25²) | 2 / 4 / 6 / 9% | 14 / 31 / 57 / 83% | 85 / 100 / 100 / 100% | 100% | 9% to 24% |
+    | independent | 0% | 0% | 0% | 0% | 4% to 7% |
+    | t(5), volatility that moves in common | 0% | 0% | 0% | 0% | 4% to 7% |
+    | autocorrelated, 0.5 | 1.5 / 0.2 / 0 / 0% | 0.4 / 0 / 0 / 0% | 0% | 0% | 10% to 14% |
+    | a missing factor, loadings N(0, 0.5²) | 53 / 68 / 79 / 87% | 96 / 100 / 100 / 100% | 100% | 100% | 15% to 65% |
+    | a weak one, loadings N(0, 0.25²) | 2 / 4 / 6 / 9% | 14 / 31 / 57 / 83% | 85 / 100 / 100 / 100% | 100% | 6% to 24% |
 
     When the missing factor is priced (0.5% a month) and its loadings are related to the betas of the factor in the model (true premium 0.20%, N = 100, T = 600), the rule fired in every sample. `fama_macbeth` gave 0.50% on average, and its misspecification-robust 95% interval held the true premium 61% of the time; `giglio_xiu` gave 0.21% and 94.9%.
 - **Assumptions that real returns break.** `unstated_assumptions` (2,000 samples) measures what the docstrings of `pesaran_cd`, `four_split`, `fan_liao_yao` and `fama_macbeth` say about volatility that moves in common, a missing factor with a premium, a missing factor without one, and a factor measured with noise.
@@ -210,3 +210,19 @@ The three-factor design above with T = 60 and N = 200, 10,000 samples, rejection
 | 0.2 between all assets | 16.9% | 97.1% |
 
 The test assumes that the errors are only weakly correlated. A correlation common to all assets is in effect a factor that the model leaves out, and the test then rejects too often.
+
+## Published tests and the defaults
+
+Most tests here rest on limits for long samples. By default aptests takes their p-values from distributions made for short ones: the fixed-b distribution (without lags, Hotelling's \(T^2\)) or a bootstrap. How often each version rejects a true null at the 5% level, published and default, in 5,000 samples of normal returns that are independent over time, with one factor (`small_sample_defaults`; `rank_test` and `beta_test` are given a useless factor, the bootstraps make 199 draws, and in the column with 3 lags the tests allow for autocorrelation that is not there):
+
+| Function | N = 25, T = 120 | T = 240 | T = 600 | T = 240, 3 lags | N = 95, T = 120 | T = 240 |
+|---|---|---|---|---|---|---|
+| `grs(robust=True)` | 31% / 6.4% | 15% / 6.3% | 7.8% / 5.2% | 39% / 6.2% | 100% / 10.7% | 95% / 8.2% |
+| `csrt(robust=True)` | 26% / 5.9% | 13% / 5.8% | 7.3% / 5.2% | 33% / 5.7% | 100% / 4.4% | 94% / 6.8% |
+| `sdf_gmm` | 27% / 6.5% | 14% / 5.9% | 7.4% / 5.2% | 33% / 5.8% | 100% / 10.8% | 94% / 8.4% |
+| `premia_test(method="ar")` | 26% / 5.7% | 14% / 5.7% | 7.4% / 5.0% | 35% / 5.6% | 100% / 6.6% | 94% / 7.1% |
+| `rank_test` | 68% / 5.4% | 34% / 4.6% | 15% / 4.8% | 57% / 5.3% | 100% / 12.3% | 100% / 6.0% |
+| `beta_test(robust=True)` | 71% / 5.7% | 36% / 4.8% | 15% / 4.9% | 61% / 5.5% | 100% / 12.7% | 100% / 6.2% |
+| `hj_distance` | 25% / 1.9% | 13% / 3.9% | 7.4% / 4.3% | 11% / 3.2% | refused | 92% / 0.0% |
+
+Two limits remain. `hj_distance` is cautious with many assets and has little power there. And real months are not like these: on returns that resemble French's portfolios, whose volatility moves in common, `grs(robust=True)` and `sdf_gmm` still reject far too often when N is close to T (the table under Fan-Liao-Yao above). With 25 portfolios and 120 months they reject 8% to 14% of the time, with 95 portfolios and 120 months 21% to 52%.

@@ -125,12 +125,12 @@ def tests_frame(
     >>> rng = np.random.default_rng(0)
     >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
     >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
-    >>> tests = apt.grs(portfolios, factors), apt.pesaran_cd(portfolios, factors)
+    >>> tests = apt.grs(portfolios, factors), apt.pesaran_cd(portfolios, factors, rng=0)
     >>> table = apt.tests_frame(*tests, method="holm")
     >>> print(table[["name", "pvalue", "adjusted_pvalues"]].round(3))
-             name  pvalue  adjusted_pvalues
-    0         GRS   0.563               1.0
-    1  Pesaran CD   0.964               1.0
+                    name  pvalue  adjusted_pvalues
+    0                GRS   0.563               1.0
+    1  Robust Pesaran CD   0.967               1.0
     ```
     """
     tests = [t for res in results for t in (res if isinstance(res, tuple) else (res,))]

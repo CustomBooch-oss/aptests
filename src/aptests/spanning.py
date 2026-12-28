@@ -22,8 +22,9 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy import stats
 
+from . import _bootstrap
 from ._base import Array, Lags, check_lags, check_level, pandas_module
-from ._hac import long_run
+from ._hac import long_run, or_one
 from ._inputs import (
     as_numbers,
     check_assets,
@@ -136,7 +137,7 @@ def grs(
     *,
     robust: bool = False,
     lags: Lags = 0,
-    fixed_b: bool = False,
+    fixed_b: bool | None = None,
     dropna: bool = False,
 ) -> TestResult:
     r"""Gibbons, Ross and Shanken (1989) test that all test-asset alphas are zero.
@@ -149,16 +150,15 @@ def grs(
     and \(\hat\mu\) the factor means. The factors must be traded excess returns for \(\alpha = 0\) to
     mean the model prices the assets.
 
-    With ``robust=True`` it is instead the Wald test \(T\hat\alpha'\hat V_\alpha^{-1}\hat\alpha \sim
-    \chi^2(N)\), where \(\hat V_\alpha\) is the heteroskedasticity- and (with ``lags``)
-    autocorrelation-robust GMM covariance of the OLS intercepts, from the moments
-    \(\varepsilon_t \otimes [1, f_t']'\). Its chi-square limit needs many more periods than test
-    assets, as Ferson and Foerster (1994) found for GMM tests: with \(T = 240\), one factor and
-    independent normal errors, a 5% test rejected a true null 5.3%, 6.0%, 7.1% and 14.4% of the time
-    with 1, 5, 10 and 25 test assets, and 5.8%, 8.5%, 13.9% and 48.3% with 4 lags (10,000 samples).
-    With many test assets use each asset's robust t-test in ``alphas``, which kept its size.
-    ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
-    Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
+    With ``robust=True`` it is instead the Wald test
+    \(T\hat\alpha'\hat V_\alpha^{-1}\hat\alpha\), where \(\hat V_\alpha\) is the heteroskedasticity- and (with
+    ``lags``) autocorrelation-robust GMM covariance of the OLS intercepts, from the moments
+    \(\varepsilon_t \otimes [1, f_t']'\). Its p-value is from the fixed-b distribution of Kiefer and
+    Vogelsang (2005) for the Newey-West lags used, which allows for the estimation of that covariance;
+    without lags it is Hotelling's \(T^2\). ``fixed_b=False`` gives the limit, \(\chi^2(N)\), which needs
+    many more periods than test assets (Ferson and Foerster 1994): with \(T = 240\), one factor, 25 test
+    assets and independent normal errors, a 5% test rejected a true null 14.4% of the time with it, and
+    48.3% with 4 lags (10,000 samples). ``lags="andrews"`` has no fixed-b distribution and uses the limit.
 
     ```pycon
     >>> import numpy as np
@@ -488,7 +488,7 @@ def huberman_kandel(
     *,
     robust: bool = False,
     lags: Lags = 0,
-    fixed_b: bool = False,
+    fixed_b: bool | None = None,
     dropna: bool = False,
 ) -> TestResult:
     r"""Huberman and Kandel (1987) joint test of \(\alpha = 0\) and \(\delta = 0\) (mean-variance spanning).
@@ -509,11 +509,12 @@ def huberman_kandel(
     test of Kan and Zhou (2012), robust to non-normality and conditional heteroskedasticity (and,
     with ``lags``, autocorrelation):
 
-    \[ W = T\, a(\hat\Theta)' \hat\Omega^{-1} a(\hat\Theta) \sim \chi^2(2N), \]
+    \[ W = T\, a(\hat\Theta)' \hat\Omega^{-1} a(\hat\Theta), \]
 
     where \(a\) stacks \(\hat\alpha_i\) and \(1 - \sum_j \hat B_{ij}\) for each test asset and
     \(\hat\Omega\) is their Newey-West asymptotic covariance from the OLS moments
-    \(\varepsilon_t \otimes [1, f_t']'\).
+    \(\varepsilon_t \otimes [1, f_t']'\). Its p-value is from the fixed-b distribution (see ``grs``), and
+    with ``fixed_b=False`` from the limit \(\chi^2(2N)\), as in the paper.
 
     ```pycon
     >>> import numpy as np
@@ -641,6 +642,7 @@ def pesaran_yamagata(
     factors: ArrayLike,
     *,
     threshold_p: float | None = 0.05,
+    small_sample: bool = True,
     dropna: bool = False,
 ) -> TestResult:
     r"""Pesaran and Yamagata (2024) test of \(\alpha = 0\) for many test assets (\(N\) may exceed \(T\)).
@@ -653,8 +655,12 @@ def pesaran_yamagata(
     where \(\bar\rho^2\) is the mean of the squared pairwise residual correlations
     \(\hat\rho_{ij}^2\) over all pairs, with pairs where \(v\hat\rho_{ij}^2 < z^2\) set to zero, for
     \(z = \Phi^{-1}\left(1 - \frac{p}{2(N-1)}\right)\) and \(p\) = ``threshold_p`` (``None``: keep
-    every pair). \(J\) is standard normal under the null as \(N\) and \(T\) grow; the test is
-    one-sided.
+    every pair). The test is one-sided. \(J\) is standard normal under the null as \(N\) and \(T\) grow, but
+    a sum of squares is skewed: the p-value is from a chi-square less its mean and over its standard
+    deviation, whose degrees of freedom \(N (v-4) / ((v-1)(1 + (N-1)\bar\rho^2))\) match the variance above.
+    In simulations a true null was rejected 5% of the time at the 5% level with it (T = 60 and 120, N = 10 to
+    95), and 6% to 7% with the normal distribution of the paper, which ``small_sample=False`` gives. With
+    strong volatility clustering that moves in common it was 6% to 8% against 8% to 10%.
 
     ```pycon
     >>> import numpy as np
@@ -663,7 +669,7 @@ def pesaran_yamagata(
     >>> factors = 0.005 + 0.04 * rng.standard_normal((120, 3))
     >>> stocks = factors @ rng.uniform(0.5, 1.5, (3, 300)) + 0.1 * rng.standard_normal((120, 300))
     >>> print(apt.pesaran_yamagata(stocks, factors))  # more assets than periods
-    Pesaran-Yamagata: -0.3803 ~ normal, p = 0.648 (null: alpha = 0)
+    Pesaran-Yamagata: -0.3803 ~ standardized chi2(290.895), p = 0.639 (null: alpha = 0)
     ```
     """
     if threshold_p is not None:
@@ -692,7 +698,17 @@ def pesaran_yamagata(
     stat = (np.sum(tstat**2 - m) / np.sqrt(n)) / (
         m * np.sqrt(2.0 * (v - 1.0) / (v - 4.0) * (1.0 + (n - 1) * rho2))
     )
-    return TestResult("Pesaran-Yamagata", float(stat), float(stats.norm.sf(stat)), "normal", (), "alpha = 0")
+    df = n * (v - 4.0) / ((v - 1.0) * (1.0 + (n - 1) * rho2))
+    return _squares_test("Pesaran-Yamagata", float(stat), df if small_sample else None)
+
+
+def _squares_test(name: str, stat: float, df: float | None) -> TestResult:
+    """The one-sided test of a sum of squares less its mean and over its standard deviation: against a
+    chi-square of ``df`` degrees of freedom treated the same way, or a normal for ``None``."""
+    if df is None:
+        return TestResult(name, stat, float(stats.norm.sf(stat)), "normal", (), "alpha = 0")
+    p = float(stats.chi2.sf(df + np.sqrt(2.0 * df) * stat, df))
+    return TestResult(name, stat, p, "standardized chi2", (df,), "alpha = 0")
 
 
 @dataclass(frozen=True, eq=False)
@@ -791,18 +807,19 @@ def fan_liao_yao(
     at N = 100, T = 240 with correlations of 0.4 in blocks of 5 assets. A larger \(c\) is safer and
     has less power.
 
-    \(J_0\) is seldom above zero under the null, so \(J\) has the standard normal limit of
-    \(J_{wald}\), one-sided; under sparse alternatives, a few large alphas, \(J_0\) adds the power the
-    quadratic test lacks.
+    \(J_0\) is seldom above zero under the null, so \(J\) has the distribution of
+    \(J_{wald}\), one-sided: normal in the limit, and here a chi-square less its mean and over its standard
+    deviation, as in ``pesaran_yamagata``, with \(N(v-4)/(v-1)\) degrees of freedom; under sparse
+    alternatives, a few large alphas, \(J_0\) adds the power the quadratic test lacks.
 
     ``small_sample=False`` gives the paper's own formulas (section 4.2): \(T\) in place of \(v\),
-    \(m = s = 1\) and the screen without the 1% rule. They need \(T\) of many hundreds. With
-    ``threshold_c=1`` as well, the results are those of aptests 2.0.0 and earlier, which in simulations
-    with independent errors rejected a true null 48% of the time at \(T = 60\) with 100 test assets, 27%
-    at \(T = 120\) with 300 and 11% at \(T = 300\) with 300. The defaults reject 6.5%, 6.0% and 6.2% of
-    the time (10,000 samples), and are conservative when residuals are correlated in blocks and \(T\) is
-    300 or more (0.8% to 2.4%). For returns that resemble Kenneth French's 25 and 95 size and
-    book-to-market portfolios, it was 7% to 13% at \(T = 60\), 6% to 10% at 120 and 4% to 6% at 750.
+    \(m = s = 1\), the normal distribution and the screen without the 1% rule. They need \(T\) of many
+    hundreds. With ``threshold_c=1`` as well, the results are those of aptests 2.0.0 and earlier, which in
+    simulations with independent errors rejected a true null 48% of the time at \(T = 60\) with 100 test
+    assets, 27% at \(T = 120\) with 300 and 11% at \(T = 300\) with 300. The defaults reject 5.8%, 5.6% and
+    5.8% of the time (10,000 samples), and are conservative when residuals are correlated in blocks and \(T\)
+    is 300 or more (0.8% to 2.4%). For returns that resemble Kenneth French's 25 and 95 size and
+    book-to-market portfolios, it was 6% to 12% at \(T = 60\), 5% to 9% at 120 and 3% to 5% at 750.
 
     The test assumes residuals that are not autocorrelated and a sparse residual covariance: with a factor
     as volatile as the residuals missing from the model, even one without a premium, it refused 36% of the
@@ -817,8 +834,8 @@ def fan_liao_yao(
     >>> portfolios[:, 0] += 0.01  # one portfolio is mispriced by 1% a month
     >>> print(apt.fan_liao_yao(portfolios, factors))
     Fan-Liao-Yao power-enhanced alpha test, T = 240
-    Fan-Liao-Yao: 157.9 ~ normal, p < 1e-300 (null: alpha = 0)
-    Fan-Liao-Yao Wald: 9.9 ~ normal, p = 2.08e-23 (null: alpha = 0)
+    Fan-Liao-Yao: 157.9 ~ standardized chi2(9.87234), p = 1.57e-146 (null: alpha = 0)
+    Fan-Liao-Yao Wald: 9.9 ~ standardized chi2(9.87234), p = 4.58e-08 (null: alpha = 0)
     J0 = 148; 1 alpha passed the screen (t-statistic beyond 3.33): asset_0 (t = 6.84)
     ```
     """
@@ -856,6 +873,7 @@ def fan_liao_yao(
         )
     tstats = alpha / np.sqrt(s2 / (t * a))
     delta = float(np.log(np.log(t)) * np.sqrt(np.log(n)))
+    chi2_df = n * (df - 4.0) / (df - 1.0) if small_sample else None
     mean, sd_wald = 1.0, np.sqrt(2.0 * n)  # of a squared t-statistic, and of the sum of N of them
     if small_sample:
         mean = df / (df - 2.0)
@@ -867,8 +885,8 @@ def fan_liao_yao(
     names = column_names(test_assets, n, "asset")
     check_unique(names, "test_assets")
     return PowerEnhancementResult(
-        TestResult("Fan-Liao-Yao", j0 + jwald, float(stats.norm.sf(j0 + jwald)), "normal", (), "alpha = 0"),
-        TestResult("Fan-Liao-Yao Wald", jwald, float(stats.norm.sf(jwald)), "normal", (), "alpha = 0"),
+        _squares_test("Fan-Liao-Yao", j0 + jwald, chi2_df),
+        _squares_test("Fan-Liao-Yao Wald", jwald, chi2_df),
         j0,
         [names[j] for j in np.flatnonzero(keep)],
         names,
@@ -881,7 +899,13 @@ def fan_liao_yao(
 
 @with_sample
 def pesaran_cd(
-    test_assets: ArrayLike, factors: ArrayLike, *, robust: bool = False, dropna: bool = False
+    test_assets: ArrayLike,
+    factors: ArrayLike,
+    *,
+    robust: bool = True,
+    dropna: bool = False,
+    bootstrap: int | None = None,
+    rng: int | np.random.Generator | None = None,
 ) -> TestResult:
     r"""Pesaran's (2021) test that the residuals of the factor model are not correlated across assets.
 
@@ -897,12 +921,16 @@ def pesaran_cd(
     does not show that the residuals are uncorrelated. ``residual_factor_check`` measures what is left
     in either direction.
 
-    The limit assumes that the residuals' variances are constant. When volatility moves in common, as in
+    That limit assumes that the residuals' variances are constant. When volatility moves in common, as in
     stock returns, a true null is rejected too often: 15% to 17% of the time at the 5% level with moderate
-    and 28% with strong volatility clustering (T = 240). ``robust=True`` divides the sum instead by the
-    root of the sum over the periods of its squared terms, which are uncorrelated under the null: 6% to 9%
-    in the same simulations, 5% with constant variances, with less power on few assets. This version is
-    not in Pesaran's paper. Betas that drift over time also leave common movements in the residuals, which
+    and 28% with strong volatility clustering (T = 240). By default the sum is divided instead by the
+    root of the sum over the periods of its squared terms, which are uncorrelated under the null, and compared
+    with ``bootstrap`` (999) samples in which every residual keeps its size and gets a random sign: 5% to 7%
+    in simulations, also with strong clustering, and 5% to 10% against the normal distribution
+    (``bootstrap=0``). It has less power on few assets. ``rng`` seeds the signs: without it the p-value
+    differs a little from call to call. This version is not in Pesaran's paper; ``robust=False`` gives the
+    paper's.
+    Betas that drift over time also leave common movements in the residuals, which
     both versions report.
 
     ```pycon
@@ -911,12 +939,15 @@ def pesaran_cd(
     >>> rng = np.random.default_rng(0)
     >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
     >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
-    >>> print(apt.pesaran_cd(portfolios, factors))
-    Pesaran CD: 0.04483 ~ normal, p = 0.964 (null: residuals not correlated across assets)
-    >>> print(apt.pesaran_cd(portfolios, factors[:, :1]))  # leaves out two of the three factors
-    Pesaran CD: 89.14 ~ normal, p < 1e-300 (null: residuals not correlated across assets)
+    >>> print(apt.pesaran_cd(portfolios, factors, rng=0))
+    Robust Pesaran CD: 0.04162 ~ wild bootstrap, 999 draws, p = 0.967 (null: residuals not correlated across assets)
+    >>> print(apt.pesaran_cd(portfolios, factors[:, :1], rng=0))  # leaves out two of the three factors
+    Robust Pesaran CD: 8.544 ~ wild bootstrap, 999 draws, p = 0.001 (null: residuals not correlated across assets)
     ```
-    """
+    """  # noqa: E501
+    bootstrap = _bootstrap.default_draws(bootstrap if robust else bootstrap or 0, 0)
+    if bootstrap and not robust:
+        raise ValueError("bootstrap applies only with robust=True")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, k, n = f.shape[0], f.shape[1], r.shape[1]
     if n < 2:
@@ -930,6 +961,15 @@ def pesaran_cd(
     each = (z.sum(axis=1) ** 2 - (z * z).sum(axis=1)) / 2  # each period's part of the sum over i < j
     scale = 1 / np.sqrt((each * each).sum()) if robust else np.sqrt(2 * t / (n * (n - 1)))
     stat = float(scale * each.sum())
-    p = float(2 * stats.norm.sf(abs(stat)))
     name = "Robust Pesaran CD" if robust else "Pesaran CD"
-    return TestResult(name, stat, p, "normal", (), "residuals not correlated across assets")
+    null = "residuals not correlated across assets"
+    if not bootstrap:
+        return TestResult(name, stat, float(2 * stats.norm.sf(abs(stat))), "normal", (), null)
+    gen, own, draws = np.random.default_rng(rng), (z * z).sum(axis=1), []
+    size = max(1, 4_000_000 // z.size)
+    for i in range(0, bootstrap, size):
+        signs = 1 - 2 * gen.integers(0, 2, (min(size, bootstrap - i), t, n), dtype=np.int8)
+        parts = (np.einsum("dti,ti->dt", signs, z) ** 2 - own) / 2
+        draws.append(np.abs(parts.sum(axis=1)) / or_one(np.sqrt((parts * parts).sum(axis=1))))
+    p = _bootstrap.pvalue(abs(stat), np.concatenate(draws))
+    return TestResult(name, stat, p, _bootstrap.label("wild", bootstrap), (), null)

@@ -66,14 +66,12 @@ def main() -> None:
     print("Are the premia identified? (useless factors and reduced-rank betas)")
     for name, b in zip(["Mkt-RF", "SMB", "HML"], apt.beta_test(excess, ff3), strict=True):
         print(f"beta test, {name:6s}: F = {b.statistic:9.1f}  p = {b.pvalue:.2e}")
-    rk = apt.rank_test(excess, ff3)
-    print(
-        f"rank test, null [1, B] reduced rank: KP = {rk.statistic:.1f}  p = {rk.pvalue:.2e}  df = {rk.df}\n"
-    )
+    rk = apt.rank_test(excess, ff3, rng=0)
+    print(f"rank test, null [1, B] reduced rank: KP = {rk.statistic:.1f}  p = {rk.pvalue:.3f} (bootstrap)\n")
 
     gross = 1.0 + p  # gross portfolio returns, priced at 1
-    hj = apt.hj_distance(gross, ff3)
-    print(f"HJ distance, FF3 linear SDF: {hj.distance:.4f}  (Jagannathan-Wang p = {hj.test.pvalue:.2e})")
+    hj = apt.hj_distance(gross, ff3, rng=0)
+    print(f"HJ distance, FF3 linear SDF: {hj.distance:.4f}  (bootstrap p = {hj.test.pvalue:.3f})")
 
 
 if __name__ == "__main__":

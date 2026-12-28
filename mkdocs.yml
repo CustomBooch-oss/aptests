@@ -60,7 +60,7 @@ nav:
       - Differences from spantest: validation/spantest.md
   - References: references.md
   - Stability: stability.md
-  - Upgrading to 2.0: upgrading.md
+  - Upgrading: upgrading.md
   - API reference: api.md
 
 markdown_extensions:

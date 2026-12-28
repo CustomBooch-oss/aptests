@@ -320,7 +320,7 @@ def test_a_risk_free_rate_among_the_factors_gives_one_warning_for_each_call() ->
         lambda x: apt.grs(r, x),
         lambda x: apt.fama_macbeth(r, factors=x),
         lambda x: apt.evaluate(r, x),
-        lambda x: apt.advise(r, x),
+        lambda x: apt.advise(r, x, traded=True),
         lambda x: apt.compare_models(r, {"one": x[["Mkt"]], "two": x}),
         lambda x: apt.out_of_sample(r, {"two": x}),
         lambda x: apt.rsquared_test(r, x[["Mkt"]], x),
@@ -334,5 +334,5 @@ def test_a_risk_free_rate_among_the_factors_gives_one_warning_for_each_call() ->
         call(f.rename(columns={"RF": "SMB"}))  # warnings are errors in this suite
     assert any("'RF'" in issue for issue in apt.check_data(r, f).issues)
     with pytest.warns(UserWarning, match="'RF'"):
-        advice = apt.advise(r, f)
+        advice = apt.advise(r, f, traded=True)
     advice.run()

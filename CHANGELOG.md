@@ -2,6 +2,37 @@
 
 ## 2.1.0 (unreleased)
 
+**Changed results: p-values are corrected for short samples by default.** As published, many tests rely on limits for long samples and reject a true null far too often with many assets. The estimates and statistics are the same as before (except in `pesaran_cd`); the p-values are not, and most are larger. The last column gives the old ones. The rates are for 25 assets and 120 months of simulated data at the 5% level (`small_sample_defaults`; how much is left with more assets or turbulent months: [table](https://custombooch-oss.github.io/aptests/validation/many-assets/#published-tests-and-the-defaults)):
+
+| Function | p-value now from | Before | Now | For the old p-value |
+|---|---|---|---|---|
+| `grs(robust=True)`, `huberman_kandel(robust=True)` | the fixed-b distribution (Hotelling's without lags) | 31% | 6.4% | `fixed_b=False` |
+| `csrt(robust=True)` | the same | 26% | 5.9% | `fixed_b=False` (new option) |
+| `sdf_gmm` | the same | 27% | 6.5% | `fixed_b=False` (new option) |
+| `premia_test`, `premia_interval`, `premia_confidence_set` with `method="ar"` | the same | 26% | 5.7% | `fixed_b=False` |
+| `traded_premia_test`, `sharpe_test`, `sharpe_model_test`, `rsquared_test`, `hj_distance_test` | the same; changes are small without lags | | | `fixed_b=False` |
+| `omitted_factor_check` | the same, through `sharpe_model_test` | | | not available |
+| `rank_test` | the wild bootstrap, 999 draws | 68% | 5.4% | `bootstrap=0` |
+| `beta_test(robust=True)` | the same | 71% | 5.7% | `bootstrap=0` |
+| `hj_distance` | a bootstrap of the periods, 999 draws | 25% | 1.9% | `bootstrap=0` |
+| `pesaran_cd` | the robust statistic and 999 random signs | 15% to 28% with common volatility | 5% to 7% | `robust=False` |
+| `pesaran_yamagata`, `fan_liao_yao` | a chi-square of the same variance in place of the normal | 6% to 7% | 5% to 6% | `small_sample=False` |
+| `feng_giglio_xiu` | a standard error that counts the assets' own noise | up to 70% for a factor of pure noise | 2% to 3% | `small_sample=False` (new option) |
+
+- The bootstrap draws at random: pass `rng=0` (any number) for the same p-value each time. `evaluate`, `compare_models` and `advise` do so themselves
+- `lags="andrews"` has no number of lags, so those tests keep the published p-values
+- `hj_distance` refuses samples in which a resample holds too few different periods, about N above half of T; `bootstrap=0` gives the old test, which rejects nearly every true model there
+- with `lags="auto"`, `rank_test`, `beta_test(robust=True)` and `hj_distance` choose the lags by the rule for bootstrap blocks (Politis and White), so their statistic can differ too
+- `.pvalues()`, `.conf_int()` and `.wald_test()` of a result are unchanged; they take `fixed_b=True`
+
+Also changed:
+
+- `beta_test` returns a `BetaTests`: still a tuple of one result per factor, which now prints one line for each and has `names`, `statistics`, `pvalues` and `to_frame()`
+- `advise` warns if `traded` is not given, as its advice depends on whether the factors are returns; it goes on with `traded=True`. A later version will require it
+- `premia_test` and its confidence sets warn with `method="jfm"` or `"clr"` unless you pass `factor_means="fixed"`: these methods reject the true premium of a traded factor up to 25% of the time
+- `lags="llsw"` works with `bootstrap`, as blocks of that many periods
+- `read_returns` is typed as returning a pandas DataFrame, for editors and type checkers
+
 Added:
 
 - `giglio_liao_xiu` and `GiglioLiaoXiuResult`: which of many alphas are positive, for example which funds have skill, when the model may leave out factors (Giglio, Liao and Xiu 2021). It finds the hidden factors in the residuals, takes out their premia, drops the clearly negative alphas and controls the false discovery rate. It allows for funds of very different volatility and for turbulent months, beyond the paper. In simulations 3% to 5% of the names on its list were wrong where 13% to 76% were without it. `unbalanced=True` allows funds that open late, close early or have gaps, and `lags=4` autocorrelated monthly returns. `small_sample=False` gives the test as the paper prints it
@@ -41,7 +72,7 @@ Faster, and mostly in less memory, with the same results up to rounding (eight d
 - `check_data` reports a column named `RF` (or `risk_free`) among the factors or test assets. Kenneth French's factor files include one, and every test would silently use it as a factor
 - `check_data` reports a value over 60 times as far from the column's median as usual, such as 412 typed for 4.12, with its row
 - new in the guides: which funds have skill, betas that change over time, before and after a date, and how to pass characteristics that are already matched with the next return
-- **Changed results:** `fan_liao_yao` corrects its formulas for the sample size by default. The paper's formulas, which it used before, rejected a true model far too often in short samples: at the 5% level 48% of the time with 60 months and 100 assets and 11% with 300 of each, now 6.5% and 6.2%. The new default also has somewhat less power, and `threshold_c` is now 1.5. `fan_liao_yao(..., threshold_c=1, small_sample=False)` gives the results of 2.0.0
+- **Changed results:** `fan_liao_yao` also corrects its formulas for the sample size by default. The paper's formulas, which it used before, rejected a true model far too often in short samples: at the 5% level 48% of the time with 60 months and 100 assets and 11% with 300 of each, now 6.5% and 6.2%. The new default also has somewhat less power, and `threshold_c` is now 1.5. `fan_liao_yao(..., threshold_c=1, small_sample=False)` gives the results of 2.0.0
 - more functions are compared with outside code that was run, all in agreement: `supervised_pca` (Giglio, Xiu and Zhang), `fan_liao_yao` (Fan, Liao and Yao; their code departs from their paper in five ways, listed on the validation page), `premia_test` (Kleibergen and Zhan) and `kozak_nagel_santosh` (Kozak) with the authors' MATLAB code, the spanning tests with statsmodels, `weighted_chi2_sf` with CompQuadForm and `monotonicity_test(method="patton_timmermann")` with monotonicity in R (validation page)
 
 ## 2.0.0 (2026-12-24)

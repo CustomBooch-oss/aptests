@@ -485,6 +485,7 @@ def feng_giglio_xiu(
     penalty: tuple[float, float, float] | None = None,
     folds: int = 10,
     repeats: int = 20,
+    small_sample: bool = True,
     lags: Lags = 0,
     dropna: bool = False,
     rng: int | np.random.Generator | None = None,
@@ -518,19 +519,17 @@ def feng_giglio_xiu(
     selection of equation 10 for the standard errors) instead, on the scale of
     \(\tfrac{1}{2n}\lVert y - Xb\rVert^2 + \alpha\sum_j w_j|b_j|\) with standardised \(X\).
 
-    The t-test needs many fewer controls than test assets. In the validation design with T = 480 it
-    rejected a true loading 5% to 7% of the time at the 5% level with 50 controls and 200 assets, but
-    14% with 100 controls and 100 assets, where its standard error was about a quarter too small.
+    In the validation design with T = 480 the t-test rejected a true loading 2% to 4% of the time at the
+    5% level, with 50 controls and 200 assets and with 100 of each. The paper's version did so 14% of the
+    time with 100 of each, where its standard error was about a quarter too small.
 
-    It also needs many test assets, or betas that differ a lot: Theorem 2 lets their number grow, and the
-    standard error leaves out the noise of the assets' own returns in the mean returns. With 5 controls,
-    factors of 4% and residuals of 2% a month, it rejected a true loading of zero 7% of the time with 25
-    assets whose betas have a standard deviation of 0.3 across assets, 20% with one of 0.1, and 5% with
-    200 assets in both cases.
-
-    Do not test a factor the assets hardly move with: for one of pure noise the standard error is too
-    small by about \(\sqrt{1 + T/N}\), and in the same design it looked significant 70% of the time with
-    25 assets, 40% with 100 and 22% with 200. Check first, with ``beta_test``, that its betas are not zero.
+    Theorem 2 lets the number of test assets grow and leaves out the noise of their own returns in the
+    mean returns. By default the standard error adds it. With 25 assets, 5 controls, factors of 4% and
+    residuals of 2% a month the test then rejected a true loading of zero 4% to 5% of the time where the
+    paper's version (``small_sample=False``) did so 7% to 20%, and called a factor of pure noise
+    significant 2% of the time instead of 70%. With 200 assets the two differ little, except for such noise.
+    Check first, with ``beta_test``, that the assets move with the factor: otherwise a result that is not
+    significant says nothing.
 
     ```pycon
     >>> import numpy as np
@@ -543,7 +542,7 @@ def feng_giglio_xiu(
     >>> print(apt.feng_giglio_xiu(portfolios, new, controls, rng=0))
     Feng-Giglio-Xiu double-selection SDF loadings, T = 240, 12 candidate controls
                   estimate   std_error   tstat    pvalue
-    factor_0        0.7698       1.696    0.45      0.65
+    factor_0        0.7698       1.817    0.42     0.672
     Controls selected (5): control_0, control_1, control_4, control_7, control_10
     Single-selection estimates: factor_0 = -0.02887
     ```
@@ -670,6 +669,12 @@ def feng_giglio_xiu(
     u = (1.0 - v @ lam)[:, None] * np.linalg.solve(sz, z.T).T
     check_lags_below(lags, t)
     cov_g = long_run(u - u.mean(axis=0), lags) / t
+    if small_sample:  # the assets' own noise in the mean returns, carried to the loadings by the OLS weights
+        x = np.column_stack([np.ones(n), cg, ch[:, selected]])
+        z1 = np.column_stack([np.ones(t), v])
+        noise = r - z1 @ np.linalg.lstsq(z1, r, rcond=None)[0]
+        w = (noise * (1.0 - v @ lam)[:, None]) @ np.linalg.pinv(x).T[:, 1 : 1 + d]
+        cov_g += long_run(w - w.mean(axis=0), lags) / t
     penalties = penalty
     if penalties is None:  # one penalty per LASSO; those of the tested factors averaged in logs
         logs = np.log(used)

@@ -1,8 +1,24 @@
-# Upgrading to 2.0
+# Upgrading
+
+## To 2.1
+
+Code runs unchanged, but many p-values differ: they are corrected for short samples by default. Estimates, standard errors and statistics are the same, except the statistic of `pesaran_cd` and the standard errors of `feng_giglio_xiu`. To get the 2.0 p-value:
+
+| Call | Pass |
+| :--- | :--- |
+| `grs`, `csrt`, `huberman_kandel` with `robust=True`; `sdf_gmm`, `premia_test`, `premia_interval`, `premia_confidence_set`, `traded_premia_test`, `sharpe_test`, `sharpe_model_test`, `rsquared_test`, `hj_distance_test` | `fixed_b=False` |
+| `rank_test`, `beta_test(robust=True)`, `hj_distance` | `bootstrap=0` |
+| `pesaran_cd` | `robust=False` |
+| `pesaran_yamagata`, `feng_giglio_xiu` | `small_sample=False` |
+| `fan_liao_yao` | `small_sample=False, threshold_c=1` |
+
+For the same bootstrap p-value each time, pass `rng=0`. `advise` now asks for `traded=True` or `False`, and `premia_test` with `"jfm"` or `"clr"` for `factor_means="fixed"`; both only warn. The [changelog](https://github.com/CustomBooch-oss/aptests/blob/main/CHANGELOG.md) has the reasons and the rates.
+
+## To 2.0
 
 Most code runs unchanged. These changes can alter a result or stop a call; the [changelog](https://github.com/CustomBooch-oss/aptests/blob/main/CHANGELOG.md) lists everything, with the bugs fixed.
 
-## Numbers that change
+### Numbers that change
 
 | Call | What changes | To get the 1.x result |
 | :--- | :--- | :--- |
@@ -11,7 +27,7 @@ Most code runs unchanged. These changes can alter a result or stop a call; the [
 | `feng_giglio_xiu` with a priced factor | standard errors are smaller, most of all with `lags`; the test of a zero loading is unaffected | none |
 | `lags="auto"` and `"andrews"` in `sharpe_ratio`, `sharpe_test`, `sdf_gmm` and `huberman_kandel(robust=True)`, among others (already in 1.5.4) | the number of lags no longer depends on the units of the returns | pass the number of lags |
 
-## Calls that need a change
+### Calls that need a change
 
 - `result.conf_int("robust", 0.9)` is now `result.conf_int("robust", confidence_level=0.9)`.
 - Arrays in results cannot be written to. Copy one first: `premia = result.risk_premia.copy()`.

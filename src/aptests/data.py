@@ -10,13 +10,16 @@ import os
 import re
 import zipfile
 from collections.abc import Sequence
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from ._base import check_flag, pandas_module
 from ._dates import _MONTH, date_columns, date_shape, day_label, parse_dates, polars_values
 from ._inputs import MISSING_CODES, refuse_lazy
+
+if TYPE_CHECKING:
+    from pandas import DataFrame
 
 __all__ = ["align", "read_returns"]
 
@@ -232,7 +235,7 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
     return frame.mask(codes), int(codes.to_numpy().sum())
 
 
-def read_returns(path: str | os.PathLike[str], *, percent: bool = False) -> Any:
+def read_returns(path: str | os.PathLike[str], *, percent: bool = False) -> DataFrame:
     """Read a CSV file of returns into a pandas DataFrame indexed by date (needs pandas).
 
     The first column holds the dates and every other column one return series. The file may be one

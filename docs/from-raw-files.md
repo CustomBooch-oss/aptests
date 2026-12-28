@@ -76,7 +76,7 @@ Choose the lags first. Monthly returns have little autocorrelation, but residual
 ```python
 grs = apt.grs(assets, factors)
 dependence = apt.pesaran_cd(assets, factors)
-identified = apt.rank_test(assets, factors, bootstrap=499, rng=0)
+identified = apt.rank_test(assets, factors, rng=0)
 fm = apt.fama_macbeth(assets, factors, lags="andrews")
 print(fm)
 ```

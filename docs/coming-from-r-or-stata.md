@@ -7,7 +7,7 @@ What to call in aptests in place of the R and Stata commands you know, with the 
 | Task | R | Stata | aptests |
 |---|---|---|---|
 | GRS test | `spantest::span_grs(f, r)`, `GRS.test::GRS.test(r, f)` | `estat grstest, finite` after `finregress capm` | `grs(r, f)` |
-| The same with robust errors | by hand | `estat grstest` | `grs(r, f, robust=True)` |
+| The same with robust errors | by hand | `estat grstest` | `grs(r, f, robust=True, fixed_b=False)` |
 | Alphas with Newey-West errors | `lm` and `sandwich::NeweyWest` | `newey` | `alphas(r, f, lags=4)` |
 | Fama-MacBeth on factor betas | by hand | `finregress fmb` | `fama_macbeth(r, f)` |
 | Shanken correction | by hand | `finregress fmb, shanken` | in the output of `fama_macbeth` |
@@ -96,7 +96,7 @@ Newer versions of Stata (StataNow) have `finregress capm` and `finregress fmb`. 
 | Manual example | Stata prints | aptests |
 |---|---|---|
 | `estat grstest, finite` | F(5, 773) = 1.321, p = 0.2532 | `grs(r, f)`: 1.321, 0.2532 |
-| `estat grstest` | chi2(5) = 6.662, p = 0.2470 | `grs(r, f, robust=True)`: 6.662, 0.2470 |
+| `estat grstest` | chi2(5) = 6.662, p = 0.2470 | `grs(r, f, robust=True, fixed_b=False)`: 6.662, 0.2470 |
 | `finregress fmb`, market | .1875542 (.1264035) | `fama_macbeth(r, f)`: 0.1875542 (0.1264035) |
 | `finregress fmb`, market and volatility | .0239579 (.1315547), 1.384656 (.3671927) | 0.0239579 (0.1315547), 1.384656 (0.3671927) |
 

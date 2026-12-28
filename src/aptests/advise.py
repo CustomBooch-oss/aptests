@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from copy import deepcopy
 from dataclasses import dataclass, field
 from functools import partial
@@ -84,11 +85,13 @@ def _autocorrelated(x: Any, tests: int) -> tuple[bool, float]:
 
 @warns_of_risk_free
 def advise(
-    test_assets: ArrayLike, factors: ArrayLike, *, traded: bool = True, dropna: bool = False
+    test_assets: ArrayLike, factors: ArrayLike, *, traded: bool | None = None, dropna: bool = False
 ) -> AdviceResult:
     """Diagnose a panel and recommend the tests to run on it, with their options and the reasons.
 
-    ``traded=True`` says the factors are excess returns. The diagnostics, and what follows from them:
+    ``traded=True`` says the factors are excess returns, ``traded=False`` that some are not, such as
+    inflation or consumption growth. Say which: the tests differ, and without it ``advise`` takes them as
+    excess returns and warns. The diagnostics, and what follows from them:
 
     - **Autocorrelation**: the first-order autocorrelation of each asset's residuals and of each factor,
       significant at 5% after a Bonferroni correction over all of them (it fires more often when
@@ -128,7 +131,7 @@ def advise(
     >>> rng = np.random.default_rng(0)
     >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
     >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
-    >>> advice = apt.advise(portfolios, factors)
+    >>> advice = apt.advise(portfolios, factors, traded=True)
     >>> print(advice)
     Advice for 240 periods
     Findings:
@@ -151,6 +154,14 @@ def advise(
     ```
     """  # noqa: E501
     check_flag(traded, "traded")
+    if traded is None:
+        warnings.warn(
+            "advise takes the factors as traded, that is as excess returns. Pass traded=True if they are, or "
+            "traded=False if some are not, such as inflation; a later major version will require it",
+            FutureWarning,
+            stacklevel=3,
+        )
+        traded = True
     check_flag(dropna, "dropna")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors", factors)
@@ -241,7 +252,7 @@ def advise(
     if n < 2:
         findings.append("cross-sectional dependence of the residuals: not checked, it needs 2 test assets")
     else:
-        cd = pesaran_cd(r, f, robust=True)
+        cd = pesaran_cd(r, f, rng=0)
         doubt = " (too small, as the residuals are autocorrelated)" if auto_e else ""
         hidden, share = common_components(resid, k)
         shared = hidden > 0

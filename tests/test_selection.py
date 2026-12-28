@@ -211,7 +211,7 @@ def test_with_negligible_penalties_every_control_is_kept_and_the_estimate_is_the
 
 def test_with_large_penalties_no_control_is_kept_and_the_standard_error_is_theorem_2s() -> None:
     r, g, h = _zoo(1)
-    res = apt.feng_giglio_xiu(r, g, h, penalty=(1.0, 1.0, 1.0), lags=2)
+    res = apt.feng_giglio_xiu(r, g, h, penalty=(1.0, 1.0, 1.0), small_sample=False, lags=2)
     assert res.selected == [] and res.params[0] == res.params_single[0]
     x = np.column_stack([np.ones(r.shape[1]), _cov(r, g)])
     lam = np.linalg.lstsq(x, r.mean(axis=0), rcond=None)[0]

@@ -106,7 +106,7 @@ def test_advice_for_autocorrelated_data_names_the_lags_of_every_test() -> None:
     for t in range(1, 240):
         e[t] += 0.6 * e[t - 1]
     r = F @ np.random.default_rng(3).uniform(0.5, 1.5, (3, 10)) + e
-    calls = str(apt.advise(r, F))
+    calls = str(apt.advise(r, F, traded=True))
     assert "alphas(test_assets, factors, lags='llsw')" in calls
     assert "grs(test_assets, factors, robust=True, lags='llsw', fixed_b=True)" in calls
     calls = str(apt.advise(r, F, traded=False))

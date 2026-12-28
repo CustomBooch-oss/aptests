@@ -69,7 +69,7 @@ def test_distance_and_lambdas_solve_the_minimisation() -> None:
 
 def test_jagannathan_wang_test_has_roughly_correct_size() -> None:
     rng = np.random.default_rng(12)
-    p = np.array([apt.hj_distance(*_economy(1500, rng)[::-1]).test.pvalue for _ in range(300)])
+    p = np.array([apt.hj_distance(*_economy(1500, rng)[::-1], bootstrap=0).test.pvalue for _ in range(300)])
     assert 0.05 <= (p < 0.10).mean() <= 0.16
 
 
@@ -77,7 +77,7 @@ def test_jagannathan_wang_test_rejects_a_wrong_sdf() -> None:
     rng = np.random.default_rng(13)
     f, r = _economy(1500, rng)
     r = r + np.linspace(-0.01, 0.01, r.shape[1])  # mispricing the SDF cannot absorb
-    assert apt.hj_distance(r, f).test.pvalue < 1e-4
+    assert apt.hj_distance(r, f, bootstrap=0).test.pvalue < 1e-4
 
 
 def test_prices_and_validation() -> None:
@@ -198,7 +198,7 @@ def test_robust_sdf_errors_and_j_match_the_textbook_gmm_formulas(intercept: bool
     proj = (np.eye(n + k) - jac @ inv @ a)[:n]
     j = t * res.pricing_errors @ np.linalg.pinv(proj @ s @ proj.T, rcond=1e-10) @ res.pricing_errors
     assert res.test.statistic == pytest.approx(j, rel=1e-8)
-    assert res.test.df == (n - p,)
+    assert res.test.df == (n - p, 1 / t)
 
 
 def test_gmm_sdf_tests_have_roughly_correct_size() -> None:
@@ -246,7 +246,7 @@ def test_sdf_gmm_refuses_samples_too_short_for_its_j_test() -> None:
     r = f @ rng.uniform(0.5, 1.5, (1, 10)) + 0.02 * rng.standard_normal((8, 10))
     with pytest.raises(ValueError, match="T > N for its J test"):
         apt.sdf_gmm(r, f)
-    assert apt.sdf_gmm(r[:, :7], f).test.df == (5,)
+    assert apt.sdf_gmm(r[:, :7], f).test.df == (5, 1 / 8)
 
 
 def _gross_panel(seed: int, t: int = 600) -> tuple[np.ndarray, np.ndarray]:

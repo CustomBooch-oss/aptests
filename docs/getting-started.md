@@ -40,7 +40,7 @@ Some mistakes look like valid data, so no check can catch them, and the tests th
 - **Total returns with excess-return factors.** The two differ only by the risk-free rate. In a simulation where the model held, `grs` rejected it at p = 3e-15.
 - **Missing values filled with zeros.** A zero is a valid return. Leave them as NaN and pass `dropna=True`, or use `fama_macbeth(..., unbalanced=True)`.
 - **A spanning test where an alpha test is meant.** On excess returns that a factor model prices exactly, `huberman_kandel` still rejects at practically zero, because the betas of an asset need not sum to one. With a riskless asset the question is whether the alphas are zero: use `grs`.
-- **Asymptotic tests in short samples.** The robust joint tests (`grs(robust=True)`, `csrt(robust=True)`, `premia_test` `"ar"`) and GLS `fama_macbeth` need many more periods than test assets. Their docstrings give the sizes measured in simulations.
+- **Robust joint tests with almost as many assets as periods.** `grs(robust=True)`, `sdf_gmm` and the like are corrected for short samples, but on returns with turbulent months that is not enough when N is close to T: with 95 portfolios and 120 months they still rejected a true model 21% to 52% of the time at the 5% level ([figures](validation/many-assets.md#published-tests-and-the-defaults)). `grs` without `robust` kept its 5%. GLS `fama_macbeth` also needs many more periods than test assets.
 - **A yearly risk-free rate beside monthly returns.** `risk_free` is per period: FRED's rates are yearly and in percent, so divide by 1,200 for months. A rate in percent is refused where it exceeds 0.3, a yearly one in decimals is not.
 - **Quiet returns in percent given to `evaluate`.** It needs decimals and refuses returns in percent, but daily bond returns in percent are as small as others in decimals. Their alphas then come out 100 times too large.
 - **Quiet returns in other units than the factors.** Money-market or Treasury bill returns in percent are as small as stock returns in decimals, so the spanning tests cannot see the mix, and their p-values are then wrong.
@@ -135,7 +135,7 @@ The report has numbered tables: tests of zero pricing errors, tests of identific
 `advise` looks at the panel first and says which tests suit it, with which options and why:
 
 ```python
-advice = apt.advise(portfolios, factors)
+advice = apt.advise(portfolios, factors, traded=True)
 print(advice)  # what it found, then each recommended call with its reason
 results = advice.run()  # {function name: result}
 report = apt.evaluate(portfolios, factors, choose=True)  # the report, with the advised tests only

@@ -33,7 +33,7 @@ def test_grs_matches_r_spantest(case: str) -> None:
 @pytest.mark.parametrize("case", [c for c in CASES if f"{c}/span_py" in REFERENCE])
 def test_pesaran_yamagata_matches_r_spantest(case: str) -> None:
     ref = REFERENCE[f"{case}/span_py"]
-    out = apt.pesaran_yamagata(*_load(case)[::-1])
+    out = apt.pesaran_yamagata(*_load(case)[::-1], small_sample=False)
     assert out.statistic == pytest.approx(ref["stat"], rel=1e-10)
     assert out.pvalue == pytest.approx(ref["pval"], rel=1e-8)
 
@@ -124,7 +124,7 @@ def test_robust_huberman_kandel_matches_the_statsmodels_wald_test_for_one_asset(
     )
     ols = sm.OLS(r, sm.add_constant(f)).fit(**kw)
     wald = ols.wald_test((np.array([[1, 0, 0], [0, 1, 1]]), np.array([0, 1])), scalar=True).statistic
-    res = apt.huberman_kandel(r, f, robust=True, lags=lags)
+    res = apt.huberman_kandel(r, f, robust=True, lags=lags, fixed_b=False)
     assert res.statistic == pytest.approx(float(wald), rel=1e-10)
     assert (res.distribution, res.df) == ("chi2", (2.0,))
     with pytest.raises(ValueError, match="robust=True"):
@@ -238,7 +238,7 @@ PLM = json.loads((DATA / "plm_reference.json").read_text())
 @pytest.mark.parametrize("case", [k for k in PLM if k != "_provenance"])
 def test_pesaran_cd_matches_r_plm(case: str) -> None:
     f, r = (np.loadtxt(DATA / f"{case}_r{i}.csv", delimiter=",", ndmin=2) for i in (1, 2))
-    res = apt.pesaran_cd(r, f)
+    res = apt.pesaran_cd(r, f, robust=False)
     assert res.statistic == pytest.approx(PLM[case]["stat"], rel=1e-12)
     assert res.pvalue == pytest.approx(PLM[case]["pval"], rel=1e-9)
 
@@ -370,7 +370,7 @@ def test_fan_liao_yao_refuses_repeated_test_asset_names() -> None:
 
 
 def test_the_robust_cd_test_keeps_its_size_when_volatility_moves_in_common_and_finds_a_factor() -> None:
-    plain, robust = [], []
+    plain, robust, signs = [], [], []
     for seed in range(300):
         rng = np.random.default_rng(seed)
         h = rng.standard_normal((240, 1))
@@ -378,11 +378,13 @@ def test_the_robust_cd_test_keeps_its_size_when_volatility_moves_in_common_and_f
             h[i] = 0.95 * h[i - 1] + 0.312 * h[i]
         f, e = 0.04 * rng.standard_normal((240, 1)), np.exp(0.8 * h) * rng.standard_normal((240, 20))
         r = f @ rng.uniform(0.5, 1.5, (1, 20)) + 0.02 * e
-        plain.append(apt.pesaran_cd(r, f).pvalue < 0.05)
-        robust.append(apt.pesaran_cd(r, f, robust=True).pvalue < 0.05)
-    assert np.mean(plain) > 0.2 and np.mean(robust) < 0.12
+        plain.append(apt.pesaran_cd(r, f, robust=False).pvalue < 0.05)
+        robust.append(apt.pesaran_cd(r, f, bootstrap=0).pvalue < 0.05)
+        signs.append(apt.pesaran_cd(r, f, bootstrap=199, rng=seed).pvalue < 0.05)
+    assert np.mean(plain) > 0.2 and np.mean(robust) < 0.12 and 0.02 < np.mean(signs) < 0.09
     r += 0.02 * rng.standard_normal((240, 1))
-    assert apt.pesaran_cd(r, f, robust=True).pvalue < 1e-4
+    assert apt.pesaran_cd(r, f, bootstrap=0).pvalue < 1e-4
+    assert apt.pesaran_cd(r, f, rng=0).pvalue == 0.001
 
 
 def test_frames_refuse_repeated_factor_names_instead_of_losing_a_column() -> None:
@@ -405,8 +407,10 @@ def test_huberman_kandel_when_the_benchmarks_do_span(n: int, robust: bool) -> No
     res = apt.huberman_kandel(r, x, robust=robust)
     assert 0.001 < res.pvalue < 0.999
     if robust:
-        assert res.df == (2.0 * n,)
-        assert res.pvalue == pytest.approx(stats.chi2.sf(res.statistic, 2 * n), rel=1e-12)
+        hotelling = (150 - 2 * n) / (150 * 2 * n) * res.statistic
+        assert res.pvalue == pytest.approx(stats.f.sf(hotelling, 2 * n, 150 - 2 * n), rel=1e-12)
+        limit = apt.huberman_kandel(r, x, robust=True, fixed_b=False)
+        assert limit.pvalue == pytest.approx(stats.chi2.sf(res.statistic, 2 * n), rel=1e-12)
     else:
         assert res.df == ((2, 146) if n == 1 else (2 * n, 2 * (150 - 3 - n)))
         assert res.pvalue == pytest.approx(stats.f.sf(res.statistic, *res.df), rel=1e-12)

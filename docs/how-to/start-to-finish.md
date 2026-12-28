@@ -89,7 +89,7 @@ If it lists issues, read them before going on: a test on wrong data gives a conf
 `advise` looks at the data and names the tests that suit it:
 
 ```python
-advice = apt.advise(assets, factors)
+advice = apt.advise(assets, factors, traded=True)
 for finding in advice.findings:
     print("-", finding)
 print("Suggested:", ", ".join(r.function for r in advice.recommendations))
@@ -98,7 +98,7 @@ print("Suggested:", ", ".join(r.function for r in advice.recommendations))
 ```
 - T = 726 periods, N = 25 test assets, K = 3 factors
 - residual autocorrelation: significant (largest -0.24); factor autocorrelation: significant (largest 0.16)
-- cross-sectional dependence of the residuals: Pesaran CD p = 2.73e-09 (too small, as the residuals are autocorrelated); one component stands out, 16% of their variation
+- cross-sectional dependence of the residuals: Pesaran CD p = 0.001 (too small, as the residuals are autocorrelated); one component stands out, 16% of their variation
 - if that factor is priced, an asset's alpha may be its premium, not mispricing
 - factors without significant betas (beta_test p > 0.05): none
 Suggested: alphas, grs, giglio_liao_xiu, omitted_factor_check, giglio_xiu, beta_test, fama_macbeth, traded_premia_test
@@ -154,20 +154,20 @@ Deeper: [GRS test in Python](grs-test-python.md), [all the alpha tests](../guide
 A **risk premium** is the extra return for one unit of exposure to a factor. It can be estimated only if the assets differ in their exposures. So first test that no factor is useless, that is, unrelated to the returns:
 
 ```python
-for test in apt.beta_test(assets, factors, robust=True):
+for test in apt.beta_test(assets, factors, robust=True, rng=0):
     print(test)
-rank = apt.rank_test(assets, factors, bootstrap=499, rng=0)
+rank = apt.rank_test(assets, factors, rng=0)
 print(rank)
 ```
 
 ```
-Robust beta test, Mkt-RF: 6.732e+04 ~ chi2(25), p < 1e-300 (null: beta = 0)
-Robust beta test, SMB: 7.007e+04 ~ chi2(25), p < 1e-300 (null: beta = 0)
-Robust beta test, HML: 3.791e+04 ~ chi2(25), p < 1e-300 (null: beta = 0)
-Kleibergen-Paap rank test: 275.2 ~ wild bootstrap, 499 draws, p = 0.002 (null: rank([1, B]) = K)
+Robust beta test, Mkt-RF: 6.732e+04 ~ wild bootstrap, 999 draws, p = 0.001 (null: beta = 0)
+Robust beta test, SMB: 7.007e+04 ~ wild bootstrap, 999 draws, p = 0.001 (null: beta = 0)
+Robust beta test, HML: 3.791e+04 ~ wild bootstrap, 999 draws, p = 0.001 (null: beta = 0)
+Kleibergen-Paap rank test: 275.2 ~ wild bootstrap, 999 draws, p = 0.001 (null: rank([1, B]) = K)
 ```
 
-Small p-values are good here. The first three say that each factor moves the assets; the rank test says that the exposures differ enough between assets to tell the premia apart (0.002 is the smallest p-value that 499 draws can give). If one is above 5%, do not trust the premia below. Then the regression of Fama and MacBeth (1973):
+Small p-values are good here. The first three say that each factor moves the assets; the rank test says that the exposures differ enough between assets to tell the premia apart (0.001 is the smallest p-value that 999 bootstrap draws can give). If one is above 5%, do not trust the premia below. Then the regression of Fama and MacBeth (1973):
 
 ```python
 premia = apt.fama_macbeth(assets, factors)
@@ -209,7 +209,7 @@ all factors     3       3.79  2.569e-09  0.0009499     0.6316     0.6486     0.9
 A|a|: mean absolute alpha; A|r|: that of the mean returns less their average;
 unexpl.: share of their variance unexplained, less sampling error (can be outside 0 to 1);
 Sharpe: the highest any mix of the factors attains, per period
-Nested Sharpe ratio test: 11.88 ~ chi2(2), p = 0.00263 (null: the extra factors have zero alpha: the models have the same maximum squared Sharpe ratio)
+Nested Sharpe ratio test: 11.88 ~ fixed-b(2, 0.00137741), p = 0.0028 (null: the extra factors have zero alpha: the models have the same maximum squared Sharpe ratio)
 ```
 
 The larger model wins: its average alpha is less than half as large, it explains 63% of the differences in average returns instead of 7%, and the gain in the Sharpe ratio is too large to be luck. It is better, though still not right, as step 3 showed.
@@ -233,7 +233,7 @@ premia.to_frame("misspecification_robust", confidence_level=0.95).to_csv("premia
 ```
                        name        pvalue  adjusted_pvalues
 0                       GRS  2.569207e-09      5.138415e-09
-1  Nested Sharpe ratio test  2.627290e-03      2.627290e-03
+1  Nested Sharpe ratio test  2.801890e-03      2.801890e-03
 ```
 
 In Colab the three files appear under the folder icon on the left, to download.

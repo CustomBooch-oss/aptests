@@ -9,7 +9,17 @@ from typing import Any
 import numpy as np
 
 from ._base import Array, Lags
+from ._hac import llsw_lags
 from ._sample import record_lag
+
+
+def default_draws(bootstrap: int | None, lags: Lags) -> int:
+    """The draws of a test that takes its p-value from the bootstrap unless told otherwise: 999 for ``None``,
+    but none with ``lags="andrews"``, which has no number of lags for the length of the blocks."""
+    if bootstrap is None:
+        return 0 if lags == "andrews" else 999
+    check_draws(bootstrap)
+    return bootstrap
 
 
 def check_draws(bootstrap: int, bootstrap_test: str = "") -> None:
@@ -73,7 +83,10 @@ def block_lags(x: Array) -> int:
 
 def auto_lags(lags: Lags, bootstrap: int, x: Array) -> Lags:
     """With ``bootstrap`` and ``lags="auto"``, the Politis-White lags of the series ``x`` that the bootstrap
-    resamples (``block_lags``), noted for the result's ``lags``; otherwise ``lags`` unchanged."""
+    resamples (``block_lags``), noted for the result's ``lags``; with "llsw" that number; otherwise ``lags``
+    unchanged."""
+    if bootstrap and lags == "llsw":
+        return llsw_lags(len(x))
     return record_lag(block_lags(x)) if bootstrap and lags == "auto" else lags
 
 
@@ -147,15 +160,15 @@ def block_indices(t: int, draws: int, lags: Lags, rng: np.random.Generator, need
     if fewest < need:
         raise ValueError(
             f"too few periods for the bootstrap: a resample of the {t} periods holds only {fewest} different "
-            f"ones, and at least {need} are needed; use more periods or leave out the bootstrap"
+            f"ones, and at least {need} are needed; use more periods, or pass bootstrap=0 for none"
         )
     return out
 
 
 DEGENERATE = (
     "a bootstrap resample of the periods left the data degenerate (collinear factors or a singular "
-    "matrix: is a factor or test asset non-zero in only a few periods?); use more periods or leave "
-    "out the bootstrap"
+    "matrix: is a factor or test asset non-zero in only a few periods?); use more periods, or "
+    "pass bootstrap=0 for none"
 )
 
 

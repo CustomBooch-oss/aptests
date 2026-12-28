@@ -186,7 +186,7 @@ def _wide() -> tuple[np.ndarray, np.ndarray]:
 def _all_results() -> list:
     r, f = _wide()
     out = [
-        apt.advise(r, f),
+        apt.advise(r, f, traded=True),
         apt.alphas(r, f),
         apt.bayes_alpha_test(r, f),
         apt.bryzgalova_huang_julliard(r, f, draws=200, rng=0),
@@ -194,7 +194,7 @@ def _all_results() -> list:
         apt.compare_models(r, {"one": f[:, :1], "two": f}),
         apt.evaluate(r, f),
         apt.hj_factor_selection(1 + r, f),
-        apt.hj_distance(1 + r, f),
+        apt.hj_distance(1 + r, f, rng=0),
         apt.kozak_nagel_santosh(r),
         apt.out_of_sample(r, {"one": f[:, :1], "two": f}),
         apt.model_confidence_set(r[:, :3] ** 2, rng=0),
@@ -284,14 +284,15 @@ def test_llsw_lags_are_one_point_three_root_t_less_one_and_match_that_integer() 
     for run in (
         lambda lags: apt.grs(r, f, robust=True, lags=lags, fixed_b=True),
         lambda lags: apt.sharpe_test(r[:, 0], r[:, 1], lags=lags),
-        lambda lags: apt.beta_test(r, f, robust=True, lags=lags)[0],
+        lambda lags: apt.beta_test(r, f, robust=True, lags=lags, rng=0)[0],
         lambda lags: apt.fama_macbeth(r, f, lags=lags),
+        lambda lags: apt.fama_macbeth(r, f, lags=lags, bootstrap=99, rng=0),
     ):
         res = run("llsw")
         assert res.lags == 19 and res == run(19)
     assert apt.sharpe_ratio(r, lags="llsw").lags.tolist() == [19] * 4
     with pytest.raises(ValueError, match="integer number of lags"):
-        apt.fama_macbeth(r, f, lags="llsw", bootstrap=99)
+        apt.fama_macbeth(r, f, lags="andrews", bootstrap=99)
 
 
 def test_a_test_result_says_how_many_periods_were_dropped() -> None:
@@ -328,7 +329,7 @@ def test_to_frame_with_a_kind_holds_the_inference_for_that_standard_error() -> N
 def test_a_pvalue_too_small_for_a_float_is_not_printed_as_zero() -> None:
     f, p = _frames()
     p = f @ np.arange(1, 11).reshape(2, 5) ** 2 + 1e-3 * p.to_numpy()
-    test = apt.rank_test(p, f)
+    test = apt.rank_test(p, f, bootstrap=0)
     assert test.pvalue == 0 and "p < 1e-300 (null" in str(test)
     simulated = dataclasses.replace(test, distribution="conditional")
     assert "p = 0 (null" in str(simulated)

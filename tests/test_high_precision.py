@@ -137,7 +137,7 @@ def test_tiny_p_values_of_the_f_and_chi_square_tests() -> None:
     n, d = (mp.mpf(v) for v in test.df)
     exact = mp.betainc(d / 2, n / 2, 0, d / (d + n * mp.mpf(test.statistic)), regularized=True)
     assert test.pvalue < 1e-100 and relative(test.pvalue, exact) < 1e-9
-    robust = apt.grs(r - 0.026, f, robust=True)
+    robust = apt.grs(r - 0.026, f, robust=True, fixed_b=False)
     exact = mp.gammainc(mp.mpf(5) / 2, mp.mpf(robust.statistic) / 2, mp.inf, regularized=True)
     assert 1e-300 < robust.pvalue < 1e-20 and relative(robust.pvalue, exact) < 1e-9
 

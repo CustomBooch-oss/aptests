@@ -41,7 +41,9 @@ A factor that the test assets do not load on has no identified risk premium, and
 ```python
 for res in apt.beta_test(assets, factors):
     print(res)
-print(apt.rank_test(assets, factors))  # rejecting means the premia of the three-factor model are identified
+print(
+    apt.rank_test(assets, factors, rng=0)
+)  # rejecting means the premia of the three-factor model are identified
 ```
 
 All three factors have betas, and the rank test rejects reduced rank, so the premia can be estimated.
@@ -66,7 +68,7 @@ Compare the two models on the same test assets. The alpha tests ask whether each
 rf = np.full(T, 0.003)
 gross = 1 + assets + rf[:, None]
 for f in [old, factors]:
-    hj = apt.hj_distance(gross, f)
+    hj = apt.hj_distance(gross, f, rng=0)
     print(" + ".join(f.columns), apt.grs(assets, f).pvalue, hj.distance, hj.test.pvalue)
 print(apt.hj_distance_test(gross, old, factors))  # is the difference more than chance?
 ```

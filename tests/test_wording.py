@@ -152,17 +152,17 @@ def test_one_column_has_a_code_and_two_have() -> None:
 
 
 def test_the_advice_gives_the_reasons_that_hold() -> None:
-    clean = apt.advise(R, F).summary()
+    clean = apt.advise(R, F, traded=True).summary()
     assert "exact F with normal i.i.d. errors" in clean
     assert "fixed_b=True)" not in clean and "missing factor" not in clean
     r = np.hstack([R, R + 0.02 * NOISE]) + 0.02 * RNG.standard_normal((T, 1))
-    shared = apt.advise(r, F).summary()
+    shared = apt.advise(r, F, traded=True).summary()
     assert "(they share a component that stands out): a factor may be missing" in shared
     assert "biased if the missing factor is priced, so prefer giglio_xiu" in shared
     e = 0.02 * NOISE
     for i in range(1, T):
         e[i] += 0.5 * e[i - 1]
-    auto = apt.advise(F @ np.ones((3, 10)) + e, F).summary()
+    auto = apt.advise(F @ np.ones((3, 10)) + e, F, traded=True).summary()
     assert "read the p-values with .pvalues('robust', fixed_b=True)" in auto
     assert "robust with fixed-b p-values" in auto and "exact F" not in auto
 

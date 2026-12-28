@@ -27,8 +27,7 @@ assets = np.outer(market, rng.uniform(0.5, 1.5, N)) + 0.02 * rng.standard_normal
 for name, res in zip(["market", "noise"], apt.beta_test(assets, factors)):
     print(name, res.pvalue)  # market: tiny; noise: large, so betas of zero are not rejected
 
-print(apt.rank_test(assets, factors).pvalue)  # large: no sign that the premia are identified
-print(apt.rank_test(assets, factors, bootstrap=199, rng=0).pvalue)  # the same, by bootstrap
+print(apt.rank_test(assets, factors, rng=0).pvalue)  # large: no sign that the premia are identified
 ```
 
 ## Does every factor have betas? `beta_test`
@@ -39,7 +38,7 @@ For each factor, `beta_test` tests that all test assets have zero beta on it. By
 
 where \(\hat\Sigma\) and \(\hat\Sigma_{-k}\) are the residual covariances with and without factor \(k\). It is exact under i.i.d. normal residuals, like GRS.
 
-With `robust=True` it is a Wald test with heteroskedasticity-robust (and, with `lags`, Newey-West) standard errors. Use it if the residual variance moves with the factor being tested. In samples of usual size it over-rejects when there are many assets: in simulations with \(N = 25\) and \(T = 720\), it rejected a useless factor about 12% of the time at the 5% level, and at \(T = 120\) 71% of the time (`many_assets_sizes`). The exact F test stayed close to 5% in the same simulations. With `robust=True`, pass `bootstrap=999` (and an `rng`) for wild-bootstrap p-values instead, which rejected 4.5% and 5.6% of the time in the same simulations.
+With `robust=True` it is a Wald test with heteroskedasticity-robust (and, with `lags`, Newey-West) standard errors. Use it if the residual variance moves with the factor being tested. Its p-value is from 999 wild-bootstrap samples (`bootstrap`; `rng` makes it repeatable), because the chi-square one, `bootstrap=0`, over-rejects when there are many assets: in simulations with \(N = 25\) and \(T = 720\), it rejected a useless factor about 12% of the time at the 5% level, and at \(T = 120\) 71% of the time (`many_assets_sizes`). The exact F test stayed close to 5% in the same simulations. The bootstrap rejected 4.5% and 5.6% of the time.
 
 With autocorrelated factors and residuals, pass `lags` with the bootstrap: it then resamples blocks of `lags + 1` periods. With first-order autocorrelation 0.5 in both (N = 10, T = 240), the bootstrap without lags rejected a useless factor 32% of the time; with 3 to 11 lags it rejected 6% to 8% of the time, against 35% to 50% for the chi-square p-values. `lags="auto"` chooses the block length from the residuals (Politis and White 2004): 7.2% in the same design, with power 82%. Longer blocks cost power, so a few lags are enough when the autocorrelation is moderate (table on the [validation page](../validation/identification.md#simulation-the-bootstrap-of-beta_test-with-autocorrelated-data)).
 
@@ -58,18 +57,18 @@ Even when every factor has betas, the premia can still be unidentified. A factor
 - `intercept=True` (the default) tests \([\mathbf 1_N, B]\), for models with a zero-beta rate, as in `fama_macbeth`'s default.
 - `intercept=False` tests \(B\) alone, for models without an intercept.
 
-With one factor and `intercept=False`, the rank test is the same as `beta_test(robust=True)`.
+With one factor and `intercept=False`, the statistic of the rank test is that of `beta_test(robust=True)`.
 
 !!! warning "Size with many assets"
-    The rank test needs robust standard errors, which `rank_test` always uses: its homoskedastic version (Cragg and Donald 1997) can reject a true null more than half the time when the residual variance moves with the factors. The robust version also over-rejects with many assets when its p-value comes from the \(\chi^2\) distribution: about 12% at the 5% level with \(N = 25\) and \(T = 720\) in simulations, and 68% at \(T = 120\). **Pass `bootstrap=999`** (and an `rng`) for wild-bootstrap p-values, which rejected 4.4% and 5.6% of the time in the same simulations. The bootstrap keeps heteroskedasticity and the correlation across assets, and with `lags` it also keeps autocorrelation, by using blocks. A large statistic, as for the Fama-French model on the 25 portfolios (KP = 275 on 22 degrees of freedom), is not in doubt.
+    The rank test needs robust standard errors, which `rank_test` always uses: its homoskedastic version (Cragg and Donald 1997) can reject a true null more than half the time when the residual variance moves with the factors. The robust version over-rejects with many assets when its p-value comes from the \(\chi^2\) distribution (`bootstrap=0`): about 12% at the 5% level with \(N = 25\) and \(T = 720\) in simulations, and 68% at \(T = 120\). The default, 999 wild-bootstrap samples, rejected 4.4% and 5.6% of the time in the same simulations. The bootstrap keeps heteroskedasticity and the correlation across assets, and with `lags` it also keeps autocorrelation, by using blocks. A large statistic, as for the Fama-French model on the 25 portfolios (KP = 275 on 22 degrees of freedom), is not in doubt.
 
 ## Testing premia when identification is weak: `premia_test`
 
 If a factor's betas are small, Fama-MacBeth t-statistics are unreliable even when the rank test rejects. `premia_test` tests that the premia equal given values, \(H_0: \gamma_1 = \gamma\), with an Anderson-Rubin-type statistic (Anderson and Rubin 1949; the approach of Kleibergen 2009):
 
-\[ \text{AR}(\gamma) = T\, \hat e(\gamma)' \hat\Omega(\gamma)^{-1} \hat e(\gamma) \sim \chi^2_{N-1}, \qquad \hat e(\gamma) = \bar R - \hat B \gamma, \]
+\[ \text{AR}(\gamma) = T\, \hat e(\gamma)' \hat\Omega(\gamma)^{-1} \hat e(\gamma), \qquad \hat e(\gamma) = \bar R - \hat B \gamma, \]
 
-where the returns are differenced against the last asset to remove the zero-beta rate, and \(\hat\Omega(\gamma)\) is the robust covariance of the pricing errors, which includes the error in \(\hat B\). Its distribution does not depend on how well the betas identify the premia, so it keeps its size for weak and useless factors. In simulations with \(N = 10\), \(T = 600\) and heteroskedastic errors, it rejected a true null 5% to 7% of the time at the 5% level, whether the betas were strong, ten times smaller, or zero.
+where the returns are differenced against the last asset to remove the zero-beta rate, and \(\hat\Omega(\gamma)\) is the robust covariance of the pricing errors, which includes the error in \(\hat B\). The limit is \(\chi^2_{N-1}\) (`fixed_b=False`); by default the p-value is from the fixed-b distribution. Its distribution does not depend on how well the betas identify the premia, so it keeps its size for weak and useless factors. In simulations with \(N = 10\), \(T = 600\) and heteroskedastic errors, it rejected a true null 5% to 7% of the time at the 5% level, whether the betas were strong, ten times smaller, or zero.
 
 For one factor, `premia_interval` inverts the test and gives the whole confidence set. It needs no grid: the ends are found by root-finding over the real line. The set can be one interval, two separate pieces, unbounded (the betas are too weak to identify the premium) or empty (no premium makes the model price the assets), and `print` says which:
 
@@ -98,7 +97,7 @@ The exact distributions in the table are for `factor_means="fixed"` and i.i.d. n
 
 | `method` | Tests | Distribution | Use when |
 |---|---|---|---|
-| `"ar"` (default) | premia, and the model at them | \(\chi^2_{N-1}\), robust to heteroskedasticity and (with `lags`) autocorrelation | errors are not i.i.d. |
+| `"ar"` (default) | premia, and the model at them | fixed-b, or \(\chi^2_{N-1}\) with `fixed_b=False`; robust to heteroskedasticity and (with `lags`) autocorrelation | errors are not i.i.d. |
 | `"grs_far"` | the same, i.i.d. errors | exact \(F_{N-1,\,T-K-N+1}\) (Kleibergen and Zhan 2020) | T is not much larger than N |
 | `"gls_lm"` | the premia only | \(\chi^2_K\) | the factor may be strong and N is large: more power than FAR |
 | `"fm_lm"` | the premia only, Fama-MacBeth weights | exact \(F_{K,\,T-2K}\), whatever N | many assets and short samples |
@@ -110,14 +109,15 @@ The LM statistics have K degrees of freedom instead of N - 1, so with many asset
 !!! warning "Fixed factors"
     With `factor_means="fixed"` the methods other than `"ar"` treat the factors as fixed, as Kleibergen, Kong and Zhan (2023) assume, so they test the premia given the factors' sample path. When the factors are random, as returns are, the sampling error of the factor means is left out, and tests that look along the betas over-reject. In simulations with a traded factor (25 assets, T = 600, betas 0.8 to 1.3, residual s.d. 2%, factor s.d. 4.5%) tested at its true mean, GLS-LM and CLR rejected 25% of the time at the 5% level, FM-LM 19%, GRS-FAR 9.0%, JFM 8.9%, JGLS 4.9% and `"ar"` 7.4%. With the factor's sample mean held at its true value, all were between 4.9% and 7.5%. The figures of FM-LM and JFM depend on the betas and on which asset comes last . The distortion grows with the betas' signal relative to the residual noise and does not shrink as T grows (GLS-LM: 23% at T = 4000, against 5.4% with the mean held fixed), whether or not the factor is traded, and it is worse still with `intercept=False`, where the statistics look along the betas themselves. It is small for weak factors such as consumption growth, the case these methods were designed for.
 
-    `factor_means="estimated"` adds the sampling error of the factor means to the covariance of the pricing errors: with \(c = 1/(1 + \gamma' Q^{-1}\gamma)\) and \(Q\) the factor covariance, \(\Omega = c\Sigma + c^2 \tilde B Q \tilde B'\) replaces \(c\Sigma\) in GRS-FAR, GLS-LM, JGLS and FM-LM, which keep their F and chi-square distributions as approximations. `"fixed"` tests the premia given the factors drawn; `"estimated"`, the default since 2.0 for every method that has it, tests the unconditional \(E[R] = \gamma_0 + B\gamma_1\), which a traded factor's premium (its mean) needs. In the design above, and in 10,000 samples each with T from 120 to 600, 10 or 25 assets, one to three factors, traded or not, the corrected tests rejected a true premium 4.3% to 5.6% of the time (see the validation page). When the factor means are in fact fixed, the corrected tests are conservative. JFM and CLR have no correction: they refuse `"estimated"` and default to `"fixed"`; `"ar"` accounts for the factor means already and does not change.
+    `factor_means="estimated"` adds the sampling error of the factor means to the covariance of the pricing errors: with \(c = 1/(1 + \gamma' Q^{-1}\gamma)\) and \(Q\) the factor covariance, \(\Omega = c\Sigma + c^2 \tilde B Q \tilde B'\) replaces \(c\Sigma\) in GRS-FAR, GLS-LM, JGLS and FM-LM, which keep their F and chi-square distributions as approximations. `"fixed"` tests the premia given the factors drawn; `"estimated"`, the default since 2.0 for every method that has it, tests the unconditional \(E[R] = \gamma_0 + B\gamma_1\), which a traded factor's premium (its mean) needs. In the design above, and in 10,000 samples each with T from 120 to 600, 10 or 25 assets, one to three factors, traded or not, the corrected tests rejected a true premium 4.3% to 5.6% of the time (see the validation page). When the factor means are in fact fixed, the corrected tests are conservative. JFM and CLR have no correction: they refuse `"estimated"` and use `"fixed"`, with a warning unless you pass it yourself; `"ar"` accounts for the factor means already and does not change.
 
-`"ar"` has the opposite weakness: its robust covariance over-rejects when N is large relative to T. With 31 assets it rejected a true premium 9.6% of the time at the 5% level at T = 500 and 6.1% at T = 2000; with 5 assets, 5.3% and 5.2% (`ar_size_and_lm_power`). In short samples with many assets, prefer `"grs_far"`, `"jgls"` or `"fm_lm"`, whose default `factor_means="estimated"` suits traded factors.
+`"ar"` with `fixed_b=False` has the opposite weakness: its robust covariance over-rejects when N is large relative to T. With 31 assets it rejected a true premium 9.6% of the time at the 5% level at T = 500 and 6.1% at T = 2000; with 5 assets, 5.3% and 5.2% (`ar_size_and_lm_power`). With the default the rate was 5.7% with 25 assets and T = 120. When N is close to T, prefer `"grs_far"`, `"jgls"` or `"fm_lm"`, whose default `factor_means="estimated"` suits traded factors.
 
 ```python
 for method in ["grs_far", "gls_lm", "jgls", "clr"]:
-    print(method, apt.premia_test(assets, market[:, None], [0.006], method=method).pvalue)
-print(apt.premia_confidence_set(assets, market[:, None], grid, method="clr").max())
+    means = "fixed" if method == "clr" else "estimated"  # "clr" has no other version, and warns
+    print(method, apt.premia_test(assets, market[:, None], [0.006], method=method, factor_means=means).pvalue)
+print(apt.premia_confidence_set(assets, market[:, None], grid, method="gls_lm").max())
 ```
 
 ## On real data

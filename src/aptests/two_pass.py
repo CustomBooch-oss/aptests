@@ -313,7 +313,7 @@ def fama_macbeth(
         if weighting != "ols" or bootstrap:
             raise ValueError("unbalanced=True works with weighting='ols' and without bootstrap")
         return _unbalanced(test_assets, factors, intercept, lags, dropna)
-    if bootstrap and lags == "auto":
+    if bootstrap and lags in ("auto", "llsw"):
         lags = _bootstrap.auto_lags(
             lags, bootstrap, np.hstack(paired(factors, test_assets, "factors", "test_assets", dropna))
         )
@@ -644,6 +644,7 @@ def csrt(
     intercept: bool = True,
     robust: bool = False,
     lags: Lags = 0,
+    fixed_b: bool | None = None,
     dropna: bool = False,
 ) -> TestResult:
     r"""Shanken's (1985) cross-sectional regression test that the model prices the test assets exactly.
@@ -661,9 +662,9 @@ def csrt(
     \(Q (T - N + 1)/(N - P) \sim F(N - P,\ T - N + 1)\) for i.i.d. normal returns, conservative with T
     close to N (it rejected a true model 1.2% of the time at 5% with T = 27, N = 25) and a little
     liberal with several factors in short samples (6.0% with T = 60, N = 25 and three factors). With
-    ``robust=True`` it is \(TQ \sim \chi^2(N - P)\), with \(\hat S\) robust to heteroskedasticity and
-    (with ``lags``)
-    autocorrelation.
+    ``robust=True`` it is \(TQ\), with \(\hat S\) robust to heteroskedasticity and (with ``lags``)
+    autocorrelation, and its p-value from the fixed-b distribution (see ``grs``). ``fixed_b=False`` gives
+    the limit, \(\chi^2(N - P)\), which rejected a true model 25% of the time at 5% with T = 120, N = 25.
 
     ```pycon
     >>> import numpy as np
@@ -676,8 +677,8 @@ def csrt(
     ```
     """
     check_lags(lags)
-    if lags and not robust:
-        raise ValueError("lags apply only with robust=True")
+    if (lags or fixed_b) and not robust:
+        raise ValueError("lags and fixed_b apply only with robust=True")
     res = fama_macbeth(test_assets, factors, intercept=intercept, dropna=dropna)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     t, n = r.shape
@@ -802,7 +803,7 @@ def traded_premia_test(
     weighting: Literal["ols", "gls"] = "ols",
     intercept: bool = True,
     lags: Lags = 0,
-    fixed_b: bool = False,
+    fixed_b: bool | None = None,
     dropna: bool = False,
 ) -> tuple[TestResult, ...]:
     r"""Test, factor by factor, that a traded factor's risk premium equals its mean excess return.
@@ -811,16 +812,15 @@ def traded_premia_test(
     \(E[f_k]\) (Lewellen, Nagel and Shanken 2010, prescription 1; Kan, Robotti and Shanken 2013).
     The statistic is
 
-    \[ W_k = \frac{(\hat\gamma_k - \bar f_k)^2}{\widehat{\mathrm{Var}}(\hat\gamma_k - \bar f_k)}
-    \sim \chi^2_1, \]
+    \[ W_k = \frac{(\hat\gamma_k - \bar f_k)^2}{\widehat{\mathrm{Var}}(\hat\gamma_k - \bar f_k)}, \]
 
     with the misspecification-robust variance of ``fama_macbeth`` extended to \(\bar f_k\)
     (Newey-West with ``lags``). Only the results for traded factors (excess returns) are
     meaningful; Lewellen, Nagel and Shanken also recommend including the factors among the test
     assets. With GLS weights and no intercept a factor among the test assets has a premium equal to its
     mean by construction, as has every factor with T - 1 test assets; its statistic is then 0 and its
-    p-value 1. ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang
-    (2005) for the Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
+    p-value 1. The p-value is from the fixed-b distribution of Kiefer and Vogelsang (2005) for the Newey-West
+    lags used, which over-rejects less than the limit \(\chi^2_1\); ``fixed_b=False`` gives the limit.
 
     Returns one result per factor, in the order of the columns of ``factors``.
 
@@ -833,9 +833,9 @@ def traded_premia_test(
     >>> for test in apt.traded_premia_test(portfolios, factors):
     ...     print(test)
     ...
-    Traded-factor premium test, factor_0: 0.01723 ~ chi2(1), p = 0.896 (null: gamma_k = E[f_k])
-    Traded-factor premium test, factor_1: 0.2536 ~ chi2(1), p = 0.615 (null: gamma_k = E[f_k])
-    Traded-factor premium test, factor_2: 0.5658 ~ chi2(1), p = 0.452 (null: gamma_k = E[f_k])
+    Traded-factor premium test, factor_0: 0.01723 ~ fixed-b(1, 0.00416667), p = 0.896 (null: gamma_k = E[f_k])
+    Traded-factor premium test, factor_1: 0.2536 ~ fixed-b(1, 0.00416667), p = 0.616 (null: gamma_k = E[f_k])
+    Traded-factor premium test, factor_2: 0.5658 ~ fixed-b(1, 0.00416667), p = 0.454 (null: gamma_k = E[f_k])
     ```
     """
     res, f, _, lags, h_mis = two_pass_estimates(test_assets, factors, weighting, intercept, lags, dropna)

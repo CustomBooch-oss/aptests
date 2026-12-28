@@ -68,7 +68,7 @@ def _parser() -> argparse.ArgumentParser:
         type=int,
         default=0,
         metavar="N",
-        help="N bootstrap draws for the risk premia, the rank test and the HJ test (default 0: none)",
+        help="N bootstrap draws for the risk premia, the rank test and the HJ test (999 if left out)",
     )
     rep.add_argument("--seed", type=int, help="random seed for the bootstrap, for reproducible reports")
     rep.add_argument("-o", "--output", help="write the report to this file (.html, .md or .txt)")

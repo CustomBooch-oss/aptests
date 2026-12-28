@@ -22,6 +22,7 @@ jobs:
       fail-fast: false
       matrix:
         check:
+          - small_sample_defaults
           - spanning_size
           - alpha_and_beta_rates
           - jackknife_convergence

@@ -52,7 +52,7 @@ def panel(t: int, n: int, k: int = 3, autocorrelation: float = 0.0) -> tuple[np.
 # Each problem makes its data, which is not timed, and returns the call, whose result is one number.
 def advise_daily() -> Callable[[], float]:
     r, f = panel(15_000, 25, autocorrelation=0.15)
-    return lambda: float(len(apt.advise(r, f).recommendations))
+    return lambda: float(len(apt.advise(r, f, traded=True).recommendations))
 
 
 def beta_test_bootstrap_daily() -> Callable[[], float]:

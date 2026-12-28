@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache
@@ -12,7 +13,7 @@ import numpy as np
 from numpy.typing import ArrayLike
 from scipy import integrate, optimize, special, stats
 
-from . import _bootstrap
+from . import _bootstrap, _fixed_b
 from ._base import Array, Lags, check_flag, check_lags, check_level
 from ._hac import llsw_lags, long_run, nw_bandwidth, nw_lag, nw_pilot, or_one
 from ._inputs import (
@@ -25,7 +26,7 @@ from ._inputs import (
     paired,
 )
 from ._regression import logdet, residual_cov
-from ._results import Result, TestResult
+from ._results import BetaTests, Result, TestResult
 from ._sample import warns_of_risk_free, with_sample
 
 __all__ = [
@@ -152,9 +153,9 @@ def beta_test(
     lags: Lags = 0,
     fixed_b: bool = False,
     dropna: bool = False,
-    bootstrap: int = 0,
+    bootstrap: int | None = None,
     rng: int | np.random.Generator | None = None,
-) -> tuple[TestResult, ...]:
+) -> BetaTests:
     r"""Test, factor by factor, that all test assets have zero beta on it (a useless factor), or equal betas.
 
     Kan and Zhang (1999) show that a factor whose betas are all zero can still look priced in
@@ -173,15 +174,16 @@ def beta_test(
 
     With ``robust=True`` it is instead the Wald test
 
-    \[ W_k = T\, \hat\beta_k' \hat S_{kk}^{-1} \hat\beta_k \sim \chi^2_N, \]
+    \[ W_k = T\, \hat\beta_k' \hat S_{kk}^{-1} \hat\beta_k, \]
 
     where \(\hat S_{kk}\) is the heteroskedasticity-robust (Newey-West with ``lags``) asymptotic
     covariance of \(\sqrt T \hat\beta_k\). Use it when the residual variance moves with the factor
-    being tested. Its \(\chi^2\) p-values over-reject in samples of usual size when \(N\) is large
-    relative to \(T\); ``bootstrap`` replaces them with wild-bootstrap p-values, computed from
-    ``bootstrap`` samples generated with factor \(k\)'s betas set to zero and the residuals
-    multiplied by random signs (shared across assets in a period, and over blocks of
-    ``lags + 1`` periods).
+    being tested. Its p-values are from a wild bootstrap: ``bootstrap`` (999) samples generated with factor
+    \(k\)'s betas set to zero and the residuals multiplied by random signs (shared across assets in a period,
+    and over blocks of ``lags + 1`` periods). ``rng`` seeds them: without it the p-values differ a little from
+    call to call. ``bootstrap=0`` (and ``lags="andrews"``, which has no number of lags) gives the limit,
+    \(\chi^2_N\), which rejects a useless factor far too often: with 25 assets 71% of the time at the 5%
+    level at T = 120 and 12% at T = 720, against 6% and 5% for the bootstrap.
 
     With ``null="equal"`` the null is instead \(\beta_{1k} = \dots = \beta_{Nk}\): a factor on
     which every asset loads alike cannot explain why their mean returns differ, so its premium is
@@ -191,9 +193,11 @@ def beta_test(
     \(F(N - 1,\ T - K - N + 1)\) and does not depend on which asset is subtracted.
 
     ``fixed_b=True`` (with ``robust=True``) takes the p-values from the fixed-b distribution of Kiefer and
-    Vogelsang (2005) for the Newey-West lags used.
+    Vogelsang (2005) for the Newey-West lags used instead. With many assets that is not enough here: 37%
+    with 25 assets at T = 120.
 
-    Returns one result per factor, in the order of the columns of ``factors``.
+    Returns a tuple with one result per factor, in the order of the columns of ``factors``, which also has
+    their ``names``, ``statistics`` and ``pvalues`` as a whole and ``to_frame()``.
 
     ```pycon
     >>> import numpy as np
@@ -202,22 +206,23 @@ def beta_test(
     >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
     >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
     >>> factors[:, 2] = 0.04 * rng.standard_normal(240)  # a factor the portfolios do not load on
-    >>> for test in apt.beta_test(portfolios, factors):
-    ...     print(test)
-    ...
+    >>> tests = apt.beta_test(portfolios, factors)
+    >>> print(tests)
     Beta test, factor_0: 186.2 ~ F(10, 227), p = 1.87e-103 (null: beta = 0)
     Beta test, factor_1: 126.6 ~ F(10, 227), p = 5.68e-87 (null: beta = 0)
     Beta test, factor_2: 0.9925 ~ F(10, 227), p = 0.451 (null: beta = 0)
+    >>> print(tests.pvalues.round(3))
+    [0.    0.    0.451]
     ```
     """
     if null not in ("zero", "equal"):
         raise ValueError(f"null must be 'zero' or 'equal', got {null!r}")
     check_lags(lags)
-    _bootstrap.check_draws(bootstrap)
+    bootstrap = _bootstrap.default_draws(bootstrap if robust and not fixed_b else bootstrap or 0, lags)
     if (lags or bootstrap or fixed_b) and not robust:
         raise ValueError("lags, fixed_b and bootstrap apply only with robust=True")
     if fixed_b and bootstrap:
-        raise ValueError("fixed_b=True replaces the chi-square p-values, as bootstrap does; choose one")
+        raise ValueError("fixed_b=True replaces the p-values of the bootstrap; choose one")
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     if null == "equal":
         if r.shape[1] < 2:
@@ -261,7 +266,7 @@ def beta_test(
             out.append(
                 TestResult(f"Robust {label}, {names[j]}", float(wald[j]), pvals[j], dist, df, hypothesis)
             )
-        return tuple(out)
+        return BetaTests(out)
     x = np.hstack([np.ones((t, 1)), f])
     full = logdet(residual_cov(r, x))
     d2 = t - k - n
@@ -278,7 +283,7 @@ def beta_test(
                 hypothesis,
             )
         )
-    return tuple(out)
+    return BetaTests(out)
 
 
 def _kp(f: Array, r: Array, lags: Lags, closest: bool = True) -> tuple[float, Array | None, Array]:
@@ -349,7 +354,7 @@ def rank_test(
     intercept: bool = True,
     lags: Lags = 0,
     dropna: bool = False,
-    bootstrap: int = 0,
+    bootstrap: int | None = None,
     rng: int | np.random.Generator | None = None,
 ) -> TestResult:
     r"""Test that the betas have reduced rank, so the risk premia are not identified.
@@ -368,7 +373,7 @@ def rank_test(
     \(U S V'\), let \(U_2\) hold the last \(N - K + 1\) left singular vectors and
     \(v_K\) the last right singular vector. Then
 
-    \[ \text{KP} = T\, \lambda' \hat\Omega^{-1} \lambda \sim \chi^2_{N-K+1}, \qquad
+    \[ \text{KP} = T\, \lambda' \hat\Omega^{-1} \lambda, \qquad
     \lambda = U_2' \Theta v_K, \]
 
     where \(\hat\Omega\) is the robust (Newey-West with ``lags``) asymptotic covariance of
@@ -376,12 +381,14 @@ def rank_test(
     statistic \(T s_K^2\), with \(s_K\) the smallest singular value of \(\Theta\). For one factor
     it equals the statistic of ``beta_test(robust=True)``, with ``null="equal"`` if ``intercept=True``.
 
-    The robust covariance is what keeps the test valid when the residual variance moves with the
-    factors, but with many test assets the \(\chi^2\) p-values over-reject in samples of usual
-    size. ``bootstrap`` replaces them with wild-bootstrap p-values: samples are generated from the
+    The p-value is from a wild bootstrap: ``bootstrap`` (999) samples are generated from the
     closest reduced-rank betas (\(\Theta\) with its smallest singular value set to zero) and the
     residuals multiplied by random signs, shared across assets in a period and over blocks of
-    ``lags + 1`` periods.
+    ``lags + 1`` periods. ``rng`` seeds them: without it the p-value differs a little from call to call.
+    ``bootstrap=0`` (and ``lags="andrews"``, which has no number of lags) gives the limit,
+    \(\chi^2_{N-K+1}\), as in the paper. It rejects a true null far too often with many assets, so that a
+    model looks identified when it is not: with 25 assets 68% of the time at the 5% level at T = 120 and
+    12% at T = 720, against 6% and 4% for the bootstrap.
 
     ```pycon
     >>> import numpy as np
@@ -389,15 +396,15 @@ def rank_test(
     >>> rng = np.random.default_rng(0)
     >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
     >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
-    >>> print(apt.rank_test(portfolios, factors))
-    Kleibergen-Paap rank test: 423.3 ~ chi2(7), p = 2.36e-87 (null: rank([1, B]) = K)
+    >>> print(apt.rank_test(portfolios, factors, rng=0))
+    Kleibergen-Paap rank test: 423.3 ~ wild bootstrap, 999 draws, p = 0.001 (null: rank([1, B]) = K)
     >>> factors[:, 2] = 0.04 * rng.standard_normal(240)  # a factor the portfolios do not load on
-    >>> print(apt.rank_test(portfolios, factors))
-    Kleibergen-Paap rank test: 4.598 ~ chi2(7), p = 0.709 (null: rank([1, B]) = K)
+    >>> print(apt.rank_test(portfolios, factors, rng=0))
+    Kleibergen-Paap rank test: 4.598 ~ wild bootstrap, 999 draws, p = 0.759 (null: rank([1, B]) = K)
     ```
     """
     check_lags(lags)
-    _bootstrap.check_draws(bootstrap)
+    bootstrap = _bootstrap.default_draws(bootstrap, lags)
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors", factors)
     if r.shape[0] > r.shape[1] + f.shape[1]:  # fewer periods are refused below
@@ -438,8 +445,11 @@ def _ar(f: Array, r: Array, gamma: Array, lags: Lags) -> float:
     return float(t * err @ np.linalg.solve(long_run(h, lags), err))
 
 
-def _ar_curve(f: Array, r: Array, lags: int | Literal["auto", "llsw"]) -> Callable[[float], float]:
-    """``_ar`` of one factor as a function of its premium, without another pass over the periods.
+def _ar_curve(
+    f: Array, r: Array, lags: int | Literal["auto", "llsw"]
+) -> Callable[[float], tuple[float, int]]:
+    """``_ar`` of one factor, and its lags, as a function of its premium, without another pass over the
+    periods.
 
     The influence ``h`` in ``_ar`` is ``u - c v`` with ``u = r - r_bar``, ``v = e (f - f_bar)`` and
     ``c = gamma / var(f)``, so its autocovariances are quadratic in ``c``. Their three parts are computed
@@ -467,7 +477,7 @@ def _ar_curve(f: Array, r: Array, lags: int | Literal["auto", "llsw"]) -> Callab
 
     pilot = np.array([parts(lag) for lag in range(nw_pilot(t) + 1)]) if lags == "auto" else np.empty(0)
 
-    def statistic(gamma: float) -> float:
+    def statistic(gamma: float) -> tuple[float, int]:
         c = gamma / float(v_f[0, 0])
         powers = np.array([1.0, c, c * c])
         last = lags
@@ -476,7 +486,8 @@ def _ar_curve(f: Array, r: Array, lags: int | Literal["auto", "llsw"]) -> Callab
             weight = 1 / or_one(np.sqrt(np.maximum(variances, 0.0)))
             last = nw_lag((pilot @ weight) @ weight @ powers, t)
         err = mean - b[:, 0] * gamma
-        return float(t * err @ np.linalg.solve(np.tensordot(powers, total(int(last)), axes=1), err))
+        stat = float(t * err @ np.linalg.solve(np.tensordot(powers, total(int(last)), axes=1), err))
+        return stat, int(last)
 
     return statistic
 
@@ -626,20 +637,38 @@ def _premia(
     raise ValueError(f"method must be one of {', '.join(map(repr, _NAMES))}; got {method!r}")
 
 
-def _pvalue_curve(f: Array, r: Array, method: str, lags: Lags, factor_means: str) -> Callable[[float], float]:
+def _pvalue_curve(
+    f: Array, r: Array, method: str, lags: Lags, factor_means: str, fixed_b: bool | None
+) -> Callable[[float], float]:
     """The p-value of ``_premia`` for one factor as a function of its premium, fast to call many times."""
     t, n = r.shape
     if method == "ar" and lags != "andrews" and (isinstance(lags, str) or lags < t):
         statistic = _ar_curve(f, r, lags)
-        return lambda gamma: float(stats.chi2.sf(statistic(gamma), n))
+        if fixed_b is False:
+            return lambda gamma: float(stats.chi2.sf(statistic(gamma)[0], n))
+
+        def pvalue(gamma: float) -> float:
+            stat, last = statistic(gamma)
+            return _fixed_b.sf(stat, n, last, t)
+
+        return pvalue
     data = None if method == "ar" else _moments(f, r)
     return lambda gamma: _premia(f, r, np.array([gamma]), method, lags, factor_means, data)[1]
 
 
-def _check_factor_means(factor_means: str | None, method: str) -> str:
-    """The factor means to use: ``None`` is "estimated" where the method has it, else "fixed"."""
+def _check_factor_means(factor_means: str | None, method: str, level: int = 5) -> str:
+    """The factor means to use: ``None`` is "estimated" where the method has it, else
+    "fixed" with a warning."""
     if factor_means is None:
-        return "fixed" if method in {"jfm", "clr"} else "estimated"
+        if method not in {"jfm", "clr"}:
+            return "estimated"
+        warnings.warn(
+            f"method={method!r} takes the factor means as fixed. For a traded factor it then rejects the "
+            "true premium too often, up to 25% of the time at the 5% level in simulations: use 'ar', "
+            "'gls_lm' or 'jgls', or pass factor_means='fixed' if that is what you want to test",
+            stacklevel=level,
+        )
+        return "fixed"
     if factor_means not in ("fixed", "estimated"):
         raise ValueError(f"factor_means must be 'fixed', 'estimated' or None; got {factor_means!r}")
     return factor_means
@@ -679,7 +708,7 @@ def premia_test(
     factor_means: Literal["fixed", "estimated"] | None = None,
     intercept: bool = True,
     lags: Lags = 0,
-    fixed_b: bool = False,
+    fixed_b: bool | None = None,
     dropna: bool = False,
 ) -> TestResult:
     r"""Test that the factor risk premia equal ``risk_premia``, valid even when they are weakly identified.
@@ -687,13 +716,16 @@ def premia_test(
     In \(E[R] = \gamma_0 \mathbf 1_N + B\gamma_1\), the Anderson-Rubin-type statistic for
     \(H_0: \gamma_1 = \gamma\) (the approach of Kleibergen 2009) is
 
-    \[ \text{AR}(\gamma) = T\, \hat e(\gamma)' \hat\Omega(\gamma)^{-1} \hat e(\gamma)
-    \sim \chi^2_{N}, \qquad \hat e(\gamma) = \bar R - \hat B \gamma, \]
+    \[ \text{AR}(\gamma) = T\, \hat e(\gamma)' \hat\Omega(\gamma)^{-1} \hat e(\gamma),
+    \qquad \hat e(\gamma) = \bar R - \hat B \gamma, \]
 
     where \(\hat\Omega(\gamma)\) is the robust (Newey-West with ``lags``) asymptotic covariance of
     \(\sqrt T \hat e(\gamma)\), which accounts for the estimated betas. With ``intercept=True`` the
     zero-beta rate \(\gamma_0\) is removed by using \(N - 1\) return differences, and the
-    statistic has \(N - 1\) degrees of freedom.
+    statistic has \(N - 1\) degrees of freedom. Its p-value is from the fixed-b distribution of Kiefer and
+    Vogelsang (2005) for the lags used (see ``grs``), which allows for the estimation of
+    \(\hat\Omega\). ``fixed_b=False`` gives the limit, \(\chi^2\), which over-rejects when N is large
+    relative to T.
 
     Unlike a t-test on Fama-MacBeth estimates, its distribution under the null does not depend on
     how strongly the betas identify the premia, so it keeps its size when a factor is weak or
@@ -721,8 +753,8 @@ def premia_test(
     the asset that comes last, which is subtracted from the others; the other methods do not.
 
     ``factor_means`` says what the methods other than ``"ar"`` condition on. The default ``None`` is
-    ``"estimated"`` for every method that has it and ``"fixed"`` for ``"jfm"`` and ``"clr"``. With
-    ``"fixed"`` they treat the factors as fixed (Kleibergen, Kong and Zhan 2023, Assumption 2) and test
+    ``"estimated"`` for every method that has it and ``"fixed"``, with a warning, for ``"jfm"`` and ``"clr"``.
+    With ``"fixed"`` they treat the factors as fixed (Kleibergen, Kong and Zhan 2023, Assumption 2) and test
     the premia given the factors drawn: they leave out the sampling error of the factor means, so
     with betas that are large relative to the residual noise, as those of traded factors, GLS-LM, CLR,
     JFM, FM-LM and GRS-FAR over-reject a true premium (GLS-LM and CLR 25%, the others 9% to 19% at the
@@ -733,10 +765,7 @@ def premia_test(
     GLS-LM, JGLS and FM-LM keep their distributions, which are then approximations (the exact
     results assume fixed factors) that keep their size in the simulations of the validation page;
     JFM and CLR are not available. ``"ar"`` always accounts for the factor means, so the option does
-    not change it; it over-rejects when N is large relative to T.
-
-    ``fixed_b=True`` takes the p-value of ``"ar"`` from the fixed-b distribution of Kiefer and Vogelsang
-    (2005) for the Newey-West lags used; the other methods have their own distributions.
+    not change it.
 
     ```pycon
     >>> import numpy as np
@@ -745,9 +774,9 @@ def premia_test(
     >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
     >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
     >>> print(apt.premia_test(portfolios, factors, factors.mean(axis=0)))
-    Anderson-Rubin premia test: 5.624 ~ chi2(9), p = 0.777 (null: gamma_1 = (0.00162084, 0.00667552, 0.00442096))
+    Anderson-Rubin premia test: 5.624 ~ fixed-b(9, 0.00416667), p = 0.795 (null: gamma_1 = (0.00162084, 0.00667552, 0.00442096))
     >>> print(apt.premia_test(portfolios, factors, [0.03, 0.03, 0.03]))
-    Anderson-Rubin premia test: 251.6 ~ chi2(9), p = 4.68e-49 (null: gamma_1 = (0.03, 0.03, 0.03))
+    Anderson-Rubin premia test: 251.6 ~ fixed-b(9, 0.00416667), p = 1.64e-31 (null: gamma_1 = (0.03, 0.03, 0.03))
     ```
     """  # noqa: E501
     check_lags(lags)
@@ -785,6 +814,7 @@ def premia_confidence_set(
     factor_means: Literal["fixed", "estimated"] | None = None,
     intercept: bool = True,
     lags: Lags = 0,
+    fixed_b: bool | None = None,
     dropna: bool = False,
 ) -> Array:
     r"""Confidence set for the risk premium of a one-factor model, by inverting ``premia_test``.
@@ -796,7 +826,7 @@ def premia_confidence_set(
     which needs no grid. ``method`` is as in
     ``premia_test``; a set from ``"gls_lm"`` or ``"fm_lm"`` also contains the points where the model
     fits worst, since their statistics are zero wherever the AR statistic is flat. ``factor_means`` is as
-    in ``premia_test``; its default suits a traded factor.
+    in ``premia_test``; its default suits a traded factor. So is ``fixed_b``.
 
     ```pycon
     >>> import numpy as np
@@ -811,7 +841,8 @@ def premia_confidence_set(
     """
     check_level(confidence_level)
     check_lags(lags)
-    means = _check_factor_means(factor_means, method)
+    check_flag(fixed_b, "fixed_b")
+    means = _check_factor_means(factor_means, method, level=4)
     check_flag(intercept, "intercept")
     check_flag(dropna, "dropna")
     values = as_numbers(grid, "grid").ravel()
@@ -824,7 +855,7 @@ def premia_confidence_set(
         raise ValueError("premia_confidence_set handles one-factor models; use premia_test for more")
     if method not in {"ar", "grs_far", "gls_lm", "fm_lm", "clr"}:
         raise ValueError(f"method must be 'ar', 'grs_far', 'gls_lm', 'fm_lm' or 'clr'; got {method!r}")
-    pvalue = _pvalue_curve(f, r, method, lags, means)
+    pvalue = _pvalue_curve(f, r, method, lags, means, fixed_b)
     keep = np.array([pvalue(float(v)) >= 1 - confidence_level for v in values], dtype=bool)
     out: Array = values[keep]
     return out
@@ -903,6 +934,7 @@ def premia_interval(
     factor_means: Literal["fixed", "estimated"] | None = None,
     intercept: bool = True,
     lags: Lags = 0,
+    fixed_b: bool | None = None,
     dropna: bool = False,
 ) -> PremiaIntervalResult:
     r"""Confidence set for the risk premium of a one-factor model as intervals, without a grid.
@@ -910,9 +942,9 @@ def premia_interval(
     The set is the one of ``premia_confidence_set``, the premia that ``premia_test`` does not reject
     at ``1 - confidence_level``, with the same options. Its ends are found by root-finding over the
     whole real line, so it cannot be missed or cut off by the choice of a grid. The set covers the
-    true premium with the stated probability whether or not the factor is weak, in long samples: with
-    ``lags`` and many test assets it is far too narrow, often empty, unless T is many times N (its test
-    rejected the true premium in 78% of samples with 25 assets, T = 400 and AR(1) data of 0.5). It can be
+    true premium with the stated probability whether or not the factor is weak. With
+    autocorrelated data and many test assets it is too narrow, also with ``lags``, unless T is many times N.
+    It can be
 
     - one interval, the usual case;
     - unbounded, when the factor's betas are too small to identify the premium: the whole line, or
@@ -921,7 +953,7 @@ def premia_interval(
     - more than one interval with ``"gls_lm"`` and ``"fm_lm"``, whose statistics are also zero
       where the model fits worst (rarely with ``lags="auto"``, as the lags jump).
 
-    ``factor_means`` is as in ``premia_test``; its default suits a traded factor.
+    ``factor_means`` and ``fixed_b`` are as in ``premia_test``; the defaults suit a traded factor.
 
     ```pycon
     >>> import numpy as np
@@ -930,9 +962,9 @@ def premia_interval(
     >>> market = 0.005 + 0.04 * rng.standard_normal(240)
     >>> portfolios = np.outer(market, np.linspace(0.5, 1.5, 10)) + 0.02 * rng.standard_normal((240, 10))
     >>> print(apt.premia_interval(portfolios, market))
-    95% confidence set for the premium of factor_0 (Anderson-Rubin premia test, T = 240): [-0.0007425, 0.01205]
+    95% confidence set for the premium of factor_0 (Anderson-Rubin premia test, T = 240): [-0.001432, 0.01277]
     ```
-    """  # noqa: E501
+    """
     check_level(confidence_level)
     check_lags(lags)
     means = _check_factor_means(factor_means, method)
@@ -942,7 +974,7 @@ def premia_interval(
     if method not in {"ar", "grs_far", "gls_lm", "fm_lm", "clr"}:
         raise ValueError(f"method must be 'ar', 'grs_far', 'gls_lm', 'fm_lm' or 'clr'; got {method!r}")
 
-    pvalue = _pvalue_curve(f, r, method, lags, means)
+    pvalue = _pvalue_curve(f, r, method, lags, means, fixed_b)
 
     def accept(gamma: float) -> float:
         return pvalue(float(gamma)) - (1 - confidence_level)

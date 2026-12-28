@@ -43,22 +43,28 @@
 
     The test is conservative when the useless candidates have mean 0, as in the paper's own size checks, and rejects too often when their means are far from 0: the null replaces each candidate by its demeaned part, which leaves out how the noise in each asset's loading on the candidate, times the candidate's mean, spreads the intercepts. Factors such as long-short portfolios with a positive mean that price nothing are therefore selected more often than the nominal level.
 
-- **Feng-Giglio-Xiu.** The LASSO path of `feng_giglio_xiu` (least angle regression) equals scikit-learn's `lars_path` to `1e-9` at every penalty on a grid, on four panels from 30 x 30 to 200 x 150, one with more controls than rows. With negligible penalties every control is kept and the estimate equals the full OLS regression; with large ones none is kept, and the standard error equals Theorem 2's formula computed by hand. Cross-validated selections are reproducible with `rng`. No code from the authors is available. Theorem 2 lets the number of test assets grow; its standard error is too small with few of them when their betas differ little: a true loading of zero was rejected 7.2%, 5.1% and 5.0% of the time with 25, 100 and 200 assets and betas with a standard deviation of 0.3 across assets, and 20.0%, 7.4% and 5.3% with one of 0.1. A factor of pure noise, which no asset moves with, was rejected 70.2%, 39.7% and 22.5% of the time, as the noise left out makes the standard error too small by about \(\sqrt{1 + T/N}\) (`feng_giglio_xiu_few_assets`, 5,000 samples, T = 480, 5 controls).
+- **Feng-Giglio-Xiu.** The LASSO path of `feng_giglio_xiu` (least angle regression) equals scikit-learn's `lars_path` to `1e-9` at every penalty on a grid, on four panels from 30 x 30 to 200 x 150, one with more controls than rows. With negligible penalties every control is kept and the estimate equals the full OLS regression; with large ones none is kept, and the standard error equals Theorem 2's formula computed by hand. Cross-validated selections are reproducible with `rng`. No code from the authors is available. Theorem 2 lets the number of test assets grow and leaves out the noise of their own returns, which makes its standard error too small with few of them, for a factor of pure noise by about \(\sqrt{1 + T/N}\). The default adds that noise; `small_sample=False` gives Theorem 2. Rejections of a true loading of zero at 5%, by the number of assets (`feng_giglio_xiu_few_assets`, 5,000 samples, T = 480, 5 controls):
+
+    | The tested factor | Theorem 2: N = 25 | 100 | 200 | Default: N = 25 | 100 | 200 |
+    |---|---|---|---|---|---|---|
+    | betas with a standard deviation of 0.3 across assets | 7.2% | 5.1% | 5.0% | 5.1% | 4.7% | 4.7% |
+    | betas with one of 0.1 | 20.0% | 7.4% | 5.3% | 4.5% | 4.3% | 4.0% |
+    | pure noise, which no asset moves with | 70.2% | 39.7% | 22.5% | 2.4% | 3.1% | 2.3% |
 
     ## Simulation: `feng_giglio_xiu`
 
     The design of their Internet Appendix A.1, steps 1 to 7, with a sparse structure: four priced controls, the others tracking them, the tested factor correlated with two controls, an intercept of 0.4% a month in mean returns, t(5) errors. The tested factor is redundant (SDF loading 0, its covariances spanned by the controls'), useless (loading 0, unrelated covariances) or useful (loading 4). One cross-validation split per sample (`repeats=1`), 10,000 samples, rejections of the true loading at 5%, double selection against the first selection alone, bias, spread of the estimate and mean standard error (`feng_giglio_xiu_rates`):
 
-    | T | N | Controls | Factor | Double: size | Single: size | Double: bias | Single: bias | Spread | Mean standard error |
-    |---|---|---|---|---|---|---|---|---|---|
-    | 480 | 200 | 50 | redundant | 6.3% | 6.5% | -0.08 | +0.53 | 2.44 | 2.30 |
-    | 480 | 200 | 50 | useless | 5.1% | 4.0% | -0.02 | +0.14 | 2.29 | 2.26 |
-    | 480 | 200 | 50 | useful | 6.5% | 6.8% | +0.03 | -0.81 | 2.46 | 2.32 |
-    | 240 | 100 | 50 | redundant | 9.0% | 6.0% | +0.12 | +1.09 | 3.99 | 3.42 |
-    | 240 | 100 | 50 | useless | 5.6% | 3.8% | +0.20 | +0.44 | 3.46 | 3.33 |
-    | 240 | 100 | 50 | useful | 9.0% | 4.7% | +0.27 | -0.17 | 4.06 | 3.45 |
-    | 480 | 100 | 100 | redundant | 13.6% | 11.0% | -0.17 | +0.57 | 3.14 | 2.37 |
-    | 480 | 100 | 100 | useless | 7.4% | 5.2% | -0.22 | +0.00 | 2.55 | 2.31 |
-    | 480 | 100 | 100 | useful | 13.7% | 11.7% | -0.24 | -0.82 | 3.18 | 2.39 |
+    | T | N | Controls | Factor | Double: size | with Theorem 2 | Single: size | Double: bias | Single: bias | Spread | Mean standard error | of Theorem 2 |
+    |---|---|---|---|---|---|---|---|---|---|---|---|
+    | 480 | 200 | 50 | redundant | 4.4% | 6.3% | 4.4% | -0.08 | +0.53 | 2.44 | 2.50 | 2.30 |
+    | 480 | 200 | 50 | useless | 2.4% | 5.1% | 1.7% | -0.02 | +0.14 | 2.29 | 2.65 | 2.26 |
+    | 480 | 200 | 50 | useful | 4.3% | 6.5% | 4.6% | +0.03 | -0.81 | 2.46 | 2.52 | 2.32 |
+    | 240 | 100 | 50 | redundant | 3.4% | 9.0% | 2.2% | +0.12 | +1.09 | 3.99 | 4.23 | 3.42 |
+    | 240 | 100 | 50 | useless | 2.0% | 5.6% | 1.1% | +0.20 | +0.44 | 3.46 | 4.11 | 3.33 |
+    | 240 | 100 | 50 | useful | 3.8% | 9.0% | 1.6% | +0.27 | -0.17 | 4.06 | 4.27 | 3.45 |
+    | 480 | 100 | 100 | redundant | 3.1% | 13.6% | 2.9% | -0.17 | +0.57 | 3.14 | 3.42 | 2.37 |
+    | 480 | 100 | 100 | useless | 1.9% | 7.4% | 1.3% | -0.22 | +0.00 | 2.55 | 3.04 | 2.31 |
+    | 480 | 100 | 100 | useful | 3.0% | 13.7% | 2.2% | -0.24 | -0.82 | 3.18 | 3.44 | 2.39 |
 
-    As in the paper, the first selection alone biases the estimate of a useful factor (by a fifth of its loading here with T = 480) and double selection removes the bias. The standard error, which accounts for the time-series sampling of the covariances only, understates the spread as the number of controls approaches the number of assets: with 100 of each the test rejected 14% of the time.
+    As in the paper, the first selection alone biases the estimate of a useful factor (by a fifth of its loading here with T = 480) and double selection removes the bias. The standard error of Theorem 2, which accounts for the time-series sampling of the covariances only, understates the spread as the number of controls approaches the number of assets: with 100 of each the test rejected 14% of the time. The default is slightly larger than the spread and the test cautious: 2% to 4% in every row.

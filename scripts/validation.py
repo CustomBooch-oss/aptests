@@ -99,17 +99,18 @@ def alpha_and_beta_rates(reps: int = 10_000) -> None:
             f = np.array([0.006, 0.002, 0.003]) + np.array([0.045, 0.03, 0.03]) * rng.standard_normal((t, 3))
             r = f @ beta.T + rng.standard_normal((t, n)) @ chol.T
             for label, x in (("size", r), ("power", r + mispricing)):
-                count(f"pesaran_yamagata {label}", apt.pesaran_yamagata(x, f))
+                count(f"pesaran_yamagata {label}", apt.pesaran_yamagata(x, f, small_sample=False))
                 if n < t:
                     count(f"grs {label}", apt.grs(x, f))
-                    count(f"grs robust {label}", apt.grs(x, f, robust=True))
+                    count(f"grs robust {label}", apt.grs(x, f, robust=True, fixed_b=False))
                     count(f"csrt {label}", apt.csrt(x, f))
-                    count(f"csrt robust {label}", apt.csrt(x, f, robust=True))
+                    count(f"csrt robust {label}", apt.csrt(x, f, robust=True, fixed_b=False))
             if n < t:
                 useless = rng.standard_normal((t, 1))
                 count("beta_test useless factor", apt.beta_test(r, useless)[0])
-                count("beta_test robust useless factor", apt.beta_test(r, useless, robust=True)[0])
-                count("rank_test useless factor", apt.rank_test(r, useless))
+                chi2 = apt.beta_test(r, useless, robust=True, bootstrap=0)[0]
+                count("beta_test robust useless factor", chi2)
+                count("rank_test useless factor", apt.rank_test(r, useless, bootstrap=0))
         print(
             f"Alpha, csrt and identification tests, T={t}, N={n}, correlation {corr}, {reps} samples, at 5%:"
         )
@@ -149,8 +150,9 @@ def _many_assets_sample(rng: np.random.Generator, t: int) -> list[bool]:
     f = 0.006 + 0.045 * rng.standard_normal((t, 1))
     r = f @ rng.uniform(0.5, 1.5, (1, 25)) + 0.03 * rng.standard_normal((t, 25))  # priced exactly
     return [
-        apt.sdf_gmm(r, f).test.pvalue < 0.05,
-        apt.hj_distance(1.003 + r, f).test.pvalue < 0.05,  # gross returns with a risk-free rate of 0.3%
+        apt.sdf_gmm(r, f, fixed_b=False).test.pvalue < 0.05,
+        # gross returns with a risk-free rate of 0.3%
+        apt.hj_distance(1.003 + r, f, bootstrap=0).test.pvalue < 0.05,
         apt.grs(r, f).pvalue < 0.05,
     ]
 
@@ -182,7 +184,7 @@ def hj_size(reps: int = 10_000) -> None:
             b = rng.uniform(0.5, 1.5, 8)
             f = mu + sd * rng.standard_normal((t, 1))
             r = (1 - e_mf * b) / e_m + f @ b[None, :] + 0.03 * rng.standard_normal((t, 8))
-            p.append(apt.hj_distance(r, f).test.pvalue)
+            p.append(apt.hj_distance(r, f, bootstrap=0).test.pvalue)
         v = np.asarray(p)
         ks = stats.kstest(v, "uniform").pvalue
         print(f"  T={t}: reject 5% {np.mean(v < 0.05):.4f}  10% {np.mean(v < 0.10):.4f}  KS p {ks:.3f}")
@@ -311,7 +313,7 @@ def gkr_selection(reps: int = 10000) -> None:
     ) -> list[int]:  # the same procedure, any standard errors
         keep = [0, 1, 2, 3]
         while keep:
-            t = apt.hj_distance(r, f[:, keep]).tstats(kind)[1:]
+            t = apt.hj_distance(r, f[:, keep], bootstrap=0).tstats(kind)[1:]
             weak = [i for i, v in enumerate(t) if 2 * stats.norm.sf(abs(v)) > 0.05 / 4]
             if not weak:
                 return keep
@@ -488,7 +490,7 @@ def lag_choice_size(reps: int = 10_000) -> None:
             for c in choices:
                 try:
                     single[c] += np.mean(apt.alphas(r, f, lags=c).pvalues("robust") < 0.05) / reps
-                    joint[c] += apt.grs(r, f, robust=True, lags=c).pvalue < 0.05
+                    joint[c] += apt.grs(r, f, robust=True, lags=c, fixed_b=False).pvalue < 0.05
                 except ValueError:
                     refused += 1
         print(f"Lag choice, rho={rho}, T={t}, N={n}, {reps} reps ({refused} refusals)")
@@ -518,7 +520,7 @@ def beta_bootstrap_rates(
             for _ in range(reps):
                 f = 0.045 * ar_panel(rng, t, 1, 0.5)
                 r = f @ beta + 0.02 * ar_panel(rng, t, n, 0.5)
-                chi += apt.beta_test(r, f, robust=True, lags=lags)[0].pvalue < 0.05
+                chi += apt.beta_test(r, f, robust=True, lags=lags, bootstrap=0)[0].pvalue < 0.05
                 res = apt.beta_test(r, f, robust=True, lags=lags, bootstrap=draws, rng=rng)
                 boot += res[0].pvalue < 0.05
                 chosen += res[0].lags
@@ -542,7 +544,7 @@ def pesaran_cd_rates(reps: int = 10_000) -> None:
             r = f @ rng.normal(0.5, 0.5, (k, n)) + rng.standard_normal((t, n))
             b = rng.uniform(0, 0.4, (1, n))
             for label, missing in (("none", 0.0), ("positive", g @ b), ("mixed", g @ (2 * (b - b.mean())))):
-                rates[label] += apt.pesaran_cd(r + missing, f).pvalue < 0.05
+                rates[label] += apt.pesaran_cd(r + missing, f, robust=False).pvalue < 0.05
         print(
             f"Pesaran CD, T={t}, N={n}, K={k}, {reps} reps: size {rates['none'] / reps:.4f}  missing factor "
             f"with positive loadings {rates['positive'] / reps:.4f}, mean zero {rates['mixed'] / reps:.4f}",
@@ -593,7 +595,7 @@ def _fly_sample(rng: np.random.Generator, t: int, chol: np.ndarray, alpha: np.nd
     r, f = r / 100, f / 100  # decimals: the same tests, and the input checks are faster
     res = apt.fan_liao_yao(r, f)
     paper = apt.fan_liao_yao(r, f, threshold_c=1.0, small_sample=False)
-    py = apt.pesaran_yamagata(r, f)
+    py = apt.pesaran_yamagata(r, f, small_sample=False)
     return [x.pvalue < 0.05 for x in (res.test, res.wald, paper.test, paper.wald, py)] + [not res.screened]
 
 
@@ -878,13 +880,17 @@ GRS_ASSETS = (1, 2, 5, 10, 25)
 
 def _grs_sample(rng: np.random.Generator) -> list[bool]:
     r, f = _one_factor(rng, 240, 25)
-    return [apt.grs(r[:, :n], f, robust=True, lags=lags).pvalue < 0.05 for n in GRS_ASSETS for lags in (0, 4)]
+    return [
+        apt.grs(r[:, :n], f, robust=True, lags=lags, fixed_b=False).pvalue < 0.05
+        for n in GRS_ASSETS
+        for lags in (0, 4)
+    ]
 
 
 def grs_robust_size(reps: int = 10_000) -> None:
-    """Size at 5% of grs(robust=True), ``_one_factor`` with T = 240, by the number of test assets (the first
-    N of 25) and lags 0 and 4. The robust Wald test rejects too often as N grows (Ferson and Foerster 1994);
-    the classical GRS test keeps its size (``spanning_size``)."""
+    """Size at 5% of grs(robust=True, fixed_b=False), ``_one_factor`` with T = 240, by the number of test
+    assets (the first N of 25) and lags 0 and 4. The robust Wald test rejects too often as N grows (Ferson
+    and Foerster 1994); the classical GRS test keeps its size (``spanning_size``)."""
     rates = np.mean(samples(_grs_sample, reps, 32), axis=0).reshape(len(GRS_ASSETS), 2)
     print(f"Robust GRS, one traded factor, T=240, independent errors, {reps} samples, at 5%:")
     for n, (plain, nw) in zip(GRS_ASSETS, rates, strict=True):
@@ -929,7 +935,9 @@ def gls_coverage(reps: int = 10_000) -> None:
 
 def _fly_short_sample(rng: np.random.Generator, t: int, betas: np.ndarray) -> tuple[bool, bool]:
     r, f = _three_factor(rng, t, betas)
-    return apt.fan_liao_yao(r, f).test.pvalue < 0.05, apt.pesaran_yamagata(r, f).pvalue < 0.05
+    return apt.fan_liao_yao(r, f).test.pvalue < 0.05, apt.pesaran_yamagata(
+        r, f, small_sample=False
+    ).pvalue < 0.05
 
 
 def fan_liao_yao_short_samples(reps: int = 10_000) -> None:
@@ -1071,7 +1079,7 @@ def _sdf_sample(rng: np.random.Generator) -> list[bool]:
     out = []
     for weighting in ("ols", "gls"):
         for intercept in (True, False):
-            res = apt.sdf_gmm(r, f, weighting=weighting, intercept=intercept)
+            res = apt.sdf_gmm(r, f, weighting=weighting, intercept=intercept, fixed_b=False)
             out += [res.test.pvalue < 0.05, abs(res.params[-1] - b) > 1.96 * res.std_errors("robust")[-1]]
     return out
 
@@ -1280,7 +1288,7 @@ def _advise_sample(rng: np.random.Generator, kind: str) -> list[float]:
         r += 0.02 * rng.standard_normal((t, 1)) @ rng.uniform(0.2, 1, (1, n))
     if kind == "useless factor":
         f = np.hstack([f, 0.04 * rng.standard_normal((t, 1))])
-    advice = apt.advise(r, f)
+    advice = apt.advise(r, f, traded=True)
     called = {rec.function for rec in advice.recommendations}
     missing = "giglio_xiu" in called or any("a factor may be missing" in x for x in advice.findings)  # N < 20
     return [float(advice.chosen_lags == "auto"), float(missing), float("rank_test" in called)]
@@ -1672,13 +1680,13 @@ def _autocorrelated_sample(rng: np.random.Generator, n: int, t: int, rho: float)
     both = np.hstack([f, useless])
     pvalues = [
         apt.grs(r, f, robust=True, lags="llsw", fixed_b=True).pvalue,
-        apt.pesaran_yamagata(r, f).pvalue,
-        apt.csrt(r, f, robust=True, lags="auto").pvalue,
+        apt.pesaran_yamagata(r, f, small_sample=False).pvalue,
+        apt.csrt(r, f, robust=True, lags="auto", fixed_b=False).pvalue,
         apt.rsquared_value_test(r, f, lags="llsw").pvalue,
-        apt.premia_test(r, f, [0.005], lags="auto").pvalue,
-        apt.rank_test(r, both, lags="auto").pvalue,
+        apt.premia_test(r, f, [0.005], lags="auto", fixed_b=False).pvalue,
+        apt.rank_test(r, both, lags="auto", bootstrap=0).pvalue,
         apt.rank_test(r, both, lags="auto", bootstrap=199, rng=rng).pvalue,
-        apt.beta_test(r, both, robust=True, lags="auto")[1].pvalue,
+        apt.beta_test(r, both, robust=True, lags="auto", bootstrap=0)[1].pvalue,
         apt.beta_test(r, both, robust=True, lags="auto", bootstrap=199, rng=rng)[1].pvalue,
     ]
     return [float(x < 0.05) for x in pvalues]
@@ -1711,7 +1719,7 @@ def _nested_rsquared_sample(rng: np.random.Generator, alpha: np.ndarray, b: np.n
     r = alpha + f @ b + 0.04 * rng.standard_normal((250, 20))
     premia = apt.fama_macbeth(r, f)
     old = 2 * stats.norm.sf(abs(premia.tstats("misspecification_robust")[2]))
-    return [apt.rsquared_test(r, f[:, :1], f).pvalue < 0.05, bool(old < 0.05)]
+    return [apt.rsquared_test(r, f[:, :1], f, fixed_b=False).pvalue < 0.05, bool(old < 0.05)]
 
 
 def nested_rsquared_size(reps: int = 10_000) -> None:
@@ -1939,7 +1947,7 @@ def _many_assets_beta_sample(rng: np.random.Generator, t: int) -> list[float]:
     out = []
     for x in (useless, f[:, 1:2]):  # size, then power
         for boot in (0, 199):
-            options = {"bootstrap": boot, "rng": rng} if boot else {}
+            options = {"bootstrap": boot, "rng": rng}
             out.append(apt.beta_test(r, x, robust=True, **options)[0].pvalue)
             out.append(apt.rank_test(r, x, **options).pvalue)
     return [float(p < 0.05) for p in out]
@@ -1966,7 +1974,7 @@ def _hj_bootstrap_sample(rng: np.random.Generator, error: float) -> list[float]:
     f = mu + sd * rng.standard_normal((t, 1))
     r = (1 - e_mf * b) / e_m + f @ b[None, :] + 0.03 * rng.standard_normal((t, 8))
     r += error * rng.standard_normal(8)
-    asymptotic = apt.hj_distance(r, f).test.pvalue
+    asymptotic = apt.hj_distance(r, f, bootstrap=0).test.pvalue
     return [float(asymptotic < 0.05), float(apt.hj_distance(r, f, bootstrap=199, rng=rng).test.pvalue < 0.05)]
 
 
@@ -2029,7 +2037,8 @@ def _traded_premia_sample(rng: np.random.Generator, t: int) -> list[float]:
     b = np.random.default_rng(96).uniform(0.3, 1.5, (2, 10))
     r = f @ b + 0.02 * rng.standard_normal((t, 10))
     out = [
-        np.mean([x.pvalue < 0.05 for x in apt.traded_premia_test(r, f, weighting=w)]) for w in ("ols", "gls")
+        np.mean([x.pvalue < 0.05 for x in apt.traded_premia_test(r, f, weighting=w, fixed_b=False)])
+        for w in ("ols", "gls")
     ]
     fit = apt.fama_macbeth(r, f, bootstrap=199, rng=rng)
     ratio = fit.std_errors("bootstrap") / fit.std_errors("misspecification_robust")
@@ -2048,7 +2057,7 @@ def traded_premia_sizes(reps: int = 10_000) -> None:
 def _ar_sample(rng: np.random.Generator, t: int, n: int) -> float:
     f = 0.005 + 0.045 * rng.standard_normal((t, 1))
     r = 0.001 + f @ rng.uniform(0.8, 1.3, (1, n)) + 0.02 * rng.standard_normal((t, n))
-    return float(apt.premia_test(r, f, [0.005]).pvalue < 0.05)
+    return float(apt.premia_test(r, f, [0.005], fixed_b=False).pvalue < 0.05)
 
 
 def _lm_power_sample(rng: np.random.Generator) -> list[float]:
@@ -2154,7 +2163,7 @@ def _noisy_factor_sample(rng: np.random.Generator, noise: float) -> list[float]:
     return [
         apt.fama_macbeth(r, x).risk_premia[-1],
         apt.giglio_xiu(r, x).risk_premia[-1],
-        float(apt.traded_premia_test(r, x)[0].pvalue < 0.05),
+        float(apt.traded_premia_test(r, x, fixed_b=False)[0].pvalue < 0.05),
     ]
 
 
@@ -2205,22 +2214,42 @@ def _french_sample(
     n = len(chol)
     return [
         apt.grs(r, x).pvalue < 0.05 if t > n + f.shape[1] else np.nan,
+        apt.pesaran_yamagata(r, x, small_sample=False).pvalue < 0.05,
         apt.pesaran_yamagata(r, x).pvalue < 0.05,
-        apt.fan_liao_yao(r, x).test.pvalue < 0.05,
         apt.fan_liao_yao(r, x, small_sample=False, threshold_c=1.0).test.pvalue < 0.05,
-        apt.sdf_gmm(r, x).test.pvalue < 0.05 if t > n else np.nan,
+        apt.fan_liao_yao(r, x).test.pvalue < 0.05,
+        *(
+            test.pvalue < 0.05 if t > n else np.nan
+            for fixed_b in (False, True)
+            for test in (
+                [apt.grs(r, x, robust=True, fixed_b=fixed_b), apt.sdf_gmm(r, x, fixed_b=fixed_b).test]
+                if t > n
+                else [None, None]
+            )
+        ),
     ]
 
 
 def french_portfolio_rates(reps: int = 5_000) -> None:
-    """Size at 5% of five tests on returns that resemble Kenneth French's 25 and 100 size and book-to-market
+    """Size at 5% of tests of the alphas, as published and with the defaults, on returns that resemble
+    Kenneth French's 25 and 100 size and book-to-market
     portfolios (those without gaps from July 1963 to December 2025; downloaded at run time), with his three
     and five factors and alphas of zero. The betas and the residual covariance are those of the data. Factors
     are drawn from its months, and the residuals are normal times the size of the residuals in that month,
     which keeps fat tails and volatility that moves in common."""
     from real_data import _first_monthly_table
 
-    names = ("grs", "pesaran_yamagata", "fan_liao_yao", "fan_liao_yao, the paper's formulas", "sdf_gmm")
+    names = (
+        "grs",
+        "pesaran_yamagata published",
+        "default",
+        "fan_liao_yao published",
+        "default",
+        "grs robust published",
+        "sdf_gmm published",
+        "grs robust default",
+        "sdf_gmm default",
+    )
     print(f"Returns that resemble French's portfolios, alphas of zero, {reps} samples, at 5%:")
     for file in ("25_Portfolios_5x5_CSV.zip", "100_Portfolios_10x10_CSV.zip"):
         for model in ("F-F_Research_Data_Factors_CSV.zip", "F-F_Research_Data_5_Factors_2x3_CSV.zip"):
@@ -2241,7 +2270,42 @@ def french_portfolio_rates(reps: int = 5_000) -> None:
                 check(bool(np.isnan(rate[0]) or abs(rate[0] - 0.05) < 0.02), f"GRS size (T={t})")
 
 
+def _default_sample(rng: np.random.Generator, t: int, n: int, lags: int) -> list[float]:
+    f = 0.005 + 0.04 * rng.standard_normal((t, 1))
+    r = f @ rng.uniform(0.5, 1.5, (1, n)) + 0.02 * rng.standard_normal((t, n))
+    useless = 0.04 * rng.standard_normal((t, 1))
+    both: Any = [
+        lambda **o: apt.grs(r, f, robust=True, lags=lags, **o),
+        lambda **o: apt.csrt(r, f, robust=True, lags=lags, **o),
+        lambda **o: apt.sdf_gmm(r, f, lags=lags, **o).test,
+        lambda **o: apt.premia_test(r, f, [0.005], lags=lags, **o),
+    ]
+    out = [call(fixed_b=x).pvalue for call in both for x in (False, None)]
+    drawn: Any = [
+        lambda **o: apt.rank_test(r, useless, lags=lags, **o),
+        lambda **o: apt.beta_test(r, useless, robust=True, lags=lags, **o)[0],
+    ]
+    if t > 2 * n:  # the resamples of hj_distance hold about 63% of the periods
+        drawn.append(lambda **o: apt.hj_distance(1.003 + r, f, lags=lags, **o).test)
+    out += [call(bootstrap=x, rng=rng).pvalue for call in drawn for x in (0, 199)]
+    return [float(p < 0.05) for p in out]
+
+
+def small_sample_defaults(reps: int = 5_000) -> None:
+    """Size at 5% of the tests whose p-value is corrected for short samples by default, as published and as
+    corrected (the bootstrap with 199 draws in place of 999): one traded factor prices the assets, errors are
+    independent, and the rank and beta tests are given a useless factor."""
+    names = ("grs robust", "csrt robust", "sdf_gmm", "premia_test ar", "rank_test", "beta_test robust", "hj")
+    for t, n, lags in ((120, 25, 0), (240, 25, 0), (600, 25, 0), (240, 25, 3), (120, 95, 0), (240, 95, 0)):
+        rate = np.mean(samples(_default_sample, reps, 107, t, n, lags), axis=0)
+        print(f"T={t}, N={n}, lags={lags}, {reps} samples, published and default, at 5%:")
+        for name, published, default in zip(names, rate[::2], rate[1::2], strict=False):
+            print(f"  {name:18s} {published:.4f}  {default:.4f}", flush=True)
+            check(bool(default < 0.08 or n > 25 or lags > 0), f"{name} size with the defaults (T={t}, N={n})")
+
+
 CHECKS = (
+    small_sample_defaults,
     spanning_size,
     alpha_and_beta_rates,
     jackknife_convergence,

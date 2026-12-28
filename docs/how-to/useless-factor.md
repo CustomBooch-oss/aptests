@@ -75,8 +75,8 @@ noise 0.3811531231442471
 With several factors, also check that the betas are different enough to tell the factors apart:
 
 ```python
-print(apt.rank_test(excess, model).pvalue)  # 0.23: not identified
-print(apt.rank_test(excess, ff3).pvalue)  # 1.2e-45: identified
+print(apt.rank_test(excess, model, rng=0).pvalue)  # 0.321: not identified
+print(apt.rank_test(excess, ff3, rng=0).pvalue)  # 0.001, the smallest possible: identified
 ```
 
 The null is that the premia are not identified. A large p-value means the data do not show that they are: do not read them from the t-statistics.
@@ -88,6 +88,6 @@ The null is that the premia are not identified. A large p-value means the data d
 3. If its betas are small but not zero, use a test that stays valid with weak betas: [`premia_test` and `premia_interval`](../guide/identification.md#testing-premia-when-identification-is-weak-premia_test).
 4. Passing is necessary, not sufficient: a factor can have betas and still earn no premium.
 
-Factors that are not returns, such as macroeconomic series, sentiment or news indexes, fail most often. With 25 assets or more, keep the default exact test or use `bootstrap=999`: the robust version without the bootstrap rejects far too often ([figures](../guide/identification.md)).
+Factors that are not returns, such as macroeconomic series, sentiment or news indexes, fail most often. Their p-values are safe with many assets as long as the bootstrap stays on: with `bootstrap=0` the rank test and the robust beta test reject far too often ([figures](../guide/identification.md)).
 
 Next: [useless factors and identification](../guide/identification.md), or [testing a new factor from start to finish](../tutorial-new-factor.md).

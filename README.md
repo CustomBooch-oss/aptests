@@ -55,7 +55,7 @@ factor_2      0.005907          2.11     2.10    2.11                     2.08
 
 The estimates are premia per period, in the units of the returns: 0.0064 is 0.64% a month. The other columns are t-statistics; read the last one unless you are sure that the model is right. None holds if the betas do not identify the premia: check that with `beta_test` and `rank_test`.
 
-`apt.evaluate(portfolios, factors).show()` runs every standard check and prints one report, and `apt.advise(portfolios, factors)` says which tests suit the data, with which options, and why. The same report from the terminal, on Kenneth French's files as downloaded (in percent, with the risk-free rate in the factor file):
+`apt.evaluate(portfolios, factors).show()` runs every standard check and prints one report, and `apt.advise(portfolios, factors, traded=True)` says which tests suit the data, with which options, and why. The same report from the terminal, on Kenneth French's files as downloaded (in percent, with the risk-free rate in the factor file):
 
 ```bash
 aptests report portfolios.csv factors.csv --percent --risk-free RF --total-returns -o report.html
@@ -68,8 +68,8 @@ Every step on one page: [from returns to an answer](https://custombooch-oss.gith
 ## Know before you use it
 
 - **Rows are paired by position.** Frames from pandas must have equal indexes, or aptests raises an error; arrays and Polars frames must already be in the same order. `align` matches panels by date.
-- **Large-sample tests over-reject with many assets.** The rank test's chi-square p-values, for example, reject a true null 68% of the time at the 5% level with 25 assets and T = 120. The docstrings and guides give the rates and the exact or bootstrap version to use instead.
-- **Traded factors in `premia_test`.** The `"jfm"` and `"clr"` methods treat the factors as fixed and then reject a true premium up to 25% of the time at the 5% level. The other methods account for the estimated factor means.
+- **P-values are corrected for short samples.** As published, many of these tests reject a true null far too often with many assets: the rank test 68% of the time at the 5% level with 25 assets and T = 120. By default aptests uses an exact, fixed-b or bootstrap version, so its p-values can differ from other software; `fixed_b=False`, `bootstrap=0` or `small_sample=False` gives the published one. [What is left](https://custombooch-oss.github.io/aptests/validation/many-assets/#published-tests-and-the-defaults) after the correction, above all when N is close to T, is in the documentation.
+- **Traded factors in `premia_test`.** The `"jfm"` and `"clr"` methods treat the factors as fixed and then reject a true premium up to 25% of the time at the 5% level, so they warn. The other methods account for the estimated factor means.
 
 ## What it covers
 

@@ -139,7 +139,7 @@ def rsquared_test(
     weighting: Literal["ols", "gls"] = "ols",
     intercept: bool = True,
     lags: Lags = 0,
-    fixed_b: bool = False,
+    fixed_b: bool | None = None,
     dropna: bool = False,
 ) -> TestResult:
     r"""Test whether two factor models have the same cross-sectional \(R^2\) (Kan, Robotti and Shanken 2013).
@@ -160,9 +160,8 @@ def rsquared_test(
     exactly, or the factors they do not share have zero prices in both, the statistic's
     distribution is not normal; Kan, Robotti and Shanken test those cases first.
 
-    In both cases ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and
-    Vogelsang (2005) for the Newey-West lags used, which over-rejects less when ``lags`` is not small
-    relative to T.
+    In both cases the p-value is from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
+    Newey-West lags used, which over-rejects less than the limit; ``fixed_b=False`` gives the limit.
 
     A positive statistic in the non-nested case means the first model has the higher \(R^2\).
 
@@ -174,7 +173,7 @@ def rsquared_test(
     >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
     >>> test = apt.rsquared_test(portfolios, factors[:, :1], factors)  # one factor against all three
     >>> print(f"{test.statistic:.2f}, p = {test.pvalue:.3f}")
-    4.58, p = 0.101
+    4.58, p = 0.105
     ```
     """
     test_assets, factors1, factors2 = _common_periods(test_assets, factors1, factors2, dropna)
@@ -216,7 +215,12 @@ def rsquared_test(
 
 @with_sample
 def sharpe_model_test(
-    factors1: ArrayLike, factors2: ArrayLike, *, lags: Lags = 0, fixed_b: bool = False, dropna: bool = False
+    factors1: ArrayLike,
+    factors2: ArrayLike,
+    *,
+    lags: Lags = 0,
+    fixed_b: bool | None = None,
+    dropna: bool = False,
 ) -> TestResult:
     r"""Test whether two models of traded factors have the same maximum squared Sharpe ratio (BKRS 2020).
 
@@ -235,8 +239,8 @@ def sharpe_model_test(
     factors they do not share add nothing to the shared ones in either model (BKRS test that case
     first; this function does not). With small Sharpe ratios and a few hundred periods the test is
     conservative. A positive statistic means the first model has the higher Sharpe ratio.
-    ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
-    Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
+    The p-value is from the fixed-b distribution of Kiefer and Vogelsang (2005) for the Newey-West lags used,
+    which over-rejects less than the limit; ``fixed_b=False`` gives the limit.
 
     ```pycon
     >>> import numpy as np
@@ -246,7 +250,7 @@ def sharpe_model_test(
     >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
     >>> test = apt.sharpe_model_test(factors[:, :1], factors)  # one factor against all three
     >>> print(f"{test.statistic:.2f}, p = {test.pvalue:.3f}")
-    9.79, p = 0.007
+    9.79, p = 0.009
     ```
     """
     check_same_index(factors1, factors2, "factors1", "factors2")
@@ -290,7 +294,7 @@ def hj_distance_test(
     *,
     prices: ArrayLike | None = None,
     lags: Lags = 0,
-    fixed_b: bool = False,
+    fixed_b: bool | None = None,
     dropna: bool = False,
 ) -> TestResult:
     r"""Test whether two linear SDF models have the same Hansen-Jagannathan distance (Kan and Robotti 2009).
@@ -308,8 +312,8 @@ def hj_distance_test(
     one model is misspecified and the models do not overlap with equal distances (Kan and Robotti test
     those cases first; this function does not). A positive statistic means the first model has the
     larger distance, that is, prices the assets worse.
-    ``fixed_b=True`` takes the p-value from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
-    Newey-West lags used, which over-rejects less when ``lags`` is not small relative to T.
+    The p-value is from the fixed-b distribution of Kiefer and Vogelsang (2005) for the Newey-West lags used,
+    which over-rejects less than the limit; ``fixed_b=False`` gives the limit.
 
     ```pycon
     >>> import numpy as np
@@ -319,14 +323,16 @@ def hj_distance_test(
     >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
     >>> test = apt.hj_distance_test(1 + portfolios, factors[:, :1], factors)  # gross returns
     >>> print(f"{test.statistic:.2f}, p = {test.pvalue:.3f}")
-    4.48, p = 0.107
+    4.48, p = 0.111
     ```
     """
     test_assets, factors1, factors2 = _common_periods(test_assets, factors1, factors2, dropna)
     f1, f2, r = _pair_models(test_assets, factors1, factors2, lags, dropna)
     larger, extra = _nesting(f1, f2, "HJ distance")
     fits = [  # lags only where a covariance is used: the weights and estimates do not depend on them
-        hj_distance(test_assets, f, prices=prices, lags=lags if larger == i else 0, dropna=dropna)
+        hj_distance(
+            test_assets, f, prices=prices, lags=lags if larger == i else 0, dropna=dropna, bootstrap=0
+        )
         for i, f in enumerate((factors1, factors2), 1)
     ]
     if larger:
@@ -504,6 +510,8 @@ def compare_models(
         },
         hj_distance={}
         if gross is None
-        else {n: value_or_reason(partial(hj_distance, gross, f, lags=lags)) for n, f in by_name.items()},
+        else {  # seeded, for the same table each time
+            n: value_or_reason(partial(hj_distance, gross, f, lags=lags, rng=0)) for n, f in by_name.items()
+        },
         sharpe_ratios=np.array(sharpe),
     )

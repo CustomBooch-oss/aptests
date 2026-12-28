@@ -148,7 +148,7 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
                 out[f"leave_out/{tag}/{label}.r2"] = res.rsquared
                 for j, g in enumerate(res.risk_premia):
                     out[f"leave_out/{tag}/{label}/{j}.gamma"] = g
-            put(f"cd/{tag}", apt.pesaran_cd(r, f))
+            put(f"cd/{tag}", apt.pesaran_cd(r, f, rng=0))
             put(f"py/{tag}", apt.pesaran_yamagata(r, f))
             kz = apt.residual_factor_check(r, f)
             out[f"kzcheck/{tag}.share"], out[f"kzcheck/{tag}.raw"] = kz.share, kz.raw_share
@@ -157,12 +157,12 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
             out[f"bayes/{tag}.bf"], out[f"bayes/{tag}.post"] = b.bayes_factor, b.posterior_null
             for j, res in enumerate(apt.beta_test(r, f)):
                 put(f"beta/{tag}/{j}", res)
-            for j, res in enumerate(apt.beta_test(r, f, robust=True, lags=3)):
+            for j, res in enumerate(apt.beta_test(r, f, robust=True, lags=3, rng=0)):
                 put(f"rbeta/{tag}/{j}", res)
-            put(f"rank/{tag}", apt.rank_test(r, f))
+            put(f"rank/{tag}", apt.rank_test(r, f, rng=0))
             for j, res in enumerate(apt.beta_test(r, f, null="equal")):
                 put(f"ebeta/{tag}/{j}", res)
-            for j, res in enumerate(apt.beta_test(r, f, null="equal", robust=True, lags=3)):
+            for j, res in enumerate(apt.beta_test(r, f, null="equal", robust=True, lags=3, rng=0)):
                 put(f"rebeta/{tag}/{j}", res)
             for j, res in enumerate(apt.traded_premia_test(r, f, lags=3)):
                 put(f"traded/{tag}/{j}", res)
@@ -193,7 +193,7 @@ def results(d: dict[str, np.ndarray]) -> dict[str, float]:
                 put(
                     f"premia_{method}_default/{tag}", apt.premia_test(r, f, fm.risk_premia[1:], method=method)
                 )
-            hj = apt.hj_distance(gross, f, lags=3)
+            hj = apt.hj_distance(gross, f, lags=3, rng=0)
             out[f"hj/{tag}.dist"] = hj.distance
             put(f"hj/{tag}", hj.test)
             for j, lam in enumerate(hj.params):

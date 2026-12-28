@@ -18,7 +18,7 @@ def _pair() -> tuple[np.ndarray, np.ndarray]:
 def test_sharpe_test_matches_peerperformance_up_to_its_degrees_of_freedom() -> None:
     # PeerPerformance 2.4.1 sharpeTesting(x, y, control = list(hac = FALSE, ttype = 1)) on the same data gives
     # tstat -1.4747330855912413; it divides the variances by T - 1, which scales z by (T - 1) / T.
-    res = apt.sharpe_test(*_pair())
+    res = apt.sharpe_test(*_pair(), fixed_b=False)
     assert res.statistic * 299 / 300 == pytest.approx(-1.4747330855912413, rel=1e-12)
     assert res.distribution == "normal" and res.df == ()
 

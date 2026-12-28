@@ -334,7 +334,7 @@ def omitted_factor_check(
     Giglio-Xiu-Zhang omitted-factor check, Sharpe ratios over the last 120 periods of T = 240
     Model's factors: 0.0249
     Latent factors:  0.2118 (3 from 50 selected assets each)
-    Ledoit-Wolf Sharpe ratio test: 1.52 ~ normal, p = 0.129 (null: SR_1 = SR_2)
+    Ledoit-Wolf Sharpe ratio test: 1.52 ~ fixed-b(1, 0.00833333), p = 0.133 (null: SR_1 = SR_2)
     Latent higher: the test assets hold a premium that the model misses, or chance (see the test).
     Model higher: the test assets barely load on one of its factors, or estimation noise.
     ```

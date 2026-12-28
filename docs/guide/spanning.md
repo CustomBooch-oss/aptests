@@ -27,7 +27,7 @@ spanned = benchmarks @ beta + 0.02 * rng.standard_normal((T, 4))  # and alpha = 
 print(apt.huberman_kandel(spanned, benchmarks).pvalue)  # not rejected: spanned
 ```
 
-These F tests are exact for normal i.i.d. residuals. With fat tails or conditional heteroskedasticity, use `huberman_kandel(test_assets, benchmarks, robust=True)`: the GMM Wald test of Kan and Zhou (2012), chi-square with 2N degrees of freedom, with Newey-West `lags` if the returns are autocorrelated. For one test asset it equals statsmodels' HC0 (or HAC) Wald test of the same two restrictions.
+These F tests are exact for normal i.i.d. residuals. With fat tails or conditional heteroskedasticity, use `huberman_kandel(test_assets, benchmarks, robust=True)`: the GMM Wald test of Kan and Zhou (2012), with Newey-West `lags` if the returns are autocorrelated. Its p-value is from the [fixed-b distribution](fama-macbeth.md#choosing-the-lags); `fixed_b=False` gives the paper's chi-square with 2N degrees of freedom, which rejects too often with many assets. For one test asset the statistic equals statsmodels' HC0 (or HAC) Wald test of the same two restrictions.
 
 ## Which part fails: `step_down`
 

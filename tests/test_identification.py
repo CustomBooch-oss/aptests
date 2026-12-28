@@ -61,8 +61,8 @@ def test_beta_test_rejects_a_factor_with_betas_and_not_a_useless_one() -> None:
 
 def test_rank_test_with_one_factor_and_no_intercept_equals_robust_beta_test() -> None:
     f, r = _panel(4, 400, _betas(4, 6, 1))
-    rank = apt.rank_test(r, f, intercept=False, lags=2)
-    (beta,) = apt.beta_test(r, f, robust=True, lags=2)
+    rank = apt.rank_test(r, f, intercept=False, lags=2, bootstrap=0)
+    (beta,) = apt.beta_test(r, f, robust=True, lags=2, bootstrap=0)
     assert rank.statistic == pytest.approx(beta.statistic, rel=1e-10)
     assert rank.df == (6,)
 
@@ -176,7 +176,7 @@ def test_premia_test_at_zero_without_intercept_is_the_squared_mean_t_statistic()
     res = apt.premia_test(r, f, [0.0], intercept=False)
     x = r[:, 0]
     assert res.statistic == pytest.approx(len(x) * x.mean() ** 2 / x.var(), rel=1e-10)
-    assert res.df == (1,)
+    assert res.df == (1, 1 / 250)  # and the bandwidth over T of the fixed-b distribution
 
 
 def test_premia_test_does_not_depend_on_which_asset_comes_last() -> None:
@@ -251,8 +251,9 @@ def test_clr_pvalue_moves_between_its_two_limits() -> None:
 @pytest.mark.parametrize("method", ["grs_far", "gls_lm", "jgls", "clr"])
 def test_invariant_kleibergen_tests_do_not_depend_on_which_asset_comes_last(method: str) -> None:
     f, r = _iid_priced(1, 300, 6, 1.0, 0.5)
-    a = apt.premia_test(r, f, [0.2], method=method).statistic
-    assert apt.premia_test(r[:, ::-1], f, [0.2], method=method).statistic == pytest.approx(a, rel=1e-9)
+    a = apt.premia_test(r, f, [0.2], method=method, factor_means="fixed").statistic
+    b = apt.premia_test(r[:, ::-1], f, [0.2], method=method, factor_means="fixed").statistic
+    assert b == pytest.approx(a, rel=1e-9)
 
 
 @pytest.mark.parametrize("scale", [1.0, 0.0])
@@ -285,7 +286,7 @@ def test_premia_confidence_set_accepts_every_premia_method() -> None:
     f, r = _iid_priced(2, 600, 10, 1.0, 0.5)
     grid = np.linspace(-1.5, 2.5, 81)
     for method in ["ar", "grs_far", "gls_lm", "fm_lm", "clr"]:
-        kept = apt.premia_confidence_set(r, f, grid, method=method)
+        kept = apt.premia_confidence_set(r, f, grid, method=method, factor_means="fixed")
         assert kept.min() < 0.5 < kept.max(), method
 
 
@@ -296,7 +297,7 @@ def test_kleibergen_method_validation() -> None:
     with pytest.raises(ValueError, match="takes no lags"):
         apt.premia_test(r, f, [0.1], method="gls_lm", lags=2)
     with pytest.raises(ValueError, match="one-factor"):
-        apt.premia_test(r, np.hstack([f, f**2]), [0.1, 0.0], method="clr")
+        apt.premia_test(r, np.hstack([f, f**2]), [0.1, 0.0], method="clr", factor_means="fixed")
     with pytest.raises(ValueError, match="more test assets than factors"):
         apt.premia_test(r[:, :2], f, [0.1], method="jgls")
     with pytest.raises(ValueError, match="method must be"):
@@ -372,7 +373,7 @@ def test_clr_conditional_pvalue_matches_monte_carlo_of_its_limiting_distribution
         r = 0.004 + f @ rng.uniform(low, high, (1, n_assets)) + sd * rng.standard_normal((t, n_assets))
         cases += [(f, r, gamma) for gamma in gammas]
     for f, r, gamma in cases:
-        res = apt.premia_test(r, f, [gamma], method="clr")
+        res = apt.premia_test(r, f, [gamma], method="clr", factor_means="fixed")
         s = _kleibergen(_moments(f, r[:, :-1] - r[:, -1:]), np.array([gamma]))
         lm, j = sims
         far = lm + j
@@ -474,7 +475,8 @@ def test_factor_means_default_to_estimated_except_for_the_methods_without_a_corr
         # the error of the factor means lies along the betas, where JGLS does not look
         assert (default.statistic == pytest.approx(fixed.statistic, rel=1e-9)) == (method == "jgls")
     for method in ("jfm", "clr"):
-        default = apt.premia_test(r, f, [0.005], method=method)
+        with pytest.warns(UserWarning, match="factor means"):
+            default = apt.premia_test(r, f, [0.005], method=method)
         assert default == apt.premia_test(r, f, [0.005], method=method, factor_means="fixed")
 
 
@@ -507,8 +509,9 @@ def test_iid_premia_tests_refuse_test_assets_that_the_factors_span() -> None:
     assert np.isfinite(apt.premia_test(with_factors, f, [0.0, 0.0]).statistic)
     for method in ("grs_far", "gls_lm", "jgls", "fm_lm", "jfm"):
         with pytest.raises(ValueError, match="that the factors span"):
-            apt.premia_test(with_factors, f, [0.0, 0.0], method=method)
-        apt.premia_test(with_factors[:, :9], f, [0.0, 0.0], method=method)  # one factor among them is fine
+            apt.premia_test(with_factors, f, [0.0, 0.0], method=method, factor_means="fixed")
+        # one factor among them is fine
+        apt.premia_test(with_factors[:, :9], f, [0.0, 0.0], method=method, factor_means="fixed")
 
 
 def test_equal_beta_test_takes_a_factor_among_the_test_assets() -> None:
@@ -572,7 +575,7 @@ def test_premia_interval_solves_the_quadratic_of_grs_far_for_every_shape_of_set(
         ("grs_far", {"factor_means": "estimated"}),
         ("gls_lm", {}),
         ("fm_lm", {"factor_means": "estimated"}),
-        ("clr", {}),
+        ("clr", {"factor_means": "fixed"}),
     ],
 )
 def test_premia_interval_holds_exactly_the_premia_that_are_not_rejected(method: str, options: dict) -> None:
@@ -677,7 +680,7 @@ def test_the_anderson_rubin_curve_is_the_statistic_computed_from_the_periods(lag
     r[:, 0] = f[:, 0]  # without residuals
     curve = _ar_curve(f, r, lags)
     for gamma in (-1e4, -0.3, -0.01, 0.0, 0.004, 0.02, 1.0, 1e4):
-        np.testing.assert_allclose(curve(gamma), _ar(f, r, np.array([gamma]), lags), rtol=1e-9)
+        np.testing.assert_allclose(curve(gamma)[0], _ar(f, r, np.array([gamma]), lags), rtol=1e-9)
 
 
 def test_rank_test_bootstrap_draws_equal_those_of_the_resampled_data() -> None:

@@ -14,7 +14,7 @@ The chapters follow the kinds of methods. Each gives the checks against outside 
 What the simulations say about use:
 
 - The exact F tests (`grs`, `beta_test`, the spanning tests) keep their size in every sample size tried with normal errors that are independent over time, as they assume. The F of `csrt` is an approximation: it rejects too rarely when T is close to N (1.2% with T = 27, N = 25) and a little too often with several factors in short samples (6.0% with T = 60, N = 25 and three factors; `csrt_short_samples`).
-- The robust, large-sample versions over-reject when N is not small relative to T, some of them badly. Use them with long samples, or with the bootstrap where it is offered.
+- The robust, large-sample tests as published over-reject when N is not small relative to T, some of them badly. The defaults correct most of this ([table](validation/many-assets.md#published-tests-and-the-defaults)), not all of it when N is close to T. Unless a line says otherwise, the simulations in these chapters use the published versions.
 - The other methods that need care are named in each chapter.
 
 ## Error or noise: how a difference is judged
@@ -110,11 +110,17 @@ A function named after a paper follows the paper. The exceptions are here, with 
 
 | Function | What differs | Published version | aptests | The published version |
 |---|---|---|---|---|
-| `fan_liao_yao` | corrected for the sample size, by default | 48% with 60 months and 100 assets | 6.5% | `small_sample=False, threshold_c=1` |
+| `fan_liao_yao` | corrected for the sample size, by default | 48% with 60 months and 100 assets | 5.8% | `small_sample=False, threshold_c=1` |
 | `giglio_liao_xiu` | t-distribution and the second variance term; volatile funds and turbulent months count less; noise in the loadings is taken out; by default | 9% to 10% with 60 months; 11% to 29% when volatilities differ widely | 5% | `small_sample=False` |
 | `giglio_liao_xiu(lags=...)` | allows for autocorrelated returns, on request | 28% to 32% with an autocorrelation of 0.4 | 5% | `lags=0`, the default |
 | `giglio_liao_xiu(unbalanced=True)` | least squares in place of matrix completion for missing returns, on request | | 4% to 5% | not available |
 | `premia_test` and its confidence sets | allows for the estimated means of the factors, by default where possible | up to 25% with a traded factor | 4% to 6% | `factor_means="fixed"` |
+| `grs(robust=True)`, `huberman_kandel(robust=True)`, `csrt(robust=True)`, `sdf_gmm`, `premia_test(method="ar")` and other tests with `fixed_b` | p-value from the fixed-b distribution, by default | 26% to 31% with 120 months and 25 assets | 6% | `fixed_b=False` |
+| `rank_test`, `beta_test(robust=True)` | p-value from the wild bootstrap, by default | 68% to 71%, the same sample | 5% to 6% | `bootstrap=0` |
+| `hj_distance` | p-value from a bootstrap of the periods, by default | 25%, the same sample | 2% | `bootstrap=0` |
+| `pesaran_cd` | the sum of correlations is scaled by its own variation over the periods and compared with random signs, by default | 15% to 28% with common volatility | 5% to 7% | `robust=False` |
+| `pesaran_yamagata` | p-value from a chi-square of the same variance, by default | 7% | 5% to 6% | `small_sample=False` |
+| `feng_giglio_xiu` | the standard error counts the noise of the assets' own returns, by default | up to 70% for a factor of pure noise | 2% to 3% | `small_sample=False` |
 | `supervised_pca` | cross-validation over consecutive blocks, with the fewest components close to the best | | | give `n_components` and `n_selected` |
 
 The third column for `lags` is `giglio_liao_xiu` without them. Two rules are aptests' own and not from a paper: `advise`, and when the residuals share a component that stands out (`missing_factor` of `fama_macbeth`, the default `n_components` of `giglio_liao_xiu`).

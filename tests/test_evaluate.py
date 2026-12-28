@@ -58,10 +58,10 @@ def test_evaluate_notes_when_the_premia_may_not_be_identified_and_when_the_rank_
     assert "premia_test" in text
     assert "may not be identified" not in " ".join(apt.evaluate(r, f).summary().split())
     f, r = _model(300, 25)
-    assert "over-rejects with many test assets" in " ".join(apt.evaluate(r, f).summary().split())
-    booted = " ".join(apt.evaluate(r, f, bootstrap=99, rng=0).summary().split())
-    assert "over-rejects with many test assets" not in booted
-    assert "The J test over-rejects" in booted and "The HJ test over-rejects" not in booted  # HJ bootstrapped
+    limits = " ".join(apt.evaluate(r, f, lags="andrews").summary().split())
+    assert "over-rejects with many test assets" in limits and "The J test over-rejects" in limits
+    usual = apt.evaluate(r, f)
+    assert "over-rejects" not in usual.summary() and usual == apt.evaluate(r, f)
 
 
 def test_evaluate_reports_why_a_test_could_not_run() -> None:
@@ -168,10 +168,10 @@ def test_with_automatic_lags_the_summary_gives_the_number_each_test_used() -> No
 
 def test_the_j_and_hj_tables_warn_of_over_rejection_with_many_assets_for_the_periods() -> None:
     f, r = _model(240, 25)
-    many = " ".join(apt.evaluate(r, f, risk_free=np.full(240, 0.002)).summary().split())
+    many = " ".join(apt.evaluate(r, f, risk_free=np.full(240, 0.002), lags="andrews").summary().split())
     assert many.count("over-rejects unless T is many times N") == 2
     f, r = _model(240, 8)
-    few = " ".join(apt.evaluate(r, f, risk_free=np.full(240, 0.002)).summary().split())
+    few = " ".join(apt.evaluate(r, f, risk_free=np.full(240, 0.002), lags="andrews").summary().split())
     assert "over-rejects unless T is many times N" not in few
 
 

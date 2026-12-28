@@ -102,7 +102,7 @@ OPTIONS = {
 TAIL = ["lags", "fixed_b", "dropna", "bootstrap", "rng"]
 ABBREVIATIONS = {"df", "cov", "nobs", "pvalue"}
 DISTRIBUTIONS = re.compile(
-    r"^(F|chi2|normal|fixed-b|weighted chi2|conditional|(wild|block) bootstrap, \d+ draws)$"
+    r"^(F|chi2|normal|fixed-b|(weighted|standardized) chi2|conditional|(wild|block) bootstrap, \d+ draws)$"
 )
 
 
@@ -133,6 +133,7 @@ def test_shared_options_have_the_conventional_defaults() -> None:
         "lags": 0,
         "dropna": False,
         "bootstrap": 0,
+        "fixed_b": None,
         "rng": None,
         "confidence_level": 0.95,
         "intercept": True,
@@ -145,6 +146,11 @@ def test_shared_options_have_the_conventional_defaults() -> None:
                 ("monotonicity_test", "bootstrap"),
                 ("model_confidence_set", "bootstrap"),
                 ("model_confidence_set", "lags"),
+                ("beta_test", "bootstrap"),  # None: tests whose p-value comes from the bootstrap by default
+                ("rank_test", "bootstrap"),
+                ("hj_distance", "bootstrap"),
+                ("pesaran_cd", "bootstrap"),
+                ("beta_test", "fixed_b"),  # an option for the test without the bootstrap
             }
             if p.name in defaults and not bootstrapped:
                 assert p.default == defaults[p.name], (name, p.name)
@@ -153,7 +159,7 @@ def test_shared_options_have_the_conventional_defaults() -> None:
 @pytest.mark.parametrize("name", sorted(RESULTS))
 def test_result_classes_are_frozen_dataclasses_with_a_summary(name: str) -> None:
     cls = RESULTS[name]
-    if name == "Recommendation":  # one line of an AdviceResult, a named tuple
+    if name in ("Recommendation", "BetaTests"):  # tuples: one line of an AdviceResult, the tests of beta_test
         return
     assert name.endswith("Result") or name == "Evaluation"
     assert dataclasses.is_dataclass(cls) and cls.__dataclass_params__.frozen  # type: ignore[attr-defined]
@@ -192,10 +198,10 @@ def _results() -> list[apt.TestResult]:
         apt.rank_test(r, f, bootstrap=99, rng=0),
         apt.premia_test(r, f, [0.005, 0.005]),
         *(
-            apt.premia_test(r, f, [0.005, 0.005], method=m)
+            apt.premia_test(r, f, [0.005, 0.005], method=m, factor_means="fixed")
             for m in ["grs_far", "gls_lm", "jgls", "fm_lm", "jfm"]
         ),
-        apt.premia_test(r, f[:, :1], [0.005], method="clr"),
+        apt.premia_test(r, f[:, :1], [0.005], method="clr", factor_means="fixed"),
         apt.hj_distance(1 + r, f).test,
         apt.hj_distance(1 + r, f, bootstrap=99, rng=0).test,
         apt.sdf_gmm(r, f).test,
@@ -248,7 +254,8 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
     args = [data[p.name] for p in params.values() if p.default is p.empty]
     robust = {"robust": True} if "robust" in params else {}
     lags = {"lags": 2} if "lags" in params else {}
-    res = FUNCTIONS[name](*args, dropna=True, **robust, **lags)
+    traded = {"traded": True} if "traded" in params else {}
+    res = FUNCTIONS[name](*args, dropna=True, **robust, **lags, **traded)
     for x in res if isinstance(res, tuple) else [res]:
         dropped = (
             10 if name in ("sharpe_ratio", "deflated_sharpe", "kozak_nagel_santosh") else 13
@@ -332,7 +339,7 @@ def test_results_cannot_be_written_to_and_do_not_share_the_package_s_own_arrays(
     factors = f.copy()
     apt.compare_models(r, {"all": factors})
     factors[0] = 0.0  # the caller's own arrays stay theirs
-    advice = apt.advise(r, f)
+    advice = apt.advise(r, f, traded=True)
     before = advice.run()["fama_macbeth"]
     r[:] = 0.0
     assert advice.run()["fama_macbeth"] == before and len(repr(advice)) < 4000

@@ -31,7 +31,7 @@ def _first_and_rest(f: Any) -> tuple[Any, Any]:
 CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "grs": lambda r, f: apt.grs(r, f),
     "pesaran_yamagata": lambda r, f: apt.pesaran_yamagata(r, f),
-    "pesaran_cd": lambda r, f: apt.pesaran_cd(r, f),
+    "pesaran_cd": lambda r, f: apt.pesaran_cd(r, f, bootstrap=0),
     "fan_liao_yao": lambda r, f: apt.fan_liao_yao(r, f).test,
     "kan_zhou_f1": lambda r, f: apt.kan_zhou_f1(r, f),
     "kan_zhou_f2": lambda r, f: apt.kan_zhou_f2(r, f),
@@ -41,10 +41,10 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "bayes_alpha_test": lambda r, f: apt.bayes_alpha_test(r, f),
     "bryzgalova_huang_julliard": lambda r, f: apt.bryzgalova_huang_julliard(r, f, draws=200, rng=0),
     "beta_test": lambda r, f: apt.beta_test(r, f),
-    "beta_test robust": lambda r, f: apt.beta_test(r, f, robust=True),
+    "beta_test robust": lambda r, f: apt.beta_test(r, f, robust=True, bootstrap=0),
     "beta_test equal": lambda r, f: apt.beta_test(r, f, null="equal"),
-    "rank_test": lambda r, f: apt.rank_test(r, f),
-    "rank_test no intercept": lambda r, f: apt.rank_test(r, f, intercept=False),
+    "rank_test": lambda r, f: apt.rank_test(r, f, bootstrap=0),
+    "rank_test no intercept": lambda r, f: apt.rank_test(r, f, intercept=False, bootstrap=0),
     "premia_test": lambda r, f: apt.premia_test(r, f, np.full(np.shape(f)[1], 0.005)),
     "premia_test gls_lm": lambda r, f: apt.premia_test(r, f, np.full(np.shape(f)[1], 0.005), method="gls_lm"),
     "premia_test grs_far": lambda r, f: apt.premia_test(
@@ -64,7 +64,7 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "grs robust": lambda r, f: apt.grs(r, f, robust=True),
     "alphas": lambda r, f: apt.alphas(r, f, lags=2),
     "fama_macbeth gls": lambda r, f: apt.fama_macbeth(r, f, weighting="gls"),
-    "hj_distance": lambda r, f: apt.hj_distance(1 + r, f),
+    "hj_distance": lambda r, f: apt.hj_distance(1 + r, f, bootstrap=0),
     "hj_factor_selection": lambda r, f: apt.hj_factor_selection(1 + r, f),
     "harvey_liu": lambda r, f: apt.harvey_liu(r, f, bootstrap=99, rng=0),
     "feng_giglio_xiu": lambda r, f: apt.feng_giglio_xiu(r, *_first_and_rest(f), penalty=(1e-3, 1e-3, 1e-3)),
@@ -76,7 +76,7 @@ CALLS: dict[str, Callable[[Any, Any], Any]] = {
     "compare_models": lambda r, f: apt.compare_models(r, {"all": f}, risk_free=np.full(len(r), 0.002)),
     "evaluate": lambda r, f: apt.evaluate(r, f, risk_free=np.full(len(r), 0.002)),
     "evaluate choose": lambda r, f: apt.evaluate(r, f, choose=True),
-    "advise": lambda r, f: [float(len(apt.advise(r, f).recommendations))],
+    "advise": lambda r, f: [float(len(apt.advise(r, f, traded=True).recommendations))],
     "out_of_sample": lambda r, f: apt.out_of_sample(
         r, {"first": _first_and_rest(f)[0], "all": f}
     ).predictive_rsquared.tolist(),
@@ -111,6 +111,8 @@ ORDERED_PERIODS = {
     "kozak_nagel_santosh",
     "advise",
     "evaluate choose",
+    "compare_models",
+    "evaluate",
 }
 ONE_PANEL = {"kozak_nagel_santosh"}  # given the returns and factors side by side: no second panel to mismatch
 SPANNING = {"kan_zhou_f1", "kan_zhou_f2", "huberman_kandel", "kempf_memmel", "step_down"}
@@ -252,7 +254,7 @@ def test_results_do_not_depend_on_the_order_of_assets_or_periods(name: str, seed
     # four_split splits the periods into four consecutive blocks on purpose, and the seeded bootstrap of
     # harvey_liu draws different periods once they are reordered; so do the rolling windows of
     # out_of_sample, the block bootstrap of the model confidence set, the consecutive folds of
-    # kozak_nagel_santosh and the autocorrelation checks of advise
+    # kozak_nagel_santosh, the autocorrelation checks of advise and the seeded bootstrap of evaluate
     if name not in ORDERED_PERIODS:
         np.testing.assert_allclose(
             _scalars(CALLS[name](r[periods], f[periods])), base, rtol=1e-8, atol=1e-12, err_msg=name
@@ -459,7 +461,7 @@ def test_a_factor_with_a_huge_level_is_exact_or_refused() -> None:
             ValueError,
             "test_assets must have rows of equal length",
         ),
-        (lambda: apt.advise(R, F, dropna="no"), TypeError, "dropna must be True or False"),
+        (lambda: apt.advise(R, F, dropna="no", traded=True), TypeError, "dropna must be True or False"),
         (lambda: apt.fama_macbeth(R, F, weighting="wls"), ValueError, "'ols' or 'gls', got 'wls'"),
         (
             lambda: apt.monotonicity_test(np.full((60, 3), np.nan), dropna=True),

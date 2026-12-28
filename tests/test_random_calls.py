@@ -77,6 +77,8 @@ VALUES: dict[str, list[Any]] = {
     "repeats": [1],
     "draws": [200],
     "threshold_p": [0.05, None],
+    "traded": [True, False],
+    "fixed_b": [None, False, True],
     "spike": [0.001, 0.2],
 }
 BOOTSTRAPS = {"harvey_liu", "model_confidence_set", "monotonicity_test", "romano_wolf"}  # always
@@ -157,7 +159,7 @@ def _choices(name: str) -> dict[str, list[Any]]:
 
 
 def _options(name: str, rng: np.random.Generator) -> dict[str, Any]:
-    always = ("rng", "bootstrap", "draws", "repeats", "folds")
+    always = ("rng", "traded", "bootstrap", "draws", "repeats", "folds")
     return {
         option: choices[int(rng.integers(len(choices)))]
         for option, choices in _choices(name).items()
@@ -166,6 +168,10 @@ def _options(name: str, rng: np.random.Generator) -> dict[str, Any]:
 
 
 def _call(name: str, r: Any, f: Any, options: dict[str, Any]) -> Any:
+    if options.get("method") in ("jfm", "clr"):  # which otherwise warn
+        options = {"factor_means": "fixed", **options}
+    if name == "advise":
+        options = {"traded": True, **options}
     return getattr(apt, name)(*DATA.get(name, lambda r, f: (r, f))(r, f), **options)
 
 
@@ -388,7 +394,9 @@ FEWEST = {
 def test_the_smallest_sample_a_function_takes(name: str) -> None:
     periods, assets = FEWEST[name]
     options = {"bootstrap": 99} if name in BOOTSTRAPS else {}
-    options |= {k: v for k, v in (("rng", 0), ("draws", 200)) if k in _choices(name)}
+    options |= {k: v for k, v in (("rng", 0), ("draws", 200), ("traded", True)) if k in _choices(name)}
+    if name == "hj_distance":  # its bootstrap needs more periods
+        options["bootstrap"] = 0
     for t, n, enough in (
         (periods, 25, True),
         (periods - 1, 25, False),

@@ -1,6 +1,7 @@
 """The before-and-after figures in the 1.5.3 and 2.0.0 sections of CHANGELOG.md, for the installed aptests.
 
-It prints the 2.0 figures; in an environment with aptests==1.5.2, the old ones.
+With aptests==2.0.0 it prints the new figures, with aptests==1.5.2 the old ones. Later versions have other
+defaults (2.1 for ``csrt`` and ``feng_giglio_xiu``) and print other figures.
 """
 
 from __future__ import annotations

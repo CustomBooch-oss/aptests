@@ -13,7 +13,7 @@ from typing import Any, ParamSpec, TypeVar
 import numpy as np
 
 from ._base import check_flag, check_rng
-from ._results import Result, TestResult, fixed_b_test
+from ._results import BetaTests, Result, TestResult, fixed_b_test
 
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -85,7 +85,9 @@ def with_sample(function: Callable[P, T]) -> Callable[P, T]:
     need not pass these on at every ``return``."""
     parameters = signature(function).parameters
     has_lags = "lags" in parameters
-    flags = [name for name, p in parameters.items() if isinstance(p.default, bool)]
+    flags = [name for name, p in parameters.items() if isinstance(p.default, bool) or name == "fixed_b"]
+    # fixed_b=None: the fixed-b distribution unless the lags have no number
+    corrects = "fixed_b" in parameters and parameters["fixed_b"].default is None
 
     @wraps(function)
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
@@ -118,7 +120,8 @@ def with_sample(function: Callable[P, T]) -> Callable[P, T]:
             outer.lags += record.lags
         lags: Any = kwargs.get("lags", 0) if has_lags else None
         if lags in ("auto", "llsw"):
-            if kwargs.get("fixed_b") and len(set(record.lags)) > 1:
+            # premia_interval, the one with a confidence level, takes each premium's own lag
+            if kwargs.get("fixed_b") and "confidence_level" not in parameters and len(set(record.lags)) > 1:
                 chosen = ", ".join(map(str, sorted(set(record.lags))))
                 raise ValueError(
                     f"fixed_b=True needs one bandwidth, but lags={lags!r} chose different lags for the "
@@ -128,7 +131,11 @@ def with_sample(function: Callable[P, T]) -> Callable[P, T]:
         if isinstance(lags, np.integer):
             lags = int(lags)
         filled: T = _fill(out, max(record.periods), record.kept[0], lags)
-        if kwargs.get("fixed_b"):
+        fixed_b = kwargs.get("fixed_b")
+        if fixed_b is None and corrects:
+            # of premia_test's methods "ar" is a Wald test; several automatic lags leave no one bandwidth
+            fixed_b = lags != "andrews" and kwargs.get("method", "ar") == "ar" and len(set(record.lags)) < 2
+        if fixed_b:
             filled = _fixed_b_all(filled, lags, record.kept[0])
         return filled
 
@@ -139,15 +146,21 @@ def _fixed_b_all(x: Any, lags: Any, nobs: int) -> Any:
     """``fixed_b_test`` on every chi-square or normal ``TestResult`` in ``x``; the public functions with a
     ``fixed_b`` option refuse the statistics it does not apply to before they get here."""
     if isinstance(x, tuple):
-        return tuple(_fixed_b_all(v, lags, nobs) for v in x)
+        return _like(x, (_fixed_b_all(v, lags, nobs) for v in x))
     if isinstance(x, TestResult) and x.distribution in ("chi2", "normal"):
         return fixed_b_test(x, lags, nobs)
+    if isinstance(x, Result) and hasattr(x, "test"):
+        return replace(x, test=_fixed_b_all(x.test, lags, nobs))  # type: ignore[type-var]
     return x
+
+
+def _like(x: tuple[Any, ...], values: Iterable[Any]) -> tuple[Any, ...]:
+    return BetaTests(values) if isinstance(x, BetaTests) else tuple(values)
 
 
 def _fill(x: Any, periods: int, nobs: int, lags: int | str | None) -> Any:
     if isinstance(x, tuple):
-        return tuple(_fill(v, periods, nobs, lags) for v in x)
+        return _like(x, (_fill(v, periods, nobs, lags) for v in x))
     if isinstance(x, dict):
         return {k: _fill(v, periods, nobs, lags) for k, v in x.items()}
     if isinstance(x, TestResult) and x.nobs is not None:  # filled by an inner call, on cleaned data

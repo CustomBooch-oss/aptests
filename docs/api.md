@@ -138,6 +138,8 @@ Fields that mean the same in every result that has them:
 
 ::: aptests.beta_test
 
+::: aptests.BetaTests
+
 ::: aptests.rank_test
 
 ::: aptests.premia_test
