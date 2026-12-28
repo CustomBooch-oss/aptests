@@ -727,7 +727,7 @@ def test_every_weighting_and_intercept_agrees_with_formulas_written_out(
     np.testing.assert_allclose(res.cov["shanken"], shanken / t, rtol=1e-9)
 
     need = 1 + max(3, n if weighting == "gls" else 0)
-    rows = _bootstrap.block_indices(t, 99, lags, np.random.default_rng(1), need)
+    rows = _bootstrap.Resamples(t, 99, lags, np.random.default_rng(1), need)
     draws = [_weighted_two_pass(f[ix], r[ix], even, **options)[0] for ix in rows]
     np.testing.assert_allclose(res.bootstrap_draws, draws, rtol=1e-8)
 

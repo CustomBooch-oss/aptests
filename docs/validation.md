@@ -2,10 +2,12 @@
 
 Every method is checked against something outside aptests itself: another implementation, a closed form, a published result or a simulation where the truth is known. Fast versions of these checks run in `tests/` on every commit. A planted-mistake check backs these tests: changing one operator, comparison or constant at a time (3,023 changes) in the statistical modules, every change that moved a result on fresh random calls is caught by a test, apart from ties. The full-size simulations are in [`scripts/validation.py`](https://github.com/CustomBooch-oss/aptests/blob/main/scripts/validation.py), under the function names given in each chapter, with fixed seeds.
 
-Four kinds of tests guard the functions, beside the checks listed by function below:
+Six kinds of tests guard the functions, beside the checks listed by function below:
 
 - **Written twice.** `tests/independent.py` holds second versions of some thirty methods, written from the papers' formulas without reading aptests' code, many by another route (the delta method on sample moments with numerical derivatives). They agree with aptests to between five and nine digits on panels with normal, heteroskedastic, autocorrelated and fat-tailed errors.
 - **Random calls.** `tests/test_random_calls.py` calls every function that takes returns with random data and options: a few times on each commit, 1,000 times each week. Each call must give a finite result that is the same to the last digit for arrays and data frames and on a second call, or a clear refusal.
+- **Properties.** `tests/test_properties.py` states what must hold for any data, such as that a GRS test does not change when the assets are combined into other portfolios, and Hypothesis looks for data that break it and cuts them down to the smallest example. It uses 25 examples of each on each commit and 1,000 new ones each week.
+- **Computer algebra.** `tests/test_symbolic.py` derives the misspecification-robust standard errors of `fama_macbeth` (with its R-squared), `sdf_gmm` and `hj_distance` again: SymPy differentiates the estimates in exact fractions. They agree to ten digits (`hj_distance` to seven).
 - **Realistic data, both ways.** `tests/test_realistic_data.py` crosses ten asset classes (from microcaps to short bonds) with four frequencies and both units, with Treasury bills among the assets and benchmarks: nothing may be refused. Twenty-two common mistakes, such as codes for missing values, prices, and percent beside decimals, must be.
 - **30-digit arithmetic.** `tests/test_high_precision.py` compares the results where rounding matters most with mpmath: p-values below 1e-100, conditional and fixed-b p-values, and nearly collinear data.
 

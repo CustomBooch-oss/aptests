@@ -212,7 +212,7 @@ def hj_distance(
             return float(t * eb @ np.linalg.solve(gb, eb))
 
         draws = _bootstrap.resample(
-            _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng), n + 1), draw
+            _bootstrap.Resamples(t, bootstrap, lags, np.random.default_rng(rng), n + 1), draw
         )
         pval, dist, df = _bootstrap.pvalue(stat, draws), _bootstrap.label("block", bootstrap), ()
     else:

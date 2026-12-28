@@ -323,7 +323,7 @@ def fama_macbeth(
     if not bootstrap:
         return res
     need = 1 + max(f.shape[1] + 1, r.shape[1] if weighting == "gls" else 0)
-    rows = _bootstrap.block_indices(len(r), bootstrap, lags, np.random.default_rng(rng), need)
+    rows = _bootstrap.Resamples(len(r), bootstrap, lags, np.random.default_rng(rng), need)
     if weighting == "gls":
         draws = _bootstrap.resample(rows, lambda ix: _estimates(f[ix], r[ix], weighting, intercept)[-1])
     else:
@@ -1118,9 +1118,9 @@ def four_split(
     cov = {"robust": cross + long_run(f - f.mean(axis=0), lags) / t}
     draws = means = None
     if bootstrap:
-        rows = _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng), 4 * (k + 2))
+        rows = _bootstrap.Resamples(t, bootstrap, lags, np.random.default_rng(rng), 4 * (k + 2))
         draws = _bootstrap.resample(rows, lambda ix: _four_split(f[ix], r[ix], a)[0])
-        means = _bootstrap.reweight(rows, lambda w: w @ f)
+        means = rows.means(f)
         cov["bootstrap"] = np.cov(draws.T, ddof=1).reshape(k, k)
     return FourSplitResult(
         column_names(factors, k, "factor"),

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable, Iterable, Iterator
 from typing import Any
 
@@ -119,62 +120,65 @@ def sign_weights(t: int, draws: int, lags: Lags, rng: np.random.Generator) -> np
 
 
 class Resamples:
-    """The periods of each resample of a block bootstrap. Only the first period of every block is kept: the
-    periods of 999 resamples of 15,000 days would take 120 MB."""
+    """The resamples of a circular block bootstrap with blocks of ``lags + 1`` periods (i.i.d. for 0).
 
-    def __init__(self, starts: np.ndarray, block: int, t: int) -> None:
-        self.starts, self.block, self.t = starts, block, t
+    They are drawn while they are used, since the periods of 999 resamples of 15,000 days would take 120 MB;
+    every pass gives the same ones. A pass raises if a resample holds fewer than ``need`` different periods:
+    the matrix the caller inverts is then singular, and its inverse rounding error.
+    """
+
+    def __init__(self, t: int, draws: int, lags: Lags, rng: np.random.Generator, need: int) -> None:
+        self.t, self.block, self.draws, self.rng, self.need = t, _block(t, lags), draws, rng, need
 
     def __len__(self) -> int:
-        return len(self.starts)
+        return self.draws
+
+    def _starts(self, size: int) -> Iterator[np.ndarray]:
+        """The first period of every block (resamples x blocks), for ``size`` resamples at a time."""
+        rng, self.rng = self.rng, copy.deepcopy(self.rng)  # the copy repeats these draws in the next pass
+        for i in range(0, self.draws, size):
+            starts = rng.integers(0, self.t, (min(size, self.draws - i), -(-self.t // self.block)))
+            # the first few blocks nearly always hold enough different periods
+            few = np.sort(starts[:, : 4 * self.need], axis=1)
+            if (1 + np.count_nonzero(np.diff(few, axis=1), axis=1)).min() < self.need:
+                fewest = min(len(np.unique(self._periods(start))) for start in starts)
+                if fewest < self.need:
+                    raise ValueError(
+                        f"too few periods for the bootstrap: a resample of the {self.t} periods holds only "
+                        f"{fewest} different ones, and at least {self.need} are needed; use more periods, or "
+                        "pass bootstrap=0 for none"
+                    )
+            yield starts
+
+    def _periods(self, start: np.ndarray) -> np.ndarray:
+        return ((start[:, None] + np.arange(self.block)) % self.t).ravel()[: self.t]
 
     def __iter__(self) -> Iterator[np.ndarray]:
         """The period indices of one resample after the other."""
-        for start in self.starts:
-            yield ((start[:, None] + np.arange(self.block)) % self.t).ravel()[: self.t]
+        for starts in self._starts(max(1, 125_000 // self.t)):
+            yield from map(self._periods, starts)
 
     def counts(self, size: int = 0) -> Iterator[Array]:
         """How often each period is in each resample (draws x T), for ``size`` resamples at a time (by default
         as many as fit in 8 MB). Every part is written into the same array: use it before the next."""
         t, block = self.t, self.block
-        size, cut = size or max(1, 1_000_000 // t), np.arange(t - (self.starts.shape[1] - 1) * block, block)
-        room = np.empty((min(size, len(self)), t))
-        for i in range(0, len(self), size):
-            part = self.starts[i : i + size]
-            out = room[: len(part)]
-            for count, start in zip(out, part, strict=True):
+        size, room = size or max(1, 1_000_000 // t), np.empty((0, t))
+        cut = np.arange((t - 1) % block + 1, block)  # the periods of the last block that are left out
+        for starts in self._starts(size):
+            if len(room) < len(starts):
+                room = np.empty((len(starts), t))
+            out = room[: len(starts)]
+            for count, start in zip(out, starts, strict=True):
                 count[:] = np.bincount(start, minlength=t)
                 if block > 1:  # a period is in the blocks that begin at it or up to block - 1 periods before
                     total = np.cumsum(np.concatenate([[0], count[1 - block :], count]))
                     count[:] = total[block:] - total[:-block]
-                    count[(int(start[-1]) + cut) % t] -= 1  # the last block is cut short at T periods
+                    count[(start[-1] + cut) % t] -= 1
             yield out
 
-
-def block_indices(t: int, draws: int, lags: Lags, rng: np.random.Generator, need: int) -> Resamples:
-    """The resamples of a circular block bootstrap with blocks of ``lags + 1`` periods (i.i.d. for 0).
-
-    Raises if a resample holds fewer than ``need`` different periods: the matrix the caller inverts is
-    then singular, and its inverse rounding error.
-    """
-    block = _block(t, lags)
-    n_blocks = -(-t // block)
-    starts = np.empty((draws, n_blocks), dtype=np.min_scalar_type(t))
-    size = max(1, 125_000 // n_blocks)  # drawn in parts, which gives the same numbers in less memory
-    for i in range(0, draws, size):
-        starts[i : i + size] = rng.integers(0, t, (min(size, draws - i), n_blocks))
-    out = Resamples(starts, block, t)
-    # the first few blocks nearly always hold enough different periods
-    few = np.sort(out.starts[:, : 4 * need], axis=1)
-    if draws and (1 + np.count_nonzero(np.diff(few, axis=1), axis=1)).min() >= need:
-        return out
-    fewest = min((np.count_nonzero(np.bincount(ix, minlength=t)) for ix in out), default=t)
-    if fewest < need:
-        raise ValueError(
-            f"too few periods for the bootstrap: a resample of the {t} periods holds only {fewest} different "
-            f"ones, and at least {need} are needed; use more periods, or pass bootstrap=0 for none"
-        )
-    return out
+    def means(self, x: Array) -> Array:
+        """The mean of each column of ``x`` in each resample."""
+        return np.concatenate([c @ x for c in self.counts(max(1, 60_000 // self.t))]) / self.t
 
 
 DEGENERATE = (
@@ -184,23 +188,27 @@ DEGENERATE = (
 )
 
 
-def resample(rows: Iterable[np.ndarray], estimate: Callable[[np.ndarray], Any]) -> Array:
-    """``estimate(ix)`` for each resample of the periods in ``rows``, as an array. A resample that leaves
-    the data degenerate raises one ValueError rather than the estimator's own error, which would
-    blame data that pass without the bootstrap."""
-    try:
-        return np.array([estimate(ix) for ix in rows])
-    except (np.linalg.LinAlgError, ValueError) as err:
-        raise ValueError(DEGENERATE) from err
+def _each(estimate: Callable[[Any], Any], parts: Iterable[Any]) -> list[Any]:
+    """``estimate`` of every part. A resample that leaves the data degenerate raises one ValueError rather
+    than the estimator's own error, which would blame data that pass without the bootstrap."""
+    out = []
+    for part in parts:
+        try:
+            out.append(estimate(part))
+        except (np.linalg.LinAlgError, ValueError) as err:
+            raise ValueError(DEGENERATE) from err
+    return out
+
+
+def resample(rows: Resamples, estimate: Callable[[np.ndarray], Any]) -> Array:
+    """``estimate(ix)`` for each resample of the periods in ``rows``, as an array."""
+    return np.array(_each(estimate, rows))
 
 
 def reweight(rows: Resamples, estimate: Callable[[Array], Array]) -> Array:
     """``resample`` for an estimate that needs only averages over the periods: ``estimate(w)`` gives one row
     for each row of ``w``, the share of every period in a resample."""
-    try:
-        return np.concatenate([estimate(np.divide(c, rows.t, out=c)) for c in rows.counts()])
-    except (np.linalg.LinAlgError, ValueError) as err:
-        raise ValueError(DEGENERATE) from err
+    return np.concatenate(_each(lambda c: estimate(np.divide(c, rows.t, out=c)), rows.counts()))
 
 
 def pvalue(stat: float, draws: Array) -> float:

@@ -368,7 +368,7 @@ def test_harvey_liu_equals_an_asset_by_asset_computation_with_gaps_blocks_and_ma
         return float(np.dot(w, np.subtract(plus, a)) / np.dot(w, a))
 
     res = apt.harvey_liu(r, f, unbalanced=True, market_values=values, lags=2, bootstrap=99, rng=3)
-    draws = _bootstrap.block_indices(t, 99, 2, np.random.default_rng(3), 8)
+    draws = _bootstrap.Resamples(t, 99, 2, np.random.default_rng(3), 8)
     model, left = [], [0, 1, 2]
     for step, given in enumerate(res.steps):
         real = np.array([statistic(np.arange(t), model, j, False) for j in left])

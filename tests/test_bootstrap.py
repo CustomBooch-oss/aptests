@@ -15,17 +15,17 @@ def test_sign_weights_are_plus_or_minus_one_and_constant_within_blocks() -> None
 
 
 def test_block_indices_are_circular_runs_of_consecutive_periods() -> None:
-    idx = np.array(list(_bootstrap.block_indices(10, 20, 3, np.random.default_rng(1), 1)))
+    idx = np.array(list(_bootstrap.Resamples(10, 20, 3, np.random.default_rng(1), 1)))
     assert idx.shape == (20, 10)
     assert np.all((idx[:, 1:4] - idx[:, 0:3]) % 10 == 1)
     assert idx.min() >= 0 and idx.max() <= 9
-    iid = _bootstrap.block_indices(10, 5, 0, np.random.default_rng(1), 1)
+    iid = _bootstrap.Resamples(10, 5, 0, np.random.default_rng(1), 1)
     np.testing.assert_array_equal(np.array(list(iid)), np.random.default_rng(1).integers(0, 10, (5, 10)))
 
 
 @pytest.mark.parametrize(("t", "lags"), [(10, 0), (10, 1), (10, 4), (11, 1), (11, 2), (23, 3), (23, 6)])
 def test_counts_say_how_often_each_period_is_in_a_resample(t: int, lags: int) -> None:
-    rows = _bootstrap.block_indices(t, 40, lags, np.random.default_rng(1), 1)
+    rows = _bootstrap.Resamples(t, 40, lags, np.random.default_rng(1), 1)
     want = [np.bincount(ix, minlength=t) for ix in rows]
     for size in (0, 1, 7):
         np.testing.assert_array_equal(np.concatenate([c.copy() for c in rows.counts(size)]), want)
@@ -40,9 +40,14 @@ def test_a_draw_equal_to_the_statistic_counts_whatever_its_last_digit() -> None:
 
 
 def test_resamples_drawn_in_parts_are_those_drawn_at_once() -> None:
-    long = _bootstrap.block_indices(40_000, 60, 0, np.random.default_rng(7), 5)  # in three parts
-    np.testing.assert_array_equal(long.starts, np.random.default_rng(7).integers(0, 40_000, (60, 40_000)))
+    used, at_once = np.random.default_rng(7), np.random.default_rng(7)
+    long = _bootstrap.Resamples(40_000, 60, 0, used, 5)
+    drawn = at_once.integers(0, 40_000, (60, 40_000))
+    for _ in range(2):  # the second pass repeats the draws of the first
+        np.testing.assert_array_equal(list(long), drawn)
+    assert used.random() == at_once.random()  # the generator of the caller has moved on by one pass
     assert sum(len(c) for c in long.counts()) == len(long) == 60
+    np.testing.assert_allclose(long.means(np.arange(40_000.0)[:, None])[:, 0], drawn.mean(axis=1))
     signs = _bootstrap.sign_weights(40_000, 60, 0, np.random.default_rng(7))
     np.testing.assert_array_equal(signs, np.random.default_rng(7).choice([-1, 1], (60, 40_000)))
 

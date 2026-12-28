@@ -90,7 +90,7 @@ def test_romano_wolf_equals_a_version_with_a_regression_per_resample(two_sided: 
     r, f = independent.panel(4, 120, 12, 3)
     alternative = "two-sided" if two_sided else "greater"
     got = apt.romano_wolf(r, f if model else None, alternative=alternative, lags=2, bootstrap=199, rng=3)
-    rows = _bootstrap.block_indices(120, 199, 2, np.random.default_rng(3), (3 if model else 0) + 3)
+    rows = _bootstrap.Resamples(120, 199, 2, np.random.default_rng(3), (3 if model else 0) + 3)
     tstats, pvalues = independent.step_down(r, f if model else None, rows, two_sided)
     np.testing.assert_allclose(got.tstats, tstats, rtol=1e-9)
     np.testing.assert_allclose(got.pvalues, pvalues, rtol=1e-12)

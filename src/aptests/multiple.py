@@ -299,7 +299,7 @@ def romano_wolf(
 
     lags = _bootstrap.auto_lags(lags, bootstrap, e)
     real = tstats(np.ones((1, t)), alpha / size)[0]
-    rows = _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng), k + 3)
+    rows = _bootstrap.Resamples(t, bootstrap, lags, np.random.default_rng(rng), k + 3)
     draws = np.vstack([tstats(w, np.zeros(n)) for w in rows.counts()])
     stat, draws = (np.abs(real), np.abs(draws)) if alternative == "two-sided" else (real, draws)
     order = np.argsort(-stat, kind="stable")

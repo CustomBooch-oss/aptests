@@ -317,7 +317,7 @@ def harvey_liu(
     if t < most + 4:
         raise ValueError(f"harvey_liu needs at least {most + 4} periods for {len(names)} factors; got T={t}")
     lags = _bootstrap.auto_lags(lags, bootstrap, f)  # the factors: returns may be missing
-    draws = _bootstrap.block_indices(t, bootstrap, lags, np.random.default_rng(rng), most + 4)
+    draws = _bootstrap.Resamples(t, bootstrap, lags, np.random.default_rng(rng), most + 4)
 
     f1 = np.column_stack([np.ones(t), f])
     # numbers in the sums of one resample, and the resamples taken at a time

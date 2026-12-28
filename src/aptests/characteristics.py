@@ -473,8 +473,8 @@ def monotonicity_test(
     d = np.diff(x, axis=1) * (1.0 if increasing else -1.0)
     mean = d.mean(axis=0)
     lags = _bootstrap.auto_lags(lags, bootstrap, d)
-    rows = _bootstrap.block_indices(len(d), bootstrap, lags, np.random.default_rng(rng), 2)
-    draws = _bootstrap.reweight(rows, lambda w: w @ (d - mean))
+    rows = _bootstrap.Resamples(len(d), bootstrap, lags, np.random.default_rng(rng), 2)
+    draws = rows.means(d - mean)
     se = draws.std(axis=0)
     if (se <= 1e-12 * np.abs(d).max(axis=0)).any():
         raise ValueError("two neighbouring portfolios differ by a constant, or not at all")

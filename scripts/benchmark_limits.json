@@ -66,8 +66,8 @@
  },
  "model_confidence_set_daily": {
   "answer": 0.0,
-  "time": 6.457298701,
-  "memory": 25.320605
+  "time": 5.290650144,
+  "memory": 3.345314
  },
  "check_data_daily": {
   "answer": 0.01389756105,
@@ -106,8 +106,8 @@
  },
  "four_split_bootstrap_daily": {
   "answer": 0.0003801141019,
-  "time": 73.24244797,
-  "memory": 35.752319
+  "time": 60.33736132,
+  "memory": 7.129735
  },
  "simple_tests_daily": {
   "answer": 0.7198970541,

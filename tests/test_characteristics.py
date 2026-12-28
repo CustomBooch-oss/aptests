@@ -106,7 +106,7 @@ def test_monotonicity_test_equals_a_version_written_from_the_papers(method: str,
     rng = np.random.default_rng(2)
     x = 0.002 * np.arange(5) + 0.02 * rng.standard_normal((150, 5))
     got = apt.monotonicity_test(x, method=method, increasing=increasing, lags=3, bootstrap=199, rng=5)
-    rows = _bootstrap.block_indices(150, 199, 3, np.random.default_rng(5), 2)
+    rows = _bootstrap.Resamples(150, 199, 3, np.random.default_rng(5), 2)
     stat, p = monotonicity(x if increasing else -x, rows, method == "conservative")
     assert got.statistic == pytest.approx(stat, rel=1e-10) and got.pvalue == pytest.approx(p)
 

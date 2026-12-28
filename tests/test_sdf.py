@@ -26,7 +26,7 @@ def test_hj_distance_bootstrap_of_a_long_sample_equals_the_distance_of_each_resa
 
     d, g = moments(r, f)
     lam, stat = fit(d, g, np.ones(10))
-    rows = _bootstrap.block_indices(6_000, 99, 0, np.random.default_rng(1), 11)
+    rows = _bootstrap.Resamples(6_000, 99, 0, np.random.default_rng(1), 11)
     draws = [fit(*moments(r[ix], f[ix]), d @ lam)[1] for ix in rows]
     test = apt.hj_distance(r, f, bootstrap=99, rng=1).test
     assert test.statistic == pytest.approx(stat)

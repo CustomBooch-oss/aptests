@@ -406,11 +406,11 @@ def model_confidence_set(
     if lags in ("andrews", "llsw"):
         raise ValueError(f"the bootstrap needs a block length: lags an integer or 'auto', not {lags!r}")
     gen = np.random.default_rng(rng)
-    rows = _bootstrap.block_indices(t, bootstrap, lags, gen, 2)
+    rows = _bootstrap.Resamples(t, bootstrap, lags, gen, 2)
     means = x.mean(axis=0)
     floor = 1e-12 * np.abs(means).max()  # differences of copied models are rounding error
     # bootstrap means of each model's loss, centred at the sample mean
-    draws = _bootstrap.reweight(rows, lambda w: w @ (x - means))
+    draws = rows.means(x - means)
     included = np.ones(k, dtype=bool)
     order: list[tuple[int, float]] = []
     while included.sum() > 1:
@@ -426,7 +426,7 @@ def model_confidence_set(
                 )
             stat, sim = d / se, (dd / se).max(axis=1)
             worst = int(np.argmax(stat))
-            p = float(np.mean(sim > stat[worst]))
+            high = float(stat[worst])
         else:
             d = means[idx, None] - means[None, idx]
             dd = draws[:, idx, None] - draws[:, None, idx]
@@ -439,7 +439,9 @@ def model_confidence_set(
             z = d / se
             sim = (dd / se).max(axis=(1, 2))
             worst = int(np.unravel_index(np.argmax(z), z.shape)[0])
-            p = float(np.mean(sim > z.max()))
+            high = float(z.max())
+        # draws equal to the statistic are left out, as arch does; rounding must not decide
+        p = float(np.mean(sim > high + 1e-12 * max(high, 1.0)))
         order.append((int(idx[worst]), p))
         included[idx[worst]] = False
     order.append((int(np.flatnonzero(included)[0]), 1.0))
