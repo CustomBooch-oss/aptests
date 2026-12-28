@@ -1,4 +1,7 @@
-# aptests
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/CustomBooch-oss/aptests/7995eaaa90554c5314428e770917c24f74c33957/docs/images/header-dark.svg">
+  <img alt="aptests: asset-pricing tests in Python" src="https://raw.githubusercontent.com/CustomBooch-oss/aptests/7995eaaa90554c5314428e770917c24f74c33957/docs/images/header-light.svg" width="640">
+</picture>
 
 [![PyPI](https://img.shields.io/pypi/v/aptests?cacheSeconds=3600)](https://pypi.org/project/aptests/) [![Python versions](https://img.shields.io/pypi/pyversions/aptests?cacheSeconds=3600)](https://pypi.org/project/aptests/) [![CI](https://github.com/CustomBooch-oss/aptests/actions/workflows/ci.yml/badge.svg)](https://github.com/CustomBooch-oss/aptests/actions/workflows/ci.yml) [![Coverage](https://codecov.io/gh/CustomBooch-oss/aptests/branch/main/graph/badge.svg)](https://app.codecov.io/gh/CustomBooch-oss/aptests) [![Docs](https://github.com/CustomBooch-oss/aptests/actions/workflows/docs.yml/badge.svg)](https://custombooch-oss.github.io/aptests/) [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24988722.svg)](https://doi.org/10.5281/zenodo.24988722)
 
