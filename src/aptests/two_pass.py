@@ -677,8 +677,10 @@ def csrt(
         \hat S = \widehat{\mathrm{Var}}\big(P_\perp' R_t\, y_t\big), \quad
         y_t = 1 - \hat\gamma_1' \hat V_f^{-1}(f_t - \bar f), \]
 
-    where \(y_t\) carries Shanken's correction for the estimated betas, as in Kan, Robotti and Shanken
-    (2013). By default the test is Shanken's finite-sample approximation
+    where \(y_t\) carries the correction for the estimated betas, as in Kan, Robotti and Shanken (2013).
+    Shanken's own statistic has \((1 + \hat c)\) times the residual covariance in place of \(\hat S\), which
+    is the same in long samples if the errors' variance is constant; this one allows it to change with the
+    factors and over time. By default the p-value is from Shanken's finite-sample approximation
     \(Q (T - N + 1)/(N - P) \sim F(N - P,\ T - N + 1)\) for i.i.d. normal returns, conservative with T
     close to N (it rejected a true model 1.2% of the time at 5% with T = 27, N = 25) and a little
     liberal with several factors in short samples (6.0% with T = 60, N = 25 and three factors). With

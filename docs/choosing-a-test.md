@@ -39,7 +39,7 @@ First check that the premia are identified: a factor with no betas, or betas tha
 |---|---|
 | Does each factor have betas, or is it useless? | [`beta_test`](guide/identification.md#does-every-factor-have-betas-beta_test) |
 | Are the premia identified as a whole? | [`rank_test`](guide/identification.md#are-the-premia-identified-rank_test) |
-| Is the premium equal to a given value, even if the betas are weak? | [`premia_test(test_assets, factors, risk_premia)`, `premia_interval` for the whole confidence set of one premium, and `premia_confidence_set` over a grid of your own](guide/identification.md#testing-premia-when-identification-is-weak-premia_test) |
+| Is the premium equal to a given value, even if the betas are weak? | [`premia_test(test_assets, factors, risk_premia)`, `premia_interval` for the whole confidence set of one premium, and `premia_confidence_set` over a grid of your own](guide/identification.md#testing-premia-when-identification-is-weak-premia_test). By default they also test that the model prices the assets |
 | Are the betas all equal, so the factor cannot explain the cross-section? | [`beta_test(null="equal")`](guide/identification.md#equal-betas-nullequal) |
 | Are all the premia zero? | [`TwoPassResult.wald_test`](guide/fama-macbeth.md#are-all-the-premia-zero-wald_test), or `premia_test` at zero if identification is in doubt |
 | Does a traded factor's premium equal its mean return? | [`traded_premia_test`](guide/fama-macbeth.md#does-a-traded-factor-price-itself-traded_premia_test) |
@@ -107,4 +107,9 @@ Ask [`grs_power`](guide/alpha-tests.md#is-the-sample-long-enough-grs_power) how 
 
 ## "Which lags?"
 
-With autocorrelated returns use `lags="andrews"`, or `lags="auto"` where it needs more periods than you have; with `bootstrap`, `"auto"` chooses the block length. The [Fama-MacBeth guide](guide/fama-macbeth.md#choosing-the-lags) compares them.
+It depends on the test. With autocorrelated returns:
+
+- **one estimate at a time** (the t-tests of `alphas`, `fama_macbeth` and others): `lags="andrews"`, or `lags="auto"` where it needs more periods than you have
+- **several assets or restrictions at once** (`grs(robust=True)`, `csrt(robust=True)`, `sdf_gmm`, `premia_test`): `lags="llsw"`. Do not use `"andrews"` here in short samples: it has no fixed-b p-value, so the test falls back on the chi-square one, which rejects far too often with many assets
+
+With `bootstrap`, `"auto"` chooses the block length. The [Fama-MacBeth guide](guide/fama-macbeth.md#choosing-the-lags) compares them.

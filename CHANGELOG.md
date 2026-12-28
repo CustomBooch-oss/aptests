@@ -59,6 +59,8 @@ Fixed and changed:
 - `bryzgalova_huang_julliard` says that a test asset is nearly a combination of the others instead of raising numpy's "Matrix is not positive definite"
 - `sdf_gmm` needs more periods than test assets. With fewer its J test had too many degrees of freedom
 - `sdf_gmm`: its J test left out some assets when the returns of others were about a million times larger, and could then miss a model that fails (J = 4.5 in place of 59.8 in an example). It is now the same in any units
+- the documentation of `csrt` says that its statistic is not Shanken's own: its covariance allows for heteroskedasticity. The numbers are unchanged
+- the advice on lags separates t-tests, for which `"andrews"` is good, from joint tests, for which it rejects too often
 - `fama_macbeth(weighting="gls", bootstrap=...)` and `harvey_liu` refuse data in which a factor is constant in a bootstrap sample, such as an event that happens in a few periods. If the factor's usual value was not zero, they could return bootstrap standard errors many times too large, or p-values from meaningless draws
 - `lags="auto"` in `fama_macbeth`, `sdf_gmm` and the tests of betas no longer depends on the units of factors that differ in size by a factor of 10^12 or more
 - `premia_interval` and `premia_confidence_set` refuse `fixed_b=True` where it does not apply, as `premia_test` does; they ignored it

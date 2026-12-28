@@ -133,7 +133,7 @@ print(apt.pesaran_cd(stocks, factors[:, :1], rng=0))  # without the second facto
 
 It works when \(N\) exceeds \(T\). In 10,000 simulated samples Pesaran's version rejected independent residuals 4.6% to 6.2% of the time at the 5% level. The correlations are added with their signs, so a missing factor on which some assets load positively and others negatively can go unnoticed: in the same simulations it found a missing factor with positive loadings at least 92% of the time, and one whose loadings average zero only 4% to 12% of the time. [`residual_factor_check`](fama-macbeth.md#is-a-high-r-squared-real-residual_factor_check) measures what both kinds leave behind.
 
-On French's 25 portfolios, July 1963 to December 2023, the statistic is 135 for the CAPM, 36 for the three-factor model and 21 for the five-factor model: each model leaves less in common, and all leave a great deal.
+On French's 25 portfolios, July 1963 to December 2023, the statistic is 11.1 for the CAPM, 5.9 for the three-factor model and 5.1 for the five-factor model (135, 36 and 21 with `robust=False`, Pesaran's version): each model leaves less in common, and all leave a great deal.
 
 `advise` and `fama_macbeth` therefore also look for one component of the residuals that stands out, in which loadings of both signs do not cancel. With loadings that average zero and 25 assets or more it found the missing factor in 96% to 100% of simulated samples, the robust `pesaran_cd` in 15% to 63% (`missing_factor_rates`, [validation](../validation/many-assets.md)).
 

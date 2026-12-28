@@ -21,7 +21,7 @@ Both must cover the same `T` periods, in the same order.
 
 **Input types.** Anything `numpy.asarray` accepts: NumPy arrays, pandas DataFrames, Polars DataFrames and lists. A single series (1-D) is treated as one column. Column names of pandas and Polars frames (and the name of a pandas Series) are carried through to the results; plain arrays get `factor_0`, `factor_1`, ... and `asset_0`, .... Rows are paired by position: row t of the test assets goes with row t of the factors. pandas inputs must have equal indexes, or aptests raises an error; NumPy arrays and Polars frames have no index, so they must already be in the same order. `align` matches panels by date. Date and text columns are refused, not read as returns.
 
-**Missing values** raise an error rather than being silently dropped. Pass `dropna=True` to any function to drop the periods where either panel has a missing value, or clean the panels yourself first. The error names the columns at fault, and `check_data` says how many periods `dropna=True` would cost.
+**Missing values** raise an error rather than being silently dropped. Pass `dropna=True` to any test or estimator of test assets and factors to drop the periods where either panel has a missing value, or clean the panels yourself first. The error names the columns at fault, and `check_data` says how many periods `dropna=True` would cost.
 
 **Units.**
 
@@ -95,8 +95,8 @@ Every test returns a `TestResult` with the same fields:
 | `name` | which test, e.g. `"GRS"` |
 | `statistic` | the test statistic |
 | `pvalue` | p-value under the null |
-| `distribution` | the reference distribution (`"F"`, `"chi2"`, `"normal"`, `"weighted chi2"`, or a bootstrap such as `"wild bootstrap, 999 draws"`) |
-| `df` | its degrees of freedom |
+| `distribution` | the reference distribution (`"F"`, `"chi2"`, `"normal"`, `"weighted chi2"`, `"standardized chi2"`, `"fixed-b"`, or a bootstrap such as `"wild bootstrap, 999 draws"`) |
+| `df` | its degrees of freedom; for `fixed-b(25, 0.05)` the 25 restrictions and (lags + 1) / T, the part of the sample that the lags span (see [choosing the lags](guide/fama-macbeth.md#choosing-the-lags)) |
 | `null` | the null hypothesis in words, e.g. `"alpha = 0"` |
 | `nobs`, `n_dropped` | the periods used, and those that `dropna=True` left out |
 | `lags` | the Newey-West lags used (the number chosen with `lags="auto"` or `"llsw"`; the word `"andrews"` with that option, whose bandwidth is not a whole number; `None` for a function without that option) |
@@ -113,7 +113,7 @@ Every test returns a `TestResult` with the same fields:
 
 ## Every check at once
 
-`evaluate` runs the alpha tests (GRS, Pesaran-Yamagata, Shanken's CSRT, Barillas-Shanken), the identification tests, Fama-MacBeth with every standard error and, given the risk-free rate, the HJ distance, and prints one report laid out like the tables of a journal article. A test that cannot run on the data (GRS with more assets than periods, for example) is listed with the reason. The notes to the tables also say when a result limits what the others show: when a beta test or the rank test does not reject, the risk premia may not be identified, and the identification-robust `premia_test` is the one to read.
+`evaluate` estimates the alphas and runs the tests that all of them are zero (GRS, Pesaran-Yamagata, CSRT, Barillas-Shanken), the identification tests, Fama-MacBeth with every standard error, the tests of the premia, the GMM estimate of the SDF and, given the risk-free rate, the HJ distance, and prints one report laid out like the tables of a journal article. A test that cannot run on the data (GRS with more assets than periods, for example) is listed with the reason. The notes to the tables also say when a result limits what the others show: when a beta test or the rank test does not reject, the risk premia may not be identified, and the identification-robust `premia_test` is the one to read.
 
 ```python
 import numpy as np
@@ -128,7 +128,7 @@ report.show()
 report.grs.pvalue  # each result is also an attribute
 ```
 
-The report has numbered tables: tests of zero pricing errors, tests of identification, Fama-MacBeth risk premia with t-statistics for each type of standard error, and the Hansen-Jagannathan distance with the SDF coefficients. Notes under each table state the null hypotheses, the standard errors used and any test that could not be computed. Stars mark significance at the 5% (`*`) and 1% (`**`) levels; on a terminal `show()` prints those statistics in bold unless the `NO_COLOR` environment variable is set, and `show(color=False)` never does.
+The report has eight numbered tables: the alphas, tests of zero pricing errors, tests of identification, Fama-MacBeth risk premia with t-statistics for each type of standard error, tests of the premia, the GMM estimate of the SDF, and the Hansen-Jagannathan distance with its SDF coefficients. Notes under each table state the null hypotheses, the standard errors used and any test that could not be computed. Stars mark significance at the 5% (`*`) and 1% (`**`) levels; on a terminal `show()` prints those statistics in bold unless the `NO_COLOR` environment variable is set, and `show(color=False)` never does.
 
 ### Letting the data choose the tests: `advise` and `choose=True`
 
