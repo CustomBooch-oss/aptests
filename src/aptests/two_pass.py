@@ -1143,6 +1143,12 @@ def four_split(
         a = np.atleast_2d(np.asarray(proxy_weights, dtype=float))
         if a.shape != (kv, k) or not np.isfinite(a).all() or (kv > 0 and np.linalg.matrix_rank(a) < kv):
             raise ValueError(f"proxy_weights must be a finite {kv} x {k} matrix of rank {kv}")
+        if hasattr(proxy_weights, "columns"):
+            given, names = column_names(proxy_weights, k, "factor"), column_names(factors, k, "factor")
+            if given != names and sorted(given) == sorted(names):
+                raise ValueError(
+                    "proxy_weights is not in the order of the factors: use proxy_weights[factors.columns]"
+                )
     lags = _bootstrap.auto_lags(lags, bootstrap, np.hstack([f, r]))
     premia, blocks, cross = _four_split(f, r, a, column_names(factors, k, "factor"))
     cov = {"robust": cross + long_run(f - f.mean(axis=0), lags) / t}

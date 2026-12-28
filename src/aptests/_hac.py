@@ -43,7 +43,7 @@ def nw_lag(sig: Array, t: int) -> int:
     """The lag of ``nw_bandwidth`` from the autocovariances ``sig`` of the sum of the columns."""
     s0 = sig[0] + 2 * sig[1:].sum()
     if not s0 > 0:  # noise, see nw_bandwidth; also NaN, when the means do not differ
-        return 0
+        return record_lag(0)
     s1 = 2 * float(np.arange(1, len(sig)) @ sig[1:])
     return record_lag(int(min(1.1447 * abs(s1 / s0) ** (2 / 3) * t ** (1 / 3), t - 1)))
 

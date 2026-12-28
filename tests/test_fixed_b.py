@@ -246,3 +246,19 @@ def test_long_samples_with_few_lags_agree_with_every_eigenvalue_drawn() -> None:
 def test_eigenvalues_of_a_narrow_bandwidth_come_largest_first_as_the_first_are_drawn_one_by_one() -> None:
     lam = _fixed_b._eigenvalues(3000, 5.0)
     assert len(lam) == 2999 and (np.diff(lam) <= 0).all() and lam[0] > 100 * lam[-1]
+
+
+def test_an_automatic_lag_of_zero_from_a_noisy_pilot_counts_as_a_choice() -> None:
+    from aptests._hac import nw_lag
+    from aptests._inputs import paired
+    from aptests._results import TestResult
+    from aptests._sample import record_lag, with_sample
+
+    @with_sample
+    def two_lags(x: np.ndarray, *, lags: str = "auto", fixed_b: bool = False) -> TestResult:
+        paired(x, x, "x", "x", False)
+        nw_lag(np.array([1.0, -0.6]), 50), record_lag(6)
+        return TestResult("t", 1.0, 0.3, "chi2", (1,), "null")
+
+    with pytest.raises(ValueError, match=r"needs one bandwidth.*\(0, 6\)"):
+        two_lags(np.array([0.01, -0.02, 0.03, 0.0, 0.01, -0.01]), lags="auto", fixed_b=True)

@@ -556,11 +556,14 @@ def _alphas_with_gaps(
             f"(counted from 0) and after it; at least 20 are needed to follow the hidden factors through the "
             "sample, so test the two parts separately"
         )
+    least = np.full(n, t)  # pairs at the scarcest distance so far, as shared_inflation counts them
     for j in range(1, lags + 1):
-        enough = int(((w[j:] * w[:-j]).sum(axis=0) >= 10).sum())
+        least = np.minimum(least, (w[j:] * w[:-j]).sum(axis=0))
+        enough = int((least >= 10).sum())
         if enough < 20:
+            apart = "1" if j == 1 else f"each of 1 to {j}"
             raise ValueError(
-                f"only {enough} test assets have 10 pairs of returns {j} apart in time, and lags={lags} "
+                f"only {enough} test assets have 10 pairs of returns {apart} apart in time, and lags={lags} "
                 "needs 20: use fewer lags or, if the funds report every few periods, returns over those"
             )
     return _alphas(f, r, w, p, traded, lags)

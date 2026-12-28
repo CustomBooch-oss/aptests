@@ -15,6 +15,7 @@ from ._inputs import (
     _check_finite,
     as_panel,
     check_regressors,
+    check_same_indexes,
     check_unique,
     check_values,
     column_names,
@@ -234,6 +235,7 @@ def out_of_sample(
     names = [str(n) for n in names_in]
     check_unique(names, "models")
     labels = [f"factors of {n!r}" for n in names]
+    check_same_indexes(zip(models.values(), labels, strict=True))
     panels = [
         same_periods(f, test_assets, n, "test_assets")[0]
         for f, n in zip(models.values(), labels, strict=True)

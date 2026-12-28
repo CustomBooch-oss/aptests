@@ -565,3 +565,15 @@ def test_funds_with_too_few_pairs_leave_the_autocorrelation_of_the_others_alone(
     few, alone = _shrunk_partials(r, known)[0], _shrunk_partials(r[:, :20], known[:, :20])[0]
     np.testing.assert_allclose(few[:, :20], alone, atol=1e-12)
     np.testing.assert_allclose(few[:, 20:], 0, atol=1e-12)
+
+
+def test_giglio_liao_xiu_counts_the_pairs_of_every_distance_up_to_the_lag_together() -> None:
+    rng = np.random.default_rng(0)
+    t = np.arange(80)
+    f = rng.normal(0.005, 0.035, (80, 1))
+    r = f @ rng.uniform(0.5, 1.2, (1, 60)) + rng.normal(0.003, 0.02, (80, 60))
+    r[t % 2 == 1, :20] = np.nan  # pairs 2 apart but none 1 apart
+    r[t % 2 == 0, 20:40] = np.nan
+    r[t % 4 >= 2, 40:] = np.nan  # pairs 1 apart but none 2 apart
+    with pytest.raises(ValueError, match="only 0 test assets have 10 pairs of returns each of 1 to 2 apart"):
+        apt.giglio_liao_xiu(r, f, unbalanced=True, n_components=0, lags=2)

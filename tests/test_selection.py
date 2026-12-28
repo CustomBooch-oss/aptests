@@ -743,3 +743,24 @@ def test_folds_from_sums_and_triangles_are_those_of_the_rows_also_with_a_rare_du
             np.testing.assert_allclose(
                 error(grid), ((slow.predict(x, grid) - y) ** 2).mean(axis=1), rtol=1e-8
             )
+
+
+def test_dates_are_compared_between_panels_that_an_array_keeps_apart() -> None:
+    rng = np.random.default_rng(1)
+    f = 0.005 + 0.03 * rng.standard_normal((120, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((120, 6))
+    early = pd.date_range("2000-01-01", periods=120, freq="MS")
+    late = early + pd.DateOffset(years=3)
+    with pytest.raises(ValueError, match="controls and test_assets have different indexes"):
+        apt.feng_giglio_xiu(pd.DataFrame(r, early), f, pd.DataFrame(r + f[:, :1], late))
+    with pytest.raises(ValueError, match="factors and market_values have different indexes"):
+        apt.harvey_liu(r, pd.DataFrame(f, early), market_values=pd.DataFrame(np.abs(r), late))
+
+
+def test_market_values_named_101_0_and_102_0_in_another_order_are_refused() -> None:
+    rng = np.random.default_rng(1)
+    f = 0.005 + 0.03 * rng.standard_normal((120, 2))
+    r = pd.DataFrame(f[:, :1] + 0.02 * rng.standard_normal((120, 2)), columns=[101, 102])
+    values = pd.DataFrame(r.abs().to_numpy() + 1, columns=[102.0, 101.0])
+    with pytest.raises(ValueError, match="market_values has the columns of test_assets in another order"):
+        apt.harvey_liu(r, f, market_values=values, bootstrap=99)

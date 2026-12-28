@@ -16,6 +16,7 @@ from ._hac import long_run
 from ._inputs import (
     check_regressors,
     check_returns,
+    check_same_index,
     check_unique,
     column_labels,
     column_names,
@@ -292,6 +293,7 @@ def harvey_liu(
     else:
         f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
         rows = None
+    check_same_index(factors, market_values, "factors", "market_values")
     t = r.shape[0]
     names = column_names(factors, f.shape[1], "factor")
     if len(set(names)) < len(names):
@@ -417,7 +419,9 @@ def _weights(
     _, v = same_periods(test_assets, market_values, "test_assets", "market_values")
     given = column_names(market_values, v.shape[1], "asset")
     labels = column_names(test_assets, r.shape[1], "asset")
-    if given != labels and sorted(given) == sorted(labels):
+    mine, theirs = (list(getattr(x, "columns", [])) for x in (market_values, test_assets))
+    swapped = mine != theirs and set(mine) == set(theirs)  # 101.0 names the same asset as 101
+    if swapped or (given != labels and sorted(given) == sorted(labels)):
         raise ValueError("market_values has the columns of test_assets in another order: reorder them")
     if rows is not None:
         v = v[np.asarray(rows, dtype=int)]
@@ -574,6 +578,7 @@ def feng_giglio_xiu(
     check_lags(lags)
     _, _ = same_periods(factors, test_assets, "factors", "test_assets")
     g0, h0 = same_periods(factors, controls, "factors", "controls")
+    check_same_index(controls, test_assets, "controls", "test_assets")
     d = g0.shape[1]
     both, r = paired(np.column_stack([g0, h0]), test_assets, "factors and controls", "test_assets", dropna)
     t, n = r.shape

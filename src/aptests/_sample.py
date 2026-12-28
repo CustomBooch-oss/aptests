@@ -86,7 +86,8 @@ def warns_of_risk_free(function: Callable[P, T], warn: bool = True) -> Callable[
         ):
             if "confidence_level" in parameters:  # a set of premia, each tested on the N assets
                 tests = np.asarray(args[0] if args else kwargs["test_assets"]).shape
-                periods, joint = tests[0], tests[1] if kwargs.get("method", "ar") == "ar" else 1
+                assets = tests[1] if len(tests) > 1 else 1
+                periods, joint = tests[0], assets if kwargs.get("method", "ar") == "ar" else 1
             else:
                 periods, joint = _chi_square(out)
             if joint > 1 and periods < 50 * joint:

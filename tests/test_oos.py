@@ -233,3 +233,13 @@ def test_out_of_sample_refuses_an_evaluation_sample_of_zeros() -> None:
     r[40:] = 0
     with pytest.raises(ValueError, match="zero in all 20 out-of-sample periods"):
         apt.out_of_sample(r, {"model": f}, window=40)
+
+
+def test_models_with_different_dates_are_refused_when_the_test_assets_have_none() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((120, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((120, 6))
+    early = pd.date_range("2000-01-01", periods=120, freq="MS")
+    models = {"a": pd.DataFrame(f, early), "b": pd.DataFrame(f[:, :1], early + pd.DateOffset(years=3))}
+    with pytest.raises(ValueError, match="factors of 'a' and factors of 'b' have different indexes"):
+        apt.out_of_sample(r, models)

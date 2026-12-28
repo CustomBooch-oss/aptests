@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from functools import partial
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -693,3 +695,9 @@ def test_rank_test_bootstrap_draws_equal_those_of_the_resampled_data() -> None:
     base = (f - f.mean(axis=0)) @ b_null.T
     each = [identification._kp(f, base + e * w[:, None], 0, closest=False)[0] for w in signs]
     np.testing.assert_allclose(identification._kp_draws(f, e, b_null, signs), each, rtol=1e-10)
+
+
+def test_andrews_lags_take_one_asset_given_as_a_series_of_returns() -> None:
+    f, r = _panel(0, 240, np.linspace(0.5, 1.5, 6)[:, None])
+    for call in (apt.premia_interval, partial(apt.premia_confidence_set, grid=np.linspace(-0.1, 0.1, 21))):
+        call(r[:, 0], f, lags="andrews", intercept=False)

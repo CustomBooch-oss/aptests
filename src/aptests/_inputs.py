@@ -492,6 +492,14 @@ def check_same_index(x1: object, x2: object, n1: str, n2: str) -> None:
         )
 
 
+def check_same_indexes(panels: Iterable[tuple[object, str]]) -> None:
+    """``check_same_index`` between all the named objects that have an index, so that an array among them
+    does not hide a mismatch."""
+    dated = [(x, n) for x, n in panels if hasattr(getattr(x, "index", None), "equals")]
+    for x, n in dated[1:]:
+        check_same_index(dated[0][0], x, dated[0][1], n)
+
+
 def same_periods(r1: ArrayLike, r2: ArrayLike, n1: str, n2: str) -> tuple[Array, Array]:
     """Two panels as arrays, missing values included, that must have the same index and length."""
     check_same_index(r1, r2, n1, n2)

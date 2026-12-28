@@ -406,3 +406,13 @@ def test_rsquared_test_refuses_a_repeated_factor() -> None:
     r = f @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((240, 8))
     with pytest.raises(ValueError, match="factors1 are collinear"):
         apt.rsquared_test(r, f[:, [0, 0]], f)
+
+
+def test_models_with_different_dates_are_refused_when_the_test_assets_have_none() -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((120, 2))
+    r = f @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((120, 6))
+    early = pd.date_range("2000-01-01", periods=120, freq="MS")
+    models = {"a": pd.DataFrame(f, early), "b": pd.DataFrame(f[:, :1], early + pd.DateOffset(years=3))}
+    with pytest.raises(ValueError, match="factors of 'a' and factors of 'b' have different indexes"):
+        apt.compare_models(r, models)

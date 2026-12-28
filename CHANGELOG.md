@@ -88,6 +88,10 @@ Fixed and changed:
 - new in the guides: which funds have skill, betas that change over time, before and after a date, and how to pass characteristics that are already matched with the next return
 - **Changed results:** `fan_liao_yao` also corrects its formulas for the sample size by default. The paper's formulas, which it used before, rejected a true model far too often in short samples: at the 5% level 48% of the time with 60 months and 100 assets and 11% with 300 of each, now 5.8%. The new default also has somewhat less power, and `threshold_c` is now 1.5. `fan_liao_yao(..., threshold_c=1, small_sample=False)` gives the results of 2.0.0
 - more functions are compared with outside code that was run, all in agreement: `supervised_pca` (Giglio, Xiu and Zhang), `fan_liao_yao` (Fan, Liao and Yao; their code departs from their paper in five ways, listed on the validation page), `premia_test` (Kleibergen and Zhan) and `kozak_nagel_santosh` (Kozak) with the authors' MATLAB code, the spanning tests with statsmodels, `weighted_chi2_sf` with CompQuadForm and `monotonicity_test(method="patton_timmermann")` with monotonicity in R (validation page)
+- `feng_giglio_xiu`, `harvey_liu` with `market_values`, `compare_models` and `out_of_sample` refuse panels with different dates also when another panel is a NumPy array; the dates of `controls`, `market_values` or the models were then not compared
+- `four_split` refuses `proxy_weights` whose columns are the factors in another order, which were used by position; `harvey_liu` also does so for `market_values` when columns named by numbers are read as 101.0 in one frame and 101 in the other
+- `premia_interval` and `premia_confidence_set` with `lags="andrews"` take a single test asset given as a series, which raised an `IndexError`
+- `giglio_liao_xiu(unbalanced=True)` with `lags` of 2 or more refuses reporting schedules with too few assets that have enough pairs at every distance up to the lag, where it could raise a `ZeroDivisionError`
 
 ## 2.0.0 (2026-12-24)
 

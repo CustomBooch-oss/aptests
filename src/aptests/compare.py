@@ -18,6 +18,7 @@ from ._inputs import (
     as_panel,
     check_regressors,
     check_same_index,
+    check_same_indexes,
     check_unique,
     paired,
     risk_free_column,
@@ -481,6 +482,7 @@ def compare_models(
     panels: list[Any] = list(models.values())
     labels = [f"factors of {n!r}" for n in names]
     arrays = [same_periods(f, test_assets, n, "test_assets")[0] for f, n in zip(panels, labels, strict=True)]
+    check_same_indexes([*zip(panels, labels, strict=True), (risk_free, "risk_free")])
     rf = None if risk_free is None else risk_free_column(risk_free, test_assets, panels[0])
     every = np.hstack([*arrays, *([] if rf is None else [rf])])
     assets: Any = test_assets

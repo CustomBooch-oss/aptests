@@ -854,3 +854,13 @@ def test_traded_premia_test_refuses_a_fixed_difference_and_accepts_an_exact_fact
     assert (exact.statistic, exact.pvalue) == (0.0, 1.0)
     with pytest.raises(ValueError, match="by a fixed amount"):
         apt.traded_premia_test(f + 0.01, f, intercept=False)
+
+
+def test_four_split_refuses_proxy_weights_with_the_factors_in_another_order() -> None:
+    rng = np.random.default_rng(0)
+    f = pd.DataFrame(0.005 + 0.04 * rng.standard_normal((120, 2)), columns=["mkt", "smb"])
+    r = f.to_numpy() @ rng.uniform(0.5, 1.5, (2, 8)) + 0.02 * rng.standard_normal((120, 8))
+    weights = pd.DataFrame([[0.0, 1.0]], columns=["smb", "mkt"])
+    with pytest.raises(ValueError, match="proxy_weights is not in the order of the factors"):
+        apt.four_split(r, f, proxy_weights=weights)
+    apt.four_split(r, f, proxy_weights=weights[f.columns])
