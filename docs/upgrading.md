@@ -2,7 +2,7 @@
 
 ## To 2.1
 
-Code runs unchanged, but many p-values differ: they are corrected for short samples by default. Estimates, standard errors and statistics are the same, except the statistic of `pesaran_cd` and the standard errors of `feng_giglio_xiu`. To get the 2.0 p-value:
+Most code runs unchanged, but many p-values differ: they are corrected for short samples by default. Estimates, standard errors and statistics are the same, except the statistics of `pesaran_cd` and `fan_liao_yao`, the standard errors of `feng_giglio_xiu`, some results with `lags="auto"`, and the faults fixed. To get the 2.0 p-value:
 
 | Call | Pass |
 | :--- | :--- |
@@ -11,6 +11,8 @@ Code runs unchanged, but many p-values differ: they are corrected for short samp
 | `pesaran_cd` | `robust=False` |
 | `pesaran_yamagata`, `feng_giglio_xiu` | `small_sample=False` |
 | `fan_liao_yao` | `small_sample=False, threshold_c=1` |
+
+A few calls that gave meaningless results are now refused: `hj_distance` with fewer than about two periods for each test asset (unless `bootstrap=0`), and `sdf_gmm` with no more periods than test assets. `evaluate` and `aptests report` use the new p-values; for the old ones call the tests themselves.
 
 For the same bootstrap p-value each time, pass `rng=0`. `advise` now asks for `traded=True` or `False`, and `premia_test` with `"jfm"` or `"clr"` for `factor_means="fixed"`; both only warn. The [changelog](https://github.com/CustomBooch-oss/aptests/blob/main/CHANGELOG.md) has the reasons and the rates.
 

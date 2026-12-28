@@ -62,7 +62,7 @@ def _betas(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array, Array, 
     e = rc - fc @ b.T
     a = fc @ v_f_inv  # T x K
     if lags == "auto":
-        lags = nw_bandwidth((a[:, :, None] * e[:, None, :]).reshape(t, -1))
+        lags = nw_bandwidth(((a * f.std(axis=0))[:, :, None] * e[:, None, :]).reshape(t, -1))
     return b, e, v_f, a, lags
 
 
@@ -658,6 +658,13 @@ def _pvalue_curve(
     return lambda gamma: _premia(f, r, np.array([gamma]), method, lags, factor_means, data)[1]
 
 
+def _check_fixed_b(fixed_b: bool | None, method: str) -> None:
+    if fixed_b and method != "ar":
+        raise ValueError(
+            f"fixed_b=True applies to method='ar', whose statistic is a Wald statistic; got {method!r}"
+        )
+
+
 def _check_factor_means(factor_means: str | None, method: str, level: int = 5) -> str:
     """The factor means to use: ``None`` is "estimated" where the method has it, else
     "fixed" with a warning."""
@@ -782,10 +789,7 @@ def premia_test(
     ```
     """  # noqa: E501
     check_lags(lags)
-    if fixed_b and method != "ar":
-        raise ValueError(
-            f"fixed_b=True applies to method='ar', whose statistic is a Wald statistic; got {method!r}"
-        )
+    _check_fixed_b(fixed_b, method)
     means = _check_factor_means(factor_means, method)
     f, r, _ = _premia_inputs(factors, test_assets, intercept, dropna, method)
     g = np.atleast_1d(as_numbers(risk_premia, "risk_premia"))
@@ -857,6 +861,9 @@ def premia_confidence_set(
         raise ValueError("premia_confidence_set handles one-factor models; use premia_test for more")
     if method not in {"ar", "grs_far", "gls_lm", "fm_lm", "clr"}:
         raise ValueError(f"method must be 'ar', 'grs_far', 'gls_lm', 'fm_lm' or 'clr'; got {method!r}")
+    _check_fixed_b(fixed_b, method)
+    if fixed_b:
+        _fixed_b.bandwidth(lags if lags == "andrews" else 0, len(f))  # refuses lags without a number
     pvalue = _pvalue_curve(f, r, method, lags, means, fixed_b)
     keep = np.array([pvalue(float(v)) >= 1 - confidence_level for v in values], dtype=bool)
     out: Array = values[keep]
@@ -975,7 +982,7 @@ def premia_interval(
         raise ValueError("premia_interval handles one-factor models; use premia_test for more")
     if method not in {"ar", "grs_far", "gls_lm", "fm_lm", "clr"}:
         raise ValueError(f"method must be 'ar', 'grs_far', 'gls_lm', 'fm_lm' or 'clr'; got {method!r}")
-
+    _check_fixed_b(fixed_b, method)
     pvalue = _pvalue_curve(f, r, method, lags, means, fixed_b)
 
     def accept(gamma: float) -> float:

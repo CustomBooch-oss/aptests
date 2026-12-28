@@ -145,8 +145,8 @@ class Resamples:
                 if fewest < self.need:
                     raise ValueError(
                         f"too few periods for the bootstrap: a resample of the {self.t} periods holds only "
-                        f"{fewest} different ones, and at least {self.need} are needed; use more periods, or "
-                        "pass bootstrap=0 for none"
+                        f"{fewest} different ones, and at least {self.need} are needed; use more periods "
+                        "or, where the function allows it, bootstrap=0 for none"
                     )
             yield starts
 
@@ -183,8 +183,8 @@ class Resamples:
 
 DEGENERATE = (
     "a bootstrap resample of the periods left the data degenerate (collinear factors or a singular "
-    "matrix: is a factor or test asset non-zero in only a few periods?); use more periods, or "
-    "pass bootstrap=0 for none"
+    "matrix: is a factor or test asset non-zero in only a few periods?); use more periods, or, "
+    "where the function allows it, bootstrap=0 for none"
 )
 
 

@@ -722,6 +722,74 @@ def test_a_control_of_zeros_is_a_constant_control() -> None:
         apt.feng_giglio_xiu(R, F[:, :1], controls)
 
 
+@pytest.mark.parametrize("usual", [0.001, 0.05, 0.3])
+def test_a_factor_constant_in_a_resample_is_refused_whatever_its_usual_value(usual: float) -> None:
+    # demeaning it leaves rounding error, which gave standard errors 68 times too large and NaN draws
+    event = np.full(240, usual)
+    event[[30, 100, 170]] += [0.1, -0.08, 0.12]
+    f = np.column_stack([F[:, 0], event])
+    r = R + np.outer(event - usual, np.linspace(-1, 1, 10))
+    options: dict[str, Any] = {"bootstrap": 199, "rng": 0}
+    with pytest.raises(ValueError, match="left the data degenerate"):
+        apt.fama_macbeth(r, f, weighting="gls", **options)
+    with pytest.raises(ValueError, match="left the data degenerate"):
+        apt.harvey_liu(r, f, baseline=1, **options)
+    with pytest.raises(ValueError, match="left the data degenerate"):
+        apt.harvey_liu(r, f, **options)
+    rare = np.column_stack([R[:, :9], event])
+    with pytest.raises(ValueError, match="left the data degenerate"):
+        apt.fama_macbeth(rare, F[:, 0], weighting="gls", **options)
+
+
+@pytest.mark.parametrize("gaps", [False, True])
+def test_more_hidden_factors_than_can_be_estimated_are_refused(gaps: bool) -> None:
+    rng = np.random.default_rng(0)
+    f = 0.005 + 0.04 * rng.standard_normal((240, 10))
+    hidden = 0.01 + 0.04 * rng.standard_normal((240, 1))
+    r = f @ rng.uniform(-0.5, 1.5, (10, 21)) + hidden @ rng.uniform(0.5, 1.5, (1, 21))
+    r += 0.01 * rng.standard_normal(r.shape)
+    if gaps:
+        r[3, 0] = np.nan
+    with pytest.raises(ValueError, match="at most 0 here, and more hidden factors stand out"):
+        apt.giglio_liao_xiu(r, f, unbalanced=gaps)
+    assert apt.giglio_liao_xiu(r, f, unbalanced=gaps, n_components=0).n_components == 0
+
+
+def test_automatic_lags_do_not_depend_on_the_units_of_the_factors() -> None:
+    noise = np.random.default_rng(3).standard_normal((240, 2))
+    for t in range(1, 240):
+        noise[t] += 0.6 * noise[t - 1]
+    r = noise @ np.random.default_rng(4).uniform(0.5, 1.5, (2, 10)) / 25 + (R - R.mean(axis=0)) / 2 + 0.005
+    for test in (apt.fama_macbeth, apt.sdf_gmm, apt.rank_test):
+        options: dict[str, Any] = {"bootstrap": 0} if test is apt.rank_test else {}
+        one, other = (test(r, noise * unit, lags="auto", **options).lags for unit in (1, [1e-7, 1e7]))
+        assert one == other, test.__name__
+
+
+def test_feng_giglio_xiu_names_very_small_units_as_a_cause() -> None:
+    with pytest.raises(ValueError, match="with data in very small units, nearly zero"):
+        apt.feng_giglio_xiu(R * 1e-6, F[:, :1] * 1e-6, F[:, 1:] * 1e-6, rng=0)
+
+
+def test_advice_for_two_assets_does_not_rule_out_a_component() -> None:
+    assert "needs more test assets or periods" in str(apt.advise(R[:, :2], F[:, :1], traded=True))
+
+
+def test_confidence_sets_refuse_fixed_b_where_the_test_does() -> None:
+    grid = [0.0, 0.01]
+    with pytest.raises(ValueError, match="fixed_b=True applies to method='ar'"):
+        apt.premia_interval(R, F[:, 0], method="gls_lm", fixed_b=True)
+    with pytest.raises(ValueError, match="fixed_b=True applies to method='ar'"):
+        apt.premia_confidence_set(R, F[:, 0], grid, method="gls_lm", fixed_b=True)
+    with pytest.raises(ValueError, match="needs a number of Newey-West lags"):
+        apt.premia_confidence_set(R, F[:, 0], grid, lags="andrews", fixed_b=True)
+
+
+def test_a_missing_factor_is_not_ruled_out_with_two_assets() -> None:
+    assert apt.fama_macbeth(R[:, :2], F[:, 0]).missing_factor is None
+    assert apt.fama_macbeth(R, F).missing_factor is False
+
+
 def test_an_sdf_without_an_intercept_names_the_factors_alone() -> None:
     assert apt.sdf_gmm(R, F, intercept=False).names == apt.sdf_gmm(R, F).names[1:]
     assert len(apt.sdf_gmm(R, F, intercept=False).names) == 3

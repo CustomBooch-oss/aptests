@@ -406,9 +406,10 @@ def giglio_liao_xiu(
     term only, divides by T and takes the normal distribution, for large samples. With 60 periods and 200
     assets it selected 9% to 10% wrong names in simulations at a level of 5%, and the default 4% to 5%.
     ``n_components=None`` takes the number of hidden factors that stand out in the residuals, at most
-    eight and possibly none (the rule behind the ``missing_factor`` of ``fama_macbeth``); the paper reads
-    it off a plot of the eigenvalues. Third, with hidden factors, funds more volatile than the median and
-    turbulent periods count less in the search for hidden factors and in the regressions (weights of one
+    eight and possibly none (the rule behind the ``missing_factor`` of ``fama_macbeth``), and raises if more
+    stand out than so many test assets allow; the paper reads it off a plot of the eigenvalues. Third,
+    with hidden factors, funds more volatile than the median and turbulent periods count less in the
+    search for hidden factors and in the regressions (weights of one
     over the residual variance). The loadings are estimates, too, and their noise makes premia look smaller
     than they are, as in any regression on a variable measured with error: the variance of that noise is
     subtracted, by at most half of the loadings' own variance. With 120 periods, volatilities from 0.3% to 6%
@@ -488,15 +489,18 @@ def giglio_liao_xiu(
     distinct = int((sing > 1e-8 * sing[0]).sum())
     most = max(0, min(t - k - 11, n // 2 - k, distinct - 1))
     if n_components is None:
-        p = min(common_components(e, k)[0], most)
+        p = common_components(e, k)[0]
     else:
         p = check_integer(n_components, "n_components", 0)
-        if p > most:
-            raise ValueError(
-                f"n_components must be at most {most} here: N / 2 - K, T - K - 11 and one less than the test "
-                "assets that are not combinations of others"
-            )
+    if p > most:
+        raise ValueError(
+            f"n_components must be at most {most} here{_FOUND if n_components is None else ''}: N / 2 - K, "
+            "T - K - 11 and one less than the test assets that are not combinations of others"
+        )
     return _screened(names, *_alphas(f, r, np.ones(r.shape), p, traded, lags, small_sample))
+
+
+_FOUND = ", and more hidden factors stand out in the residuals (use more test assets, or give n_components)"
 
 
 def _alphas_with_gaps(
@@ -534,14 +538,14 @@ def _alphas_with_gaps(
         raise ValueError(f"test_assets column {label} is constant or an exact combination of the factors")
     most = max(0, min(int(own.min()) - k - 11, int(here.min()) // 2, n // 2 - k))
     if n_components is None:
-        p = masked_common_components(x, y, w, min(most, 8))
+        p = masked_common_components(x, y, w, min(most + 1, 8))
     else:
         p = check_integer(n_components, "n_components", 0)
-        if p > most:
-            raise ValueError(
-                f"n_components must be at most {most} here: N / 2 - K, the shortest history less K + 11, and "
-                "half the test assets in the period with the fewest"
-            )
+    if p > most:
+        raise ValueError(
+            f"n_components must be at most {most} here{_FOUND if n_components is None else ''}: N / 2 - K, "
+            "the shortest history less K + 11, and half the test assets in the period with the fewest"
+        )
     before, since = w.cumsum(axis=0)[:-1], np.arange(1, t)
     need = np.minimum(np.ceil(np.minimum(since, t - since) / 3), 10)[:, None]  # fewer near the two ends
     linked = ((before >= need) & (own - before >= need)).sum(axis=1)

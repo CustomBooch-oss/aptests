@@ -2,7 +2,7 @@
 
 ## 2.1.0 (unreleased)
 
-**Changed results: p-values are corrected for short samples by default.** As published, many tests rely on limits for long samples and reject a true null far too often with many assets. The estimates and statistics are the same as before (except in `pesaran_cd`); the p-values are not, and most are larger. The last column gives the old ones. The rates are for 25 assets and 120 months of simulated data at the 5% level (`small_sample_defaults`; how much is left with more assets or turbulent months: [table](https://custombooch-oss.github.io/aptests/validation/many-assets/#published-tests-and-the-defaults)):
+**Changed results: p-values are corrected for short samples by default.** As published, many tests rely on limits for long samples and reject a true null far too often with many assets. The estimates and statistics are the same as before, except in `pesaran_cd` and `fan_liao_yao`, with `lags="auto"` in the functions named below the table, and where a fault was fixed; the p-values are not, and most are larger. The last column gives the old ones. The rates are for 25 assets and 120 months of simulated data at the 5% level (`small_sample_defaults`; how much is left with more assets or turbulent months: [table](https://custombooch-oss.github.io/aptests/validation/many-assets/#published-tests-and-the-defaults)):
 
 | Function | p-value now from | Before | Now | For the old p-value |
 |---|---|---|---|---|
@@ -17,13 +17,14 @@
 | `beta_test(robust=True)` | the same | 71% | 5.7% | `bootstrap=0` |
 | `hj_distance` | a bootstrap of the periods, 999 draws | 25% | 1.9% | `bootstrap=0` |
 | `pesaran_cd` | the robust statistic and 999 random signs | 15% to 28% with common volatility | 5% to 7% | `robust=False` |
-| `pesaran_yamagata`, `fan_liao_yao` | a chi-square of the same variance in place of the normal | 6% to 7% | 5% to 6% | `small_sample=False` |
+| `pesaran_yamagata` | a chi-square of the same variance in place of the normal | 7% | 5% to 6% | `small_sample=False` |
+| `fan_liao_yao` | formulas corrected for the sample size, and such a chi-square | 48% with 60 months and 100 assets | 5.8% | `small_sample=False, threshold_c=1` |
 | `feng_giglio_xiu` | a standard error that counts the assets' own noise | up to 70% for a factor of pure noise | 2% to 3% | `small_sample=False` (new option) |
 
 - The bootstrap draws at random: pass `rng=0` (any number) for the same p-value each time. `evaluate`, `compare_models` and `advise` do so themselves
 - `lags="andrews"` has no number of lags, so those tests keep the published p-values
 - `hj_distance` refuses samples in which a resample holds too few different periods, about N above half of T; `bootstrap=0` gives the old test, which rejects nearly every true model there
-- with `lags="auto"`, `rank_test`, `beta_test(robust=True)` and `hj_distance` choose the lags by the rule for bootstrap blocks (Politis and White), so their statistic can differ too
+- with `lags="auto"`, `rank_test`, `beta_test(robust=True)` and `hj_distance` choose the lags by the rule for bootstrap blocks (Politis and White), so the statistics of the first two and the standard errors of `hj_distance` can differ too
 - `.pvalues()`, `.conf_int()` and `.wald_test()` of a result are unchanged; they take `fixed_b=True`
 
 Also changed:
@@ -31,7 +32,7 @@ Also changed:
 - `beta_test` returns a `BetaTests`: still a tuple of one result per factor, which now prints one line for each and has `names`, `statistics`, `pvalues` and `to_frame()`
 - `advise` warns if `traded` is not given, as its advice depends on whether the factors are returns; it goes on with `traded=True`. A later version will require it
 - `premia_test` and its confidence sets warn with `method="jfm"` or `"clr"` unless you pass `factor_means="fixed"`: these methods reject the true premium of a traded factor up to 25% of the time
-- `lags="llsw"` works with `bootstrap`, as blocks of that many periods
+- `lags="llsw"` works with `bootstrap`, as blocks of one period more than its lags (not in `harvey_liu`, `model_confidence_set` or on the command line)
 - `read_returns` is typed as returning a pandas DataFrame, for editors and type checkers
 
 Added:
@@ -49,12 +50,18 @@ Faster, and mostly in less memory, with the same results up to rounding (eight d
 - the bootstrap of `beta_test(robust=True)` with `lags` works on blocks of periods instead of rerunning the regressions: with 15,000 days and 25 assets 0.2 seconds instead of 6, and `advise` on autocorrelated daily data 1.2 seconds instead of 13. The bootstraps that resample periods are faster on daily data and take a fifth of the memory or less (`model_confidence_set` 3 MB instead of 300): `model_confidence_set` and `monotonicity_test` more than 10 times as fast, `fama_macbeth` 6 times, `romano_wolf` 3 times, `hj_distance` twice
 - `premia_interval` and `premia_confidence_set` go through the periods once instead of once for every premium: with 15,000 days and 25 assets 0.1 seconds instead of 6, and 0.4 instead of 17 with 20 lags
 - `out_of_sample` updates its moving windows instead of starting each from its first period: with 15,000 days 0.2 seconds instead of 8. A window in which the factors are nearly collinear, or vary far less than before, is still computed from its own periods
+
+Fixed and changed:
+
 - a bootstrap draw equal to the statistic, which happens in samples of a few periods or with a statistic of exactly 0, counts as at least as large on every machine; rounding could decide (`model_confidence_set` leaves such draws out, as `arch` does, now also on every machine)
 - `giglio_xiu` no longer stops with numpy's "SVD did not converge" on rare ordinary data, a fault of the OpenBLAS in recent NumPy versions
 - `rank_test` with `intercept=True` refuses test assets that are combinations of each other in a sample of exactly T = N + K + 1 periods too, where it gave a meaningless p-value
 - `bryzgalova_huang_julliard` says that a test asset is nearly a combination of the others instead of raising numpy's "Matrix is not positive definite"
 - `sdf_gmm` needs more periods than test assets. With fewer its J test had too many degrees of freedom
 - `sdf_gmm`: its J test left out some assets when the returns of others were about a million times larger, and could then miss a model that fails (J = 4.5 in place of 59.8 in an example). It is now the same in any units
+- `fama_macbeth(weighting="gls", bootstrap=...)` and `harvey_liu` refuse data in which a factor is constant in a bootstrap sample, such as an event that happens in a few periods. If the factor's usual value was not zero, they could return bootstrap standard errors many times too large, or p-values from meaningless draws
+- `lags="auto"` in `fama_macbeth`, `sdf_gmm` and the tests of betas no longer depends on the units of factors that differ in size by a factor of 10^12 or more
+- `premia_interval` and `premia_confidence_set` refuse `fixed_b=True` where it does not apply, as `premia_test` does; they ignored it
 - `traded_premia_test` refuses a premium that differs from the factor's mean by a fixed amount, as when the only test asset is the factor plus a constant; it gave a p-value of 1
 - `giglio_xiu` chooses the best number of latent factors among those from 1 on. If its criterion was lowest at none it took 1 even where 2 or more were better
 - `romano_wolf` counts draws equal to the statistic whatever the rounding, and `rsquared_value_test` keeps its digits when the fit is nearly perfect
@@ -74,7 +81,7 @@ Faster, and mostly in less memory, with the same results up to rounding (eight d
 - `check_data` reports a column named `RF` (or `risk_free`) among the factors or test assets. Kenneth French's factor files include one, and every test would silently use it as a factor
 - `check_data` reports a value over 60 times as far from the column's median as usual, such as 412 typed for 4.12, with its row
 - new in the guides: which funds have skill, betas that change over time, before and after a date, and how to pass characteristics that are already matched with the next return
-- **Changed results:** `fan_liao_yao` also corrects its formulas for the sample size by default. The paper's formulas, which it used before, rejected a true model far too often in short samples: at the 5% level 48% of the time with 60 months and 100 assets and 11% with 300 of each, now 6.5% and 6.2%. The new default also has somewhat less power, and `threshold_c` is now 1.5. `fan_liao_yao(..., threshold_c=1, small_sample=False)` gives the results of 2.0.0
+- **Changed results:** `fan_liao_yao` also corrects its formulas for the sample size by default. The paper's formulas, which it used before, rejected a true model far too often in short samples: at the 5% level 48% of the time with 60 months and 100 assets and 11% with 300 of each, now 5.8%. The new default also has somewhat less power, and `threshold_c` is now 1.5. `fan_liao_yao(..., threshold_c=1, small_sample=False)` gives the results of 2.0.0
 - more functions are compared with outside code that was run, all in agreement: `supervised_pca` (Giglio, Xiu and Zhang), `fan_liao_yao` (Fan, Liao and Yao; their code departs from their paper in five ways, listed on the validation page), `premia_test` (Kleibergen and Zhan) and `kozak_nagel_santosh` (Kozak) with the authors' MATLAB code, the spanning tests with statsmodels, `weighted_chi2_sf` with CompQuadForm and `monotonicity_test(method="patton_timmermann")` with monotonicity in R (validation page)
 
 ## 2.0.0 (2026-12-24)

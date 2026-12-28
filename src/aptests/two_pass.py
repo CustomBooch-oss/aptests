@@ -74,8 +74,9 @@ class TwoPassResult(Estimates):
       ``conf_int("bootstrap")`` gives percentile intervals.
 
     ``missing_factor`` says whether the first-pass residuals share a component that stands out (``None``
-    with ``unbalanced=True``, where it is not checked): the model then leaves a factor out, and if that
-    factor is priced the premia are biased, whichever standard errors are used. The printed result says so.
+    where it is not checked: with ``unbalanced=True``, or too few test assets or periods): the model then
+    leaves a factor out, and if that factor is priced the premia are biased, whichever standard errors are
+    used. The printed result says so.
     """
 
     names: list[str]
@@ -319,18 +320,40 @@ def fama_macbeth(
         )
     res, f, r, _, _ = two_pass_estimates(test_assets, factors, weighting, intercept, lags, dropna)
     resid = r - r.mean(axis=0) - (f - f.mean(axis=0)) @ res.betas.T
-    res = replace(res, missing_factor=common_components(resid, f.shape[1])[0] > 0)
+    count, share = common_components(resid, f.shape[1])
+    res = replace(res, missing_factor=None if np.isnan(share) else count > 0)
     if not bootstrap:
         return res
     need = 1 + max(f.shape[1] + 1, r.shape[1] if weighting == "gls" else 0)
     rows = _bootstrap.Resamples(len(r), bootstrap, lags, np.random.default_rng(rng), need)
     if weighting == "gls":
+        _bootstrap.reweight(rows, lambda w: _refuse_constant(f, r, w))
         draws = _bootstrap.resample(rows, lambda ix: _estimates(f[ix], r[ix], weighting, intercept)[-1])
     else:
         draws = _bootstrap.reweight(rows, lambda w: _ols_premia(f, r, w, intercept))
     p = len(res.risk_premia)
     covs = {**res.cov, "bootstrap": np.cov(draws.T, ddof=1).reshape(p, p)}
     return replace(res, cov=covs, bootstrap_draws=draws)
+
+
+def _refuse_collinear(v_f: Array, squares: Array) -> None:
+    """Raise if factors are collinear in a resample, from their covariances (draws x K x K) and mean squares.
+    One that is constant there, or a combination of others, leaves rounding error, not zero."""
+    size = np.sqrt(np.maximum(squares, np.finfo(float).tiny))
+    if np.linalg.eigvalsh(v_f / (size[:, :, None] * size[:, None, :]))[:, 0].min(initial=1.0) <= 1e-12:
+        raise ValueError("the factors are collinear")  # the bootstrap gives the reason
+
+
+def _refuse_constant(f: Array, r: Array, w: Array) -> Array:
+    """Raise if the factors are collinear or a test asset is constant in one of the resamples ``w`` (as in
+    ``_ols_premia``), whose GLS premia would be made of rounding error; else return no columns."""
+    f, r = f - f.mean(axis=0), r - r.mean(axis=0)
+    f_bar, squares = w @ f, w @ r**2
+    products = np.stack([(w * x) @ f for x in f.T], axis=1)
+    _refuse_collinear(products - f_bar[:, :, None] * f_bar[:, None, :], w @ f**2)
+    if (squares - (w @ r) ** 2 <= 1e-12 * squares).any():
+        raise ValueError("a test asset is constant")
+    return w[:, :0]
 
 
 def _ols_premia(f: Array, r: Array, w: Array, intercept: bool) -> Array:
@@ -342,10 +365,7 @@ def _ols_premia(f: Array, r: Array, w: Array, intercept: bool) -> Array:
     cross = [w * f[:, i] for i in range(f.shape[1])]
     v_f = np.stack([c @ f for c in cross], axis=1) - f_bar[:, :, None] * f_bar[:, None, :]
     v_rf = np.stack([c @ r for c in cross], axis=2) - r_bar[:, :, None] * f_bar[:, None, :]
-    # a factor that is constant in a resample, or a combination of others, leaves rounding error, not zero
-    size = np.sqrt(np.maximum(w @ f**2, np.finfo(float).tiny))
-    if np.linalg.eigvalsh(v_f / (size[:, :, None] * size[:, None, :]))[:, 0].min(initial=1.0) <= 1e-12:
-        raise ValueError("the factors are collinear")  # reweight gives the reason, here and below
+    _refuse_collinear(v_f, w @ f**2)
     x = v_rf @ np.linalg.inv(v_f)
     if intercept:
         x = np.concatenate([np.ones((*x.shape[:2], 1)), x], axis=2)
@@ -479,7 +499,7 @@ def two_pass_estimates(
     if weighting == "gls":
         h_mis = h_mis - g_t * u_t[:, None]
     if lags == "auto":  # one lag for every covariance, so that fixed-b p-values use the lag behind each
-        lags = nw_bandwidth(h_mis)
+        lags = nw_bandwidth(h_mis / np.append(np.full(p - k, r.std(axis=0).mean()), f.std(axis=0)))
     cov_rob = long_run(h_robust, lags) / t
     cov_mis = long_run(h_mis, lags) / t
 

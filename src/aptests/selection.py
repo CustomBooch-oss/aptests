@@ -148,6 +148,10 @@ def _fit(
     xc = ff[:, :, at[model[:, None], cand]]
     cc = ff[:, :, at[cand, cand]]  # and the candidates' sums of squares
     xx[~ok[:, :1] if alike else ~ok] = np.eye(k)  # placeholders, left out of the statistic
+    # a regressor constant in a resample leaves rounding error in the solutions, not a singular matrix
+    size = np.sqrt(np.diagonal(xx, axis1=2, axis2=3))
+    if k > 1 and not np.linalg.eigvalsh(xx / (size[..., None] * size[..., None, :]))[..., 0].min() > 1e-12:
+        raise np.linalg.LinAlgError("Singular matrix")
     if alike:
         coef = np.swapaxes(np.linalg.solve(xx[:, 0], np.swapaxes(xy, 1, 2)), 1, 2)
         explained = coef @ xc[:, 0]
@@ -164,10 +168,11 @@ def _fit(
     se = np.sqrt(resid / np.maximum(counts - k, 1) * inv00)
     # The augmented fits by partitioned regression: the candidate's slope is its cross-product with y
     # over its sum of squares, both after the baseline regressors.
+    rest = cc - (xc * proj).sum(axis=2)
     with np.errstate(divide="ignore", invalid="ignore"):
-        slope = (yc - explained) / (cc - (xc * proj).sum(axis=2))
+        slope = (yc - explained) / rest
     plus = coef[..., :1] - proj[:, :, 0, :] * slope
-    if not np.isfinite(plus[ok]).all():
+    if not (np.isfinite(plus) & (rest > 1e-12 * cc))[ok].all():
         raise np.linalg.LinAlgError("Singular matrix")  # a candidate spanned by the baseline regressors
     if shift is not None:
         plus = plus + slope * shift
@@ -434,7 +439,8 @@ class FengGiglioXiuResult(Estimates):
     ``params`` are \(\lambda_g\), the SDF loadings of the tested factors (labelled by ``names``), from
     the cross-sectional regression of mean returns on the covariances of the returns with the tested
     factors and with the selected controls (Feng, Giglio and Xiu 2020, equation 9). ``cov["robust"]``
-    is their covariance (Theorem 2, with ``lags`` Newey-West lags). ``selected`` are the controls
+    is their covariance (Theorem 2 and, by default, the noise of the assets' own returns, with ``lags``
+    Newey-West lags). ``selected`` are the controls
     used: the union of ``selected_first`` (the controls that explain mean returns, equation 7) and
     ``selected_second`` (those whose covariances track the tested factors', equation 8).
     ``params_single`` are the single-selection estimates, with ``selected_first`` alone, whose
@@ -504,7 +510,8 @@ def feng_giglio_xiu(
     2. for each tested factor, a LASSO of its covariances \(C_g\) on \(C_h\) selects the controls
        whose exposures are correlated with the factor's, which would bias \(\hat\lambda_g\) if left out;
     3. an OLS regression of the mean returns on \(C_g\) and the union of both selections gives
-       \(\hat\lambda_g\), with a normal t-test (Theorem 2, Newey-West with ``lags``). The terms of
+       \(\hat\lambda_g\), with a normal t-test (Theorem 2 and, by default, the noise described
+       below, Newey-West with ``lags``). The terms of
        the variance are centred at their mean, as in the proof of Theorem 1; without that, as Theorem 2
        is printed, each lag adds \(\hat\lambda_g\hat\lambda_g'\) and the standard error is too large
        for a priced factor.
@@ -654,7 +661,8 @@ def feng_giglio_xiu(
         if x.shape[1] >= n or np.linalg.matrix_rank(x) < x.shape[1]:
             raise ValueError(
                 f"the post-selection regression has {x.shape[1]} coefficients for {n} test assets, or "
-                "collinear covariances; use more test assets or larger penalties"
+                "covariances that are collinear or, with data in very small units, nearly zero; use more "
+                "test assets or larger penalties, and returns in decimals or percent"
             )
         out: Array = np.linalg.lstsq(x, mean_r, rcond=None)[0]
         return out

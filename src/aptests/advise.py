@@ -112,8 +112,8 @@ def advise(
     - **Correlated residuals**: ``pesaran_cd``, robust to volatility that moves in common, and whether one
       component of the residuals stands out (the ``missing_factor`` of ``fama_macbeth``), which also finds a
       factor whose loadings have both signs. If either fires, a factor is likely missing: ``giglio_xiu``
-      and, with traded factors, ``omitted_factor_check`` and ``giglio_liao_xiu``, with 4 lags if there is
-      autocorrelation. The premia of ``fama_macbeth`` and the alphas of single assets may then reflect that
+      and, with traded factors, ``omitted_factor_check`` and, if a component stands out,
+      ``giglio_liao_xiu``, with 4 lags if there is autocorrelation. The premia of ``fama_macbeth`` and the alphas of single assets may then reflect that
       factor.
     - With more assets than factors ``fama_macbeth`` (report its misspecification-robust standard errors:
       Kan, Robotti and Shanken 2013) and, with traded factors, ``traded_premia_test`` (Lewellen, Nagel and
@@ -182,7 +182,7 @@ def advise(
     )
     base: dict[str, Any] = {"dropna": True} if dropna else {}
     nw: dict[str, Any] = {"lags": lags, **base} if auto else dict(base)  # Newey-West only where needed
-    # the p-values of the robust Wald tests, chi-square, over-reject badly with many assets
+    # without it their chi-square p-values over-reject badly with many assets
     wild: dict[str, Any] = {**nw, "bootstrap": 199, "rng": 0}
     recs: list[Recommendation] = []
 
@@ -261,6 +261,8 @@ def advise(
             + (
                 f"one component stands out, {share:.0%} of their variation"
                 if shared
+                else "whether a component stands out needs more test assets or periods"
+                if np.isnan(share)
                 else "no component stands out"
             )
         )

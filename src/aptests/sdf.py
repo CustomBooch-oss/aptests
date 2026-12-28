@@ -117,7 +117,8 @@ def hj_distance(
 
     where \(D = E[R_t Y_t']\) with \(Y_t = [1, f_t']'\), and \(S\) is the covariance of
     \(R_t m_t - q\) (Newey-West with ``lags``). The p-value comes from Imhof's (1961) inversion.
-    ``lags="auto"`` chooses one number from \(R_t m_t - q\) and uses it for the covariances too.
+    ``lags="auto"`` chooses one number, by the rule for bootstrap blocks from the returns and factors or,
+    with ``bootstrap=0``, from \(R_t m_t - q\), and uses it for the covariances too.
 
     With the limit the test over-rejects unless T is many times N: with 25 test assets priced exactly by one
     factor it rejected 25% of the time at the 5% level with T = 120, 13% with T = 240 and 7.5% with T = 600
@@ -359,7 +360,8 @@ def hj_factor_selection(
 
     A factor is dropped when its coefficient is not significant, whether it is useless or useful
     but unpriced; ``rank_test`` asks the separate question of whether the betas identify the
-    premia. ``lags`` and ``prices`` are as in ``hj_distance``.
+    premia. ``lags`` and ``prices`` are as in ``hj_distance``. The p-value of the distance itself, in the
+    result's ``hj_distance``, is from the long-sample limit (``bootstrap=0`` there).
 
     ```pycon
     >>> import numpy as np
@@ -493,7 +495,8 @@ def sdf_gmm(
     extra = fc @ h_inv[int(intercept) :] - (rc @ w @ x @ h_inv if weighting == "gls" else 0.0)
     psi_mis = psi + extra * u[:, None]
     if lags == "auto":  # one lag for both covariances and the J test
-        lags = nw_bandwidth(psi_mis - psi_mis.mean(axis=0))
+        unit = np.append(np.full(p - k, r.std(axis=0).mean()), 1 / f.std(axis=0))
+        lags = nw_bandwidth((psi_mis - psi_mis.mean(axis=0)) / unit)
     cov = {
         "robust": long_run(psi - psi.mean(axis=0), lags) / t,
         "misspecification_robust": long_run(psi_mis - psi_mis.mean(axis=0), lags) / t,

@@ -68,7 +68,8 @@ def _parser() -> argparse.ArgumentParser:
         type=int,
         default=0,
         metavar="N",
-        help="N bootstrap draws for the risk premia, the rank test and the HJ test (999 if left out)",
+        help="N bootstrap draws for the risk premia, the rank test and the HJ test (if left out, 999 for the "
+        "last two)",
     )
     rep.add_argument("--seed", type=int, help="random seed for the bootstrap, for reproducible reports")
     rep.add_argument("-o", "--output", help="write the report to this file (.html, .md or .txt)")
@@ -103,7 +104,7 @@ def _report_lags(args: argparse.Namespace) -> Lags:
     if args.bootstrap < 0:
         fail("--bootstrap must be a non-negative number of draws")
     if 0 < args.bootstrap < 99:
-        fail(f"--bootstrap needs at least 99 draws, or 0 for none; got {args.bootstrap}")
+        fail(f"--bootstrap needs at least 99 draws, or 0 for the default; got {args.bootstrap}")
     if args.bootstrap and lags in ("andrews", "llsw"):
         fail(f"--bootstrap needs an integer --lags or 'auto' (its block length), not {lags!r}")
     suffix = Path(args.output or "r.txt").suffix.lower()

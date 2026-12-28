@@ -433,7 +433,8 @@ def evaluate(
     ``hj_distance``, ``sdf_gmm``, the R-squared and traded-factor tests), and ``bootstrap`` and ``rng`` to
     ``rank_test``, ``hj_distance`` and ``fama_macbeth`` (an integer seeds each of them anew, a Generator
     is shared and drawn on in turn). Without ``bootstrap``, ``rank_test`` and ``hj_distance`` still take their
-    p-values from their default 999 draws, seeded with 0. A test that cannot run on these data (for example
+    p-values from their default 999 draws, seeded with 0, also with ``bootstrap=0``; ``lags="andrews"`` gives
+    the large-sample p-values. A test that cannot run on these data (for example
     GRS with more assets than periods) is reported with the reason instead of a result. ``show()`` prints the
     report, ``summary()``, ``to_markdown()`` and ``to_html()`` return it, and ``save(path)`` writes it to a
     file.
