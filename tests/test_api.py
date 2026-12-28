@@ -229,6 +229,7 @@ def test_test_results_use_the_conventional_labels() -> None:
 @pytest.mark.parametrize(
     "name", sorted(n for n, f in FUNCTIONS.items() if "dropna" in str(inspect.signature(f)))
 )
+@pytest.mark.filterwarnings("ignore:lags='andrews' has no fixed-b")
 def test_every_result_records_its_sample_and_lags(name: str) -> None:
     if name == "premia_confidence_set":  # returns an array
         return

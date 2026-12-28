@@ -108,11 +108,11 @@ mcs.included  # the models in the 95% set
 
 Kenneth French's 25 size/book-to-market portfolios, 1963-07 to 2023-12, `lags=3`:
 
-- The first three five-factor columns against all five (nested): OLS chi2(2) = 3.92, p = 0.14; GLS 2.98, p = 0.23. (The test before 1.5.4, of the premia instead of the prices of covariance risk, gave 5.96 and p = 0.051 with OLS.)
+- The first three five-factor columns against all five (nested): OLS chi2(2) = 3.92, p = 0.15; GLS 2.98, p = 0.23. (The test before 1.5.4, of the premia instead of the prices of covariance risk, gave 5.96 and p = 0.051 with OLS.)
 - FF3 against market plus momentum (non-nested): OLS z = 1.52, p = 0.13; GLS z = 1.46, p = 0.15.
 - Sample OLS R-squared: FF3 0.63, market plus momentum 0.25. A large gap in sample R-squared is not significant with 25 portfolios.
-- Maximum Sharpe ratio, first three five-factor columns against all five (nested): chi2(2) = 31.6, p = 1e-7, so RMW and CMA raise the attainable Sharpe ratio. FF3 against market plus momentum: z = -0.50, p = 0.62.
-- HJ distance on the 25 portfolios (gross returns): first three five-factor columns against all five, chi2(2) = 2.88, p = 0.24; FF3 against market plus momentum, z = -1.42, p = 0.15.
+- Maximum Sharpe ratio, first three five-factor columns against all five (nested): chi2(2) = 31.6, p = 4e-7, so RMW and CMA raise the attainable Sharpe ratio. FF3 against market plus momentum: z = -0.50, p = 0.62.
+- HJ distance on the 25 portfolios (gross returns): first three five-factor columns against all five, chi2(2) = 2.88, p = 0.24; FF3 against market plus momentum, z = -1.42, p = 0.16.
 
 Models are recognised as nested when the columns of one are identical columns of the other. If one model's factors are only combinations of the other's, or the same factors in other units, the tests refuse, because the z test is not valid for nested models.
 

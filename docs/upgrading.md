@@ -2,7 +2,7 @@
 
 ## To 2.1
 
-Most code runs unchanged, but many p-values differ: they are corrected for short samples by default. Estimates, standard errors and statistics are the same, except the statistics of `pesaran_cd` and `fan_liao_yao`, the standard errors of `feng_giglio_xiu`, some results with `lags="auto"`, and the faults fixed. To get the 2.0 p-value:
+Most code runs unchanged, but many p-values differ: they are corrected for short samples by default. Estimates, standard errors and statistics are the same, except the statistics of `csrt`, `pesaran_cd` and `fan_liao_yao`, the standard errors of `feng_giglio_xiu`, some results with `lags="auto"`, and the faults fixed. To get the 2.0 p-value:
 
 | Call | Pass |
 | :--- | :--- |

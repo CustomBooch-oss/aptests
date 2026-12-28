@@ -47,6 +47,7 @@ def test_without_lags_the_fixed_b_distribution_is_hotellings() -> None:
 
 
 @pytest.mark.parametrize("call", WALD[:4])
+@pytest.mark.filterwarnings("ignore:lags='andrews' has no fixed-b")
 def test_andrews_lags_have_no_number_so_the_limit_is_used(call: Any) -> None:
     assert call(lags="andrews") == call(lags="andrews", fixed_b=False)
     with pytest.raises(ValueError, match="fixed_b=True"):

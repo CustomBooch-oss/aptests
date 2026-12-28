@@ -58,7 +58,8 @@ def as_numbers(x: ArrayLike, name: str) -> Array:
     try:
         return a.astype(np.float64)
     except (TypeError, ValueError) as err:
-        raise TypeError(f"{name} must be numbers") from err
+        hint = "; use a list of its values or a pandas Series" if isinstance(x, dict) else ""
+        raise TypeError(f"{name} must be numbers{', got a dict' * bool(hint)}{hint}") from err
 
 
 def check_order(x: object, name: str, labels: list[str], columns: str) -> None:

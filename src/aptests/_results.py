@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, fields, replace
-from typing import Any, ClassVar, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 
 import numpy as np
 from scipy import stats
@@ -27,6 +27,16 @@ class _Shown:
             if i:
                 printer.break_()  # keeps the indent inside a list or dict
             printer.text(line)
+
+    if not TYPE_CHECKING:
+
+        def __getattr__(self, name: str) -> Any:
+            hint = (
+                "; its p-values are in .pvalues"
+                if name == "pvalue" and hasattr(type(self), "pvalues")
+                else ""
+            )
+            raise AttributeError(f"{type(self).__name__!r} object has no attribute {name!r}{hint}")
 
 
 @dataclass(frozen=True)
@@ -194,7 +204,11 @@ class Estimates(Result):
         array in the order of ``names``; ``to_frame()`` labels them."""
         kind = self._kind(kind)
         if kind not in self.cov:
-            raise ValueError(f"unknown standard-error type {kind!r}; use one of {', '.join(self.cov)}")
+            raise ValueError(
+                f"unknown standard-error type {kind!r}; use one of {', '.join(self.cov)}"
+                + "; 'bootstrap' needs a fit with bootstrap=999 or another number of draws"
+                * (kind == "bootstrap" and hasattr(self, "bootstrap_draws"))
+            )
         return np.sqrt(np.diag(self.cov[kind]))
 
     def tstats(self, kind: str | None = None) -> Array:

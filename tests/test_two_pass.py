@@ -733,6 +733,7 @@ def test_every_weighting_and_intercept_agrees_with_formulas_written_out(
 
 
 @pytest.mark.parametrize("lags", ["auto", "andrews", 3])
+@pytest.mark.filterwarnings("ignore:lags='andrews' has no fixed-b")
 def test_specification_tests_do_not_depend_on_the_order_of_the_assets(lags) -> None:
     rng = np.random.default_rng(3)
     f = 0.005 + 0.04 * rng.standard_normal((400, 2))

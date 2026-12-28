@@ -30,6 +30,7 @@ import aptests as apt
 
 CALLS = int(os.environ.get("APTESTS_RANDOM_CALLS", "4"))
 FIRST = int(os.environ.get("APTESTS_RANDOM_FIRST", "0"))
+pytestmark = pytest.mark.filterwarnings("ignore:lags='andrews' has no fixed-b")
 
 # How a function takes the data, where that is not test assets and factors.
 DATA: dict[str, Callable[[Any, Any], tuple[Any, ...]]] = {

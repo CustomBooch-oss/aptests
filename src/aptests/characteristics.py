@@ -437,7 +437,8 @@ def monotonicity_test(
 
     The columns of ``returns`` are portfolios in the order of the sort, as ``sort_portfolios`` gives them.
     With \(\hat\Delta_i\) the mean of column \(i + 1\) less that of column \(i\) and \(s_i\) its standard
-    error, the statistic is \(J = \min_i \hat\Delta_i / s_i\). A small p-value is evidence that the means
+    error from the bootstrap draws (so it changes a little with ``rng``),
+    the statistic is \(J = \min_i \hat\Delta_i / s_i\). A small p-value is evidence that the means
     rise at every step. That asks more than the t-test of the last portfolio against the first, which one
     extreme portfolio can decide. ``increasing=False`` tests that the means fall.
 

@@ -453,6 +453,7 @@ def test_two_panels_with_the_periods_in_columns_are_recognised() -> None:
 
 
 @pytest.mark.parametrize("lags", ["auto", "andrews", 3])
+@pytest.mark.filterwarnings("ignore:lags='andrews' has no fixed-b")
 def test_automatic_lags_are_the_same_for_returns_in_percent(lags) -> None:
     rng = np.random.default_rng(5)
     f, e = 0.005 + 0.04 * rng.standard_normal((240, 2)), 0.02 * rng.standard_normal((240, 7))

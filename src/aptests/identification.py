@@ -746,7 +746,7 @@ def premia_test(
     heteroskedasticity and, with ``lags``, autocorrelation. The others assume errors that are
     independent over time with constant covariance (no ``lags``), as in Kleibergen (2009), and use
     the finite-sample distributions under normality of Kleibergen, Kong and Zhan (2023) where they
-    exist:
+    exist. They divide the residual covariance by \(T - K - 1\):
 
     - ``"grs_far"``: the same factor Anderson-Rubin statistic with its exact F distribution
       (Kleibergen and Zhan 2020), which keeps its size when T is not much larger than N;

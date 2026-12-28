@@ -50,8 +50,11 @@ def named_risk_free(names: Iterable[Any]) -> list[Any]:
 
 def warns_of_risk_free(function: Callable[P, T], warn: bool = True) -> Callable[P, T]:
     """Warn if a column of the factors is named like the risk-free rate, once for each call by the user and
-    not for the functions that ``function`` calls. ``warn=False`` only keeps those quiet."""
-    names = list(signature(function).parameters)
+    not for the functions that ``function`` calls. ``warn=False`` only keeps those quiet. Warn likewise if
+    ``lags="andrews"`` left a joint test without its fixed-b p-value."""
+    parameters = signature(function).parameters
+    names = list(parameters)
+    corrects = "fixed_b" in parameters and parameters["fixed_b"].default is None
 
     @wraps(function)
     def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
@@ -72,11 +75,40 @@ def warns_of_risk_free(function: Callable[P, T], warn: bool = True) -> Callable[
                     break
         token = _INSIDE.set(True)
         try:
-            return function(*args, **kwargs)
+            out = function(*args, **kwargs)
         finally:
             _INSIDE.reset(token)
+        if (
+            corrects
+            and not _INSIDE.get()
+            and kwargs.get("lags") == "andrews"
+            and kwargs.get("fixed_b") is None
+        ):
+            if "confidence_level" in parameters:  # a set of premia, each tested on the N assets
+                tests = np.asarray(args[0] if args else kwargs["test_assets"]).shape
+                periods, joint = tests[0], tests[1] if kwargs.get("method", "ar") == "ar" else 1
+            else:
+                periods, joint = _chi_square(out)
+            if joint > 1 and periods < 50 * joint:
+                warnings.warn(
+                    f"lags='andrews' has no fixed-b p-value, and the chi-square one used here rejects a true "
+                    f"null too often in a joint test of {joint} restrictions with {periods} periods: use "
+                    "lags='llsw', or pass fixed_b=False if the chi-square is what you want",
+                    stacklevel=2,
+                )
+        return out
 
     return wrapper
+
+
+def _chi_square(x: Any) -> tuple[int, int]:
+    """The periods and the most degrees of freedom of the chi-square tests in ``x``, else zeros."""
+    if isinstance(x, tuple):
+        return max(map(_chi_square, x), key=lambda found: found[1], default=(0, 0))
+    test = getattr(x, "test", x)
+    if isinstance(test, TestResult) and test.distribution == "chi2":
+        return test.nobs or 0, int(test.df[0])
+    return 0, 0
 
 
 def with_sample(function: Callable[P, T]) -> Callable[P, T]:

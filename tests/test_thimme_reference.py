@@ -49,11 +49,9 @@ def test_grs_and_robust_beta_test_match_thimme(seed: str) -> None:
 def test_csrt_and_robust_grs_match_thimme(seed: str) -> None:
     r, f = panel(int(seed))
     ref = REF[seed]
-    t, n, k = r.shape[0], r.shape[1], f.shape[1]
+    t = r.shape[0]
     assert apt.csrt(r, f, robust=True, lags=3).statistic == pytest.approx(t * ref["csrt_q_nw3"][0], rel=1e-12)
-    finite = apt.csrt(r, f)
-    assert finite.statistic == pytest.approx(ref["csrt_q_iid"][0] * (t - n + 1) / (n - k - 1), rel=1e-12)
-    assert finite.pvalue == pytest.approx(ref["csrt_p_finite_iid"][0], rel=1e-4)  # his p is 1 - cdf
+    assert apt.csrt(r, f, robust=True).statistic == pytest.approx(t * ref["csrt_q_iid"][0], rel=1e-12)
     assert apt.grs(r, f, robust=True, lags=3).statistic == pytest.approx(ref["grs_wald_nw3"][0], rel=1e-12)
 
 

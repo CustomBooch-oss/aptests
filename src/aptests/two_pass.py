@@ -117,6 +117,10 @@ class TwoPassResult(Estimates):
         for i, name in enumerate(self.names):
             ts = "".join(f"  {self.tstats(k)[i]:{max(len(k), 6)}.2f}" for k in self.cov)
             lines.append(f"{name:{width}s}{self.risk_premia[i]:12.4g}{ts}")
+        if len(self.asset_names) == len(self.names):
+            lines.append(
+                "With as many test assets as premia the fit is exact, whatever the data: ignore the R^2."
+            )
         if self.missing_factor:
             lines += [
                 "The residuals share a factor that the model leaves out. If it is priced, these premia are",
@@ -674,19 +678,20 @@ def csrt(
     a basis of those dimensions,
 
     \[ Q = \hat e' P_\perp \hat S^{-1} P_\perp' \hat e, \qquad
-        \hat S = \widehat{\mathrm{Var}}\big(P_\perp' R_t\, y_t\big), \quad
-        y_t = 1 - \hat\gamma_1' \hat V_f^{-1}(f_t - \bar f), \]
+        \hat S = (1 + \hat c)\, P_\perp' \hat\Sigma P_\perp, \quad
+        \hat c = \hat\gamma_1' \hat V_f^{-1} \hat\gamma_1, \]
 
-    where \(y_t\) carries the correction for the estimated betas, as in Kan, Robotti and Shanken (2013).
-    Shanken's own statistic has \((1 + \hat c)\) times the residual covariance in place of \(\hat S\), which
-    is the same in long samples if the errors' variance is constant; this one allows it to change with the
-    factors and over time. By default the p-value is from Shanken's finite-sample approximation
-    \(Q (T - N + 1)/(N - P) \sim F(N - P,\ T - N + 1)\) for i.i.d. normal returns, conservative with T
-    close to N (it rejected a true model 1.2% of the time at 5% with T = 27, N = 25) and a little
-    liberal with several factors in short samples (6.0% with T = 60, N = 25 and three factors). With
-    ``robust=True`` it is \(TQ\), with \(\hat S\) robust to heteroskedasticity and (with ``lags``)
-    autocorrelation, and its p-value from the fixed-b distribution (see ``grs``). ``fixed_b=False`` gives
-    the limit, \(\chi^2(N - P)\), which rejected a true model 25% of the time at 5% with T = 120, N = 25.
+    with \(\hat\Sigma\) the covariance of the time-series residuals and \(1 + \hat c\) Shanken's correction
+    for the estimated betas. The p-value is from his finite-sample approximation
+    \(Q (T - N + 1)/(N - P) \sim F(N - P,\ T - N + 1)\) for i.i.d. normal errors (\(T - N\) in place of
+    \(T - N + 1\) without an intercept). It rejected a true model 4.3% to 5.8% of the time at 5% with 12 to
+    600 periods and 10 or 25 assets (5.1% with T = 27, N = 25).
+
+    With ``robust=True`` it is the test of Kan, Robotti and Shanken (2013): \(TQ\) with \(\hat S\) the
+    long-run covariance of \(P_\perp' R_t\, (1 - \hat\gamma_1' \hat V_f^{-1}(f_t - \bar f))\), robust to
+    heteroskedasticity and (with ``lags``) autocorrelation, and its p-value from the fixed-b distribution
+    (see ``grs``). ``fixed_b=False`` gives the limit, \(\chi^2(N - P)\), which rejected a true model 25% of
+    the time at 5% with T = 120, N = 25.
 
     ```pycon
     >>> import numpy as np
@@ -695,7 +700,7 @@ def csrt(
     >>> factors = 0.005 + 0.04 * rng.standard_normal((240, 3))
     >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
     >>> print(apt.csrt(portfolios, factors))
-    CSRT: 0.8862 ~ F(6, 231), p = 0.506 (null: pricing errors = 0)
+    CSRT: 0.9109 ~ F(6, 231), p = 0.488 (null: pricing errors = 0)
     ```
     """
     check_lags(lags)
@@ -708,27 +713,31 @@ def csrt(
     df = n - x.shape[1]
     if df < 1:
         raise ValueError(f"csrt needs more test assets than parameters: N={n}, P={x.shape[1]}")
-    if not robust and t - n + 1 < 1:
-        raise ValueError(f"the finite-sample csrt needs T >= N; got T={t}, N={n}")
+    df2 = t - n + int(intercept)
+    if not robust and df2 < 1:
+        need = "T >= N" if intercept else "T > N without an intercept"
+        raise ValueError(f"the finite-sample csrt needs {need}; got T={t}, N={n}")
     if robust and t <= n:  # its chi-square limit is no guide with fewer periods than test assets
         raise ValueError(f"the robust csrt needs T > N; got T={t}, N={n}")
     check_returns(r, "test_assets", test_assets, joint=t > n)  # T <= N: the returns are collinear anyway
     p_perp = _orthogonal(x, r)
     fc = f - f.mean(axis=0)
     gamma1 = res.risk_premia[1:] if intercept else res.risk_premia
-    y = 1.0 - fc @ np.linalg.solve(fc.T @ fc / t, gamma1)
-    g = (r @ p_perp) * y[:, None]
+    lam = np.linalg.solve(fc.T @ fc / t, gamma1)
     e1 = p_perp.T @ res.pricing_errors
+    if not robust:
+        u = (r - r.mean(axis=0) - fc @ res.betas.T) @ p_perp
+        q = float(e1 @ np.linalg.solve(u.T @ u / t, e1)) / (1.0 + float(gamma1 @ lam))
+        stat = q * df2 / df
+        p = float(stats.f.sf(stat, df, df2))
+        return TestResult("CSRT", stat, p, "F", (float(df), float(df2)), "pricing errors = 0")
+    g = (r @ p_perp) * (1.0 - fc @ lam)[:, None]
     g = g - g.mean(axis=0)
     if lags == "auto":  # from the moments' sum weighted by the errors, the same in every basis
         lags = nw_bandwidth((g @ e1)[:, None])
     q = float(e1 @ np.linalg.solve(long_run(g, lags), e1))
-    null = "pricing errors = 0"
-    if robust:
-        return TestResult("Robust CSRT", t * q, float(stats.chi2.sf(t * q, df)), "chi2", (float(df),), null)
-    stat = q * (t - n + 1) / df
     return TestResult(
-        "CSRT", stat, float(stats.f.sf(stat, df, t - n + 1)), "F", (float(df), float(t - n + 1)), null
+        "Robust CSRT", t * q, float(stats.chi2.sf(t * q, df)), "chi2", (float(df),), "pricing errors = 0"
     )
 
 
@@ -748,9 +757,8 @@ def rsquared_value_test(
 
     ``null="one"``: the model prices the assets exactly. \(T(1 - \hat R^2) = T\hat e'\hat e /
     \hat Q_0\) converges to \(\sum_i \xi_i \chi^2_{1,i}\), where \(\xi_i\) are the eigenvalues of
-    \(\hat S / \hat Q_0\) and \(\hat S\) is the covariance of \(P_\perp' R_t\, y_t\), the moments of
-    ``csrt``. It is the specification test in the OLS metric, where ``csrt`` weights by
-    \(\hat S^{-1}\).
+    \(\hat S / \hat Q_0\) and \(\hat S\) is the covariance of the moments of ``csrt(robust=True)``. It is the
+    specification test in the OLS metric, where ``csrt`` weights by \(\hat S^{-1}\).
 
     ``null="zero"``: the factors explain none of the cross-section of mean returns
     (\(\gamma_1 = 0\)). \(T\hat R^2\) converges to \(\sum_i \xi_i \chi^2_{1,i}\), where \(\xi_i\)

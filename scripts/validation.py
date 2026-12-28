@@ -1069,7 +1069,7 @@ def giglio_xiu_coverage(reps: int = 10_000) -> None:
         check(bool(0.92 < cover.mean() < 0.975), f"giglio_xiu coverage with omitted factors (T={t})")
 
 
-def _corollary3_sample(rng: np.random.Generator) -> tuple[bool, bool]:
+def _corollary3_sample(rng: np.random.Generator) -> tuple[bool, bool, bool]:
     t, n, lam = 480, 200, 0.5
     beta = 0.05 * rng.standard_normal(n)
     mu = 1 + 2 * (0.3 * rng.standard_normal(n) + 2 * beta)
@@ -1079,6 +1079,7 @@ def _corollary3_sample(rng: np.random.Generator) -> tuple[bool, bool]:
     fm, fs = apt.fama_macbeth(r, f), apt.four_split(r, f)
     return (
         bool(abs(fm.risk_premia[-1] - lam) < 1.96 * fm.std_errors("shanken")[-1]),
+        bool(abs(fm.risk_premia[-1] - lam) < 1.96 * fm.std_errors()[-1]),
         bool(abs(fs.risk_premia[0] - lam) < 1.96 * fs.std_errors()[0]),
     )
 
@@ -1086,10 +1087,11 @@ def _corollary3_sample(rng: np.random.Generator) -> tuple[bool, bool]:
 def four_split_coverage(reps: int = 10_000) -> None:
     """Coverage of 95% intervals for the premium of a weak observed factor (betas with sd 0.05, premium 0.5,
     sd 4) when a strong missing factor (sd 4) has loadings related to its betas, Anatolyev and Mikusheva's
-    Corollary 3: T = 480, N = 200, errors with sd 5. fama_macbeth (Shanken errors) against four_split."""
-    fm, fs = np.mean(samples(_corollary3_sample, reps, 39), axis=0)
+    Corollary 3: T = 480, N = 200, errors with sd 5. fama_macbeth (Shanken and default errors) against
+    four_split."""
+    fm, robust, fs = np.mean(samples(_corollary3_sample, reps, 39), axis=0)
     print(f"Weak factor with a related missing factor, T=480, N=200, {reps} samples, 95% coverage:")
-    print(f"  fama_macbeth {fm:.4f}  four_split {fs:.4f}", flush=True)
+    print(f"  fama_macbeth {fm:.4f} (default errors {robust:.4f})  four_split {fs:.4f}", flush=True)
     check(bool(fs > 0.9 and fm < 0.7), "four_split keeps its coverage where fama_macbeth loses it")
 
 
@@ -2137,8 +2139,7 @@ def _csrt_sample(rng: np.random.Generator, t: int, n: int, k: int = 1) -> float:
 
 
 def csrt_short_samples(reps: int = 10_000) -> None:
-    """The F version of csrt with almost as many assets as periods, where it rejects too rarely, and with
-    three factors."""
+    """The F version of csrt with almost as many assets as periods, and with three factors."""
     for t, n, k in ((12, 10, 1), (27, 25, 1), (30, 25, 1), (60, 25, 1), (60, 25, 3)):
         rate = np.mean(samples(_csrt_sample, reps, 100, t, n, k))
         print(f"csrt, T={t}, N={n}, K={k}, {reps} samples: rejects a true model {rate:.4f}", flush=True)

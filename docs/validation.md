@@ -15,7 +15,7 @@ The chapters follow the kinds of methods. Each gives the checks against outside 
 
 What the simulations say about use:
 
-- The exact F tests (`grs`, `beta_test`, the spanning tests) keep their size in every sample size tried with normal errors that are independent over time, as they assume. The F of `csrt` is an approximation: it rejects too rarely when T is close to N (1.2% with T = 27, N = 25) and a little too often with several factors in short samples (6.0% with T = 60, N = 25 and three factors; `csrt_short_samples`).
+- The exact F tests (`grs`, `beta_test`, the spanning tests) keep their size in every sample size tried with normal errors that are independent over time, as they assume. The F of `csrt` is an approximation: it rejected a true model 4.7% to 5.8% of the time with 12 to 60 periods and 10 or 25 assets (`csrt_short_samples`).
 - The robust, large-sample tests as published over-reject when N is not small relative to T, some of them badly. The defaults correct most of this ([table](validation/many-assets.md#published-tests-and-the-defaults)), not all of it when N is close to T. Unless a line says otherwise, the simulations in these chapters use the published versions.
 - The other methods that need care are named in each chapter.
 
@@ -66,7 +66,7 @@ A grade describes the evidence, not the method: a C function is not known to be 
 | `adjust_pvalues` | A | statsmodels |
 | `sharpe_test` | A | PeerPerformance (R), without lags |
 | `fama_macbeth` | A | Thimme's code and linearmodels; `unbalanced=True` linearmodels; `bootstrap` C |
-| `csrt` | A | Thimme's code |
+| `csrt` | A | Thimme's code (`robust=True`); the default B, Shanken's formula written separately |
 | `beta_test` | A | Thimme's code and statsmodels |
 | `rsquared_value_test` | A | Thimme's code (statistics and weights) |
 | `premia_test` | A | Thimme's code for the five Kleibergen methods; Kleibergen and Zhan's MATLAB code, run, for `"grs_far"`, `"gls_lm"` and `"clr"`; `"ar"` and `factor_means="estimated"` C |
@@ -118,8 +118,7 @@ A function named after a paper follows the paper. The exceptions are here, with 
 | `giglio_liao_xiu(unbalanced=True)` | least squares in place of matrix completion for missing returns, on request | | 4% to 5% | not available |
 | `premia_test` and its confidence sets | allows for the estimated means of the factors, by default where possible | up to 25% with a traded factor | 4% to 6% | `factor_means="fixed"` |
 | `grs(robust=True)`, `csrt(robust=True)`, `sdf_gmm`, `premia_test(method="ar")` and other tests with `fixed_b` | p-value from the fixed-b distribution, by default | 26% to 31% with 120 months, 25 assets and one factor | 6% to 7%; `grs` 10% with three factors and 13% with five | `fixed_b=False` |
-| `csrt` | the covariance of the pricing errors allows for heteroskedasticity, where Shanken's (1985) statistic takes \(1 + c\) times the residual covariance; his F distribution is kept | | 5% to 6% | not available |
-| `huberman_kandel(robust=True)` | the fixed-b distribution too; it tests two restrictions for each asset | 95% with 120 months and 25 assets, 58% with 240 | 29% and 16%, still too often; 8.5% with 600 months or with five assets (`robust_wald_size`) | `fixed_b=False` |
+| `huberman_kandel(robust=True)` | the same; it tests two restrictions for each asset | 95% with 120 months and 25 assets, 58% with 240 | 29% and 16%, still too often; 8.5% with 600 months or with five assets (`robust_wald_size`) | `fixed_b=False` |
 | `rank_test`, `beta_test(robust=True)` | p-value from the wild bootstrap, by default | 68% to 71%, the same sample | 5% to 6% | `bootstrap=0` |
 | `hj_distance` | p-value from a bootstrap of the periods, by default | 25%, the same sample | 2% | `bootstrap=0` |
 | `pesaran_cd` | the sum of correlations is scaled by its own variation over the periods and compared with random signs, by default | 15% to 28% with common volatility | 5% to 7% | `robust=False` |

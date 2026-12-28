@@ -775,6 +775,58 @@ def test_advice_for_two_assets_does_not_rule_out_a_component() -> None:
     assert "needs more test assets or periods" in str(apt.advise(R[:, :2], F[:, :1], traded=True))
 
 
+@pytest.mark.parametrize("intercept", [True, False])
+def test_csrt_is_shankens_statistic(intercept: bool) -> None:
+    # Hotelling's T^2 of the errors in the directions orthogonal to the betas, from residuals with
+    # T - K - 1 degrees of freedom, over 1 + c
+    t, n = R.shape
+    b, *_ = np.linalg.lstsq(np.column_stack([np.ones(t), F]), R, rcond=None)
+    u = R - np.column_stack([np.ones(t), F]) @ b
+    x = np.column_stack([np.ones(n), b[1:].T]) if intercept else b[1:].T
+    gamma = np.linalg.lstsq(x, R.mean(axis=0), rcond=None)[0][-3:]
+    away = np.linalg.svd(x)[0][:, x.shape[1] :]
+    e, p, free = away.T @ R.mean(axis=0), n - x.shape[1], t - 4
+    c = gamma @ np.linalg.solve(np.cov(F.T, bias=True), gamma)
+    hotelling = t * e @ np.linalg.solve(away.T @ u.T @ u @ away / free, e) / (1 + c)
+    res = apt.csrt(R, F, intercept=intercept)
+    assert res.df == (p, free - p + 1)
+    np.testing.assert_allclose(res.statistic, hotelling * (free - p + 1) / (free * p))
+
+
+def test_andrews_lags_warn_in_a_joint_test_of_a_short_sample() -> None:
+    for call in (
+        lambda: apt.grs(R, F, robust=True, lags="andrews"),
+        lambda: apt.sdf_gmm(R, F, lags="andrews"),
+        lambda: apt.premia_interval(R, F[:, 0], lags="andrews"),
+        lambda: apt.premia_confidence_set(R, F[:, 0], [0.0], lags="andrews"),
+    ):
+        with pytest.warns(UserWarning, match="lags='andrews' has no fixed-b p-value"):
+            call()
+    # the caller's own choice, a test of one asset and t-tests are quiet (a warning is an error here)
+    apt.grs(R, F, robust=True, lags="andrews", fixed_b=False)
+    apt.grs(R[:, :1], F, robust=True, lags="andrews")
+    apt.alphas(R, F, lags="andrews")
+    apt.fama_macbeth(R, F, lags="andrews")
+
+
+def test_a_fit_that_is_exact_by_construction_says_so() -> None:
+    assert "ignore the R^2" in str(apt.fama_macbeth(R[:, :4], F))
+    assert "ignore the R^2" not in str(apt.fama_macbeth(R[:, :5], F))
+
+
+def test_messages_say_where_p_values_and_bootstrap_errors_are() -> None:
+    fit = apt.fama_macbeth(R, F)
+    for result in (fit, apt.beta_test(R, F)):
+        with pytest.raises(AttributeError, match=r"no attribute 'pvalue'; its p-values are in \.pvalues"):
+            result.pvalue  # noqa: B018
+    with pytest.raises(AttributeError, match=r"no attribute 'nothing'$"):
+        fit.nothing  # noqa: B018
+    with pytest.raises(ValueError, match="'bootstrap' needs a fit with bootstrap=999"):
+        fit.conf_int("bootstrap")
+    with pytest.raises(TypeError, match="risk_premia must be numbers, got a dict; use a list"):
+        apt.premia_test(R, F, {"a": 0.1})  # type: ignore[arg-type]
+
+
 def test_confidence_sets_refuse_fixed_b_where_the_test_does() -> None:
     grid = [0.0, 0.01]
     with pytest.raises(ValueError, match="fixed_b=True applies to method='ar'"):

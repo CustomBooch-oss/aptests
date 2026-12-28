@@ -517,8 +517,9 @@ def feng_giglio_xiu(
        for a priced factor.
 
     Each LASSO has an unpenalised intercept, standardised regressors and the paper's penalty
-    weights, inversely proportional to the size of each control's univariate betas (so give the controls
-    in the same units: one in percent beside others in decimals is penalised 100 times more). The penalties
+    weights, inversely proportional to the size of each control's univariate betas and scaled to average 1
+    (so give the controls in the same units: one in percent beside others in decimals is penalised 100 times
+    more). The penalties
     are chosen by ``folds``-fold cross-validation with folds of periods drawn at random (the LASSO
     is fitted to the training periods' mean returns and covariances and scored on the held-out
     periods'), averaged in logs over ``repeats`` random splits, as the paper averages over 200.
