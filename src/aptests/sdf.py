@@ -499,8 +499,9 @@ def sdf_gmm(
         "misspecification_robust": long_run(psi_mis - psi_mis.mean(axis=0), lags) / t,
     }
     phi = core - psi @ x.T  # influence functions of the pricing errors
-    omega = long_run(phi - phi.mean(axis=0), lags)
-    stat = float(t * err @ np.linalg.pinv(omega, rcond=1e-10, hermitian=True) @ err)
+    unit = rc.std(axis=0)  # as the pseudo-inverse drops directions by their size
+    omega = long_run((phi - phi.mean(axis=0)) / unit, lags)
+    stat = float(t * (err / unit) @ np.linalg.pinv(omega, rcond=1e-10, hermitian=True) @ (err / unit))
     null = "E[R m] = alpha" if intercept else "E[R m] = 0"
     test = TestResult("GMM J test", stat, float(stats.chi2.sf(stat, n - p)), "chi2", (n - p,), null)
     names = column_names(factors, k, "factor")

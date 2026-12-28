@@ -6,7 +6,8 @@
 
 | Function | p-value now from | Before | Now | For the old p-value |
 |---|---|---|---|---|
-| `grs(robust=True)`, `huberman_kandel(robust=True)` | the fixed-b distribution (Hotelling's without lags) | 31% | 6.4% | `fixed_b=False` |
+| `grs(robust=True)` | the fixed-b distribution (Hotelling's without lags) | 31% | 6.4%; 10% with three factors | `fixed_b=False` |
+| `huberman_kandel(robust=True)` | the same | 95% | 25% to 32%, still too often; 8.5% with five assets | `fixed_b=False` |
 | `csrt(robust=True)` | the same | 26% | 5.9% | `fixed_b=False` (new option) |
 | `sdf_gmm` | the same | 27% | 6.5% | `fixed_b=False` (new option) |
 | `premia_test`, `premia_interval`, `premia_confidence_set` with `method="ar"` | the same | 26% | 5.7% | `fixed_b=False` |
@@ -53,6 +54,7 @@ Faster, and mostly in less memory, with the same results up to rounding (eight d
 - `rank_test` with `intercept=True` refuses test assets that are combinations of each other in a sample of exactly T = N + K + 1 periods too, where it gave a meaningless p-value
 - `bryzgalova_huang_julliard` says that a test asset is nearly a combination of the others instead of raising numpy's "Matrix is not positive definite"
 - `sdf_gmm` needs more periods than test assets. With fewer its J test had too many degrees of freedom
+- `sdf_gmm`: its J test left out some assets when the returns of others were about a million times larger, and could then miss a model that fails (J = 4.5 in place of 59.8 in an example). It is now the same in any units
 - `traded_premia_test` refuses a premium that differs from the factor's mean by a fixed amount, as when the only test asset is the factor plus a constant; it gave a p-value of 1
 - `giglio_xiu` chooses the best number of latent factors among those from 1 on. If its criterion was lowest at none it took 1 even where 2 or more were better
 - `romano_wolf` counts draws equal to the statistic whatever the rounding, and `rsquared_value_test` keeps its digits when the fit is nearly perfect

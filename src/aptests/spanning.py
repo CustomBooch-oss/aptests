@@ -514,7 +514,9 @@ def huberman_kandel(
     where \(a\) stacks \(\hat\alpha_i\) and \(1 - \sum_j \hat B_{ij}\) for each test asset and
     \(\hat\Omega\) is their Newey-West asymptotic covariance from the OLS moments
     \(\varepsilon_t \otimes [1, f_t']'\). Its p-value is from the fixed-b distribution (see ``grs``), and
-    with ``fixed_b=False`` from the limit \(\chi^2(2N)\), as in the paper.
+    with ``fixed_b=False`` from the limit \(\chi^2(2N)\), as in the paper. Either way it rejects too often
+    when the assets are many for the periods: by default 16% of true nulls at the 5% level with 25 assets
+    and 240 periods.
 
     ```pycon
     >>> import numpy as np

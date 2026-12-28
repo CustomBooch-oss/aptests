@@ -73,6 +73,28 @@ def spanning_size(reps: int = 20_000) -> None:
         check(0.04 < np.mean(v < 0.05) < 0.06 and ks > 0.001, f"{name} size")
 
 
+def _robust_sample(rng: np.random.Generator, t: int, n: int, k: int) -> list[bool]:
+    f = 0.005 + 0.04 * rng.standard_normal((t, k))
+    r = f @ rng.dirichlet(np.ones(k), n).T + 0.02 * rng.standard_normal((t, n))
+    return [
+        test(r, f, robust=True, fixed_b=fixed_b).pvalue < 0.05
+        for test in (apt.grs, apt.huberman_kandel)
+        for fixed_b in (False, None)
+    ]
+
+
+def robust_wald_size(reps: int = 5_000) -> None:
+    """Size at 5% of the robust Wald tests of alphas (N restrictions) and of spanning (2N), as published and
+    by default: the more restrictions and factors, the more is left of the over-rejection."""
+    cases = ((120, 25, 1), (120, 25, 3), (120, 25, 5), (240, 25, 3), (600, 25, 3), (120, 5, 3), (240, 5, 3))
+    for t, n, k in cases:
+        rate = np.mean(samples(_robust_sample, reps, 211, t, n, k), axis=0)
+        print(f"T={t}, N={n}, K={k}, {reps} samples, published and default, at 5%:", flush=True)
+        print("  grs {:.4f}  {:.4f}   huberman_kandel {:.4f}  {:.4f}".format(*rate), flush=True)
+        check(bool(rate[1] < 0.08 or k * n > 60), f"robust GRS size (T={t}, N={n}, K={k})")
+        check(bool(rate[3] < 0.1 or 2 * n > t / 10), f"robust spanning size (T={t}, N={n}, K={k})")
+
+
 def alpha_and_beta_rates(reps: int = 10_000) -> None:
     """Rejection rates at 5% with normal returns on three traded factors and correlated errors: the alpha
     tests and csrt when the factors price the assets (size) and with alphas of standard deviation 0.2% a
@@ -2307,6 +2329,7 @@ def small_sample_defaults(reps: int = 5_000) -> None:
 CHECKS = (
     small_sample_defaults,
     spanning_size,
+    robust_wald_size,
     alpha_and_beta_rates,
     jackknife_convergence,
     hj_size,

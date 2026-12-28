@@ -27,7 +27,7 @@ spanned = benchmarks @ beta + 0.02 * rng.standard_normal((T, 4))  # and alpha = 
 print(apt.huberman_kandel(spanned, benchmarks).pvalue)  # not rejected: spanned
 ```
 
-These F tests are exact for normal i.i.d. residuals. With fat tails or conditional heteroskedasticity, use `huberman_kandel(test_assets, benchmarks, robust=True)`: the GMM Wald test of Kan and Zhou (2012), with Newey-West `lags` if the returns are autocorrelated. Its p-value is from the [fixed-b distribution](fama-macbeth.md#choosing-the-lags); `fixed_b=False` gives the paper's chi-square with 2N degrees of freedom, which rejects too often with many assets. For one test asset the statistic equals statsmodels' HC0 (or HAC) Wald test of the same two restrictions.
+These F tests are exact for normal i.i.d. residuals. With fat tails or conditional heteroskedasticity, use `huberman_kandel(test_assets, benchmarks, robust=True)`: the GMM Wald test of Kan and Zhou (2012), with Newey-West `lags` if the returns are autocorrelated. Its p-value is from the [fixed-b distribution](fama-macbeth.md#choosing-the-lags); `fixed_b=False` gives the paper's chi-square with 2N degrees of freedom, which rejects too often with many assets. The default p-value also rejects too often when there are many assets for the months: at the 5% level 29% of true nulls with 25 assets and 120 months, 16% with 240 months, 8.5% with 600 months or with five assets and 120 months. Use the F test there, or fewer assets. For one test asset the statistic equals statsmodels' HC0 (or HAC) Wald test of the same two restrictions.
 
 ## Which part fails: `step_down`
 

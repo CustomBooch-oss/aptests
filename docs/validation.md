@@ -1,6 +1,6 @@
 # How it is validated
 
-Every method is checked against something outside aptests itself: another implementation, a closed form, a published result or a simulation where the truth is known. Fast versions of these checks run in `tests/` on every commit. A planted-mistake check backs these tests: changing one operator, comparison or constant at a time (3,023 changes) in the statistical modules, every change that moved a result on fresh random calls is caught by a test, apart from ties. The full-size simulations are in [`scripts/validation.py`](https://github.com/CustomBooch-oss/aptests/blob/main/scripts/validation.py), under the function names given in each chapter, with fixed seeds.
+Every method is checked against something outside aptests itself: another implementation, a closed form, a published result or a simulation where the truth is known. Fast versions of these checks run in `tests/` on every commit. A planted-mistake check backs these tests: `scripts/mutation.py` changes one operator, comparison, condition or constant at a time (7,801 changes in the statistical modules), and every change that moved a result on fresh random calls is caught by a test, apart from one starting value of a sampler. The full-size simulations are in [`scripts/validation.py`](https://github.com/CustomBooch-oss/aptests/blob/main/scripts/validation.py), under the function names given in each chapter, with fixed seeds.
 
 Six kinds of tests guard the functions, beside the checks listed by function below:
 
@@ -117,7 +117,8 @@ A function named after a paper follows the paper. The exceptions are here, with 
 | `giglio_liao_xiu(lags=...)` | allows for autocorrelated returns, on request | 28% to 32% with an autocorrelation of 0.4 | 5% | `lags=0`, the default |
 | `giglio_liao_xiu(unbalanced=True)` | least squares in place of matrix completion for missing returns, on request | | 4% to 5% | not available |
 | `premia_test` and its confidence sets | allows for the estimated means of the factors, by default where possible | up to 25% with a traded factor | 4% to 6% | `factor_means="fixed"` |
-| `grs(robust=True)`, `huberman_kandel(robust=True)`, `csrt(robust=True)`, `sdf_gmm`, `premia_test(method="ar")` and other tests with `fixed_b` | p-value from the fixed-b distribution, by default | 26% to 31% with 120 months and 25 assets | 6% | `fixed_b=False` |
+| `grs(robust=True)`, `csrt(robust=True)`, `sdf_gmm`, `premia_test(method="ar")` and other tests with `fixed_b` | p-value from the fixed-b distribution, by default | 26% to 31% with 120 months, 25 assets and one factor | 6% to 7%; `grs` 10% with three factors and 13% with five | `fixed_b=False` |
+| `huberman_kandel(robust=True)` | the same; it tests two restrictions for each asset | 95% with 120 months and 25 assets, 58% with 240 | 29% and 16%, still too often; 8.5% with 600 months or with five assets (`robust_wald_size`) | `fixed_b=False` |
 | `rank_test`, `beta_test(robust=True)` | p-value from the wild bootstrap, by default | 68% to 71%, the same sample | 5% to 6% | `bootstrap=0` |
 | `hj_distance` | p-value from a bootstrap of the periods, by default | 25%, the same sample | 2% | `bootstrap=0` |
 | `pesaran_cd` | the sum of correlations is scaled by its own variation over the periods and compared with random signs, by default | 15% to 28% with common volatility | 5% to 7% | `robust=False` |

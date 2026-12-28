@@ -9,13 +9,15 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
+import mpmath as mp
 import numpy as np
 import pandas as pd
 import polars as pl
 import pytest
+from scipy import stats
 
 import aptests as apt
-from aptests import _bootstrap, _fixed_b, _inputs, identification
+from aptests import _bootstrap, _chi2, _fixed_b, _hac, _inputs, _regression, _sample, identification
 
 RNG = np.random.default_rng(0)
 F = 0.005 + 0.04 * RNG.standard_normal((240, 3))
@@ -596,3 +598,144 @@ def test_the_out_of_sample_window_is_named() -> None:
     for expanding, word in ((True, "expanding"), (False, "rolling")):
         res = apt.out_of_sample(R, {"m": F}, window=120, expanding=expanding)
         assert f"{word} window of 120 periods" in res.summary()
+
+
+def _hidden_components(e: np.ndarray, k: int) -> tuple[int, float]:
+    """``common_components`` written again from the papers, with the tabulated 95% point of the Tracy-Widom
+    distribution (0.9793) in place of its approximation; the second value is the distance from that point."""
+    t, n = e.shape
+    df = t - k - 1
+    z = e / e.std(axis=0)
+    z = z / np.sqrt(np.mean(z**2, axis=1, keepdims=True))
+    z = z / np.sqrt(np.sum(z**2, axis=0) / df)
+    values = np.linalg.svd(z, compute_uv=False) ** 2
+    p, q = np.sqrt(df - 0.5), np.sqrt(n - 0.5)
+    distance = (values[0] - (p + q) ** 2) / ((p + q) * (1 / p + 1 / q) ** (1 / 3)) - 0.9793
+    gaps = [i + 1 for i in range(max(1, min(8, (min(n, df) - 1) // 2))) if values[i] > 1.5 * values[i + 1]]
+    return (gaps[-1] if distance > 0 and gaps else 0), distance
+
+
+def test_the_check_for_a_missing_factor_has_the_published_critical_value() -> None:
+    rng = np.random.default_rng(3)
+    x = np.column_stack([np.ones(24), rng.standard_normal((24, 2))])
+    counts, near = [], 0
+    for _ in range(4000):
+        e = rng.standard_normal((24, 12)) + 0.6 * rng.standard_normal((24, 1))
+        e -= x @ np.linalg.lstsq(x, e, rcond=None)[0]
+        count, distance = _hidden_components(e, 2)
+        if abs(distance) > 0.02:  # the approximation is that close to the table
+            assert _regression.common_components(e, 2)[0] == count, distance
+            counts.append(count)
+            near += abs(distance) < 0.1
+    assert near > 50 and 0.2 < np.mean(np.array(counts) > 0) < 0.8
+
+
+@pytest.mark.parametrize("a, b", [(1.0, 0.5), (1.0, 0.9), (1.0, 0.02)])
+def test_each_formula_for_weighted_chi_squares_is_exact_by_itself(a: float, b: float) -> None:
+    """A sum with the weights a, a, b, b is a sum of two exponential variables, known in closed form."""
+    w = np.array([a, a, b, b])
+    with mp.workdps(40):
+
+        def upper(x: float) -> Any:
+            return (a * mp.exp(-mp.mpf(x) / (2 * a)) - b * mp.exp(-mp.mpf(x) / (2 * b))) / (mp.mpf(a) - b)
+
+        for x in np.geomspace(1e-3, 0.95, 25) * w.sum():
+            assert float(abs(_chi2._far_tail(x, w) / (1 - upper(x)) - 1)) < 1e-9, x
+        for x in np.geomspace(1.05, 40, 25) * w.sum():
+            assert float(abs(_chi2._far_tail(x, w) / upper(x) - 1)) < 1e-9, x
+        for x in np.geomspace(0.01, 3, 25) * w.sum():
+            cdf = _chi2._ruben_cdf(x, w)
+            assert cdf is None or float(abs(cdf - (1 - upper(x)))) < 1e-13, x
+        assert _chi2._ruben_cdf(0.5 * w.sum(), w) is not None or b < 0.1
+
+
+def test_options_left_out_are_the_documented_ones() -> None:
+    left_out = apt.bryzgalova_huang_julliard(R, F, draws=200, rng=1)
+    options: dict[str, Any] = {"psi": 1.0, "spike": 0.001, "prior_inclusion": (1.0, 1.0)}
+    given = apt.bryzgalova_huang_julliard(R, F, **options, draws=200, rng=1)
+    np.testing.assert_array_equal(left_out.risk_prices, given.risk_prices)
+    assert left_out.psi == 1.0
+
+
+def test_the_automatic_lag_of_a_bootstrapped_rank_test_comes_from_its_residuals() -> None:
+    e = 0.02 * np.random.default_rng(2).standard_normal((240, 10))
+    for i in range(1, 240):  # residuals that need more lags than the factors
+        e[i] += 0.8 * e[i - 1]
+    r = R + e
+    lag = _bootstrap.auto_lags("auto", 99, identification._kp(F, r[:, :-1] - r[:, -1:], 0)[2])
+    assert lag != _bootstrap.auto_lags("auto", 99, F)
+    res = apt.rank_test(r, F, lags="auto", bootstrap=99, rng=1)
+    assert res == apt.rank_test(r, F, lags=lag, bootstrap=99, rng=1)
+
+
+def test_an_automatic_lag_is_shorter_than_the_sample() -> None:
+    assert _hac.nw_lag(np.array([1.0, -0.4999]), 50) == 49
+
+
+def test_the_squared_correlation_test_says_how_many_assets_it_needs() -> None:
+    with pytest.raises(ValueError, match=r"rsquared_value_test needs N > K \+ 1 test assets; got N=4, K=3"):
+        apt.rsquared_value_test(R[:, :4], F)
+
+
+def test_the_j_test_does_not_depend_on_the_units_of_each_asset() -> None:
+    r = R + 0.004 * np.random.default_rng(4).standard_normal(10)
+    units = np.where(np.arange(10) < 6, 1e-6, 1.0)
+    for lags in (0, 3):
+        res, scaled = (
+            apt.sdf_gmm(x, F, weighting="gls", intercept=False, lags=lags).test for x in (r, r * units)
+        )
+        assert scaled.statistic == pytest.approx(res.statistic, rel=1e-6)
+
+
+def test_the_chi_square_of_the_j_test_counts_the_estimated_parameters() -> None:
+    res = apt.sdf_gmm(R, F, fixed_b=False).test
+    assert res.df == (6,)
+    assert res.pvalue == pytest.approx(stats.chi2.sf(res.statistic, 6), rel=1e-12)
+
+
+def test_the_automatic_lag_of_csrt_is_the_same_in_every_basis_of_the_pricing_errors() -> None:
+    seen = set()
+    for seed in range(8):
+        e = 0.02 * np.random.default_rng(seed).standard_normal((240, 10))
+        for i in range(1, 240):
+            e[i] += 0.5 * e[i - 1]
+        res, reordered = (apt.csrt(x, F, robust=True, lags="auto") for x in (R + e, (R + e)[:, ::-1]))
+        assert res.lags == reordered.lags
+        assert res.statistic == pytest.approx(reordered.statistic, rel=1e-9)
+        seen.add(res.lags)
+    assert len(seen) > 2
+
+
+@pytest.mark.parametrize("means", ["fixed", "estimated"])
+def test_with_one_asset_more_than_factors_the_whole_statistic_is_its_lm_part(means: Any) -> None:
+    far, lm, gls = (
+        apt.premia_test(R[:, :3], F[:, :2], [0.005, 0.005], method=method, factor_means=means)
+        for method in ("grs_far", "fm_lm", "gls_lm")
+    )
+    assert lm.statistic == pytest.approx(far.statistic, rel=1e-9)
+    assert np.isfinite(gls.statistic)
+
+
+def test_a_control_of_zeros_is_a_constant_control() -> None:
+    controls = np.column_stack([NOISE, np.zeros(240)])
+    with pytest.raises(ValueError, match="controls column control_1 is constant"):
+        apt.feng_giglio_xiu(R, F[:, :1], controls)
+
+
+def test_an_sdf_without_an_intercept_names_the_factors_alone() -> None:
+    assert apt.sdf_gmm(R, F, intercept=False).names == apt.sdf_gmm(R, F).names[1:]
+    assert len(apt.sdf_gmm(R, F, intercept=False).names) == 3
+
+
+def test_a_result_from_an_inner_call_keeps_its_own_sample() -> None:
+    inner = apt.TestResult("t", 1.0, 0.5, "chi2", (1,), "a", nobs=50, n_dropped=3)
+    assert _sample._fill(inner, 100, 90, 0) == inner
+    assert _sample._fill(inner, 100, 50, 0).n_dropped == 50
+
+
+def test_supervised_components_try_thirty_percent_of_the_assets() -> None:
+    rng = np.random.default_rng(5)
+    f = 0.03 * rng.standard_normal((120, 2))
+    beta = np.zeros((100, 2))
+    beta[:30] = rng.uniform(0.5, 1.5, (30, 2))
+    assert apt.supervised_pca(f @ beta.T + 0.05 * rng.standard_normal((120, 100)), f[:, :1]).n_selected == 30
