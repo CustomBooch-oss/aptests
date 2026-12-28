@@ -8,7 +8,29 @@ import pytest
 from scipy import optimize, stats
 
 import aptests as apt
-from aptests import _chi2, sdf
+from aptests import _bootstrap, _chi2, sdf
+
+
+def test_hj_distance_bootstrap_of_a_long_sample_equals_the_distance_of_each_resample() -> None:
+    rng = np.random.default_rng(5)  # 6,000 periods of 10 assets are summed in two parts
+    f = 0.04 * rng.standard_normal((6_000, 1))
+    r = 1.005 + f @ rng.uniform(0.5, 1.5, (1, 10)) + 0.03 * rng.standard_normal((6_000, 10))
+
+    def moments(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        return x.T @ np.hstack([np.ones((len(y), 1)), y - f.mean(axis=0)]) / len(y), x.T @ x / len(y)
+
+    def fit(d: np.ndarray, g: np.ndarray, target: np.ndarray) -> tuple[np.ndarray, float]:
+        lam = np.linalg.solve(d.T @ np.linalg.solve(g, d), d.T @ np.linalg.solve(g, target))
+        e = d @ lam - target
+        return lam, 6_000 * float(e @ np.linalg.solve(g, e))
+
+    d, g = moments(r, f)
+    lam, stat = fit(d, g, np.ones(10))
+    rows = _bootstrap.block_indices(6_000, 99, 0, np.random.default_rng(1), 11)
+    draws = [fit(*moments(r[ix], f[ix]), d @ lam)[1] for ix in rows]
+    test = apt.hj_distance(r, f, bootstrap=99, rng=1).test
+    assert test.statistic == pytest.approx(stat)
+    assert test.pvalue == (1 + np.sum(np.array(draws) >= stat)) / 100 and 0.02 < test.pvalue < 0.98
 
 
 @pytest.mark.parametrize(("n", "x"), [(1, 3.0), (5, 7.3), (30, 40.0), (3, 0.01), (2, 60.0)])

@@ -104,7 +104,7 @@ def _cross(a: Array, b: Array) -> Array:
     return out
 
 
-def _wald_draws(e: Array, a: Array, z: Array, j: int, signs: Array, lags: int) -> Array:
+def _wald_draws(e: Array, a: Array, z: Array, j: int, signs: np.ndarray, lags: int) -> Array:
     """``_wald`` of factor ``j`` for each row ``w`` of wild-bootstrap ``signs`` (draws x T), which are
     constant over blocks of ``lags + 1`` periods.
 
@@ -128,9 +128,10 @@ def _wald_draws(e: Array, a: Array, z: Array, j: int, signs: Array, lags: int) -
     beta = np.add.reduceat(ae, starts) / t
     v = signs[:, ::block]
     out = np.empty(len(signs))
-    size = max(1, 2_000_000 // n**2)  # draws, and blocks, at a time: each takes an N x N matrix
+    # draws, and blocks, at a time: each takes an N x N matrix, and a draw its signs
+    size = max(1, 2_000_000 // max(n**2, v.shape[1]))
     for i in range(0, len(signs), size):
-        w = v[i : i + size]
+        w = v[i : i + size].astype(float)
         x = (w @ ze).reshape(-1, m, n)
         half = np.swapaxes(x, 1, 2) @ (rr / 2) @ x - (w @ hr.reshape(-1, n * m)).reshape(-1, n, m) @ x
         for q in range(1, len(starts) if lags else 0, size):
@@ -308,39 +309,40 @@ def _kp(f: Array, r: Array, lags: Lags, closest: bool = True) -> tuple[float, Ar
     return stat, b_null, e
 
 
-def _kp_draws(f: Array, e: Array, b_null: Array, signs: Array) -> Array:
+def _kp_draws(f: Array, e: Array, b_null: Array, signs: np.ndarray) -> Array:
     """``_kp`` (without lags) of ``f`` and the sample ``f b_null' + w e`` for each row ``w`` of ``signs``
     (draws x T, of signs), without forming the sample: only ``w`` changes between draws, and the moments
     that depend on it are linear in ``w`` or need ``X = Z'(w e)`` only, with ``Z`` an orthonormal basis of
     ``[1, f - f_bar]``. The residuals of the regression on ``[1, f]`` are ``e* = w e - Z X``, so with
-    ``w`` of signs (``w^2 = 1``) the betas are ``b_null + (w e)' a / T``, their residual covariance
+    ``w`` of signs (``w^2 = 1``) the betas are ``b_null + X' Z'a / T``, their residual covariance
     ``(e'e - X'X) / T`` and the covariance of the moments, with ``s = a c`` for the combination ``c`` of
     the factors' weights the statistic takes, ``sum_t s_t^2 e*_t e*_t'`` = ``M(c) - Y'X - X'Y + X' R X``,
-    ``M = sum_t s_t^2 e_t e_t'`` (quadratic in ``c``, so formed from the ``K (K+1) / 2`` products of
-    the columns of ``a``), ``Y = sum_t s_t^2 w_t z_t e_t'`` and ``R = sum_t s_t^2 z_t z_t'``."""
+    ``M = sum_t s_t^2 e_t e_t'`` and ``R = sum_t s_t^2 z_t z_t'`` (quadratic in ``c``, so formed from the
+    ``K (K+1) / 2`` products of the columns of ``a``) and ``Y = sum_t s_t^2 w_t z_t e_t'``."""
     t, k = f.shape
     fc = f - f.mean(axis=0)
     v_f = fc.T @ fc / t
     a = fc @ np.linalg.inv(v_f)
     right = _sym_power(v_f, 0.5)
     z = np.linalg.qr(np.column_stack([np.ones(t), fc]))[0]
-    ee = e.T @ e
+    ee, za = e.T @ e, z.T @ a / t
     pairs = [(i, j) for i in range(k) for j in range(i + 1)]
-    m_ij = {p: e.T @ (a[:, [p[0]]] * a[:, [p[1]]] * e) for p in pairs}
+    m_ij, r_ij = ([x.T @ (a[:, [i]] * a[:, [j]] * x) for i, j in pairs] for x in (e, z))
     out = np.empty(len(signs))
-    for d, w in enumerate(signs):
+    for d, sign in enumerate(signs):
+        w = sign.astype(float)
         x = (z.T * w) @ e
-        b = b_null + ((a.T * w) @ e).T / t
+        b = b_null + x.T @ za
         left = _sym_power((ee - x.T @ x) / t, -0.5)
         theta = left @ b @ right
         u, _, vt = np.linalg.svd(theta, full_matrices=True)
         u2, v_k = u[:, k - 1 :], vt[-1]
         lam = u2.T @ theta @ v_k
         c = right @ v_k
-        s2 = (a @ c) ** 2
-        m = sum(m_ij[p] * c[p[0]] * c[p[1]] * (1 + (p[0] != p[1])) for p in pairs)
-        y = (z.T * (s2 * w)) @ e
-        sigma = m - y.T @ x - x.T @ y + x.T @ ((z.T * s2) @ z) @ x
+        cc = [c[i] * c[j] * (1 + (i != j)) for i, j in pairs]
+        m, rr = (sum(q * p for q, p in zip(cc, parts, strict=True)) for parts in (m_ij, r_ij))
+        yx = ((z.T * ((a @ c) ** 2 * w)) @ e).T @ x
+        sigma = m - yx - yx.T + x.T @ rr @ x
         q = u2.T @ left
         out[d] = t * lam @ np.linalg.solve(q @ sigma @ q.T / t, lam)
     return out

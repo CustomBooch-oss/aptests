@@ -37,6 +37,8 @@ def test_resamples_drawn_in_parts_are_those_drawn_at_once() -> None:
     long = _bootstrap.block_indices(40_000, 60, 0, np.random.default_rng(7), 5)  # in three parts
     np.testing.assert_array_equal(long.starts, np.random.default_rng(7).integers(0, 40_000, (60, 40_000)))
     assert sum(len(c) for c in long.counts()) == len(long) == 60
+    signs = _bootstrap.sign_weights(40_000, 60, 0, np.random.default_rng(7))
+    np.testing.assert_array_equal(signs, np.random.default_rng(7).choice([-1, 1], (60, 40_000)))
 
 
 def test_block_lags_are_zero_for_noise_longer_for_persistent_series_and_the_longest_over_columns() -> None:

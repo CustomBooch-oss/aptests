@@ -103,17 +103,20 @@ def _block(t: int, lags: Lags) -> int:
     return int(lags) + 1
 
 
-def sign_weights(t: int, draws: int, lags: Lags, rng: np.random.Generator) -> Array:
+def sign_weights(t: int, draws: int, lags: Lags, rng: np.random.Generator) -> np.ndarray:
     """Rademacher signs for a wild bootstrap, one per block of ``lags + 1`` periods (``draws x t``).
 
     The same sign multiplies every asset in a period, which keeps the cross-sectional dependence
-    of the residuals; blocks keep their autocorrelation up to ``lags``.
+    of the residuals; blocks keep their autocorrelation up to ``lags``. One byte a sign: as floats, those of
+    999 draws of 15,000 days would take 120 MB.
     """
     block = _block(t, lags)
     n_blocks = -(-t // block)
-    signs = rng.choice(np.array([-1.0, 1.0]), size=(draws, n_blocks))
-    out: Array = np.repeat(signs, block, axis=1)[:, :t]
-    return out
+    signs = np.empty((draws, n_blocks), dtype=np.int8)
+    size = max(1, 1_000_000 // n_blocks)  # drawn in parts, which gives the same numbers in less memory
+    for i in range(0, draws, size):
+        signs[i : i + size] = 2 * rng.integers(0, 2, (min(size, draws - i), n_blocks)) - 1
+    return np.repeat(signs, block, axis=1)[:, :t] if lags else signs
 
 
 class Resamples:
@@ -147,7 +150,7 @@ def block_indices(t: int, draws: int, lags: Lags, rng: np.random.Generator, need
     """
     block = _block(t, lags)
     n_blocks = -(-t // block)
-    starts = np.empty((draws, n_blocks), dtype=np.int32)
+    starts = np.empty((draws, n_blocks), dtype=np.min_scalar_type(t))
     size = max(1, 1_000_000 // n_blocks)  # drawn in parts, which gives the same numbers in less memory
     for i in range(0, draws, size):
         starts[i : i + size] = rng.integers(0, t, (min(size, draws - i), n_blocks))

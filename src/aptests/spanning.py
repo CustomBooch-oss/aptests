@@ -965,11 +965,11 @@ def pesaran_cd(
     null = "residuals not correlated across assets"
     if not bootstrap:
         return TestResult(name, stat, float(2 * stats.norm.sf(abs(stat))), "normal", (), null)
-    gen, own, draws = np.random.default_rng(rng), (z * z).sum(axis=1), []
+    gen, total, own, draws = np.random.default_rng(rng), z.sum(axis=1), (z * z).sum(axis=1), []
     size = max(1, 4_000_000 // z.size)
     for i in range(0, bootstrap, size):
-        signs = 1 - 2 * gen.integers(0, 2, (min(size, bootstrap - i), t, n), dtype=np.int8)
-        parts = (np.einsum("dti,ti->dt", signs, z) ** 2 - own) / 2
+        minus = gen.integers(0, 2, (min(size, bootstrap - i), t, n), dtype=np.int8)  # 1 for a sign of -1
+        parts = ((total - 2 * np.einsum("dti,ti->dt", minus, z)) ** 2 - own) / 2
         draws.append(np.abs(parts.sum(axis=1)) / or_one(np.sqrt((parts * parts).sum(axis=1))))
     p = _bootstrap.pvalue(abs(stat), np.concatenate(draws))
     return TestResult(name, stat, p, _bootstrap.label("wild", bootstrap), (), null)

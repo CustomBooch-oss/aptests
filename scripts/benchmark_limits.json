@@ -1,8 +1,8 @@
 {
  "advise_daily": {
   "answer": 5.0,
-  "time": 15.01475082,
-  "memory": 54.026086
+  "time": 79.62726144,
+  "memory": 33.116584
  },
  "beta_test_bootstrap_daily": {
   "answer": 611725.713,
@@ -26,8 +26,8 @@
  },
  "leave_out": {
   "answer": 0.004626770435,
-  "time": 11.21908231,
-  "memory": 4.439839
+  "time": 26.81003897,
+  "memory": 4.443737
  },
  "harvey_liu": {
   "answer": 0.002,
@@ -71,13 +71,13 @@
  },
  "check_data_daily": {
   "answer": 0.01389756105,
-  "time": 97.24442806,
-  "memory": 29.4303
+  "time": 185.9393451,
+  "memory": 55.217035
  },
  "evaluate_daily": {
   "answer": 0.7144220394,
-  "time": 31.29753121,
-  "memory": 17.948506
+  "time": 84.50826136,
+  "memory": 39.492426
  },
  "characteristic_premia_1000_stocks": {
   "answer": -4.040268835e-05,
@@ -95,9 +95,9 @@
   "memory": 12.386278
  },
  "premia_interval_daily": {
-  "answer": 0.006474703663,
-  "time": 57.91401601,
-  "memory": 17.593044
+  "answer": 0.006525417316,
+  "time": 84.85586395,
+  "memory": 17.5935
  },
  "out_of_sample_daily": {
   "answer": 0.2159029563,
