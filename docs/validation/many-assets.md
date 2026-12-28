@@ -157,8 +157,8 @@
     | independent | 0% | 0% | 0% | 0% | 4% to 7% |
     | t(5), volatility that moves in common | 0% | 0% | 0% | 0% | 4% to 7% |
     | autocorrelated, 0.5 | 1.5 / 0.2 / 0 / 0% | 0.4 / 0 / 0 / 0% | 0% | 0% | 10% to 14% |
-    | a missing factor, loadings N(0, 0.5²) | 53 / 68 / 79 / 87% | 96 / 100 / 100 / 100% | 100% | 100% | 15% to 65% |
-    | a weak one, loadings N(0, 0.25²) | 2 / 4 / 6 / 9% | 14 / 31 / 57 / 83% | 85 / 100 / 100 / 100% | 100% | 6% to 24% |
+    | a missing factor, loadings N(0, 0.5²) | 53 / 68 / 79 / 87% | 96 / 100 / 100 / 100% | 100% | 100% | 15% to 63% |
+    | a weak one, loadings N(0, 0.25²) | 2 / 4 / 6 / 9% | 14 / 31 / 57 / 83% | 85 / 100 / 100 / 100% | 100% | 6% to 23% |
 
     When the missing factor is priced (0.5% a month) and its loadings are related to the betas of the factor in the model (true premium 0.20%, N = 100, T = 600), the rule fired in every sample. `fama_macbeth` gave 0.50% on average, and its misspecification-robust 95% interval held the true premium 61% of the time; `giglio_xiu` gave 0.21% and 94.9%.
 - **Assumptions that real returns break.** `unstated_assumptions` (2,000 samples) measures what the docstrings of `pesaran_cd`, `four_split`, `fan_liao_yao` and `fama_macbeth` say about volatility that moves in common, a missing factor with a premium, a missing factor without one, and a factor measured with noise.

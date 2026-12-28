@@ -135,7 +135,7 @@ It works when \(N\) exceeds \(T\). In 10,000 simulated samples Pesaran's version
 
 On French's 25 portfolios, July 1963 to December 2023, the statistic is 135 for the CAPM, 36 for the three-factor model and 21 for the five-factor model: each model leaves less in common, and all leave a great deal.
 
-`advise` and `fama_macbeth` therefore also look for one component of the residuals that stands out, in which loadings of both signs do not cancel. With loadings that average zero and 25 assets or more it found the missing factor in 96% to 100% of simulated samples, the robust `pesaran_cd` in 19% to 65% (`missing_factor_rates`, [validation](../validation/many-assets.md)).
+`advise` and `fama_macbeth` therefore also look for one component of the residuals that stands out, in which loadings of both signs do not cancel. With loadings that average zero and 25 assets or more it found the missing factor in 96% to 100% of simulated samples, the robust `pesaran_cd` in 15% to 63% (`missing_factor_rates`, [validation](../validation/many-assets.md)).
 
 ## Betas that change over time
 
