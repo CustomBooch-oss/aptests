@@ -1,14 +1,14 @@
 # Tutorial: testing a new factor
 
-You have built a new factor, say a long-short portfolio sorted on some firm characteristic, and want to know whether it belongs in a factor model. This tutorial walks through the checks in order, on simulated data where the answer is known: the new factor is priced and not explained by the existing ones.
+You have built a new factor, say a long-short portfolio sorted on a firm characteristic. Does it belong in a factor model? This tutorial answers that in five steps, on simulated data where the answer is known: the new factor is priced, and the existing ones do not explain it.
 
-The questions, in order:
-
-1. Do the test assets have betas on the new factor?
-2. Do the existing factors already explain it?
-3. Does adding it improve how the model prices the test assets?
-4. What is its risk premium, with honest standard errors?
-5. How many factors did you try before this one?
+| Step | Question | Function |
+|---|---|---|
+| 1 | Do the test assets have <abbr tabindex="0" title="How strongly an asset moves with a factor, also called its beta. With a beta of 1.2, a rise of 1% in the factor goes with a rise of 1.2% in the asset, if the other factors stay the same.">betas</abbr> on the new factor? | `beta_test`, `rank_test` |
+| 2 | Do the existing factors already explain it? | `grs`, `bayes_alpha_test` |
+| 3 | Does adding it improve how the model prices the test assets? | `hj_distance`, `hj_distance_test` |
+| 4 | What is its <abbr tabindex="0" title="The extra average return for one unit of exposure to a factor.">risk premium</abbr>, with honest standard errors? | `fama_macbeth` |
+| 5 | How many factors did you try before this one? | `adjust_pvalues` |
 
 ## The data
 
@@ -32,11 +32,11 @@ betas = np.column_stack([rng.uniform(0.8, 1.2, N), rng.uniform(-0.5, 1.0, N), rn
 assets = factors.to_numpy() @ betas.T + 0.01 * rng.standard_normal((T, N))  # priced by all three factors
 ```
 
-All returns are monthly excess returns. With real data, replace these arrays with your own, periods in rows, as NumPy, pandas or Polars.
+All returns are monthly <abbr tabindex="0" title="A return minus the risk-free rate.">excess returns</abbr>. For real data, put your own in their place, one row per period, as NumPy, pandas or Polars.
 
 ## 1. Do the test assets have betas on it?
 
-A factor that the test assets do not load on has no identified risk premium, and its Fama-MacBeth t-statistic can look significant when it is not (see [identification](guide/identification.md)).
+If the test assets do not move with a factor, its risk premium is not identified, and its <abbr tabindex="0" title="An estimate divided by its standard error. Beyond about 2, up or down, is usually called significant.">t-statistic</abbr> can look significant when it is not ([identification](guide/identification.md)).
 
 ```python
 for res in apt.beta_test(assets, factors):
@@ -46,11 +46,11 @@ print(
 )  # rejecting means the premia of the three-factor model are identified
 ```
 
-All three factors have betas, and the rank test rejects reduced rank, so the premia can be estimated.
+All three factors have betas, and the rank test rejects reduced rank. The premia can be estimated.
 
 ## 2. Do the existing factors explain it?
 
-If the new factor is a traded portfolio, the existing model explains it when its alpha on the existing factors is zero. This is a [spanning](guide/spanning.md) question about the factor itself, and Barillas and Shanken (2017) show the test assets are not needed to answer it.
+A factor that is a traded portfolio is explained by the existing model if its <abbr tabindex="0" title="The average excess return of an asset beyond what its exposure to the factors earns.">alpha</abbr> on the existing factors is zero. This is a [spanning](guide/spanning.md) question about the factor itself: the test assets are not needed to answer it (Barillas and Shanken 2017).
 
 ```python
 print(apt.grs(factors["new"], old))  # alpha of the new factor on mkt and smb
@@ -58,11 +58,11 @@ print(apt.grs(factors["new"], old))  # alpha of the new factor on mkt and smb
 print(apt.bayes_alpha_test(factors["new"], old).summary())
 ```
 
-A small GRS p-value and a low posterior probability say that mkt and smb do not explain the new factor's average return: it adds to the investment opportunity set.
+The GRS <abbr tabindex="0" title="How often chance alone would give a result at least this extreme if the null hypothesis were true. Below 5% is usually called significant.">p-value</abbr> is small, and so is the <abbr tabindex="0" title="How likely a statement is after seeing the data, given what was assumed before.">posterior probability</abbr> that the old model prices the new factor. So mkt and smb do not explain its average return: it adds to the investment opportunity set.
 
 ## 3. Does adding it improve pricing?
 
-Compare the two models on the same test assets. The alpha tests ask whether each model prices the assets; the HJ distance measures how far each model's SDF is from pricing them.
+Compare the two models on the same test assets. The alpha tests ask whether each model prices the assets. The <abbr tabindex="0" title="The Hansen-Jagannathan distance: the largest pricing error of any portfolio of the test assets, per unit of root mean square payoff. Zero means that the model prices them all.">HJ distance</abbr> measures how far each model's <abbr tabindex="0" title="The stochastic discount factor: the random quantity that turns payoffs into prices. Each asset-pricing model implies one.">SDF</abbr> is from pricing them.
 
 ```python
 rf = np.full(T, 0.003)
@@ -73,11 +73,12 @@ for f in [old, factors]:
 print(apt.hj_distance_test(gross, old, factors))  # is the difference more than chance?
 ```
 
-Both tests reject the two-factor model and not the three-factor model, and the HJ distance falls by about a third when the new factor is added. One model rejected and the other not does not show that the second is better: `hj_distance_test` tests the difference itself, and finds it here.
+- **Each model alone:** both tests reject the two-factor model and not the three-factor model. The HJ distance falls by about a third when the new factor is added.
+- **The difference:** one model rejected and the other not does not show that the second is better. `hj_distance_test` tests the difference itself, and finds it here.
 
 ## 4. What is its premium?
 
-Use Fama-MacBeth with **misspecification-robust** standard errors, which stay valid if the model is wrong (see the [guide](guide/fama-macbeth.md)). For a factor whose betas are small, the [Anderson-Rubin-type test](guide/identification.md#testing-premia-when-identification-is-weak-premia_test) is valid however weak they are.
+Use Fama-MacBeth with <abbr tabindex="0" title="Standard errors that allow for a model that does not price the assets exactly.">misspecification-robust standard errors</abbr>, which stay valid if the model is wrong ([guide](guide/fama-macbeth.md)).
 
 ```python
 res = apt.fama_macbeth(assets, factors)
@@ -85,11 +86,13 @@ print(res.summary())
 print(res.to_frame().loc["new"])  # the new factor's premium, standard errors and t-statistics
 ```
 
-The new factor's premium is close to its sample mean, as it should be for a traded factor, with a misspecification-robust t-statistic near 5. `premia_test` tests a full vector of premia, for example a value for every factor implied by a theory.
+The new factor's premium is close to its sample mean, as it should be for a traded factor. Its misspecification-robust t-statistic is near 5.
+
+If the betas on your factor are small, use the [Anderson-Rubin-type test](guide/identification.md#testing-premia-when-identification-is-weak-premia_test), `premia_test`, which is valid however weak they are. It tests a full vector of premia, for example a value for every factor implied by a theory.
 
 ## 5. How many factors did you try?
 
-If this is the best of 20 candidates, its p-value must be read against the other 19. Collect all their p-values and adjust them (see [multiple testing](guide/multiple-testing.md)).
+If this is the best of 20 candidates, read its p-value against the other 19: collect them all and adjust them ([multiple testing](guide/multiple-testing.md)).
 
 ```python
 # say, 19 failed candidates and this one
@@ -97,7 +100,7 @@ tried = np.concatenate([rng.uniform(size=19), [apt.grs(factors["new"], old).pval
 print(apt.adjust_pvalues(tried, method="by")[-1])  # adjusted p-value of the new factor
 ```
 
-Harvey, Liu and Zhu (2016) suggest requiring a t-statistic above about 3 for a new factor, given how many have been tried in the literature.
+Many factors have also been tried in the literature. Harvey, Liu and Zhu (2016) therefore suggest requiring a t-statistic above about 3 for a new one.
 
 ## Everything at once
 

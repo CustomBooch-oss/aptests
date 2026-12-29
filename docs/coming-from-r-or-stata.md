@@ -1,8 +1,10 @@
 # Coming from R or Stata
 
-What to call in aptests in place of the R and Stata commands you know, with the numbers each gives on the same data. The R code below was run with R 4.6.1. The Stata figures are those printed in Stata's own manual: aptests was run on the manual's dataset, and Stata itself was not.
+What to call in aptests in place of the R and Stata commands you know, with the numbers each gives on the same data.
 
 ## Which function?
+
+`r` holds the excess returns of the test assets and `f` the factors, one row per period.
 
 | Task | R | Stata | aptests |
 |---|---|---|---|
@@ -15,8 +17,6 @@ What to call in aptests in place of the R and Stata commands you know, with the 
 | Many assets, few periods | `spantest::span_py(f, r)` | | `pesaran_yamagata(r, f)` |
 | Difference of two Sharpe ratios | `PeerPerformance::sharpeTesting` | | `sharpe_test(x, y)` |
 
-`r` holds the excess returns of the test assets and `f` the factors, one row per period.
-
 **Four things that differ:**
 
 - **The order of the arguments.** aptests takes the test assets first and the factors second. spantest takes the factors first, and the wrong order gives a wrong answer without an error.
@@ -26,7 +26,7 @@ What to call in aptests in place of the R and Stata commands you know, with the 
 
 ## R: the same numbers
 
-Both languages read the same two files:
+The R code was run with R 4.6.1. Both languages read the same two files:
 
 ```python
 import numpy as np
@@ -56,7 +56,9 @@ test = apt.grs(portfolios, factors)
 print(test.statistic, test.pvalue)  # 1.0923335243  0.3689180481
 ```
 
-**If you used `GRS.test`:** the package was taken off CRAN, but its last version (1.2) still runs. On these data it gives 1.0925198, not 1.0923335. It divides the factors' covariance by T - 1, where the exact F distribution needs T. The gap shrinks as the sample grows and rarely changes a conclusion.
+??? note "If you used `GRS.test`"
+
+    The package was taken off CRAN, but its last version (1.2) still runs. On these data it gives 1.0925198, not 1.0923335. It divides the factors' covariance by T - 1, where the exact F distribution needs T. The gap shrinks as the sample grows and rarely changes a conclusion.
 
 ### Alphas with Newey-West standard errors
 
@@ -87,11 +89,11 @@ print(result.risk_premia)  # 0.001587882 0.003186840 0.003602090 0.004174072
 print(result.std_errors("fama_macbeth"))  # 0.002121681 0.002973583 0.003131768 0.002803483
 ```
 
-The estimates are equal. The standard errors differ by the factor \(\sqrt{(T-1)/T}\), 0.2% here, because R's `sd` divides by T - 1 and aptests by T, as Stata does unless told `dfk`.
+The estimates are equal. The standard errors differ by the factor \(\sqrt{(T-1)/T}\), 0.2% here: R's `sd` divides by T - 1, and aptests by T, as Stata does unless told `dfk`.
 
 ## Stata: the numbers in its manual
 
-Newer versions of Stata (StataNow) have `finregress capm` and `finregress fmb`. Their manual entries ([GRS test](https://www.stata.com/manuals/finfinregresscapmpostestimation.pdf), [Fama-MacBeth](https://www.stata.com/manuals/finfinregressfmb.pdf)) work through a dataset of fictional stocks. aptests gives the same figures to every digit printed there:
+Newer versions of Stata (StataNow) have `finregress capm` and `finregress fmb`. Their manual entries ([GRS test](https://www.stata.com/manuals/finfinregresscapmpostestimation.pdf), [Fama-MacBeth](https://www.stata.com/manuals/finfinregressfmb.pdf)) work through a dataset of fictional stocks. On that dataset aptests gives the same figures, to every digit printed there. Stata itself was not run.
 
 | Manual example | Stata prints | aptests |
 |---|---|---|
@@ -100,7 +102,9 @@ Newer versions of Stata (StataNow) have `finregress capm` and `finregress fmb`. 
 | `finregress fmb`, market | .1875542 (.1264035) | `fama_macbeth(r, f)`: 0.1875542 (0.1264035) |
 | `finregress fmb`, market and volatility | .0239579 (.1315547), 1.384656 (.3671927) | 0.0239579 (0.1315547), 1.384656 (0.3671927) |
 
-Standard errors are in brackets; Stata's default is the `fama_macbeth` column of aptests. To repeat the comparison in Python:
+Standard errors are in brackets; Stata's default is the `fama_macbeth` column of aptests.
+
+To repeat the comparison in Python:
 
 ```
 import numpy as np
@@ -120,4 +124,6 @@ The older user-written commands (`grstest`, `grstest2`, `grsftest`, `xtfmb` and 
 
 ## What aptests adds
 
-Standard errors that allow for a model that is wrong, tests for [useless factors](how-to/useless-factor.md), and comparisons of models: [which test do I need?](choosing-a-test.md) lists everything. Start with [the GRS test](how-to/grs-test-python.md) or [Fama-MacBeth](how-to/fama-macbeth-python.md) in Python.
+Standard errors that allow for a model that is wrong, tests for [useless factors](how-to/useless-factor.md), and comparisons of models: [which test do I need?](choosing-a-test.md) lists everything.
+
+Start with [the GRS test](how-to/grs-test-python.md) or [Fama-MacBeth](how-to/fama-macbeth-python.md) in Python.

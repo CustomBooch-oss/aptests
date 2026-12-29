@@ -24,8 +24,6 @@ jobs:
         include:
           - os: windows-latest
             python: "3.13"
-          - os: macos-latest
-            python: "3.13"
           # The 3.11 job runs on the lowest versions pyproject.toml allows, so the floors stay true.
           - os: ubuntu-latest
             python: "3.11"

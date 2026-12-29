@@ -2,7 +2,7 @@
 
 ![A table of data with one bad cell marked](images/ideas/data-check.svg){ .idea }
 
-This page goes from two CSV files to a table of results, with a check after each step. The files are made up here so that the code runs as it stands; with your own files, start at step 1.
+This page goes from two CSV files to a table of results, with a check after each step. The first block makes up the files, so that the code runs as it stands. With your own files, start at step 1.
 
 ```python
 import tempfile
@@ -33,7 +33,7 @@ factors = apt.read_returns(folder / "factors.csv", percent=True)
 portfolios = apt.read_returns(folder / "portfolios.csv", percent=True)
 ```
 
-`percent=True` divides by 100. Kenneth French's files are read as downloaded, the notes above the table and the further tables below it left out.
+`percent=True` divides by 100. Kenneth French's files are read as downloaded: the notes above the table and the further tables below it are left out.
 
 ## 2. Make excess returns and match the dates
 
@@ -44,7 +44,11 @@ factors = factors[["Mkt-RF", "SMB", "HML"]]
 print(len(excess), "months")
 ```
 
-`align` keeps the months that both files have, here 234. It matches monthly data by month, so `200007` and `2000-07-31` are the same period. Match before subtracting: if one table has month-end dates and the other month starts, pandas finds no date in common and `assets.sub(...)` gives nothing but missing values.
+`align` keeps the months that both files have, here 234. It matches monthly data by month, so `200007` and `2000-07-31` are the same period.
+
+!!! warning "Match the dates before subtracting"
+
+    If one table has month-end dates and the other month starts, pandas finds no date in common, and `assets.sub(...)` gives nothing but missing values.
 
 ## 3. Check the data
 
@@ -53,7 +57,9 @@ check = apt.check_data(excess, factors)
 print(check)
 ```
 
-The check reports that `P5` has missing values and what they cost: `dropna=True` would keep 150 of the 234 months. It also looks for gaps in the dates, returns in percent, gross returns, constant columns and collinear columns, and says which functions cannot run. An empty `check.issues` means that nothing was found, not that the data are right.
+The check reports that `P5` has missing values and what they cost: `dropna=True` would keep 150 of the 234 months. It also looks for gaps in the dates, returns in percent, <abbr tabindex="0" title="One plus the return: what one unit of money grows to.">gross returns</abbr>, constant columns and <abbr tabindex="0" title="Columns that can be computed from each other, so a regression cannot tell them apart.">collinear columns</abbr>, and says which functions cannot run.
+
+An empty `check.issues` means that nothing was found, not that the data are right.
 
 There are three ways to go on with a portfolio that starts late:
 
@@ -67,13 +73,15 @@ There are three ways to go on with a portfolio that starts late:
 assets = excess.drop(columns="P5")
 ```
 
-After `dropna=True` the periods on either side of a gap count as neighbours: Newey-West lags, blocks of a bootstrap and estimation windows run across it. With many gaps inside the sample and autocorrelated returns the standard errors change (by 7% in an example with every third month missing); missing months at the start or the end do no harm.
+??? note "Details: gaps inside the sample, and column names"
 
-Results carry the names of the columns as text, so join them to a frame with numbers as column names by `frame.columns.astype(str)`. Give every column its own name: several tables of results refuse two assets with the same name, and the others show the name twice.
+    **Gaps.** After `dropna=True` the periods on either side of a gap count as neighbours: Newey-West lags, blocks of a bootstrap and estimation windows run across it. With many gaps inside the sample and autocorrelated returns the standard errors change, by 7% in an example with every third month missing. Missing months at the start or the end do no harm.
+
+    **Column names.** Results carry the names of the columns as text. To join them to a frame with numbers as column names, use `frame.columns.astype(str)`. Give every column its own name: several tables of results refuse two assets with the same name, and the others show the name twice.
 
 ## 4. Test
 
-Choose the lags first. Monthly returns have little autocorrelation, but residuals of portfolios can have some, and `lags="andrews"` [measures it](guide/fama-macbeth.md#choosing-the-lags).
+Choose the <abbr tabindex="0" title="How many earlier months the standard errors take into account when returns are related over time.">lags</abbr> first. Monthly returns have little <abbr tabindex="0" title="When values are related to those of earlier months. Tests that ignore it can be too sure of their result.">autocorrelation</abbr>, but <abbr tabindex="0" title="The part of the returns that the factors leave unexplained, month by month.">residuals</abbr> of portfolios can have some, and `lags="andrews"` [measures it](guide/fama-macbeth.md#choosing-the-lags).
 
 ```python
 grs = apt.grs(assets, factors)
@@ -85,10 +93,10 @@ print(fm)
 
 Read them in this order:
 
-1. `identified`: if it does not reject, the premia below may mean nothing. Go to [`premia_test`](guide/identification.md#testing-premia-when-identification-is-weak-premia_test).
-2. `grs`: are the alphas zero?
+1. `identified`: if it does not reject, the <abbr tabindex="0" title="The extra average return for one unit of exposure to a factor.">premia</abbr> may mean nothing. Go to [`premia_test`](guide/identification.md#testing-premia-when-identification-is-weak-premia_test).
+2. `grs`: are the <abbr tabindex="0" title="The average excess return of an asset beyond what its exposure to the factors earns.">alphas</abbr> zero?
 3. `dependence`: do the residuals move together? If so, a factor may be missing.
-4. `fm`: the premia, with the misspecification-robust standard errors unless you believe that the model is exactly right.
+4. `fm`: the premia, with the <abbr tabindex="0" title="Standard errors that allow for a model that does not price the assets exactly.">misspecification-robust standard errors</abbr> unless you believe that the model is exactly right.
 
 ## 5. Check the result, then make the tables
 
@@ -106,6 +114,6 @@ print(premia)
 - `leave_out` repeats the regression without each portfolio in turn. A premium or an \(R^2\) that changes a lot rests on that portfolio.
 - `tests_frame` puts several tests in one table, here with Holm's adjustment for looking at three of them.
 
-Each result records what it was computed from (`fm.nobs`, `fm.n_dropped`, `fm.lags`), and two results are equal (`==`) when every number in them is, which makes it easy to see whether a change to the data changed the result.
+Each result records what it was computed from (`fm.nobs`, `fm.n_dropped`, `fm.lags`). Two results are equal (`==`) when every number in them is, so you can see whether a change to the data changed the result.
 
-[`evaluate`](getting-started.md#every-check-at-once) runs the alpha, identification and premia tests at once, and [`aptests report`](command-line.md) does the same from the command line. [Which test do I need?](choosing-a-test.md) lists the tests by question.
+To run the alpha, identification and premia tests at once, use [`evaluate`](getting-started.md#every-check-at-once), or [`aptests report`](command-line.md) from the command line. [Which test do I need?](choosing-a-test.md) lists the tests by question.
