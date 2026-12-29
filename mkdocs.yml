@@ -11,9 +11,9 @@ theme:
   logo: images/logo.svg
   favicon: images/logo.svg
   features:
-    - navigation.sections
     - navigation.top
     - content.code.copy
+    - content.tooltips
     - search.suggest
   palette:
     - scheme: default

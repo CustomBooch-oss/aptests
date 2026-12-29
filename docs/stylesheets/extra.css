@@ -29,3 +29,14 @@
 @media (max-width: 30em) {
   .md-typeset .idea { width: 7rem; }
 }
+/* Pop-up definitions: readable text in a box that stands out from the page. */
+.md-tooltip2[role="tooltip"] > .md-tooltip2__inner {
+  max-width: 16rem;
+  padding: .4rem .6rem;
+  border: .05rem solid var(--md-accent-fg-color);
+  font-size: .7rem;
+  font-weight: 400;
+}
+.md-typeset abbr[title] {
+  cursor: pointer;
+}

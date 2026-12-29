@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+import textwrap
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,6 +25,11 @@ def _absolute(link: re.Match[str]) -> str:
     return f"]({SITE}{path.removesuffix('.md')}/{'#' + anchor if anchor else ''})"
 
 
+def _open(box: re.Match[str]) -> str:
+    """A box of the site as a bold title and its text: notebooks do not know the box."""
+    return f"**{box[1]}**\n\n{textwrap.dedent(box[2]).strip()}\n\n"
+
+
 def notebook(page: Path) -> str:
     """The notebook of a page, as JSON."""
     text = re.sub(r"\[Open this page as a notebook.*\n", "", page.read_text(encoding="utf-8"))
@@ -32,6 +38,9 @@ def notebook(page: Path) -> str:
         if i % 2 == 0:
             part = re.sub(r"\]\(((?!https?:)[^)]+)\)", _absolute, part)
             part = re.sub(r"\\\((.+?)\\\)", r"$\1$", part)
+            part = re.sub(r"\\\[(.+?)\\\]", r"$$\1$$", part)
+            part = re.sub(r"^(?:\?\?\?|!!!) \w+ \"(.+)\"\n((?:(?: {4}.*)?\n)+)", _open, part, flags=re.M)
+            part = re.sub(r"^On this website, .*\n", "", part, flags=re.M)
             if i:  # the output printed under a code block; the block at the top of the page stays
                 part = re.sub(r"\A\n```\n.*?^```\n", "", part, flags=re.S | re.M)
         if part.strip():

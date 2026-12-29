@@ -1,6 +1,6 @@
 # Compare two Sharpe ratios in Python: is the difference significant?
 
-One strategy has a Sharpe ratio of 0.61 a year and another 0.44. Is the first better, or was it lucky? The test of Ledoit and Wolf (2008) says how surprising the gap is, allowing for fat tails and for the correlation between the two:
+One strategy has a <abbr tabindex="0" title="The average excess return divided by the standard deviation of the excess returns: return per unit of risk.">Sharpe ratio</abbr> of 0.61 a year and another 0.44. Is the first better, or was it lucky? The test of Ledoit and Wolf (2008) says how surprising the gap is, allowing for <abbr tabindex="0" title="Extreme returns that come more often than under a normal distribution.">fat tails</abbr> and for the correlation between the two:
 
 ```
 apt.sharpe_test(strategy_returns, benchmark_returns)
@@ -38,7 +38,7 @@ excess = portfolios.sub(factors["RF"], axis=0)  # returns minus the risk-free ra
 small_value = excess.iloc[:, 4]  # the smallest stocks with the highest book-to-market
 ```
 
-**With your own data**, use two series of returns over the same periods, both minus the risk-free rate. `apt.read_returns("file.csv")` reads a CSV file and `apt.align` matches the dates.
+**With your own data:** use two series of returns over the same periods, both minus the <abbr tabindex="0" title="What an investment without risk pays, here US Treasury bills.">risk-free rate</abbr>. `apt.read_returns("file.csv")` reads a CSV file and `apt.align` matches the dates.
 
 ## The two ratios
 
@@ -55,7 +55,7 @@ print(12**0.5 * ratios.conf_int())  # 95% confidence intervals
  [0.34997677 0.86194888]]
 ```
 
-Even with 60 years of data each ratio is uncertain by about 0.26 either way. The intervals overlap, but that does not settle it: the two series move together, so their difference is known better than either ratio.
+Even with 60 years of data each ratio is uncertain by about 0.26 either way (<abbr tabindex="0" title="A range built by a method that contains the true value in about 95% of samples. If it includes zero, zero is not ruled out.">95% intervals</abbr>). The intervals overlap, but that does not settle it: the two series move together, so their difference is known better than either ratio.
 
 ## The test
 
@@ -67,11 +67,11 @@ print(apt.sharpe_test(small_value, market))
 Ledoit-Wolf Sharpe ratio test: 1.998 ~ fixed-b(1, 0.00137741), p = 0.0463 (null: SR_1 = SR_2)
 ```
 
-`fixed-b` is the distribution behind the p-value, a t-distribution here. If the true ratios were equal, a gap this large would turn up 4.6% of the time: just significant at 5%. Two questions remain before believing it.
+If the true ratios were equal, a gap this large would turn up 4.6% of the time: just significant at 5%. (`fixed-b` is the distribution behind the <abbr tabindex="0" title="How often chance alone would give a result at least this extreme if the null hypothesis were true. Below 5% is usually called significant.">p-value</abbr>, a t-distribution here.) Two questions remain before believing it.
 
 ## Are the returns autocorrelated?
 
-Returns of small, thinly traded stocks and of hedge funds often carry over from one month to the next, which can make the plain standard error too small. `lags="auto"` allows for that, and chooses 13 months here:
+Returns of small, thinly traded stocks and of hedge funds often carry over from one month to the next. This <abbr tabindex="0" title="When values are related to those of earlier months. Tests that ignore it can be too sure of their result.">autocorrelation</abbr> can make the plain <abbr tabindex="0" title="How much an estimate would typically vary from one sample to another. Smaller means more precise.">standard error</abbr> too small. `lags="auto"` allows for it, and chooses 13 months here:
 
 ```python
 print(apt.sharpe_test(small_value, market, lags="auto"))
@@ -96,7 +96,23 @@ print(apt.adjust_pvalues(pvalues)[4])  # Holm's method
 0.9464165342728086
 ```
 
-Nothing is left of the evidence. Holm's method is strict when the portfolios move together, as these do, but the milder `method="bh"` gives 0.19. If you know only how many strategies were tried, not their returns, `apt.deflated_sharpe(returns, n_trials)` answers a different question: is the ratio above what the best of that many would reach with no skill at all? It does not compare it with the market.
+Nothing is left of the evidence.
+
+??? note "Details: milder adjustments, and when only the number of trials is known"
+
+    Holm's method is strict when the portfolios move together, as these do. The milder `method="bh"` gives 0.19.
+
+    If you have the returns of the chosen strategy but know only how many others were tried, use `apt.deflated_sharpe(returns, n_trials)`. It answers a different question: is the ratio above what the best of that many would reach with no skill at all? It does not compare it with the market.
+
+## Before you trust it
+
+- **Not significant does not mean equal.** Sharpe ratios are hard to tell apart: here a gap of 0.16 a year needed 60 years to reach the 5% level.
+- **Compare over the same periods**, before or after costs in both. `dropna=True` leaves out the months that either series lacks.
+- **A lower Sharpe ratio can still be worth holding.** An asset with one can improve a portfolio that holds the benchmark: test its <abbr tabindex="0" title="The average excess return of an asset beyond what its exposure to the factors earns.">alpha</abbr> with [`alphas`](../guide/alpha-tests.md) or [`grs`](grs-test-python.md).
+
+??? note "Details: the older test of Jobson and Korkie"
+
+    That test, also with Memmel's correction, assumes normal returns and rejects too often when they have fat tails.
 
 ## The same number by hand
 
@@ -111,13 +127,6 @@ error = (influence[:, 0] - influence[:, 1]).std() / np.sqrt(len(x))
 statistic = (ratio[0] - ratio[1]) / error
 assert np.isclose(statistic, apt.sharpe_test(small_value, market).statistic)
 ```
-
-## Before you trust it
-
-- **Not significant does not mean equal.** Sharpe ratios are hard to tell apart: here a gap of 0.16 a year needed 60 years to reach the 5% level.
-- **Compare over the same periods**, before or after costs in both. `dropna=True` leaves out the months that either series lacks.
-- **A higher Sharpe ratio is not the only reason to hold something.** An asset with a lower one can still improve a portfolio that holds the benchmark: test its alpha with [`alphas`](../guide/alpha-tests.md) or [`grs`](grs-test-python.md).
-- **The older test of Jobson and Korkie**, also with Memmel's correction, assumes normal returns and rejects too often when they have fat tails.
 
 aptests gives the same statistic as R's PeerPerformance, up to that package's divisor of \(T - 1\): see [how it is validated](../validation.md).
 

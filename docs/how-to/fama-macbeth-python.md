@@ -1,6 +1,6 @@
 # Fama-MacBeth regression in Python, with Shanken standard errors
 
-A Fama-MacBeth regression estimates how much return investors get for each unit of exposure to a factor. aptests runs both steps and reports four kinds of standard errors side by side, the Shanken (1992) correction among them:
+How much return do investors get for each unit of <abbr tabindex="0" title="How strongly an asset moves with a factor, also called its beta. With a beta of 1.2, a rise of 1% in the factor goes with a rise of 1.2% in the asset, if the other factors stay the same.">exposure</abbr> to a factor? A Fama-MacBeth regression estimates it. aptests reports four kinds of <abbr tabindex="0" title="How much an estimate would typically vary from one sample to another. Smaller means more precise.">standard errors</abbr> side by side, the Shanken (1992) correction among them:
 
 ```
 apt.fama_macbeth(excess_returns, factors)
@@ -10,7 +10,7 @@ apt.fama_macbeth(excess_returns, factors)
 
 ## The data
 
-The 25 portfolios of Fama and French, sorted by size and book-to-market, and their three factors, downloaded from [Kenneth French's library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html):
+The code downloads the 25 portfolios of Fama and French, sorted by size and <abbr tabindex="0" title="The value of a company in its accounts divided by its value on the stock market. High means a value stock, low a growth stock.">book-to-market</abbr>, and their three factors from [Kenneth French's library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html):
 
 ```python
 import tempfile
@@ -37,7 +37,7 @@ ff3 = factors[["Mkt-RF", "SMB", "HML"]]
 excess = portfolios.sub(factors["RF"], axis=0)  # returns minus the risk-free rate
 ```
 
-**With your own data**, read a CSV file with `apt.read_returns("file.csv")`, or use any pandas, Polars or NumPy table with one row per period and one column per asset. Then match the dates of the two tables with `apt.align` and look for problems with `apt.check_data`. [Getting started](../getting-started.md) says what the tests expect.
+**With your own data:** give any pandas, Polars or NumPy table with one row per period and one column per asset. `apt.read_returns("file.csv")` reads a CSV file. Then match the dates of the two tables with `apt.align` and look for problems with `apt.check_data`. See [Getting started](../getting-started.md).
 
 ## The regression
 
@@ -58,7 +58,12 @@ The residuals share a factor that the model leaves out. If it is priced, these p
 biased, and no standard error above corrects that: compare them with giglio_xiu.
 ```
 
-It first regresses each portfolio on the factors to get its betas, then, in every month, the 25 returns on the betas. The estimates are the averages of the monthly slopes: HML earns 0.33% a month per unit of beta. The market premium comes out negative here, a well-known result on these portfolios and a sign that the model is wrong: the market is itself a portfolio, so its premium should be its own mean excess return, which is positive.
+The regression has two steps:
+
+1. Regress each portfolio on the factors to get its betas.
+2. In every month, regress the 25 returns on the betas. The estimates are the averages of the monthly slopes.
+
+HML earns 0.33% a month per unit of beta. The market premium comes out negative, a well-known result on these portfolios and a sign that the model is wrong. The market is itself a portfolio, so its premium should be its own mean <abbr tabindex="0" title="A return minus the risk-free rate.">excess return</abbr>, which is positive.
 
 ## Which standard errors?
 
@@ -66,10 +71,10 @@ It first regresses each portfolio on the factors to get its betas, then, in ever
 |---|---|
 | `fama_macbeth` | Only the variation of the monthly slopes. It treats the betas as known |
 | `shanken` | Also that the betas are estimated |
-| `robust` | Also that the betas are estimated, without Shanken's assumption that the variance of returns is constant, and autocorrelation with `lags` |
+| `robust` | Also that the betas are estimated, without Shanken's assumption that the variance of returns is constant, and <abbr tabindex="0" title="When values are related to those of earlier months. Tests that ignore it can be too sure of their result.">autocorrelation</abbr> with `lags` |
 | `misspecification_robust` | Also that the model is wrong, as factor models usually are (Kan, Robotti and Shanken 2013) |
 
-Report the last one unless you have a reason not to. It does not repair a premium that is biased because the model leaves out a priced factor. It matters here: the market premium is significant at 5% with the first three and not with the fourth.
+Report the last one unless you have a reason not to. It matters here: the market premium is significant at 5% with the first three and not with the fourth.
 
 ```python
 print(result.risk_premia)
@@ -77,7 +82,19 @@ print(result.std_errors("shanken"))
 print(result.tstats("misspecification_robust"))
 ```
 
-**Newey-West.** `apt.fama_macbeth(excess, ff3, lags=6)` allows for autocorrelation over six months in the last two columns, and `lags="auto"` chooses the number. [Choosing the lags](../guide/fama-macbeth.md#choosing-the-lags) says when it is needed.
+**Newey-West.** `apt.fama_macbeth(excess, ff3, lags=6)` allows for autocorrelation over six months in the last two columns, and `lags="auto"` chooses the number. See [choosing the lags](../guide/fama-macbeth.md#choosing-the-lags).
+
+## Before you trust it
+
+- **Is a factor useless?** A factor that no portfolio moves with can still look significant here, and often does: [is my factor useless?](useless-factor.md)
+- **Is a factor missing?** The last two lines of the output say that these <abbr tabindex="0" title="The part of the returns that the factors leave unexplained, month by month.">residuals</abbr> share one. If it is priced it biases the premia, and no standard error repairs that. Compare them with [`giglio_xiu`](../guide/fama-macbeth.md#omitted-factors-giglio_xiu), which needs many test assets.
+- **Is the factor itself a portfolio?** Then it should earn its own mean return. [`traded_premia_test`](../guide/fama-macbeth.md) tests that.
+
+??? note "Details: stock characteristics and missing returns"
+
+    Regressions on stock characteristics such as size or book-to-market, instead of betas, need no first step: use [`characteristic_premia`](../guide/sorts.md).
+
+    With missing returns, `unbalanced=True` lets each month use the assets it has.
 
 ## The same number by hand
 
@@ -93,14 +110,6 @@ premia, errors = slopes.mean(axis=0), slopes.std(axis=0) / np.sqrt(T)
 assert np.allclose(premia, result.risk_premia)
 assert np.allclose(errors, result.std_errors("fama_macbeth"))
 ```
-
-## Before you trust it
-
-- **Check that the factors are not useless.** A factor that no portfolio moves with can still look significant here, and often does: [is my factor useless?](useless-factor.md)
-- **Is a factor missing?** The last two lines of the output say that these residuals share one. A missing factor that is priced biases the premia, whatever the standard errors: compare them with [`giglio_xiu`](../guide/fama-macbeth.md#omitted-factors-giglio_xiu), which needs many test assets.
-- **A factor that is itself a portfolio should earn its own mean return.** [`traded_premia_test`](../guide/fama-macbeth.md) tests that.
-- **Regressions on stock characteristics** such as size or book-to-market, instead of betas, need no first step: use [`characteristic_premia`](../guide/sorts.md).
-- **Missing returns:** `unbalanced=True` lets each month use the assets it has.
 
 aptests gives the same estimates and standard errors as Stata's `finregress fmb` and Python's linearmodels: see [coming from R or Stata](../coming-from-r-or-stata.md) and [how it is validated](../validation.md).
 
