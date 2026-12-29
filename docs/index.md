@@ -5,6 +5,8 @@
 
 **Asset-pricing tests in Python.** Give it the excess returns of test assets and factors, one row per period. The [validation page](validation.md) shows how often the tests reject a true null in simulated samples of many sizes and kinds, so you can see which suit data like yours.
 
+**New here?** Start with [From returns to an answer](how-to/start-to-finish.md): a whole analysis on real data, step by step, with each result explained. It also runs [in the browser](https://colab.research.google.com/github/CustomBooch-oss/aptests/blob/main/notebooks/start-to-finish.ipynb), with nothing to install.
+
 <div class="grid cards" markdown>
 
 -   ![One asset far above the line that the model draws through the others](images/ideas/alpha.svg){ .idea }
@@ -63,9 +65,9 @@ result = apt.grs(portfolios, factors)
 print(result.statistic, result.pvalue)
 ```
 
-New here? Start with [Getting started](getting-started.md), then [From raw files to a checked result](from-raw-files.md) and [Which test do I need?](choosing-a-test.md). Testing a factor of your own? Follow the [tutorial](tutorial-new-factor.md).
+For the package itself, read [Getting started](getting-started.md), then [From raw files to a checked result](from-raw-files.md) and [Which test do I need?](choosing-a-test.md). Testing a factor of your own? Follow the [tutorial](tutorial-new-factor.md).
 
-Every step on one page, on real data or your own: [from returns to an answer](how-to/start-to-finish.md). Short answers with code to copy: [GRS test in Python](how-to/grs-test-python.md), [Fama-MacBeth regression in Python](how-to/fama-macbeth-python.md), [is my factor useless?](how-to/useless-factor.md), [comparing two Sharpe ratios](how-to/sharpe-ratio-test-python.md) and [coming from R or Stata](coming-from-r-or-stata.md).
+Short answers with code to copy: [GRS test in Python](how-to/grs-test-python.md), [Fama-MacBeth regression in Python](how-to/fama-macbeth-python.md), [is my factor useless?](how-to/useless-factor.md), [comparing two Sharpe ratios](how-to/sharpe-ratio-test-python.md) and [coming from R or Stata](coming-from-r-or-stata.md).
 
 ## Why use it
 

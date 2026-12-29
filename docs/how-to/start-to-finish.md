@@ -15,9 +15,15 @@ This page takes one question through every step, from two tables of returns to a
 
 ## 1. Input: two tables of returns
 
-One row per month in both. The **test assets** are what you want to explain, here 25 portfolios of US stocks sorted by size and book-to-market. The **factors** are what you explain them with, here the market, size (SMB) and value (HML). Both come from [Kenneth French's library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html).
+One row per month in both. The **test assets** are what you want to explain, here 25 portfolios of US stocks sorted by size and book-to-market. The **factors** are what you explain them with, here the market, size (SMB) and value (HML). **You do not need to download anything**: the code fetches both from [Kenneth French's library](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html), where they are called "25 Portfolios Formed on Size and Book-to-Market (5 x 5)" and "Fama/French 3 Factors".
 
-To use your own data, set `MY_FILES` to the names of two CSV files, for example `("assets.csv", "factors.csv")`, with dates in the first column. In Colab, first upload them with the folder icon on the left. A factor column named `RF` is taken as the risk-free rate and subtracted from the assets, not from the factors: give the market factor in excess of it. Leave `RF` out if the assets' returns are already in excess of it. The comments after each result are about the 25 portfolios; read your own numbers the same way.
+To use your own data instead:
+
+1. Save two CSV files, one with the assets and one with the factors: dates in the first column, then one column for each asset or factor, and one row per month.
+2. In Colab, click the folder icon on the left, then the upload icon, and choose both files. On your own computer, put them in the folder where you run the code.
+3. In the code below, change `MY_FILES = None` to `MY_FILES = ("assets.csv", "factors.csv")`, with the names of your files. If 1.5 in them means 1.5%, also set `PERCENT = True`.
+
+A factor column named `RF` is taken as the risk-free rate and subtracted from the assets, not from the factors: give the market factor in excess of it. Leave `RF` out if the assets' returns are already in excess of it. The comments after each result are about the 25 portfolios; read your own numbers the same way.
 
 ```python
 import tempfile
@@ -61,6 +67,21 @@ date
 1963-08-01  0.0508 -0.0095  0.0172  0.0025
 1963-09-01 -0.0157 -0.0025 -0.0002  0.0027
 ```
+
+These are the first three months of the data, not a result yet. The upper table has the returns of the first four portfolios. Their names say which companies are in them:
+
+- **ME** (market equity) is the size of a company, the value of all its shares. `ME1` is the smallest of five size groups and `ME5` the largest.
+- **BM** (book-to-market) is the value of a company in its accounts divided by its value on the stock market. `BM1` is the lowest of five groups, called growth stocks, and `BM5` the highest, called value stocks.
+- The corners have names of their own: `SMALL LoBM` is the smallest companies with the lowest book-to-market, and `SMALL HiBM`, `BIG LoBM` and `BIG HiBM` are the other three.
+
+The lower table has the factors. Read across July 1963, where 0.01 means 1%:
+
+- `SMALL LoBM` is 0.0113: that portfolio returned 1.13%.
+- `Mkt-RF` is -0.0039: the whole market returned 0.39 percentage points less than `RF`, the risk-free rate (Treasury bills), which was 0.27%.
+- `SMB` (small minus big) is -0.0057: small companies returned 0.57 points less than large ones.
+- `HML` (high minus low book-to-market) is -0.0084: value stocks returned 0.84 points less than growth stocks.
+
+One month says little. The steps below use all 726 to ask how closely each portfolio moves with the factors, and whether that explains what it earned on average.
 
 Deeper: [from raw files to a checked result](../from-raw-files.md).
 
