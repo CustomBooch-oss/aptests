@@ -864,3 +864,19 @@ def test_four_split_refuses_proxy_weights_with_the_factors_in_another_order() ->
     with pytest.raises(ValueError, match="proxy_weights is not in the order of the factors"):
         apt.four_split(r, f, proxy_weights=weights)
     apt.four_split(r, f, proxy_weights=weights[f.columns])
+
+
+def test_fama_macbeth_shanken_tstat_stays_finite_on_noiseless_returns() -> None:
+    rng = np.random.default_rng(0)
+    hidden = 0.04 * rng.standard_normal((120, 3))
+    returns = hidden @ rng.uniform(0.5, 1.5, (3, 25))
+    factors = 0.04 * rng.standard_normal((120, 3))
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        res = apt.fama_macbeth(returns, factors)
+
+    se = res.std_errors("shanken")
+    assert np.isfinite(se).all()
+    assert np.isfinite(res.risk_premia / se).all()
+    assert np.all(np.diag(res.cov["shanken"]) >= 0.0)
