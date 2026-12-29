@@ -1055,7 +1055,10 @@ def _full_rank(m: Array) -> bool:
     """Whether the columns of ``m`` are linearly independent, judged with each scaled to length 1, so
     that factors of very different sizes do not look collinear."""
     size = np.linalg.norm(m, axis=0)
-    return bool((size > 0).all()) and int(np.linalg.matrix_rank(m / size)) == m.shape[1]
+    if not (size > 0).all():
+        return False
+    # The equations solved next square the condition number: closer than 1e-7, the answer is rounding error.
+    return bool(np.linalg.matrix_rank(m / size, tol=1e-7 * np.linalg.norm(m / size, 2)) == m.shape[1])
 
 
 @with_sample

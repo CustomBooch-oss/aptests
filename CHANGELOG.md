@@ -3,6 +3,7 @@
 ## 2.1.1 (unreleased)
 
 - `fama_macbeth` and `evaluate`: the Shanken t-statistic of the constant could be NaN, with a warning, when the returns are an exact combination of a few series (simulated returns without noise). Other results are the same up to the last digits. Reported by @ishansutwala, fixed by @hexaforge-ai.
+- `fama_macbeth` and `four_split` refuse betas that are collinear up to about 1 part in 10 million, with their message about collinear betas. Before, such betas gave wrong premia without a warning, or NumPy's `LinAlgError`. Real data are far from this limit. Reported by @sleekvoid.
 
 ## 2.1.0 (2026-12-29)
 

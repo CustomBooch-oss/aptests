@@ -880,3 +880,27 @@ def test_fama_macbeth_shanken_tstat_stays_finite_on_noiseless_returns() -> None:
     assert np.isfinite(se).all()
     assert np.isfinite(res.risk_premia / se).all()
     assert np.all(np.diag(res.cov["shanken"]) >= 0.0)
+
+
+@pytest.mark.parametrize("gap", [1e-8, 1e-9, 1e-11])
+def test_almost_identical_betas_are_refused_not_solved_to_wrong_premia(gap: float) -> None:
+    # Issue 5: the premia came out wrong without a warning, or NumPy raised LinAlgError.
+    for seed in range(20):
+        g = np.random.default_rng(seed)
+        f = 0.005 + 0.04 * g.standard_normal((120, 2))
+        beta = g.uniform(0.5, 1.5, 10)
+        far, near = (f @ np.vstack([beta, beta + d * g.standard_normal(10)]) for d in (1e-4, gap))
+        np.testing.assert_allclose(apt.fama_macbeth(far, f).risk_premia[1:], f.mean(axis=0), atol=1e-6)
+        with pytest.raises(ValueError, match="collinear"):
+            apt.fama_macbeth(near, f)
+
+
+@pytest.mark.parametrize("noise", [0.0, 1e-11])
+def test_four_split_refuses_returns_made_of_other_factors(noise: float) -> None:
+    for seed in range(20):
+        g = np.random.default_rng(seed)
+        r = 0.04 * g.standard_normal((120, 3)) @ g.uniform(0.5, 1.5, (3, 25)) + noise * g.standard_normal(
+            (120, 25)
+        )
+        with pytest.raises(ValueError, match="betas of the four blocks are collinear"):
+            apt.four_split(r, 0.04 * g.standard_normal((120, 3)))
