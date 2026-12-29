@@ -1,5 +1,7 @@
 # Multiple testing and the factor zoo
 
+![Many signals over a threshold that only a few pass](../images/ideas/multiple-testing.svg){ .idea }
+
 Hundreds of variables have been proposed as factors that explain the cross-section of returns. If each is tested at the 5% level, about one in twenty useless candidates looks significant by chance. Harvey, Liu and Zhu (2016) argue that, given how many factors have been tried, a new factor needs a t-statistic above about 3, not 2, to be taken seriously.
 
 `adjust_pvalues` turns a set of p-values into adjusted ones; reject the hypotheses whose adjusted p-value is below your level.

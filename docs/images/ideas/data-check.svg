@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" role="img" aria-label="Data check: a table with one bad cell">
+<g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+<rect x="0" y="0" width="800" height="600" fill="#ffffff"/>
+<path d="M148 184V140q0 -14 14 -14H638q14 0 14 14V184Z" fill="#257de0"/>
+<path d="M148 184H232V474H162q-14 0 -14 -14Z" fill="#d5e6fb"/>
+<path d="M175 155h30M259 155h30M343 155h30M427 155h30M511 155h30M595 155h30" stroke="#ffffff"/>
+<path d="M172 213h36M172 271h36M172 329h36M172 387h36M172 445h36" stroke="#14233b"/>
+<path d="M260 213h28M341 213h34M431 213h22M506 213h40M590 213h40M260 271h28M347 271h22M431 271h22M515 271h22M590 271h40M257 329h34M347 329h22M428 329h28M593 329h34M257 387h34M344 387h28M431 387h22M509 387h34M596 387h28M263 445h22M341 445h34M425 445h34M512 445h28M596 445h28" stroke="#257de0"/>
+<path d="M232 184V474M316 184V474M400 184V474M484 184V474M568 184V474M148 184H652M148 242H652M148 300H652M148 358H652M148 416H652" stroke="#14233b"/>
+<rect x="148" y="126" width="504" height="348" rx="14" stroke="#14233b"/>
+<rect x="484" y="300" width="84" height="58" fill="#f47230" stroke="#14233b"/>
+<path d="M515 318l22 22m0 -22l-22 22" stroke="#ffffff"/>
+</g>
+</svg>

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" role="img" aria-label="Alpha: one dot far above a rising line">
+<g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+<rect x="0" y="0" width="800" height="600" fill="#ffffff"/>
+<path d="M150 386.2L650 173.4L650 249.4L150 462.2Z" fill="#d5e6fb"/>
+<line x1="150" y1="424.2" x2="650" y2="211.4" stroke="#14233b"/>
+<path d="M150 105V485H650" stroke="#14233b"/>
+<circle cx="190" cy="420.48" r="9" fill="#257de0"/>
+<circle cx="230" cy="373.05" r="9" fill="#257de0"/>
+<circle cx="272.5" cy="383.46" r="9" fill="#257de0"/>
+<circle cx="310" cy="342.8" r="9" fill="#257de0"/>
+<circle cx="415" cy="328.52" r="9" fill="#257de0"/>
+<circle cx="450" cy="283.22" r="9" fill="#257de0"/>
+<circle cx="490" cy="287.1" r="9" fill="#257de0"/>
+<circle cx="527.5" cy="244.54" r="9" fill="#257de0"/>
+<circle cx="565" cy="262.78" r="9" fill="#257de0"/>
+<circle cx="602.5" cy="220.22" r="9" fill="#257de0"/>
+<path d="M365 332.7V143M354 143a11 11 0 1 0 22 0a11 11 0 1 0 -22 0Z" stroke="#f47230" fill="#f47230"/>
+</g>
+</svg>

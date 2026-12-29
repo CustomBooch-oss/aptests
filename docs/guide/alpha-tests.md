@@ -1,5 +1,7 @@
 # Alpha tests
 
+![One asset far above the line that the model draws through the others](../images/ideas/alpha.svg){ .idea }
+
 An alpha test asks whether a factor model prices a set of test assets. Each test asset's excess return is regressed on the factors,
 
 \[ r_{it} = \alpha_i + \beta_i' f_t + \varepsilon_{it}, \]

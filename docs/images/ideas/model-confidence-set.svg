@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" role="img" aria-label="Model confidence set: models dropping out of a group">
+<g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+<rect x="0" y="0" width="800" height="600" fill="#ffffff"/>
+<rect x="178" y="84" width="444" height="244" rx="40" fill="#d5e6fb" stroke="#14233b"/>
+<g transform="translate(250 156)"><rect x="-36" y="-36" width="72" height="72" rx="14" fill="#257de0" stroke="#257de0"/><path d="M-20 14L20 -14" stroke="#ffffff"/></g>
+<g transform="translate(350 156)"><rect x="-36" y="-36" width="72" height="72" rx="14" fill="#257de0" stroke="#257de0"/><path d="M-20 14C-17.33 13.33 -8.67 12.67 -4 10C0.67 7.33 4 2.33 8 -2C12 -6.33 18 -13.67 20 -16" stroke="#ffffff"/></g>
+<g transform="translate(450 156)"><rect x="-36" y="-36" width="72" height="72" rx="14" fill="#257de0" stroke="#257de0"/><path d="M-20 14H-7V2H7V-10H20" stroke="#ffffff"/></g>
+<g transform="translate(550 156)"><rect x="-36" y="-36" width="72" height="72" rx="14" fill="#257de0" stroke="#257de0"/><path d="M-20 0C-18.33 -2.17 -13.33 -13 -10 -13C-6.67 -13 -3.33 -4.33 0 0C3.33 4.33 6.67 13 10 13C13.33 13 18.33 2.17 20 0" stroke="#ffffff"/></g>
+<g transform="translate(250 256)"><rect x="-36" y="-36" width="72" height="72" rx="14" fill="#257de0" stroke="#257de0"/><path d="M-20 12L-2 12L20 -14" stroke="#ffffff"/></g>
+<rect x="314" y="220" width="72" height="72" rx="14" stroke="#257de0" stroke-dasharray="1 9"/>
+<rect x="414" y="220" width="72" height="72" rx="14" stroke="#257de0" stroke-dasharray="1 9"/>
+<rect x="514" y="220" width="72" height="72" rx="14" stroke="#257de0" stroke-dasharray="1 9"/>
+<g transform="translate(450 414) rotate(9)"><rect x="-36" y="-36" width="72" height="72" rx="14" fill="#ffffff" stroke="#14233b"/><path d="M-20 -14C-18.67 -11 -15.67 -0.17 -12 4C-8.33 8.17 -3.33 9.5 2 11C7.33 12.5 17 12.67 20 13" stroke="#14233b"/></g>
+<g transform="translate(550 474) rotate(-12)"><rect x="-36" y="-36" width="72" height="72" rx="14" fill="#ffffff" stroke="#14233b"/><path d="M-20 10L-8 -10L6 8L20 -12" stroke="#14233b"/></g>
+<g transform="translate(350 342) rotate(-7)"><rect x="-36" y="-36" width="72" height="72" rx="14" fill="#f47230" stroke="#f47230"/><path d="M-20 14C-18.5 12.83 -14.33 11.67 -11 7C-7.67 2.33 -3.67 -14 0 -14C3.67 -14 7.67 2.33 11 7C14.33 11.67 18.5 12.83 20 14" stroke="#ffffff"/></g>
+</g>
+</svg>

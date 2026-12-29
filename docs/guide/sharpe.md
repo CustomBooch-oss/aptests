@@ -1,5 +1,7 @@
 # Sharpe ratios
 
+![The efficient frontier and the portfolio with the highest Sharpe ratio](../images/ideas/efficient-frontier.svg){ .idea }
+
 A Sharpe ratio estimated from a few hundred months is noisy, and comparing two of them by eye says little. `sharpe_ratio` gives each ratio a standard error and a confidence interval, and `sharpe_test` tests whether two ratios differ.
 
 ```python

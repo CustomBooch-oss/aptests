@@ -1,5 +1,7 @@
 # Portfolio sorts and stock characteristics
 
+![Portfolios sorted on a characteristic, with rising mean returns](../images/ideas/portfolio-sorts.svg){ .idea }
+
 Does a stock characteristic, such as size or past return, predict returns? The two standard answers are to sort stocks into portfolios and compare their mean returns, and to regress returns on the characteristic period by period. `sort_portfolios` and `characteristic_premia` do these from stock data, and `monotonicity_test` tests whether mean returns rise steadily across the sorted portfolios.
 
 ```python

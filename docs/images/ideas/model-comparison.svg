@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" role="img" aria-label="Model comparison: a balance with two models">
+<g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+<rect x="0" y="0" width="800" height="600" fill="#ffffff"/>
+<path d="M133.81 298.11L215.81 140.11L297.81 298.11" stroke="#14233b"/>
+<path d="M121.81 298.11H309.81Q299.81 326.11 265.81 326.11H165.81Q131.81 326.11 121.81 298.11Z" stroke="#14233b" fill="#d5e6fb"/>
+<path d="M502.19 349.89L584.19 191.89L666.19 349.89" stroke="#14233b"/>
+<path d="M490.19 349.89H678.19Q668.19 377.89 634.19 377.89H534.19Q500.19 377.89 490.19 349.89Z" stroke="#14233b" fill="#d5e6fb"/>
+<line x1="215.81" y1="140.11" x2="584.19" y2="191.89" stroke="#14233b"/>
+<line x1="400" y1="166" x2="400" y2="492" stroke="#14233b"/>
+<line x1="316" y1="492" x2="484" y2="492" stroke="#14233b"/>
+<circle cx="400" cy="166" r="11" fill="#ffffff" stroke="#14233b"/>
+<g transform="translate(215.81 258.61)"><rect x="-36" y="-36" width="72" height="72" rx="14" fill="#257de0" stroke="#257de0"/><path d="M-20 14L20 -14" stroke="#ffffff"/></g>
+<g transform="translate(584.19 310.39)"><rect x="-36" y="-36" width="72" height="72" rx="14" fill="#f47230" stroke="#f47230"/><path d="M-20 14C-17.33 13.33 -8.67 12.67 -4 10C0.67 7.33 4 2.33 8 -2C12 -6.33 18 -13.67 20 -16" stroke="#ffffff"/></g>
+</g>
+</svg>

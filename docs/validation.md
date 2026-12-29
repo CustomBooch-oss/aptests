@@ -1,5 +1,7 @@
 # How it is validated
 
+![The distribution of a test statistic, with its tail shaded](images/ideas/size-of-a-test.svg){ .idea }
+
 Every method is checked against something outside aptests itself: another implementation, a closed form, a published result or a simulation where the truth is known. Fast versions of these checks run in `tests/` on every commit. A planted-mistake check backs these tests: `scripts/mutation.py` changes one operator, comparison, condition or constant at a time (7,801 changes in the statistical modules), and every change that moved a result on fresh random calls is caught by a test, apart from one starting value of a sampler. The full-size simulations are in [`scripts/validation.py`](https://github.com/CustomBooch-oss/aptests/blob/main/scripts/validation.py), under the function names given in each chapter, with fixed seeds.
 
 Six kinds of tests guard the functions, beside the checks listed by function below:

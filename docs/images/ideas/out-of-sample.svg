@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" role="img" aria-label="Out of sample: a time line split into past and future">
+<g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+<rect x="0" y="0" width="800" height="600" fill="#ffffff"/>
+<rect x="140" y="118" width="292" height="344" fill="#d5e6fb"/>
+<path d="M140 462L668 462M657.27 454.66L668 462L657.27 469.34" stroke="#14233b"/>
+<path d="M172 462v10M204 462v10M236 462v10M268 462v10M300 462v10M332 462v10M364 462v10M396 462v10M460 462v10M492 462v10M524 462v10M556 462v10M588 462v10M620 462v10" stroke="#14233b"/>
+<line x1="156" y1="369.96" x2="420" y2="280.2" stroke="#14233b"/>
+<line x1="446" y1="271.36" x2="640" y2="205.4" stroke="#14233b" stroke-dasharray="10 12"/>
+<circle cx="172" cy="378.52" r="9" fill="#257de0"/>
+<circle cx="204" cy="333.64" r="9" fill="#257de0"/>
+<circle cx="236" cy="352.76" r="9" fill="#257de0"/>
+<circle cx="268" cy="355.88" r="9" fill="#257de0"/>
+<circle cx="300" cy="307" r="9" fill="#257de0"/>
+<circle cx="332" cy="286.12" r="9" fill="#257de0"/>
+<circle cx="364" cy="317.24" r="9" fill="#257de0"/>
+<circle cx="396" cy="280.36" r="9" fill="#257de0"/>
+<circle cx="464" cy="239.24" r="8" fill="#ffffff" stroke="#257de0"/>
+<circle cx="502" cy="282.32" r="8" fill="#ffffff" stroke="#257de0"/>
+<circle cx="540" cy="199.4" r="8" fill="#ffffff" stroke="#257de0"/>
+<circle cx="578" cy="264.48" r="8" fill="#ffffff" stroke="#257de0"/>
+<circle cx="616" cy="183.56" r="8" fill="#ffffff" stroke="#257de0"/>
+<line x1="432" y1="96" x2="432" y2="496" stroke="#f47230"/>
+</g>
+</svg>

@@ -28,4 +28,8 @@ fig.tight_layout()
 plt.close(fig)
 ```
 
+It draws:
+
+![Left: realised against fitted mean returns of ten assets with the 45-degree line. Right: the alpha of each asset with its 95% confidence interval.](../images/diagnostics.svg){ .chart }
+
 The HTML report of `evaluate` draws its own figure of realised against fitted mean returns and does not need matplotlib.

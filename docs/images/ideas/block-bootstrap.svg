@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" role="img" aria-label="Block bootstrap: a series cut into blocks and drawn again">
+<g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+<rect x="0" y="0" width="800" height="600" fill="#ffffff"/>
+<rect x="140" y="112" width="88" height="116" rx="8" fill="#d5e6fb"/>
+<path d="M148 187.6L162.4 168.24L176.8 180.56L191.2 155.92L205.6 165.6L220 148.88" stroke="#14233b"/>
+<rect x="248" y="112" width="88" height="116" rx="8" fill="#d5e6fb"/>
+<path d="M256 148.88L270.4 161.2L284.8 141.84L299.2 152.4L313.6 136.56L328 159.44" stroke="#14233b"/>
+<rect x="356" y="112" width="88" height="116" rx="8" fill="#d5e6fb"/>
+<path d="M364 159.44L378.4 187.6L392.8 175.28L407.2 199.92L421.6 184.08L436 194.64" stroke="#14233b"/>
+<rect x="464" y="112" width="88" height="116" rx="8" fill="#d5e6fb"/>
+<path d="M472 194.64L486.4 159.44L500.8 199.92L515.2 154.16L529.6 192.88L544 170" stroke="#14233b"/>
+<rect x="572" y="112" width="88" height="116" rx="8" fill="#d5e6fb"/>
+<path d="M580 170L594.4 145.36L608.8 162.96L623.2 138.32L637.6 152.4L652 143.6" stroke="#14233b"/>
+<rect x="168" y="372" width="88" height="116" rx="8" fill="#d5e6fb"/>
+<path d="M176 419.44L190.4 447.6L204.8 435.28L219.2 459.92L233.6 444.08L248 454.64" stroke="#14233b"/>
+<rect x="262" y="372" width="88" height="116" rx="8" fill="#d5e6fb"/>
+<path d="M270 447.6L284.4 428.24L298.8 440.56L313.2 415.92L327.6 425.6L342 408.88" stroke="#14233b"/>
+<path d="M184 244L306 356M303.51 345.28L306 356L295.11 354.44" stroke="#257de0"/>
+<rect x="356" y="372" width="88" height="116" rx="8" fill="#d5e6fb"/>
+<path d="M364 454.64L378.4 419.44L392.8 459.92L407.2 414.16L421.6 452.88L436 430" stroke="#14233b"/>
+<path d="M508 244L400 356M410.77 353.78L400 356L401.83 345.15" stroke="#257de0"/>
+<rect x="450" y="372" width="88" height="116" rx="8" fill="#d5e6fb"/>
+<path d="M458 419.44L472.4 447.6L486.8 435.28L501.2 459.92L515.6 444.08L530 454.64" stroke="#14233b"/>
+<path d="M400 244L494 356M492.92 345.05L494 356L483.41 353.04" stroke="#257de0"/>
+<rect x="544" y="372" width="88" height="116" rx="8" fill="#d5e6fb"/>
+<path d="M552 430L566.4 405.36L580.8 422.96L595.2 398.32L609.6 412.4L624 403.6" stroke="#14233b"/>
+<path d="M616 244L588 356M596.23 348.7L588 356L584.18 345.69" stroke="#257de0"/>
+<path d="M400 244L212 356M222.98 356.69L212 356L216.62 346.02" stroke="#f47230"/>
+</g>
+</svg>

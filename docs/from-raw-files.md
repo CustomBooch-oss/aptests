@@ -1,5 +1,7 @@
 # From raw files to a checked result
 
+![A table of data with one bad cell marked](images/ideas/data-check.svg){ .idea }
+
 This page goes from two CSV files to a table of results, with a check after each step. The files are made up here so that the code runs as it stands; with your own files, start at step 1.
 
 ```python

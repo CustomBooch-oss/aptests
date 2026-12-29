@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="600" viewBox="0 0 800 600" role="img" aria-label="Multiple testing: many signals on a sieve, two pass">
+<g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+<rect x="0" y="0" width="800" height="600" fill="#ffffff"/>
+<circle cx="204.56" cy="330" r="16" fill="#257de0"/>
+<circle cx="252.22" cy="330" r="16" fill="#257de0"/>
+<circle cx="301.84" cy="326" r="20" fill="#257de0"/>
+<circle cx="348.39" cy="326" r="20" fill="#257de0"/>
+<circle cx="402.45" cy="330" r="16" fill="#257de0"/>
+<circle cx="447.56" cy="328" r="18" fill="#257de0"/>
+<circle cx="496.15" cy="330" r="16" fill="#257de0"/>
+<circle cx="546.82" cy="326" r="20" fill="#257de0"/>
+<circle cx="595.86" cy="326" r="20" fill="#257de0"/>
+<circle cx="544.41" cy="134.5" r="20" fill="#257de0"/>
+<circle cx="206.06" cy="225.02" r="20" fill="#257de0"/>
+<circle cx="503.29" cy="194.12" r="16" fill="#257de0"/>
+<circle cx="389.1" cy="215.32" r="18" fill="#257de0"/>
+<circle cx="485.65" cy="248.9" r="18" fill="#257de0"/>
+<circle cx="397.95" cy="138.82" r="16" fill="#257de0"/>
+<circle cx="292.95" cy="151.9" r="20" fill="#257de0"/>
+<circle cx="542.56" cy="260.5" r="16" fill="#257de0"/>
+<circle cx="595.92" cy="110.69" r="20" fill="#257de0"/>
+<circle cx="208.87" cy="106.06" r="18" fill="#257de0"/>
+<circle cx="473.49" cy="117.82" r="20" fill="#257de0"/>
+<circle cx="289.02" cy="229.43" r="20" fill="#257de0"/>
+<circle cx="579.66" cy="208.04" r="18" fill="#257de0"/>
+<circle cx="262.4" cy="96.77" r="18" fill="#257de0"/>
+<circle cx="340.52" cy="203.39" r="16" fill="#257de0"/>
+<circle cx="458.39" cy="171.39" r="16" fill="#257de0"/>
+<line x1="318.33" y1="370" x2="318.33" y2="422" stroke="#257de0" stroke-dasharray="1 9"/>
+<circle cx="318.33" cy="446" r="9" fill="#257de0"/>
+<line x1="481.67" y1="370" x2="481.67" y2="462" stroke="#257de0" stroke-dasharray="1 9"/>
+<circle cx="481.67" cy="486" r="9" fill="#257de0"/>
+<path d="M170 350h24.44M224.44 350h24.44M278.89 350h24.44M333.33 350h24.44M387.78 350h24.44M442.22 350h24.44M496.67 350h24.44M551.11 350h24.44M605.56 350h24.44" stroke="#f47230"/>
+<path d="M170 266V372M630 266V372" stroke="#14233b"/>
+</g>
+</svg>

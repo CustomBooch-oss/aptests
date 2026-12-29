@@ -1,5 +1,7 @@
 # Model comparison
 
+![Two models on a balance](../images/ideas/model-comparison.svg){ .idea }
+
 Two factor models can be compared by their cross-sectional R-squared. `rsquared_test` tests whether the population R-squared of two models are equal, using the Kan, Robotti and Shanken (2013) methodology.
 
 ```python
@@ -74,6 +76,8 @@ The table describes the sample. Adding a factor never lowers the Sharpe ratio or
 
 ## Out of sample: `out_of_sample` and `model_confidence_set`
 
+![A line fitted on the first periods and judged on the later ones](../images/ideas/out-of-sample.svg){ .idea }
+
 In-sample statistics favour the larger model. `out_of_sample` re-estimates each model on a rolling window of past periods (or an expanding one, `expanding=True`) and judges it on the next period, which it has not seen:
 
 ```python
@@ -84,6 +88,8 @@ oos.sharpe_ratios  # the out-of-sample Sharpe ratio of each model's tangency por
 ```
 
 The measures are the tangency portfolio's Sharpe ratio (Kozak, Nagel and Santosh 2020; Lettau and Pelger 2020), the root mean square of the out-of-sample alphas (Lettau and Pelger 2020), and the total and predictive R-squared of Kelly, Pruitt and Su (2019): the shares of the test assets' squared returns that \(\hat\beta' f_t\) and \(\hat\beta'\hat\lambda\) explain. The factors must be traded, because the premia are their means. `window` defaults to half the periods, or to the shortest window the largest model allows if that is longer.
+
+![A set of models, with the worst ones removed from it](../images/ideas/model-confidence-set.svg){ .idea }
 
 Which models are best, allowing for noise? The model confidence set of Hansen, Lunde and Nason (2011) keeps the models whose losses are not significantly worse than the best's:
 

@@ -40,6 +40,8 @@ where \(\hat\Sigma\) and \(\hat\Sigma_{-k}\) are the residual covariances with a
 
 With `robust=True` it is a Wald test with heteroskedasticity-robust (and, with `lags`, Newey-West) standard errors. Use it if the residual variance moves with the factor being tested. Its p-value is from 999 wild-bootstrap samples (`bootstrap`; `rng` makes it repeatable), because the chi-square one, `bootstrap=0`, over-rejects when there are many assets: in simulations with \(N = 25\) and \(T = 720\), it rejected a useless factor about 12% of the time at the 5% level, and at \(T = 120\) 71% of the time (`many_assets_sizes`). The exact F test stayed close to 5% in the same simulations. The bootstrap rejected 4.5% and 5.6% of the time.
 
+![Blocks of a return series drawn again in another order](../images/ideas/block-bootstrap.svg){ .idea }
+
 With autocorrelated factors and residuals, pass `lags` with the bootstrap: it then resamples blocks of `lags + 1` periods. With first-order autocorrelation 0.5 in both (N = 10, T = 240), the bootstrap without lags rejected a useless factor 32% of the time; with 3 to 11 lags it rejected 6% to 8% of the time, against 35% to 50% for the chi-square p-values. `lags="auto"` chooses the block length from the residuals (Politis and White 2004): 7.2% in the same design, with power 82%. Longer blocks cost power, so a few lags are enough when the autocorrelation is moderate (table on the [validation page](../validation/identification.md#simulation-the-bootstrap-of-beta_test-with-autocorrelated-data)).
 
 A factor that fails to reject is a warning: its risk premium is not identified, and its t-statistic means little.
