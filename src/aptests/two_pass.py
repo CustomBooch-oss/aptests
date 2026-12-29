@@ -476,7 +476,6 @@ def two_pass_estimates(
         check_returns(r, "test_assets", test_assets, joint=False)
 
     mu_r, rc, fc, v_f, v_f_inv, betas, eps, x, w, xwx_inv, a, gamma = _estimates(f, r, weighting, intercept)
-    sigma = eps.T @ eps / t
     e = mu_r - x @ gamma
     gamma1 = gamma[1:] if intercept else gamma
 

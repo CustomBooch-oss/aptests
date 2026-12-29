@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1.1 (unreleased)
+
+- `fama_macbeth` and `evaluate`: the Shanken t-statistic of the constant could be NaN, with a warning, when the returns are an exact combination of a few series (simulated returns without noise). Other results are the same up to the last digits. Reported by @ishansutwala, fixed by @hexaforge-ai.
+
 ## 2.1.0 (2026-12-29)
 
 **Changed results: p-values are corrected for short samples by default.** As published, many tests rely on limits for long samples and reject a true null far too often with many assets. The estimates and statistics are the same as before, except in `csrt`, `pesaran_cd` and `fan_liao_yao`, with `lags="auto"` in the functions named below the table, and where a fault was fixed; the p-values are not, and most are larger. The last column gives the old ones. The rates are for 25 assets and 120 months of simulated data at the 5% level (`small_sample_defaults`; how much is left with more assets or turbulent months: [table](https://custombooch-oss.github.io/aptests/validation/many-assets/#published-tests-and-the-defaults)):
