@@ -38,14 +38,14 @@ Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). [RELEASI
   | :--- | :--- | :--- |
   | `intercept` | fit a zero-beta rate (`gamma_0`) | `True` |
   | `weighting` | `"ols"` or `"gls"` | `"ols"` |
-  | `robust` | heteroskedasticity-robust version of a test | `False` |
+  | `robust` | heteroskedasticity-robust version of a test | `False` (`True` in `pesaran_cd`) |
   | `confidence_level` | confidence level, between 0 and 1 (as in scipy) | `0.95` |
   | `method` | which variant of a procedure | function-specific |
   | `risk_free`, `prices` | the risk-free rate per period; asset prices | `None` |
   | `lags` | Newey-West lags (an integer, 0 = none, `"auto"` or `"llsw"`), or `"andrews"` | `0` (`"auto"` in `model_confidence_set`, a block bootstrap; in `giglio_liao_xiu` an integer, the order of an autoregression) |
-  | `fixed_b` | p-values from the fixed-b distribution for the lags used (Kiefer and Vogelsang 2005) | `False` |
+  | `fixed_b` | p-values from the fixed-b distribution for the lags used (Kiefer and Vogelsang 2005); without lags, Hotelling's | `None`: used wherever it applies, and `False` gives the usual limit (`False` in `beta_test`, which has the bootstrap) |
   | `dropna` | drop periods with missing values instead of raising | `False` |
-  | `bootstrap` | number of bootstrap draws (integer, 0 = no bootstrap) | `0` (`999` in `harvey_liu`, `romano_wolf`, `monotonicity_test` and `model_confidence_set`, bootstrap tests) |
+  | `bootstrap` | number of bootstrap draws (integer, 0 = no bootstrap) | `0` for optional standard errors (`fama_macbeth`, `four_split`, `evaluate`); `999` in the bootstrap tests (`harvey_liu`, `romano_wolf`, `monotonicity_test`, `model_confidence_set`); `None` where it corrects the p-value for short samples: `999` when that applies (`rank_test`, `beta_test`, `hj_distance`, `pesaran_cd`) |
   | `draws` | length of a Markov chain (Gibbs sampler) | function-specific (`10_000` in `bryzgalova_huang_julliard`) |
   | `date`, `asset` | the columns of a long frame (one row per stock and date) that hold the date and the stock | `"date"`, `"asset"` |
   | `rng` | an integer seed or a NumPy `Generator` for the bootstrap (SPEC 7, as in scipy) | `None` |
@@ -56,7 +56,7 @@ Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). [RELEASI
 
 ### Results
 
-- A single hypothesis test returns a `TestResult`, and a test run once per factor returns a tuple of them. Anything richer returns a frozen dataclass named `<Thing>Result` with a `summary()` method. Result classes derive from `Result` (`print` shows the summary) or, with estimates and standard errors, from `Estimates` (`std_errors()`, `conf_int()`, `to_frame()`).
+- A single hypothesis test returns a `TestResult`, and a test run once per factor returns a tuple of them (`beta_test` a `BetaTests`, a tuple that also prints and has `pvalues` and `to_frame()`). Anything richer returns a frozen dataclass named `<Thing>Result` with a `summary()` method. Result classes derive from `Result` (`print` shows the summary) or, with estimates and standard errors, from `Estimates` (`std_errors()`, `conf_int()`, `to_frame()`).
 - **Sample information.** The decorator `with_sample` (in `_sample.py`) goes on every public function that returns results. It fills in `nobs`, `n_dropped` and `lags` from what `paired` and the automatic lag selection saw, so a `return` does not pass them on.
 - **Field names** are full words in snake_case and follow linearmodels and statsmodels where they have one: `risk_premia`, `params`, `std_errors`, `tstats`, `pvalues`, `rsquared`, `conf_int()`, `nobs`. The only abbreviations are `df`, `cov`, `nobs` and `pvalue`. `names` labels the estimates, the rows of `to_frame()`; `asset_names` and `factor_names` label the test assets and the factors where they are something else. Counts are `n_<things>` or `nobs`. A field that holds another function's result is named after that function, as in `Evaluation.hj_distance`.
 - **`TestResult.name`**: the authors' names and the test for a test known by its authors (`"Kleibergen-Paap rank test"`, `"Ledoit-Wolf Sharpe ratio test"`). Otherwise use a sentence-case description, with the factor after a comma when there is one per factor (`"Beta test, mkt"`).
