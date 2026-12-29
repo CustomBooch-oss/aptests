@@ -12,7 +12,8 @@ distribution of the statistic for a mean of independent normal data, which is Ho
 without lags. Up to ``GRID`` periods \(n = T\); beyond it, wide bandwidths use a grid of ``GRID`` points,
 as Kiefer and Vogelsang and Sun do, and narrow ones (\(b \le 0.02\)) all \(T\) eigenvalues from the
 kernel's Fourier transform, since \(Q\) then has far more degrees of freedom than the grid has points
-(at \(b = 0.02\) this makes p-values a little too large with 100 restrictions, 5.4% for 5.0%, not with 40).
+That is accurate while \(p b \le 1\); with more restrictions, up to ``EXACT`` periods, the eigenvalues
+are computed exactly (the transform made a p-value of 5.0% 5.8% with 200 restrictions and \(b = 0.009\)).
 Because \(Q\) is orthogonally invariant, \(W\) has the distribution
 of \(\chi^2_p / q\) with \(q = 1/[Q^{-1}]_{11}\) independent of the \(\chi^2_p\), so
 \(P(W > w) = E[P(\chi^2_p > w q)]\): the p-values average a smooth function over the draws of \(q\).
@@ -32,6 +33,7 @@ GRID = 1000  # points of the Brownian bridge, as in Kiefer and Vogelsang (2005) 
 DRAWS = 10_000
 NARROW = 0.02  # the widest bandwidth, as a share of T, for which the Fourier eigenvalues are used
 KEPT = 200  # eigenvalues drawn one by one when there are more than the grid's
+EXACT = 5000  # periods up to which the matrix of the weights, T x T, is worth its memory and time
 SEED = 20051130
 
 
@@ -50,9 +52,10 @@ def bandwidth(lags: Any, nobs: int | None, p: int = 1) -> tuple[int, float]:
     return n, (int(lags) + 1) * n / int(nobs)
 
 
-def _eigenvalues(n: int, m: float) -> Array:
-    """The eigenvalues of the demeaned Bartlett weight matrix over ``n``, largest first."""
-    if n > GRID and m <= NARROW * n:
+def _eigenvalues(n: int, m: float, p: int = 1) -> Array:
+    """The eigenvalues of the demeaned Bartlett weight matrix over ``n``, largest first, for ``p``
+    restrictions."""
+    if n > GRID and m <= NARROW * n and (p * m <= n or n > EXACT):
         # a Toeplitz matrix with a narrow band is nearly circulant, so these are its Fourier transform;
         # m is then the number of lags plus one
         w = np.pi * np.arange(1, n) / n
@@ -76,7 +79,7 @@ def _wisharts(lam: Array, p: int) -> list[tuple[float, float]]:
 @lru_cache(maxsize=64)
 def _q(p: int, n: int, m: float) -> Array:
     r"""Draws of \(q = 1/[Q^{-1}]_{11}\) for ``p`` restrictions, ``n`` grid points and bandwidth ``m``."""
-    lam = _eigenvalues(n, m)
+    lam = _eigenvalues(n, m, p)
     groups: list[tuple[float, float]] = []
     if n > GRID and m <= NARROW * n:  # thousands: the smaller ones by groups
         groups = _wisharts(lam[KEPT:], p)

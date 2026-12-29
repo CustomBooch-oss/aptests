@@ -8,7 +8,7 @@ import pytest
 
 import aptests as apt
 from aptests import _bootstrap, _lasso, selection
-from aptests._lasso import _GRID
+from aptests._lasso import _GRID, lars_path, lasso_at
 from aptests.selection import _fit, _null_shift, _sums
 
 T, N = 240, 20
@@ -185,7 +185,6 @@ def _cov(r: np.ndarray, x: np.ndarray) -> np.ndarray:
 
 def test_the_lasso_path_matches_scikit_learns() -> None:
     sklearn = pytest.importorskip("sklearn.linear_model")
-    from aptests._lasso import lars_path, lasso_at
 
     for seed, (n, p) in enumerate([(100, 20), (50, 120), (30, 30), (200, 150)]):
         rng = np.random.default_rng(seed)
@@ -279,8 +278,6 @@ def test_feng_giglio_xiu_refuses_degenerate_data() -> None:
 def test_the_lasso_path_is_exact_with_exactly_tied_columns() -> None:
     from scipy.linalg import hadamard
 
-    from aptests._lasso import lars_path, lasso_at
-
     x = hadamard(16)[:, 1:5].astype(float)  # orthogonal and centred, with x'x = n: ties bit for bit
     y = x @ np.array([1.0, 1.0, 1.0, 0.25])
     alphas, coefs = lars_path(x, y)
@@ -301,7 +298,6 @@ def test_the_lasso_path_takes_a_column_tied_when_another_leaves() -> None:
 
 def test_the_lasso_path_matches_scikit_learns_with_a_duplicate_column() -> None:
     sklearn = pytest.importorskip("sklearn.linear_model")
-    from aptests._lasso import lars_path, lasso_at
 
     rng = np.random.default_rng(0)
     dup = rng.standard_normal((40, 6))
@@ -764,3 +760,14 @@ def test_market_values_named_101_0_and_102_0_in_another_order_are_refused() -> N
     values = pd.DataFrame(r.abs().to_numpy() + 1, columns=[102.0, 101.0])
     with pytest.raises(ValueError, match="market_values has the columns of test_assets in another order"):
         apt.harvey_liu(r, f, market_values=values, bootstrap=99)
+
+
+def test_tied_controls_that_would_enter_with_the_wrong_sign_stay_out() -> None:
+    q = np.linalg.qr(np.c_[np.ones(120), np.random.default_rng(1).normal(size=(120, 3))])[0][:, 1:]
+    a, b, c = q.T * np.sqrt(120)
+    x = np.c_[0.6 * a + 0.6 * b + np.sqrt(0.28) * c, a, b]
+    y = 0.007 * (a + b - 0.2 / np.sqrt(0.28) * c)  # every column has the covariance 0.007 with y
+    alphas, coefs = lars_path(x, y)
+    np.testing.assert_allclose(
+        lasso_at(alphas, coefs, np.array([0.0035]))[0], [0, 0.0035, 0.0035], atol=1e-12
+    )

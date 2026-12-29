@@ -6,6 +6,7 @@ from collections.abc import Callable, Iterator, Sequence
 from typing import Any, NamedTuple
 
 import numpy as np
+from scipy import optimize
 
 from ._base import Array
 
@@ -62,6 +63,21 @@ def lars_path(x: Array, y: Array) -> tuple[Array, Array]:
                 add(int(j))
         signs = np.sign(corr[active])
         g1 = signs * (inv @ signs)
+        aside: list[int] = []
+        new = [i for i, j in enumerate(active) if beta[j] == 0]
+        if len(new) > 1 and np.isfinite(g1).all() and (g1[new] <= 0).any():
+            # Of columns that tie, those that would move against their sign stay out: the optimality
+            # conditions of the direction, a non-negative least-squares problem in the new columns.
+            own = np.linalg.inv(inv[np.ix_(new, new)] * np.outer(signs[new], signs[new]))
+            root = np.linalg.cholesky(own).T
+            step, _ = optimize.nnls(root, root @ g1[new])
+            aside = [active[i] for i, s in zip(new, step, strict=True) if s <= 1e-12 * step.max()]
+            active = [j for j in active if j not in aside]
+            xa = x[:, active]
+            inv = np.linalg.inv(xa.T @ xa)
+            excluded.clear()
+            signs = np.sign(corr[active])
+            g1 = signs * (inv @ signs)
         if not np.all(np.isfinite(g1)) or g1.sum() <= 0:
             break
         aa = 1.0 / np.sqrt(g1.sum())
@@ -73,9 +89,9 @@ def lars_path(x: Array, y: Array) -> tuple[Array, Array]:
         inactive = np.flatnonzero(free_cols)
         if inactive.size and len(active) < min(n - 1, p):
             # The column that just left is still tied, up to rounding: that is no reason to enter again.
-            left = np.zeros(inactive.size, dtype=bool)
+            left = np.isin(inactive, aside)
             if dropped >= 0:
-                left = np.array([j == dropped or copy_of_dropped(int(j)) for j in inactive])
+                left |= np.array([j == dropped or copy_of_dropped(int(j)) for j in inactive])
             for num, den in ((c - corr[inactive], aa - a[inactive]), (c + corr[inactive], aa + a[inactive])):
                 with np.errstate(divide="ignore", invalid="ignore"):
                     g = np.where(np.abs(den) > 1e-15, num / den, np.inf)

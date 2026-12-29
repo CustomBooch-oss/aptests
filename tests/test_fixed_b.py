@@ -262,3 +262,15 @@ def test_an_automatic_lag_of_zero_from_a_noisy_pilot_counts_as_a_choice() -> Non
 
     with pytest.raises(ValueError, match=r"needs one bandwidth.*\(0, 6\)"):
         two_lags(np.array([0.01, -0.02, 0.03, 0.0, 0.01, -0.01]), lags="auto", fixed_b=True)
+
+
+def test_many_restrictions_in_a_long_sample_use_the_exact_eigenvalues() -> None:
+    t, lags = 1008, 17
+    lag = np.abs(np.arange(t)[:, None] - np.arange(t))
+    centre = np.eye(t) - 1 / t
+    exact = np.linalg.eigvalsh(centre @ np.maximum(1 - lag / (lags + 1), 0) @ centre / t)[::-1]
+    found = _fixed_b._eigenvalues(t, lags + 1, 500)
+    np.testing.assert_allclose(found, exact, atol=1e-12)
+    assert (found > 1e-9).sum() == t - 1  # the Fourier transform has zeros, which made p-values 1
+    few = _fixed_b._eigenvalues(t, lags + 1, 25)
+    assert (few > 1e-9).sum() < t - 1  # unchanged: the transform, which is accurate there

@@ -92,6 +92,8 @@ Fixed and changed:
 - `four_split` refuses `proxy_weights` whose columns are the factors in another order, which were used by position; `harvey_liu` also does so for `market_values` when columns named by numbers are read as 101.0 in one frame and 101 in the other
 - `premia_interval` and `premia_confidence_set` with `lags="andrews"` take a single test asset given as a series, which raised an `IndexError`
 - `giglio_liao_xiu(unbalanced=True)` with `lags` of 2 or more refuses reporting schedules with too few assets that have enough pairs at every distance up to the lag, where it could raise a `ZeroDivisionError`
+- `fixed_b` p-values with Newey-West lags use exact eigenvalues when there are more than T / (lags + 1) restrictions in more than 1,000 periods (up to 5,000). They were too large there: with 1,008 periods and 17 lags 7.2% for 5% with 500 restrictions, and always 1 with 1,000
+- `feng_giglio_xiu` selects the right controls when several are exactly tied; one could enter with the wrong sign. Results without exact ties are the same
 
 ## 2.0.0 (2026-12-24)
 
