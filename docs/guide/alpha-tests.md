@@ -2,15 +2,15 @@
 
 ![One asset far above the line that the model draws through the others](../images/ideas/alpha.svg){ .idea }
 
-An alpha test asks whether a factor model prices a set of test assets. Each test asset's excess return is regressed on the factors,
+Does a factor model price a set of test assets? Regress each asset's excess return on the factors:
 
-\[ r_{it} = \alpha_i + \beta_i' f_t + \varepsilon_{it}, \]
+\[ r_{it} = \alpha_i + \beta_i' f_t + \varepsilon_{it}. \]
 
-and the null is that all \(\alpha_i = 0\). With traded factors (excess returns of portfolios), zero alphas mean the factors span the tangency portfolio of factors plus test assets.
+The null is that all \(\alpha_i = 0\). With traded factors (excess returns of portfolios), zero alphas mean the factors span the tangency portfolio of factors plus test assets.
 
 ## Each asset's alpha: `alphas`
 
-The joint tests below say whether the alphas are zero together. `alphas` reports the alphas themselves, with standard errors, as in the first table of most papers:
+How large is each asset's alpha? `alphas` reports them with standard errors, as in the first table of most papers. The joint tests below ask whether all are zero together.
 
 ```python
 import numpy as np
@@ -26,22 +26,39 @@ res.tstats("robust")  # Newey-West with 3 lags
 res.unexplained_share
 ```
 
-The result also holds the betas, each regression's R-squared and the summary statistics of Fama and French (2015), with \(\bar r_i\) the asset's mean return minus the average of the mean returns and \(A\) an average across assets:
+The result also holds the betas, each regression's R-squared and the summary statistics of Fama and French (2015). Below, \(\bar r_i\) is the asset's mean return minus the average of the mean returns, and \(A\) averages across assets.
 
-- `mean_absolute_alpha`, \(A|a_i|\);
-- `relative_mean_absolute_alpha`, \(A|a_i| / A|\bar r_i|\): the alphas against the spread in mean returns there is to explain;
-- `unexplained_share`, \(A(\hat\alpha_i^2)/A(\hat\mu_i^2)\): the share of the cross-sectional variance of expected returns the model leaves unexplained, with \(\hat\alpha_i^2 = a_i^2 - s^2(a_i)\) and \(\hat\mu_i^2 = \bar r_i^2 - s^2(\bar r_i)\) removing sampling error, so it is akin to \(1 - R^2\) of expected returns on the model's (it can be slightly negative when the alphas are no larger than their sampling error);
-- `mean_rsquared`.
+| Attribute | Definition |
+|---|---|
+| `mean_absolute_alpha` | \(A\lvert a_i\rvert\) |
+| `relative_mean_absolute_alpha` | \(A\lvert a_i\rvert / A\lvert \bar r_i\rvert\): alphas against the spread in mean returns to explain |
+| `unexplained_share` | \(A(\hat\alpha_i^2)/A(\hat\mu_i^2)\): share of the cross-sectional variance of expected returns left unexplained |
+| `mean_rsquared` | mean R-squared |
 
-On Kenneth French's 25 size/book-to-market portfolios over Fama and French's sample (July 1963 to December 2013), the three-factor model gives \(A|a_i|\) = 0.098% a month, a relative value of 0.53 and an unexplained share of 0.41; the five-factor model 0.094%, 0.51 and 0.28. Fama and French report 0.102%, 0.54 and 0.38, and 0.094%, 0.50 and 0.23. French's data have been revised since: the GRS statistics on the same months are 3.57 and 3.12, against the 3.62 and 2.84 in their Table 5.
+??? note "Details: the unexplained share"
+    \(\hat\alpha_i^2 = a_i^2 - s^2(a_i)\) and \(\hat\mu_i^2 = \bar r_i^2 - s^2(\bar r_i)\) remove sampling error.
+
+    The share is therefore like \(1 - R^2\) from regressing the assets' expected returns on their model-predicted expected returns. It can be slightly negative when the alphas are no larger than their sampling error.
+
+??? note "Details: comparison with Fama and French (2015)"
+    Kenneth French's 25 size/book-to-market portfolios over Fama and French's sample (July 1963 to December 2013), \(A\lvert a_i\rvert\) in percent a month:
+
+    | Model | Source | \(A\lvert a_i\rvert\) | Relative value | Unexplained share |
+    |---|---|---|---|---|
+    | Three-factor | `alphas` | 0.098% | 0.53 | 0.41 |
+    | Three-factor | Fama and French | 0.102% | 0.54 | 0.38 |
+    | Five-factor | `alphas` | 0.094% | 0.51 | 0.28 |
+    | Five-factor | Fama and French | 0.094% | 0.50 | 0.23 |
+
+    French's data have been revised since. The GRS statistics on the same months are 3.57 and 3.12, against the 3.62 and 2.84 in their Table 5.
 
 ## GRS
 
-The Gibbons, Ross and Shanken (1989) test is the standard choice:
+Are all the alphas zero together? The Gibbons, Ross and Shanken (1989) test is the standard choice:
 
-\[ \text{GRS} = \frac{T - N - K}{N}\,\frac{\hat\alpha' \hat\Sigma^{-1} \hat\alpha}{1 + \hat\mu' \hat\Omega^{-1} \hat\mu} \sim F(N,\ T - N - K), \]
+\[ \text{GRS} = \frac{T - N - K}{N}\,\frac{\hat\alpha' \hat\Sigma^{-1} \hat\alpha}{1 + \hat\mu' \hat\Omega^{-1} \hat\mu} \sim F(N,\ T - N - K). \]
 
-where \(\hat\Sigma\) is the residual covariance, and \(\hat\mu\), \(\hat\Omega\) are the factor means and covariance (all maximum-likelihood, dividing by \(T\)).
+Here \(\hat\Sigma\) is the residual covariance, and \(\hat\mu\), \(\hat\Omega\) are the factor means and covariance. All are maximum-likelihood estimates, dividing by \(T\).
 
 ```python
 import numpy as np
@@ -58,17 +75,27 @@ print(apt.grs(priced, factors).pvalue)  # large: no evidence against the model
 print(apt.grs(mispriced, factors).pvalue)  # tiny: the model is rejected
 ```
 
-**Assumptions.** The F distribution is exact when the residuals are i.i.d. normal and homoskedastic. It needs \(T > N + K\); with \(N\) close to \(T\) the test loses power fast.
+A small p-value rejects the model. `kan_zhou_f1` is the same statistic, reached through the spanning framework.
 
-**Reading the result.** The numerator \(\hat\alpha'\hat\Sigma^{-1}\hat\alpha\) is the squared Sharpe ratio a mean-variance investor gains by adding the test assets to the factors. GRS is that gain relative to one plus the factors' own squared Sharpe ratio (\(1 + \hat\mu'\hat\Omega^{-1}\hat\mu\)), scaled to an F statistic.
+- The F distribution is exact when the residuals are i.i.d. normal and homoskedastic.
+- The test needs \(T > N + K\), where \(T\) is the number of periods, \(N\) the number of test assets, and \(K\) the number of factors. With \(N\) close to \(T\) it loses power fast.
+- The robust version of the test allows for other residuals (details below).
 
-`kan_zhou_f1` is the same statistic, reached through the spanning framework.
+??? note "Details: what the statistic measures"
+    \(\hat\alpha'\hat\Sigma^{-1}\hat\alpha\) is the squared Sharpe ratio a mean-variance investor gains by adding the test assets to the factors.
 
-**Robust version.** `grs(test_assets, factors, robust=True, lags=...)` replaces the F test with the Wald statistic \(T\hat\alpha'\hat V_\alpha^{-1}\hat\alpha\), with the GMM covariance of the intercepts, robust to non-normal, heteroskedastic and (with `lags`) autocorrelated residuals. Its limit is \(\chi^2(N)\), which rejects far too often unless T is many times N, so the p-value is from the fixed-b distribution instead (Hotelling's \(T^2\) without lags); `fixed_b=False` gives the limit. It still needs more periods than the F test: with 95 portfolios and 120 months it rejects a true model far too often in either version ([figures](../validation/many-assets.md#published-tests-and-the-defaults)).
+    GRS is that gain relative to one plus the factors' own squared Sharpe ratio (\(1 + \hat\mu'\hat\Omega^{-1}\hat\mu\)), scaled to an F statistic.
+
+??? note "Details: the robust version"
+    `grs(test_assets, factors, robust=True, lags=...)` replaces the F test with the Wald statistic \(T\hat\alpha'\hat V_\alpha^{-1}\hat\alpha\). It uses the GMM covariance of the intercepts, robust to non-normal, heteroskedastic and (with `lags`) autocorrelated residuals.
+
+    The limit of the statistic is \(\chi^2(N)\), which rejects far too often unless T is many times N. The p-value therefore comes from the fixed-b distribution (Hotelling's \(T^2\) without lags). `fixed_b=False` gives the limit.
+
+    The robust version still needs more periods than the F test. With 95 portfolios and 120 months it rejects a true model far too often with either p-value ([figures](../validation/many-assets.md#published-tests-and-the-defaults)).
 
 ## Is the sample long enough? `grs_power`
 
-A GRS test that does not reject may only lack power. Nor does a smaller p-value make a model the worse one: more factors leave less noise in the residuals, so the test finds smaller alphas. To compare models use [`compare_models`](model-comparison.md) or `rsquared_test`. `grs_power` gives the chance of a rejection when the test assets would raise the highest attainable Sharpe ratio from that of the factors to a given level (Gibbons, Ross and Shanken 1989), both per period:
+Would a GRS test find a model that is wrong? A test that does not reject may only lack power. `grs_power` gives the chance of a rejection when the test assets would raise the highest attainable Sharpe ratio from that of the factors to a given level (Gibbons, Ross and Shanken 1989), both per period:
 
 ```python
 annual = np.sqrt(12)
@@ -77,11 +104,12 @@ for months in (120, 240, 600):
     print(months, power.round(2))  # with 5, 10 and 25 test assets
 ```
 
-Fewer, well-chosen test assets give more power than many that add nothing to the Sharpe ratio.
+- A smaller p-value does not make a model the worse one. More factors leave less noise in the residuals, so the test finds smaller alphas. To compare models use [`compare_models`](model-comparison.md) or `rsquared_test`.
+- Fewer, well-chosen test assets give more power than many that add nothing to the Sharpe ratio.
 
 ## Many assets: Pesaran-Yamagata
 
-GRS needs \(T > N + K\) and inverts an \(N \times N\) covariance matrix. With hundreds of stocks, use `pesaran_yamagata`, which builds on the individual alpha t-statistics and corrects for cross-sectional dependence. It works when \(N\) exceeds \(T\).
+With hundreds of stocks, use `pesaran_yamagata`. GRS needs \(T > N + K\) and inverts an \(N \times N\) covariance matrix. The Pesaran-Yamagata test builds on the individual alpha t-statistics, corrects for cross-sectional dependence and works when \(N\) exceeds \(T\).
 
 ```python
 import numpy as np
@@ -97,11 +125,18 @@ print(res.statistic, res.pvalue)  # one-sided
 print(apt.pesaran_yamagata(stocks + 0.004, factors).pvalue)  # 0.4% a month of alpha: rejected
 ```
 
-`threshold_p` (default 0.05) controls which residual correlations count when estimating cross-sectional dependence; `None` keeps them all. The statistic matches the R package spantest. The paper compares it with a normal distribution; a sum of squares is skewed, so by default aptests uses a chi-square with the same mean and variance, which rejected a true null 5% of the time in simulations where the normal rejected 6% to 7%. `small_sample=False` gives the paper's p-value.
+The p-value is one-sided. The test assumes residuals that are not autocorrelated.
+
+??? note "Details: options and the p-value"
+    `threshold_p` (default 0.05) controls which residual correlations count when estimating cross-sectional dependence; `None` keeps them all. The statistic matches the R package spantest.
+
+    Pesaran and Yamagata compare the statistic with a normal distribution. A sum of squares is skewed, so by default aptests uses a chi-square with the same mean and variance.
+
+    In simulations the chi-square rejected a true null 5% of the time and the normal 6% to 7%. `small_sample=False` gives the published p-value.
 
 ## A few mispriced assets among many: `fan_liao_yao`
 
-Tests built on the sum of squared alphas, such as `pesaran_yamagata`, spread their power over all \(N\) alphas. When only a few assets are mispriced, those alphas are lost among the others. Fan, Liao and Yao (2015) add a screening term \(J_0\) to the standardized Wald statistic \(J_{wald}\): it is \(\sqrt N\) times the sum of the squared t-statistics of the alphas that exceed a level, `res.screening_threshold`, that estimation noise passes in at most about 1% of samples. Under the null almost no alpha passes, so \(J = J_0 + J_{wald}\) has the null distribution of \(J_{wald}\); one large alpha is enough to reject.
+Are only a few of many assets mispriced? Tests on the sum of squared alphas, such as `pesaran_yamagata`, spread their power over all \(N\) alphas, so a few are lost among the others. `fan_liao_yao` (Fan, Liao and Yao 2015) adds a screen that one large alpha can pass.
 
 ```python
 rng = np.random.default_rng(2)
@@ -116,32 +151,80 @@ print(res.test.pvalue, res.screened)  # 0.0, ['asset_0']: rejected, one of the t
 print(res.wald.pvalue, apt.pesaran_yamagata(stocks, factors).pvalue)  # 0.22 and 0.22: not rejected
 ```
 
-`res.screened` names the assets whose alphas passed the screen; when it is empty, the test is the Wald test. `res.to_frame()` has a row per asset with its alpha, the alpha's t-statistic and whether it passed `res.screening_threshold`. \(J_{wald}\) uses the residual covariance with its correlations below `threshold_c` \(\times \sqrt{\log N / T}\) set to zero (`thresholding="soft"`, the default, also shrinks the others; `"hard"` keeps them, and rejected a true null 7% to 11% of the time at N = 100, T = 240, against 2% to 6% for `"soft"`: `hard_threshold_size` in the validation script). The paper leaves the constant open. With the default 1.5 a true null was rejected at most 7% of the time in every simulated design, and up to 11% on 60 months resampled from Kenneth French's portfolios ([validation](../validation/many-assets.md)); a smaller one has more power and rejects a true null more often.
+`res.screened` names the assets whose alphas passed the screen; when it is empty, the test is the Wald test. `res.to_frame()` has a row per asset: its alpha, t-statistic and whether it passed `res.screening_threshold`.
 
-By default aptests corrects the paper's formulas for the sample size (`small_sample=True`), as the authors' own code does in part, so the test can be used from about 120 periods. Its p-value too is from the chi-square described above. Without the correction it rejects a true null about a quarter of the time with \(T = 120\) and 300 assets: `small_sample=False, threshold_c=1` gives that test, the only one in aptests 2.0.0 and earlier. When many assets each have a small alpha, the screen adds little and `pesaran_yamagata` was the more powerful of the two in the same simulations. Both tests assume residuals that are not autocorrelated.
+- The test assumes residuals that are not autocorrelated.
+- A smaller `threshold_c` than the default has more power and rejects a true null more often.
+- When many assets each have a small alpha, the screen adds little. `pesaran_yamagata` was then the more powerful in simulations.
+
+??? note "Details: the screen and the statistic"
+    The screening term \(J_0\) is added to the standardized Wald statistic \(J_{wald}\). \(J_0\) is \(\sqrt N\) times the sum of the squared alpha t-statistics whose absolute values exceed `res.screening_threshold`. Estimation noise passes that level in at most about 1% of samples.
+
+    Under the null almost no alpha passes, so \(J = J_0 + J_{wald}\) has the null distribution of \(J_{wald}\). One large alpha is enough to reject.
+
+??? note "Details: thresholding and size in simulations"
+    \(J_{wald}\) uses the residual covariance with its correlations below `threshold_c` \(\times \sqrt{\log N / T}\) set to zero. `thresholding="soft"`, the default, also shrinks the others; `"hard"` keeps them.
+
+    Rejections of a true null at N = 100, T = 240 (`hard_threshold_size` in the validation script):
+
+    | Thresholding | Rejections |
+    |---|---|
+    | `"hard"` | 7% to 11% |
+    | `"soft"` | 2% to 6% |
+
+    Fan, Liao and Yao leave the constant open. With the default 1.5 a true null was rejected at most 7% of the time in every simulated design, and up to 11% on 60 months resampled from Kenneth French's portfolios ([validation](../validation/many-assets.md)).
+
+??? note "Details: the small-sample correction"
+    By default aptests corrects the published formulas for the sample size (`small_sample=True`), as the authors' own code does in part. The test can then be used from about 120 periods. Its p-value too is from the chi-square described under Pesaran-Yamagata.
+
+    Without the correction the test rejects a true null about a quarter of the time with \(T = 120\) and 300 assets. `small_sample=False, threshold_c=1` gives that test, the only one in aptests 2.0.0 and earlier.
 
 ## Are the residuals correlated across assets? `pesaran_cd`
 
-`pesaran_cd` adds up the correlations between the residuals of all pairs of assets (Pesaran 2021):
+Do the assets share something the factors leave out? `pesaran_cd` adds up the correlations between the residuals of all pairs of assets (Pesaran 2021):
 
-\[ CD = \sqrt{\frac{2T}{N(N-1)}} \sum_{i<j} \hat\rho_{ij}, \]
-
-which is standard normal when the residuals are not correlated across assets and their variances are constant. When volatility moves in common, as in turbulent months, that test rejects 15% to 28% of the time at the 5% level. By default the sum is therefore divided by its own spread over the periods and compared with 999 samples in which the residuals keep their size and get random signs (`bootstrap`, with `rng` for a repeatable result); `robust=False` gives Pesaran's test. A large value means that the assets share something the factors leave out.
+\[ CD = \sqrt{\frac{2T}{N(N-1)}} \sum_{i<j} \hat\rho_{ij}. \]
 
 ```python
 print(apt.pesaran_cd(stocks, factors, rng=0))
 print(apt.pesaran_cd(stocks, factors[:, :1], rng=0))  # without the second factor: rejected
 ```
 
-It works when \(N\) exceeds \(T\). In 10,000 simulated samples Pesaran's version rejected independent residuals 4.6% to 6.2% of the time at the 5% level. The correlations are added with their signs, so a missing factor on which some assets load positively and others negatively can go unnoticed: in the same simulations it found a missing factor with positive loadings at least 92% of the time, and one whose loadings average zero only 4% to 12% of the time. [`residual_factor_check`](fama-macbeth.md#is-a-high-r-squared-real-residual_factor_check) measures what both kinds leave behind.
+A large value means the assets share something the factors leave out. The test works when \(N\) exceeds \(T\). By default its p-value comes from random signs (`bootstrap`, with `rng` for a repeatable result).
 
-On French's 25 portfolios, July 1963 to December 2023, the statistic is 11.1 for the CAPM, 5.9 for the three-factor model and 5.1 for the five-factor model (135, 36 and 21 with `robust=False`, Pesaran's version): each model leaves less in common, and all leave a great deal.
+!!! warning
 
-`advise` and `fama_macbeth` therefore also look for one component of the residuals that stands out, in which loadings of both signs do not cancel. With loadings that average zero and 25 assets or more it found the missing factor in 96% to 100% of simulated samples, the robust `pesaran_cd` in 15% to 63% (`missing_factor_rates`, [validation](../validation/many-assets.md)).
+    Correlations are added with their signs. A missing factor on which some assets load positively and others negatively can go unnoticed. [`residual_factor_check`](fama-macbeth.md#is-a-high-r-squared-real-residual_factor_check) measures what a missing factor leaves in the residuals, whether its loadings have the same sign or mixed signs.
+
+??? note "Details: the robust default"
+    \(CD\) is standard normal when the residuals are not correlated across assets and their variances are constant. When volatility moves in common, as in turbulent months, that test rejects 15% to 28% of the time at the 5% level.
+
+    By default the sum is therefore divided by its own spread over the periods. It is compared with 999 samples in which the residuals keep their size and get random signs. `robust=False` gives Pesaran's test.
+
+??? note "Details: size and missing factors"
+    In 10,000 simulated samples Pesaran's version rejected independent residuals 4.6% to 6.2% of the time at the 5% level.
+
+    In the same simulations it found a missing factor with positive loadings at least 92% of the time. It found one whose loadings average zero only 4% to 12% of the time.
+
+    `advise` and `fama_macbeth` therefore also look for one component of the residuals that stands out, in which loadings of both signs do not cancel. Missing factor found with loadings that average zero and 25 assets or more (`missing_factor_rates`, [validation](../validation/many-assets.md)):
+
+    | Method | Samples that found the factor |
+    |---|---|
+    | The component | 96% to 100% |
+    | Robust `pesaran_cd` | 15% to 63% |
+
+??? note "Details: French's 25 portfolios"
+    July 1963 to December 2023. Each model leaves less in common, and all leave a great deal.
+
+    | Model | Statistic | `robust=False` (Pesaran) |
+    |---|---|---|
+    | CAPM | 11.1 | 135 |
+    | Three-factor | 5.9 | 36 |
+    | Five-factor | 5.1 | 21 |
 
 ## Betas that change over time
 
-An alpha from constant betas can be a beta that rises when the market pays more. If a variable known *before* each period moves the betas, such as the dividend yield, add the factor times that variable as another factor (Ferson and Schadt 1996):
+Does the alpha come from a beta that rises when the market pays more? If a variable known *before* each period moves the betas, such as the dividend yield, add the factor times that variable as another factor (Ferson and Schadt 1996):
 
 ```python
 rng = np.random.default_rng(4)
@@ -174,7 +257,11 @@ error = np.hypot(before.std_errors("robust")[0], after.std_errors("robust")[0])
 print(change.round(4), (change / error).round(2))  # -0.0074 -3.8: weaker, significant at 5%
 ```
 
-Each period has its own betas, and the two samples share no months, so their errors add up. The date must be fixed in advance: the best-looking of many dates needs other critical values.
+Each sample has its own betas. The samples share no months, so the code adds the squared standard errors and takes the square root to get the standard error of the change.
+
+!!! warning
+
+    Fix the date in advance. The best-looking of many dates needs other critical values.
 
 ## Which to report
 

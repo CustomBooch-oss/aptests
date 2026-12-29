@@ -1,15 +1,18 @@
 # Mean-variance spanning
 
-A set of benchmark assets **spans** a set of test assets if adding the test assets does not improve the mean-variance frontier. Regress the test assets on the benchmarks,
+Benchmarks **span** test assets if adding these does not improve the mean-variance frontier. Regress test assets on benchmarks,
 
 \[ R_{2t} = \alpha + \beta' R_{1t} + \varepsilon_t, \]
 
 and define \(\delta = \mathbf 1_N - \beta' \mathbf 1_K\). Spanning means \(\alpha = 0\) **and** \(\delta = 0\) (Huberman and Kandel 1987):
 
-- \(\alpha = 0\): the test assets add nothing to the **tangency** portfolio for a riskless rate of zero (the means are spanned);
-- \(\delta = 0\): the test assets add nothing to the **global minimum-variance** portfolio.
+- \(\alpha = 0\): nothing added to the **tangency** portfolio for a zero riskless rate (means spanned);
+- \(\delta = 0\): nothing added to the **global minimum-variance** portfolio.
 
-Use returns, not excess returns, when the frontier itself is the question (for example, does adding emerging markets help a developed-markets investor?).
+For questions about the frontier itself, use returns, not excess returns.
+
+??? note "Details: an example question"
+    Does adding emerging markets help a developed-markets investor?
 
 ## Joint test: `huberman_kandel`
 
@@ -27,11 +30,28 @@ spanned = benchmarks @ beta + 0.02 * rng.standard_normal((T, 4))  # and alpha = 
 print(apt.huberman_kandel(spanned, benchmarks).pvalue)  # not rejected: spanned
 ```
 
-These F tests are exact for normal i.i.d. residuals. With fat tails or conditional heteroskedasticity, use `huberman_kandel(test_assets, benchmarks, robust=True)`: the GMM Wald test of Kan and Zhou (2012), with Newey-West `lags` if the returns are autocorrelated. Its p-value is from the [fixed-b distribution](fama-macbeth.md#choosing-the-lags); `fixed_b=False` gives the paper's chi-square with 2N degrees of freedom, which rejects too often with many assets. The default p-value also rejects too often when there are many assets for the months: at the 5% level 29% of true nulls with 25 assets and 120 months, 16% with 240 months, 8.5% with 600 months or with five assets and 120 months. Use the F test there, or fewer assets. For one test asset the statistic equals statsmodels' HC0 (or HAC) Wald test of the same two restrictions.
+The default F test assumes normal i.i.d. residuals. With fat tails or conditional heteroskedasticity, use `huberman_kandel(test_assets, benchmarks, robust=True)`. Add Newey-West `lags` if the returns are autocorrelated.
+
+!!! warning "Robust test with many assets"
+    The robust p-value rejects too often when there are many assets for the months. Use the F test there, or fewer assets.
+
+??? note "Details: the robust test and its size"
+    This is the GMM Wald test of Kan and Zhou (2012). Its p-value is from the [fixed-b distribution](fama-macbeth.md#choosing-the-lags). `fixed_b=False` gives Kan and Zhou's chi-square with 2N degrees of freedom, which rejects too often with many assets.
+
+    With the default p-value, rejections of true nulls at the 5% level were:
+
+    | Assets | Months | Rejections |
+    | :--- | :--- | :--- |
+    | 25 | 120 | 29% |
+    | 25 | 240 | 16% |
+    | 25 | 600 | 8.5% |
+    | 5 | 120 | 8.5% |
+
+    For one test asset the statistic equals statsmodels' HC0 (or HAC) Wald test of the same two restrictions.
 
 ## Which part fails: `step_down`
 
-The joint test does not say *why* spanning fails. Kan and Zhou (2012) split it into two independent F tests:
+`step_down` shows *why* spanning fails, with two independent F tests (Kan and Zhou 2012):
 
 ```python
 f1, f2 = apt.step_down(spanned + 0.004, benchmarks)  # add alpha only
@@ -42,15 +62,18 @@ print(f2.pvalue)  # large: the minimum-variance portfolio is still spanned
 - `F1` tests \(\alpha = 0\) (equal to GRS).
 - `F2` tests \(\delta = 0\) given \(\alpha = 0\).
 
-Because the two are independent under the joint null, testing each at level \(a\) gives an overall size of \(1 - (1-a)^2\).
+??? note "Details: power and overall size"
+    The joint test mostly detects differences in the minimum-variance portfolio and has little power against differences in the tangency portfolio (Kan and Zhou). The step-down test separates the two.
 
-!!! note "Power"
-    Kan and Zhou show that the joint test mostly detects differences in the minimum-variance portfolio and has little power against differences in the tangency portfolio. The step-down test separates the two.
+    The two tests are independent under the joint null. Testing each at level \(a\) therefore gives an overall size of \(1 - (1-a)^2\).
 
 ## Minimum variance only: `kempf_memmel`
 
-`kempf_memmel` tests \(\delta = 0\) without assuming \(\alpha = 0\): do the test assets change the global minimum-variance portfolio? This matters to investors who only minimise risk. It equals the F test on the minimum-variance weights from Kempf and Memmel's (2006) single regression.
+For risk minimisers, `kempf_memmel` tests \(\delta = 0\) without assuming \(\alpha = 0\).
+
+??? note "Details: the regression behind it"
+    The test equals the F test on the minimum-variance weights from Kempf and Memmel's (2006) single regression.
 
 ## Requirements
 
-All of these are exact F tests under i.i.d. normal residuals and need \(T - K - N \ge 1\) (\(\ge 0\) for `kan_zhou_f2`).
+The exact F tests on this page assume i.i.d. normal residuals. They need \(T - K - N \ge 1\) (\(\ge 0\) for `kan_zhou_f2`).

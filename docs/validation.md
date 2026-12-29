@@ -2,61 +2,166 @@
 
 ![The distribution of a test statistic, with its tail shaded](images/ideas/size-of-a-test.svg){ .idea }
 
-Every method is checked against something outside aptests itself: another implementation, a closed form, a published result or a simulation where the truth is known. Fast versions of these checks run in `tests/` on every commit. A planted-mistake check backs these tests: `scripts/mutation.py` changes one operator, comparison, condition or constant at a time (7,801 changes in the statistical modules), and every change that moved a result on fresh random calls is caught by a test, apart from one starting value of a sampler. The full-size simulations are in [`scripts/validation.py`](https://github.com/CustomBooch-oss/aptests/blob/main/scripts/validation.py), under the function names given in each chapter, with fixed seeds.
+Every method is checked against something outside aptests itself: another implementation, a closed form, a published result or a simulation with known truth. Fast versions of these checks run in `tests/` on every commit.
 
-Six kinds of tests guard the functions, beside the checks listed by function below:
+**Planted mistakes**
 
-- **Written twice.** `tests/independent.py` holds second versions of some thirty methods, written from the papers' formulas without reading aptests' code, many by another route (the delta method on sample moments with numerical derivatives). They agree with aptests to between five and nine digits on panels with normal, heteroskedastic, autocorrelated and fat-tailed errors.
-- **Random calls.** `tests/test_random_calls.py` calls every function that takes returns with random data and options: a few times on each commit, 1,000 times each week. Each call must give a finite result that is the same to the last digit for arrays and data frames and on a second call, or a clear refusal.
-- **Properties.** `tests/test_properties.py` states what must hold for any data, such as that a GRS test does not change when the assets are combined into other portfolios, and Hypothesis looks for data that break it and cuts them down to the smallest example. It uses 25 examples of each on each commit and 1,000 new ones each week.
-- **Computer algebra.** `tests/test_symbolic.py` derives the misspecification-robust standard errors of `fama_macbeth` (with its R-squared), `sdf_gmm` and `hj_distance` again: SymPy differentiates the estimates in exact fractions. They agree to ten digits (`hj_distance` to seven).
-- **Realistic data, both ways.** `tests/test_realistic_data.py` crosses ten asset classes (from microcaps to short bonds) with four frequencies and both units, with Treasury bills among the assets and benchmarks: nothing may be refused. Twenty-two common mistakes, such as codes for missing values, prices, and percent beside decimals, must be.
-- **30-digit arithmetic.** `tests/test_high_precision.py` compares the results where rounding matters most with mpmath: p-values below 1e-100, conditional and fixed-b p-values, and nearly collinear data.
+The tests caught every planted change that moved a result on fresh random calls, apart from one starting value of a sampler.
 
-The chapters follow the kinds of methods. Each gives the checks against outside references first and then the simulations: the design, the null hypothesis, the number of samples and the rejection rates. "Size" is the rejection rate of a true null and should be near 5% at the 5% level; "power" is the rejection rate of a false one. With 10,000 samples the Monte Carlo standard error of a 5% rate is 0.2 points, and of any rate at most 0.5 points.
+??? note "Details: the mutation check and the full simulations"
+
+    `scripts/mutation.py` changes one operator, comparison, condition or constant at a time: 7,801 changes in the statistical modules.
+
+    The full-size simulations are in [`scripts/validation.py`](https://github.com/CustomBooch-oss/aptests/blob/main/scripts/validation.py), with fixed seeds, under the function names given in each chapter.
+
+Six kinds of tests also guard the functions, beside the checks listed by function below.
+
+**Written twice**
+
+Second versions of some thirty methods agree with aptests to between five and nine digits.
+
+??? note "Details: design"
+
+    `tests/independent.py` holds the second versions. They were written from the papers' formulas without reading aptests' code, many by another route (the delta method on sample moments with numerical derivatives).
+
+    The panels have normal, heteroskedastic, autocorrelated and fat-tailed errors.
+
+**Random calls**
+
+Each random call must give a finite, repeatable result or a clear refusal.
+
+??? note "Details: design"
+
+    `tests/test_random_calls.py` calls every function that takes returns with random data and options: a few times on each commit, 1,000 times each week.
+
+    A finite result must be the same to the last digit for arrays and data frames, and on a second call.
+
+**Properties**
+
+Hypothesis looks for data that break statements which must hold for any data.
+
+??? note "Details: design"
+
+    `tests/test_properties.py` states the properties, such as that a GRS test does not change when the assets are combined into other portfolios. Hypothesis cuts data that break one down to the smallest example.
+
+    It uses 25 examples of each on each commit and 1,000 new ones each week.
+
+**Computer algebra**
+
+A separate symbolic derivation agrees with the misspecification-robust standard errors to ten digits (`hj_distance` to seven).
+
+??? note "Details: design"
+
+    `tests/test_symbolic.py` derives again the standard errors of `fama_macbeth` (with its R-squared), `sdf_gmm` and `hj_distance`. SymPy differentiates the estimates in exact fractions.
+
+**Realistic data, both ways**
+
+Realistic panels must not be refused, and common mistakes must be.
+
+??? note "Details: design"
+
+    `tests/test_realistic_data.py` crosses ten asset classes (from microcaps to short bonds) with four frequencies and both units, with Treasury bills among the assets and benchmarks. Nothing may be refused.
+
+    Twenty-two common mistakes, such as codes for missing values, prices, and percent beside decimals, must be refused.
+
+**30-digit arithmetic**
+
+Results where rounding matters most are compared with mpmath.
+
+??? note "Details: cases"
+
+    `tests/test_high_precision.py` covers p-values below 1e-100, conditional and fixed-b p-values, and nearly collinear data.
+
+The chapters follow the kinds of methods. Each gives the checks against outside references first, then the simulations.
+
+- **Size** is the rejection rate of a true null. It should be near 5% at the 5% level.
+- **Power** is the rejection rate of a false null.
+
+??? note "Details: what each simulation reports"
+
+    Each simulation gives the design, the null hypothesis, the number of samples and the rejection rates. With 10,000 samples the Monte Carlo standard error of a 5% rate is 0.2 points, and of any rate at most 0.5 points.
 
 What the simulations say about use:
 
-- The exact F tests (`grs`, `beta_test`, the spanning tests) keep their size in every sample size tried with normal errors that are independent over time, as they assume. The F of `csrt` is an approximation: it rejected a true model 4.7% to 5.8% of the time with 12 to 60 periods and 10 or 25 assets (`csrt_short_samples`).
-- The robust, large-sample tests as published over-reject when N is not small relative to T, some of them badly. The defaults correct most of this ([table](validation/many-assets.md#published-tests-and-the-defaults)), not all of it when N is close to T. Unless a line says otherwise, the simulations in these chapters use the published versions.
-- The other methods that need care are named in each chapter.
+- The exact F tests (`grs`, `beta_test`, the spanning tests) keep their size in every sample size tried, with normal errors independent over time, as they assume.
+- The robust, large-sample tests as published over-reject when N is not small relative to T, some badly.
+- The defaults correct most of this ([table](validation/many-assets.md#published-tests-and-the-defaults)), not all of it when N is close to T.
+
+Each chapter names the other methods that need care. Unless a line says otherwise, chapter simulations use the published versions.
+
+??? note "Details: the F of `csrt`"
+
+    The F of `csrt` is an approximation. It rejected a true model 4.7% to 5.8% of the time with 12 to 60 periods and 10 or 25 assets (`csrt_short_samples`).
 
 ## Error or noise: how a difference is judged
 
 Two figures that should agree seldom agree to every digit. What counts as an error depends on where the figures come from.
 
-**Calculations have no noise.** The same data must give the same statistic, so a comparison with another implementation or a formula has a fixed tolerance, stated in the chapters and often `1e-9`: room for rounding and nothing else. A larger difference is an error in one of the two, or a difference in definition, such as dividing by T or by T - 1, and is explained in the text.
+**Calculations have no noise**
 
-**Simulations have noise of a known size.** A rejection rate \(p\) from \(n\) independent samples has a standard error of \(\sqrt{p(1-p)/n}\):
+A comparison with another implementation or a formula has a fixed tolerance, often `1e-9`: room for rounding and nothing else.
 
-| Samples | Standard error of a 5% rate | Three standard errors |
-|---|---|---|
-| 1,000 | 0.69 points | 2.1 points |
-| 2,000 | 0.49 points | 1.5 points |
-| 10,000 | 0.22 points | 0.7 points |
+??? note "Details: larger differences"
 
-The rules for a figure in these pages that is computed again:
+    The same data must give the same statistic. The chapters state the tolerances. A larger difference is an error in one of the two, or a difference in definition, such as dividing by T or by T - 1, explained in the text.
 
-1. **Same number of samples: no difference is allowed.** The seeds are fixed, so the figure must be the same as printed. If it is not, the calculation has changed, however small the difference, or a new version of a library draws other random numbers.
-2. **Another number of samples: up to three standard errors is noise.** The standard error is that of the smaller run. Chance alone goes past three about once in 370 figures, so with hundreds of figures a few will.
-3. **Past three standard errors, or in doubt: run it in full.** The check is repeated with the number of samples behind the printed figure, and rule 1 decides. No figure is changed before the cause is known: if the code is wrong, the code is corrected and gets a test; if the figure is out of date, the figure is.
+**Simulations have noise of a known size**
 
-Three is a convention, not a law. Two would raise a false alarm for one figure in 22, and a much higher limit would miss real errors; since rule 3 settles the doubtful cases, the limit decides only when to look closer. Where samples share random draws, as in `four_split_rates`, the noise is larger than the formula says, and only the full run counts.
+A rejection rate \(p\) from \(n\) independent samples has a standard error of \(\sqrt{p(1-p)/n}\).
 
-An example of each, from December 2026. With 2,025 samples `four_split_rates` gave a coverage of 97.0% where the table says 95.8%; the full run gave 95.8% again, so that was noise. With 1,000 samples `feng_giglio_xiu_rates` rejected 7.3% of the time where the table said 4.2%, almost five standard errors; the full run gave 6.0%. The table was out of date: it had been made before a correction to how rounding could let a control into the selection. The code was right, and the table was replaced.
+??? note "Details: standard errors"
 
-**A rate far from 5% is not an error in the code.** Many tests are approximations that reject too often in short samples, and a correct program shows it. Whether the program is right is judged by the comparisons above; whether the test suits the data, by its size.
+    | Samples | Standard error of a 5% rate | Three standard errors |
+    |---|---|---|
+    | 1,000 | 0.69 points | 2.1 points |
+    | 2,000 | 0.49 points | 1.5 points |
+    | 10,000 | 0.22 points | 0.7 points |
+
+**Rules for a figure computed again**
+
+With the same number of samples, a rerun must match the printed figure exactly. With a different number, up to three standard errors is noise if the samples are independent.
+
+??? note "Details: the three rules"
+
+    1. **Same number of samples: no difference is allowed.** The seeds are fixed, so the figure must be the same as printed. If it is not, the calculation has changed, however small the difference, or a new version of a library draws other random numbers.
+    2. **Another number of samples: up to three standard errors is noise.** The standard error is that of the smaller run. Chance alone goes past three about once in 370 figures, so with hundreds of figures a few will.
+    3. **Past three standard errors, or in doubt: run it in full.** The check is repeated with the number of samples behind the printed figure, and rule 1 decides.
+
+    No figure is changed before the cause is known. If the code is wrong, the code is corrected and gets a test. If the figure is out of date, the figure is corrected.
+
+??? note "Details: why three, and two examples"
+
+    Three is a convention, not a law. Two would raise a false alarm for one figure in 22, and a much higher limit would miss real errors. Rule 3 settles the doubtful cases, so the limit decides only when to look closer.
+
+    Where samples share random draws, as in `four_split_rates`, the noise is larger than the formula says, and only the full run counts.
+
+    An example of each, from December 2026:
+
+    | Function and samples | Rate found | Table said | Full run | Verdict |
+    |---|---|---|---|---|
+    | `four_split_rates`, 2,025 | coverage 97.0% | 95.8% | 95.8% | noise |
+    | `feng_giglio_xiu_rates`, 1,000 | rejected 7.3% | 4.2% (almost five standard errors away) | 6.0% | table out of date |
+
+    The `feng_giglio_xiu_rates` table was made before a correction to how rounding could let a control into the selection. The code was right, and the table was replaced.
+
+**A rate far from 5% is not an error in the code**
+
+Many tests are approximations that reject too often in short samples, and a correct program shows it.
+
+??? note "Details: two separate questions"
+
+    The reference comparisons and simulation rerun checks above judge whether the program is right. The size of a test judges whether the test suits the data.
 
 ## Strength of the evidence, function by function
 
-The checks differ in strength. Each function is placed by the strongest kind of evidence that covers the method as a whole, not one special case of it:
+The checks differ in strength. Each function is graded by the strongest evidence covering the method as a whole, not one special case.
 
 - **A**: equals an independent implementation that was run (an R or Python package, or the authors' or another researcher's code), and is checked in simulations where the truth is known.
 - **B**: reproduces published results, or equals the authors' code transcribed line by line but not run, and is checked in simulations.
 - **C**: equals closed forms, identities, numerical derivatives or the jackknife, and is checked in simulations; there is no outside implementation to compare with.
 - **D**: simulations only, or less.
 
-A grade describes the evidence, not the method: a C function is not known to be wrong, and an A function can still be the wrong test for the data (the chapters below give the sizes). No function is at D.
+A grade describes the evidence, not the method. A C function is not known to be wrong, and an A function can still be the wrong test for the data (the chapters give the sizes). No function is at D.
 
 | Function | Grade | Strongest evidence |
 |---|---|---|
@@ -106,11 +211,19 @@ A grade describes the evidence, not the method: a C function is not known to be 
 | `out_of_sample` (new in 2.0) | C | each measure by hand, period by period; simulations |
 | `kozak_nagel_santosh` (new in 2.0) | A | Kozak's MATLAB code, run without its adjustment of the covariance; the gradients of the paper's objectives; simulations of the paper's prior |
 
-`evaluate`, `compare_models` and `tests_frame` run and tabulate the functions above. `read_returns`, `align`, `characteristic_portfolios`, `sort_portfolios` and `check_data` handle data and are covered by unit tests (`characteristic_portfolios` against the weights of Kozak, Nagel and Santosh 2020, eqs. 31-32, computed stock by stock). `fixed_b=True` p-values come from a simulated limit, checked against more draws and in simulations (C).
+`evaluate`, `compare_models` and `tests_frame` run and tabulate these functions. Unit tests cover the data functions, and `fixed_b=True` p-values have grade C evidence.
+
+??? note "Details: data functions and `fixed_b`"
+
+    `read_returns`, `align`, `characteristic_portfolios`, `sort_portfolios` and `check_data` handle data. `characteristic_portfolios` is checked against the weights of Kozak, Nagel and Santosh 2020, eqs. 31-32, computed stock by stock.
+
+    `fixed_b=True` p-values come from a simulated limit, checked against more draws and in simulations (C).
 
 ## Where aptests departs from the published method
 
-A function named after a paper follows the paper. The exceptions are here, with the option that gives the published version. In each case the published version rests on long samples or on an assumption that monthly returns often break, and the change was tested in simulations; no paper covers it. The rates are of a true null rejected at the 5% level or, for `giglio_liao_xiu`, of wrong names at a false discovery rate of 5%.
+A function named after a paper follows the paper. The exceptions are here, with the option that gives the published version.
+
+The rates are of a true null rejected at the 5% level or, for `giglio_liao_xiu`, of wrong names at a false discovery rate of 5%.
 
 | Function | What differs | Published version | aptests | The published version |
 |---|---|---|---|---|
@@ -128,7 +241,16 @@ A function named after a paper follows the paper. The exceptions are here, with 
 | `feng_giglio_xiu` | the standard error counts the noise of the assets' own returns, by default | up to 70% for a factor of pure noise | 2% to 3% | `small_sample=False` |
 | `supervised_pca` | cross-validation over consecutive blocks, with the fewest components close to the best | | | give `n_components` and `n_selected` |
 
-The third column for `lags` is `giglio_liao_xiu` without them. Two rules are aptests' own and not from a paper: `advise`, and when the residuals share a component that stands out (`missing_factor` of `fama_macbeth`, the default `n_components` of `giglio_liao_xiu`).
+For the `lags` row, the published-version figure is `giglio_liao_xiu` without lags.
+
+??? note "Details: why the changes, and aptests' own rules"
+
+    In each case the published version rests on long samples or on an assumption that monthly returns often break. The change was tested in simulations; no paper covers it.
+
+    Two rules are aptests' own and not from a paper:
+
+    - `advise`;
+    - deciding when the residuals share a component that stands out (`missing_factor` of `fama_macbeth`, the default `n_components` of `giglio_liao_xiu`).
 
 ## The checks, chapter by chapter
 

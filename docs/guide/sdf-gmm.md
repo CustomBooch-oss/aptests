@@ -1,12 +1,10 @@
 # GMM estimation of the SDF
 
-`sdf_gmm` estimates the linear stochastic discount factor in the form used by Cochrane (2005, ch. 13),
+Which factors help to price the assets? `sdf_gmm` estimates the linear stochastic discount factor (SDF) on excess returns in the form used by Cochrane (2005, ch. 13),
 
 \[ m_t = 1 - b'(f_t - \mu), \]
 
-on excess returns, from the moments \(E[R_t m_t] = \alpha\,1_N\) and \(E[f_t] = \mu\). It is the textbook counterpart of `hj_distance`, which takes gross returns and \(m_t = \lambda_0 + \lambda_1' f_t\).
-
-\(b\) answers a different question from the risk premia \(\lambda\): \(b_j \neq 0\) means that factor \(j\) helps to price the assets given the other factors, while \(\lambda_j \neq 0\) means that factor \(j\) is priced. The implied premia are \(\lambda = \Sigma_f b\).
+from the moments \(E[R_t m_t] = \alpha\,1_N\) and \(E[f_t] = \mu\). For gross returns, use `hj_distance`, with \(m_t = \lambda_0 + \lambda_1' f_t\).
 
 ```python
 import numpy as np
@@ -24,6 +22,11 @@ print(res.risk_premia)  # lambda = Sigma_f b
 print(res.test)  # J test of the over-identifying restrictions
 ```
 
+With risk premia \(\lambda = \Sigma_f b\):
+
+- \(b_j \neq 0\): factor \(j\) helps to price the assets, given the other factors.
+- \(\lambda_j \neq 0\): factor \(j\) is priced.
+
 ## Options
 
 | Option | Effect |
@@ -33,19 +36,39 @@ print(res.test)  # J test of the over-identifying restrictions
 | `weighting="gls"` | \(W = \hat V_R^{-1}\), the inverse covariance matrix of the returns, as in Gospodinov, Kan and Robotti (2014). It does not depend on the model, so models with different factors are weighted alike. |
 | `lags` | Newey-West lags for every standard error and the J test. |
 
-The model-dependent two-step weight \(S^{-1}\) is not offered: the weight then depends on the model, so the pricing errors of different models are not measured on the same scale. The GLS weight is the model-free alternative.
+??? note "Details: why there is no two-step weight"
+    The two-step weight \(S^{-1}\) depends on the model, so pricing errors of different models are not measured on the same scale. The GLS weight is the model-free alternative.
 
 ## Standard errors
 
-`res.std_errors(kind)`, `tstats`, `pvalues` and `conf_int` take
+`res.std_errors(kind)`, `tstats`, `pvalues` and `conf_int` take two kinds:
 
 - `"misspecification_robust"` (the default), valid when the model misprices the assets, the usual case in practice (Gospodinov, Kan and Robotti 2014);
 - `"robust"`, valid when the model prices the assets exactly.
 
-Both account for the estimation of \(\mu\), of the covariances and, with GLS, of the weighting matrix.
+??? note "Details: what the errors account for"
+    Both account for the estimation of \(\mu\), of the covariances and, with GLS, of the weighting matrix.
 
 ## The J test
 
-\[ J = T\,\hat e' \hat\Omega^{+} \hat e, \]
+It needs \(N > P\): more test assets than parameters. The default p-value is fixed-b.
 
-where \(\hat e\) are the pricing errors (`res.pricing_errors`), \(\hat\Omega\) their asymptotic covariance and \(P\) the number of parameters. It needs more test assets than parameters, \(N > P\). The usual limit is \(\chi^2_{N - P}\) (`fixed_b=False`); by default the p-value is from the fixed-b distribution, which allows for the estimation of \(\hat\Omega\). With the limit, in 10,000 simulations with \(T = 600\), \(N = 8\) and one factor, it rejected a correct SDF at the 5% level 5.1% of the time with the common pricing error \(\alpha\) and 5.4% without, with either weighting (`sdf_gmm_size` in `scripts/validation.py`). The t-test of the true \(b\) rejected 4.9% to 5.0% of the time. With many test assets relative to \(T\) the limit over-rejects: with 25 assets priced exactly by one factor it rejected 27% of the time at the 5% level with \(T = 120\), 14% with \(T = 240\) and 7.6% with \(T = 600\), while the exact GRS test on the same samples kept 5.0% to 5.2% (`gmm_many_assets_size`). The default rejected 6.5%, 5.9% and 5.2% in the same design (`small_sample_defaults`).
+!!! warning "Many assets, short sample"
+    The \(\chi^2\) limit (`fixed_b=False`) over-rejects when there are many test assets relative to \(T\).
+
+??? note "Details: statistic and size"
+    \[ J = T\,\hat e' \hat\Omega^{+} \hat e, \]
+
+    where \(\hat e\) are the pricing errors (`res.pricing_errors`), \(\hat\Omega\) their asymptotic covariance and \(P\) the number of parameters. The usual limit is \(\chi^2_{N - P}\); the fixed-b distribution allows for the estimation of \(\hat\Omega\).
+
+    **With the limit**, in 10,000 simulations with \(T = 600\), \(N = 8\) and one factor, a correct SDF was rejected at the 5% level 5.1% of the time with the common pricing error \(\alpha\) and 5.4% without, with either weighting (`sdf_gmm_size` in `scripts/validation.py`). The t-test of the true \(b\) rejected 4.9% to 5.0% of the time.
+
+    **With 25 assets** priced exactly by one factor, rejections at the 5% level were (`gmm_many_assets_size`, `small_sample_defaults`):
+
+    | \(T\) | Limit | Default |
+    | :--- | :--- | :--- |
+    | 120 | 27% | 6.5% |
+    | 240 | 14% | 5.9% |
+    | 600 | 7.6% | 5.2% |
+
+    The exact GRS test on the same samples as the limit kept 5.0% to 5.2%.

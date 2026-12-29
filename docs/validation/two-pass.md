@@ -1,17 +1,113 @@
 # Two-pass regressions and covariances
 
-- **Independent implementation.** The Fama-MacBeth, Shanken, GMM (Newey-West) and Kan-Robotti-Shanken standard errors of `fama_macbeth`, the standard error of its cross-sectional R-squared, `grs` and the robust `beta_test` equal the values from Julian Thimme's code for "A Skeptical Appraisal of Robust Asset Pricing Tests" (Python version) to about `1e-15`, as do `csrt(robust=True)`, `grs(robust=True)` and, to about `1e-11` with one and two factors, the Kleibergen statistics of `premia_test` (`grs_far`, `gls_lm`, `jgls`, `fm_lm`, `jfm`) and their p-values; the one exception is the JGLS p-value, where that code uses one denominator degree of freedom fewer than Theorem 4 of Kleibergen, Kong and Zhan (2023), which aptests follows (T - m with m test assets after differencing, the same number the statistic is scaled by; the p-values differ in the fourth digit) (`scripts/thimme_reference.py` regenerates them from a local copy of that code, which aptests does not include). `grs_far`, `gls_lm` and, with one factor, the statistic of `clr` also equal those of the MATLAB code that Kleibergen and Zhan published ("Double Robust Inference for Continuous Updating GMM", [10.5281/zenodo.14025673](https://doi.org/10.5281/zenodo.14025673)), run in MATLAB R2026b on 62 panels with one to three factors, to `1e-12` after the change of scale described in tests/test_authors_reference.py, and the smallest `grs_far` over all premia equals the eigenvalue that their code computes. Their `clr` p-values are simulated and agree within 0.003. Five panels are in the test suite.
-- **Stata.** On the dataset of Stata's manual entries for `finregress capm` and `finregress fmb`, `grs` (exact and robust), the alphas and `fama_macbeth` with one and two factors give every figure compared, to all the digits printed there. The manual's output was used; Stata was not run. The code is on [coming from R or Stata](../coming-from-r-or-stata.md#stata-the-numbers-in-its-manual).
-- **Two-pass errors.** The point estimates equal linearmodels' `LinearFactorModel`. Its GMM standard errors equal `misspecification_robust` up to its `T / (T - K - 1)` degrees-of-freedom factor. The misspecification-robust variance matches the leave-one-out jackknife variance, and the gap closes at rate `1/T`: 2.0% at T=500, 0.5% at 2000 and 0.17% at 6000 for GLS.
-- **Equal betas, R-squared and Wald tests.** `beta_test(null="equal")` equals Thimme's equal-beta Wald tests (methods 1.04 and 1.05, i.i.d. and Newey-West) to about `1e-14`, after rescaling the exact F; its p-values are uniform under the null with T = 30. `rsquared_value_test` equals the statistics and weights of his Kan-Robotti-Shanken R-squared tests (methods 5.11 and 5.12) to about `1e-13`. His own p-value routine fails on those inputs, so the p-values are compared with `weighted_chi2_sf` applied to his weights. In 10,000 simulations `rsquared_value_test` rejects a true null 4.3% to 5.0% of the time at 5% (`rsquared_value_size`). `TwoPassResult.wald_test("robust")` equals his Wald test of zero premia (method 5.16) to `1e-14`. `weighted_chi2_sf` is exact for equal weights and uses Ruben's (1962) series in the lower tail, where Imhof's integral converges slowly; the two agree to about `1e-11` where both apply.
-- **Traded-factor premia.** The statistic of `traded_premia_test` equals the one built from the numerically differentiated influence functions of \(\hat\gamma_k - \bar f_k\) to `1e-4`, for OLS and GLS with and without an intercept, and in simulations with two traded factors and ten assets the test rejected a true null 5.3% (OLS) and 6.1% (GLS) of the time at T = 120, and 5.1% and 5.2% at T = 600 (`traded_premia_sizes`).
-- **Bootstrap premia.** `fama_macbeth(bootstrap=...)` re-estimates on resampled periods, as Burnside (2011) and Thimme's methods 2.10 and 3.10 do; the draws are reproducible from `rng`, their standard errors are on average 0.99 and 1.00 times the misspecification-robust ones at T = 120 and 600 (`traded_premia_sizes`), and the 95% percentile intervals covered the true premium 95.6% of the time at T = 120 and 94.5% at T = 600 (`bootstrap_coverage`, 10,000 samples). Thimme's draws come from his own random-number scheme, so they are not compared one by one.
+### Independent implementation
+
+The main standard errors and tests match Julian Thimme's code, except for the JGLS p-value.
+
+??? note "Details: what matches Thimme's code"
+    The code is that for "A Skeptical Appraisal of Robust Asset Pricing Tests" (Python version). `scripts/thimme_reference.py` regenerates the values from a local copy, which aptests does not include.
+
+    Equal to about `1e-15`:
+
+    - the Fama-MacBeth, Shanken, GMM (Newey-West) and Kan-Robotti-Shanken standard errors of `fama_macbeth`;
+    - the standard error of its cross-sectional R-squared;
+    - `grs`, the robust `beta_test`, `csrt(robust=True)` and `grs(robust=True)`.
+
+    With one and two factors, the Kleibergen statistics of `premia_test` (`grs_far`, `gls_lm`, `jgls`, `fm_lm`, `jfm`) and their p-values agree to about `1e-11`, except for the JGLS p-value.
+
+??? note "Details: the JGLS exception"
+    For the JGLS p-value, Thimme's code uses one denominator degree of freedom fewer than Theorem 4 of Kleibergen, Kong and Zhan (2023). aptests follows the theorem. The p-values differ in the fourth digit.
+
+    The degrees of freedom in aptests are T - m, with m test assets after differencing. The statistic is scaled by the same number.
+
+### The authors' MATLAB code
+
+`grs_far`, `gls_lm` and, with one factor, the `clr` statistic also match the code of Kleibergen and Zhan.
+
+??? note "Details: the MATLAB comparison"
+    The code was published with "Double Robust Inference for Continuous Updating GMM" ([10.5281/zenodo.14025673](https://doi.org/10.5281/zenodo.14025673)). It was run in MATLAB R2026b on 62 panels with one to three factors.
+
+    - Agreement is to `1e-12`, after the change of scale described in tests/test_authors_reference.py.
+    - The smallest `grs_far` over all premia equals the eigenvalue that their code computes.
+    - Their `clr` p-values are simulated and agree within 0.003.
+    - Five panels are in the test suite.
+
+### Stata
+
+On the data of two Stata manual entries, `grs`, the alphas and `fama_macbeth` give every figure compared.
+
+??? note "Details: the Stata comparison"
+    The entries are those for `finregress capm` and `finregress fmb`. `grs` is compared exact and robust, and `fama_macbeth` with one and two factors. All the digits printed there agree.
+
+    The manual's output was used; Stata was not run. The code is on [coming from R or Stata](../coming-from-r-or-stata.md#stata-the-numbers-in-its-manual).
+
+### Two-pass errors
+
+The point estimates equal linearmodels' `LinearFactorModel`, and the misspecification-robust variance matches the jackknife.
+
+??? note "Details: standard errors and the jackknife"
+    linearmodels' GMM standard errors equal `misspecification_robust` up to its `T / (T - K - 1)` degrees-of-freedom factor.
+
+    The comparison is with the leave-one-out jackknife variance. The gap closes at rate `1/T`. For GLS:
+
+    | T | Gap |
+    |---|---|
+    | 500 | 2.0% |
+    | 2000 | 0.5% |
+    | 6000 | 0.17% |
+
+### Equal betas, R-squared and Wald tests
+
+The equal-beta and zero-premia Wald tests match Thimme's. The R-squared statistics and weights match his, but the p-values are checked against `weighted_chi2_sf` using his weights.
+
+??? note "Details: tolerances and p-values"
+    - `beta_test(null="equal")` equals Thimme's equal-beta Wald tests (methods 1.04 and 1.05, i.i.d. and Newey-West) to about `1e-14`, after rescaling the exact F. Its p-values are uniform under the null with T = 30.
+    - `rsquared_value_test` equals the statistics and weights of Thimme's Kan-Robotti-Shanken R-squared tests (methods 5.11 and 5.12) to about `1e-13`.
+    - Thimme's own p-value routine fails on those inputs. The p-values are therefore compared with `weighted_chi2_sf` applied to Thimme's weights.
+    - In 10,000 simulations, `rsquared_value_test` rejects a true null 4.3% to 5.0% of the time at 5% (`rsquared_value_size`).
+    - `TwoPassResult.wald_test("robust")` equals Thimme's Wald test of zero premia (method 5.16) to `1e-14`.
+
+??? note "Details: the weighted chi-square tail"
+    `weighted_chi2_sf` is exact for equal weights. In the lower tail it uses Ruben's (1962) series, because Imhof's integral converges slowly there. The two agree to about `1e-11` where both apply.
+
+### Traded-factor premia
+
+The `traded_premia_test` statistic matches a numerical version. In simulations with two traded factors and ten assets, the test rejected a true null 5.1% to 6.1% of the time.
+
+??? note "Details: numerical check and size"
+    The comparison statistic is built from the numerically differentiated influence functions of \(\hat\gamma_k - \bar f_k\). Agreement is to `1e-4`, for OLS and GLS, with and without an intercept.
+
+    Rejections of a true null in simulations with two traded factors and ten assets (`traded_premia_sizes`):
+
+    | T | OLS | GLS |
+    |---|---|---|
+    | 120 | 5.3% | 6.1% |
+    | 600 | 5.1% | 5.2% |
+
+### Bootstrap premia
+
+In the simulations, bootstrap standard errors were close on average to the misspecification-robust ones, and 95% percentile intervals covered the true premium about 95% of the time.
+
+??? note "Details: resampling, standard errors and coverage"
+    `fama_macbeth(bootstrap=...)` re-estimates on resampled periods, as Burnside (2011) and Thimme's methods 2.10 and 3.10 do. The draws are reproducible from `rng`.
+
+    | T | Standard errors, relative to misspecification-robust (average) | Coverage of the true premium by 95% percentile intervals |
+    |---|---|---|
+    | 120 | 0.99 | 95.6% |
+    | 600 | 1.00 | 94.5% |
+
+    The standard-error ratios are from `traded_premia_sizes`, and the coverage is from `bootstrap_coverage` (10,000 samples).
+
+    Thimme's draws come from a separate random-number scheme, so they are not compared one by one.
 
 ## Simulation: size and power of the cross-sectional regression test
 
-The design, null and alternative of the alpha tests above, 10,000 samples, rejection rates at 5% (`alpha_and_beta_rates`):
+`csrt(robust=True)` over-rejects at T = 120, most with 25 assets (24.8% at the 5% level).
 
-| Test | T = 120, N = 10: size | power | T = 120, N = 25: size | power | T = 600, N = 25: size | power |
-|---|---|---|---|---|---|---|
-| `csrt` | 4.3% | 50% | 5.2% | 74% | 5.1% | 100% |
-| `csrt(robust=True)` | 7.7% | 59% | 24.8% | 94% | 7.2% | 100% |
+??? note "Details: size and power"
+    See the alpha-test simulation (`alpha_and_beta_rates`) for the design, null and alternative. The table gives rejection rates at the 5% level in 10,000 samples.
+
+    | Test | T = 120, N = 10: size | power | T = 120, N = 25: size | power | T = 600, N = 25: size | power |
+    |---|---|---|---|---|---|---|
+    | `csrt` | 4.3% | 50% | 5.2% | 74% | 5.1% | 100% |
+    | `csrt(robust=True)` | 7.7% | 59% | 24.8% | 94% | 7.2% | 100% |
