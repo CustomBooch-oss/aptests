@@ -1,4 +1,4 @@
-"""The public API follows the conventions in CONTRIBUTING.md."""
+"""The public API follows the conventions in docs/conventions.md."""
 
 from __future__ import annotations
 

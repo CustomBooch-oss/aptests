@@ -63,6 +63,7 @@ nav:
       - Differences from spantest: validation/spantest.md
   - References: references.md
   - Stability: stability.md
+  - Conventions: conventions.md
   - Upgrading: upgrading.md
   - API reference: api.md
 
