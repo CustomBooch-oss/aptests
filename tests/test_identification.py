@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import json
 from functools import partial
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -10,6 +12,8 @@ from scipy import stats
 
 import aptests as apt
 from aptests import _bootstrap
+
+DATA = Path(__file__).parent / "data"
 
 
 def _panel(
@@ -67,6 +71,19 @@ def test_rank_test_with_one_factor_and_no_intercept_equals_robust_beta_test() ->
     (beta,) = apt.beta_test(r, f, robust=True, lags=2, bootstrap=0)
     assert rank.statistic == pytest.approx(beta.statistic, rel=1e-10)
     assert rank.df == (6,)
+
+
+FIXEST = json.loads((DATA / "fixest_reference.json").read_text())
+
+
+@pytest.mark.parametrize("case", [c for c in FIXEST if c != "_provenance"])
+def test_rank_test_with_as_many_assets_as_factors_matches_r_fixest(case: str) -> None:
+    panel, intercept, lags = case.split("/")
+    f, r = (np.loadtxt(DATA / f"{panel}_{s}.csv", delimiter=",", ndmin=2) for s in ("r1", "r2"))
+    const = intercept == "intercept"
+    out = apt.rank_test(r[:, : f.shape[1] + const], f, intercept=const, lags=int(lags), bootstrap=0)
+    assert out.statistic == pytest.approx(FIXEST[case]["stat"], rel=1e-10)
+    assert out.pvalue == pytest.approx(FIXEST[case]["pval"], rel=1e-8)
 
 
 @pytest.mark.parametrize("intercept", [False, True])
