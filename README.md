@@ -119,7 +119,7 @@ A few functions correct a published test by default; [the list](https://custombo
 
 ## Help, contributing and citing
 
-Questions, bug reports and pull requests are welcome on the [issue tracker](https://github.com/CustomBooch-oss/aptests/issues); [CONTRIBUTING.md](https://github.com/CustomBooch-oss/aptests/blob/main/CONTRIBUTING.md) explains how to run the checks. Report security problems privately, as [SECURITY.md](https://github.com/CustomBooch-oss/aptests/blob/main/SECURITY.md) describes.
+Questions and bug reports are welcome on the [issue tracker](https://github.com/CustomBooch-oss/aptests/issues); [CONTRIBUTING.md](https://github.com/CustomBooch-oss/aptests/blob/main/CONTRIBUTING.md) explains how to contribute a change: please open an issue before a pull request. Report security problems privately, as [SECURITY.md](https://github.com/CustomBooch-oss/aptests/blob/main/SECURITY.md) describes.
 
 If you use aptests in research, please cite DOI [10.5281/zenodo.24988722](https://doi.org/10.5281/zenodo.24988722) and the papers behind the methods, which the [references](https://custombooch-oss.github.io/aptests/references/) list. GitHub's "Cite this repository" button gives the full reference.
 

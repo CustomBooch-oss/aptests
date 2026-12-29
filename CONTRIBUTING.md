@@ -2,14 +2,18 @@
 
 Bug reports, questions, corrections to the docs and new methods are all welcome. You do not need to write code to help: a result that looks wrong, or a page that confused you, is worth an [issue](https://github.com/CustomBooch-oss/aptests/issues).
 
-- **Small fix**, such as a typo or a clear bug: open a pull request directly.
-- **New method or a change in behaviour**: open an issue first, so that we agree on it before you spend time.
+**Please open an issue before a pull request**, for small fixes too. Then either:
+
+- **ask in the issue to be assigned**, if you want to make the change yourself, and start once you are; or
+- **leave it there**, and we will take care of it.
+
+This way two people do not fix the same thing, and we agree on a change before you spend time on it. A pull request without an assigned issue may be closed.
 
 Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). Report security problems privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## Set up
 
-You need Python 3.11 or later and pip 25.1 or later. [Fork the repository](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo), then, in a virtual environment:
+You need Python 3.11 or later and pip 25.1 or later. Once the issue is assigned to you, [fork the repository](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/working-with-forks/fork-a-repo), then, in a virtual environment:
 
 ```bash
 git clone https://github.com/YOUR-NAME/aptests
@@ -52,6 +56,6 @@ Every new method needs a check against something outside aptests before it is me
 
 ## Open a pull request
 
-Push your branch to your fork and open the pull request against `main`. Say what changes and why, and link the issue if there is one. If a check fails and you cannot see why, ask in the pull request.
+Push your branch to your fork and open the pull request against `main`. Say what changes and why, and link the issue assigned to you. If a check fails and you cannot see why, ask in the pull request.
 
 Maintainers: [RELEASING.md](RELEASING.md) describes how a version is published.
