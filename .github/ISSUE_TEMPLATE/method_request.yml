@@ -1,6 +1,6 @@
 name: Method request
 description: A test or estimator that aptests should have
-labels: [enhancement]
+labels: [suggestion]
 body:
   - type: textarea
     id: method
