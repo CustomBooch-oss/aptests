@@ -476,7 +476,6 @@ def two_pass_estimates(
         check_returns(r, "test_assets", test_assets, joint=False)
 
     mu_r, rc, fc, v_f, v_f_inv, betas, eps, x, w, xwx_inv, a, gamma = _estimates(f, r, weighting, intercept)
-    sigma = eps.T @ eps / t
     e = mu_r - x @ gamma
     gamma1 = gamma[1:] if intercept else gamma
 
@@ -485,17 +484,19 @@ def two_pass_estimates(
     cov_fm = g_t.T @ g_t / t / t
 
     # Shanken (1992): (1 + c) A Sigma A' / T + V_f* / T with c = gamma_1' V_f^-1 gamma_1.
+    # Compute A Sigma A' via eps @ A' so rounding cannot make a zero variance negative.
     c = float(gamma1 @ v_f_inv @ gamma1)
     vf_star = np.zeros((p, p))
     vf_star[p - k :, p - k :] = v_f
-    cov_sh = ((1.0 + c) * a @ sigma @ a.T + vf_star) / t
+    ea = eps @ a.T
+    cov_sh = ((1.0 + c) * (ea.T @ ea / t) + vf_star) / t
 
     # Influence function of gamma. With w_t = gamma_1' V_f^-1 (f_t - mu_f) and u_t = e' W (R_t - mu_R):
     #   A (R_t - mu_R) - A eps_t w_t                       mean returns and estimated betas
     #   + (X'WX)^-1 [0; V_f^-1 (f_t - mu_f)] u_t           misspecification (dB' W e)
     #   - A (R_t - mu_R) u_t                               GLS only: estimated W
     w_t = fc @ (v_f_inv @ gamma1)
-    h_robust = g_t - (eps @ a.T) * w_t[:, None]
+    h_robust = g_t - ea * w_t[:, None]
     u_t = rc @ (w @ e)
     z = np.zeros((t, p))
     z[:, p - k :] = fc @ v_f_inv
