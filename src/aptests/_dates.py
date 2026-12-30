@@ -123,6 +123,29 @@ def date_columns(x: Any) -> list[str]:
     return [str(n) for n, t in schema.items() if str(t).startswith("Date")]  # Date or Datetime
 
 
+def written_date_columns(x: Any) -> list[str]:
+    """The columns of a Polars frame that hold dates as text with a year, such as 2000-01, or as numbers
+    such as 200001 or 20000131. The numbers 1990 to 2020 are left out: they can as well be a count or an
+    index level."""
+    schema: Any = getattr(x, "schema", None)
+    if not hasattr(schema, "items"):
+        return []
+    out = []
+    for name, kind in schema.items():
+        column = x[name].drop_nulls()
+        if len(column) == 0:
+            continue
+        if str(kind) in ("String", "Utf8"):  # Utf8 before Polars 1.0
+            dates = column.str.contains(r"\d{4}").all()
+        else:
+            dates = str(kind).startswith(("Int", "UInt", "Float")) and any(
+                a <= column.min() and column.max() <= b for a, b in DATE_RANGES[1:]
+            )
+        if dates:
+            out.append(str(name))
+    return out
+
+
 def polars_values(column: Any) -> Any:
     """A Polars column as a numpy array; times with a zone as local times, not in UTC."""
     if getattr(column.dtype, "time_zone", None):

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 from dataclasses import dataclass
 from typing import Any, ClassVar, Literal
@@ -11,7 +12,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from . import _bootstrap
 from ._base import Array, Lags, check_integer, check_lags, check_lags_below, pandas_module
-from ._dates import day_label, parse_dates, polars_values
+from ._dates import DATE_RANGES, day_label, parse_dates, polars_values
 from ._hac import llsw_lags, long_run, nw_bandwidth
 from ._inputs import (
     _floats,
@@ -96,7 +97,7 @@ def _long_values(x: Any, name: str) -> Array:
         return _floats(x)
 
 
-def _refuse_odd_dates(counts: NDArray[np.int_], dates: Any, date: str) -> None:
+def _refuse_odd_dates(pd: Any, counts: NDArray[np.int_], dates: Any, date: str) -> None:
     """Refuse a date with the returns of a few stocks only, or none, between dates with many: a delisting in
     the middle of the month, say. It would count as a period of its own, and the periods around it would
     pair returns with the wrong characteristics."""
@@ -106,11 +107,16 @@ def _refuse_odd_dates(counts: NDArray[np.int_], dates: Any, date: str) -> None:
     after[-1] = counts[-2] if len(counts) > 1 else 0  # nothing follows the last
     odd = 4 * counts < np.minimum(before, after)
     monthly = False
-    if hasattr(dates, "to_period") and len(dates) > 2:  # a DatetimeIndex
-        gaps = np.diff(dates.to_numpy()) / np.timedelta64(1, "D")
+    days = pd.Index(list(dates))  # numbers held as objects become numbers
+    first, last = DATE_RANGES[2]
+    if getattr(days.dtype, "kind", "O") in "iuf" and first <= days[0] and days[-1] <= last:  # 20000131
+        with contextlib.suppress(ValueError):  # other numbers
+            days = parse_dates(pd, days, "", date)
+    if hasattr(days, "to_period") and len(days) > 2:  # a DatetimeIndex
+        gaps = np.diff(days.to_numpy()) / np.timedelta64(1, "D")
         monthly = bool(np.median(gaps) >= 20)
         if monthly:  # or longer: one date a month
-            same = np.diff(12 * np.asarray(dates.year) + np.asarray(dates.month)) == 0
+            same = np.diff(12 * np.asarray(days.year) + np.asarray(days.month)) == 0
             pairs = np.flatnonzero(same & (counts[1:] + counts[:-1] > 0))
             odd[[i if counts[i] <= counts[i + 1] else i + 1 for i in pairs]] = True
     odd[0] = odd[0] and counts[0] > 0  # characteristics can start before the returns
@@ -151,7 +157,9 @@ def _stock_frames(
         dates = r.index.union(c.index).sort_values()
     except TypeError:
         raise TypeError(
-            f"the {date} columns of returns and {label} are of different types: give dates"
+            f"the {date} columns of returns and {label} are of different types, {r.index.dtype} and "
+            f"{c.index.dtype}: write both alike, for example as months, with "
+            f'pandas.PeriodIndex(frame[{date!r}].astype(str), freq="M")'
         ) from None
     if len(dates) > 2 and not len(r.index.intersection(c.index)):
         raise ValueError(
@@ -167,7 +175,7 @@ def _stock_frames(
         raise ValueError(f"returns and {label} share no {asset}, such as {given[0]!r} and {known[0]!r}")
     stocks = given.union(known)
     r = r[values[0]].reindex(index=dates, columns=stocks)
-    _refuse_odd_dates(r.notna().to_numpy().sum(axis=1), dates, date)
+    _refuse_odd_dates(pd, r.notna().to_numpy().sum(axis=1), dates, date)
     cube = np.stack([_long_values(c[n].reindex(index=dates, columns=stocks), n) for n in columns], axis=-1)
     return _long_values(r, "returns"), cube, dates, stocks, names
 
@@ -545,8 +553,9 @@ def characteristic_premia(
     **Timing: the characteristics of period t are matched with the returns of period t + 1.** If your data
     already hold, beside each return, the characteristics known before it, move them back one period, or
     every regression is one period late and a fast-moving signal seems to predict little. In a long frame
-    with monthly period dates: ``characteristics.assign(date=characteristics["date"] - 1)``. With arrays,
-    add an empty period before the returns and after the characteristics: ``np.concatenate([gap, returns])``
+    with monthly period dates: ``characteristics.assign(date=characteristics["date"] - 1)``. Turn other
+    dates into periods first, in both frames: ``pd.PeriodIndex(frame["date"].astype(str), freq="M")``. With
+    arrays, add an empty period before the returns and after the characteristics: ``np.concatenate([gap, returns])``
     and ``np.concatenate([characteristics, gap[:, :, None]])`` with ``gap = np.full((1, N), np.nan)`` and
     one characteristic.
 

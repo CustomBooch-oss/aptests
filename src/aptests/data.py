@@ -15,7 +15,15 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from ._base import check_flag, pandas_module
-from ._dates import _MONTH, date_columns, date_shape, day_label, parse_dates, polars_values
+from ._dates import (
+    _MONTH,
+    date_columns,
+    date_shape,
+    day_label,
+    parse_dates,
+    polars_values,
+    written_date_columns,
+)
 from ._inputs import MISSING_CODES, refuse_lazy
 
 if TYPE_CHECKING:
@@ -273,15 +281,20 @@ def _by_date(pd: Any, x: Any, name: str) -> Any:
     """``x`` as a pandas object with a DatetimeIndex."""
     refuse_lazy(x, name)
     if not hasattr(x, "iloc"):
-        dates = date_columns(x)
+        typed = date_columns(x)
+        dates = typed or written_date_columns(x)
         if len(dates) != 1:
             found = f"{len(dates)} date columns" if dates else "no dates"
             raise TypeError(
                 f"{name} has {found}; give a pandas object with the dates in its index, or a Polars "
-                "frame with one date column"
+                "frame with one column of dates (type Date or Datetime, or as 202001 or 2020-01)"
             )
         out = pd.DataFrame({c: x[c].to_numpy() for c in x.columns if c != dates[0]})
-        index = pd.DatetimeIndex(polars_values(x[dates[0]]))
+        column = x[dates[0]]
+        if typed:
+            index = pd.DatetimeIndex(polars_values(column))
+        else:
+            index = parse_dates(pd, column.to_numpy(), name, f"column {dates[0]!r}")
     else:
         out, index = x.copy(), x.index
         if isinstance(index, pd.PeriodIndex):
@@ -308,7 +321,8 @@ def all_by_date(pd: Any, panels: Sequence[Any], names: Sequence[str]) -> list[An
     out = [_by_date(pd, p, n) for p, n in zip(panels, names, strict=True)]
     zones = {}
     for panel, name in zip(panels, names, strict=True):
-        dates = panel.index if hasattr(panel, "iloc") else panel[date_columns(panel)[0]].dtype
+        typed = [panel[c].dtype for c in date_columns(panel)]
+        dates = panel.index if hasattr(panel, "iloc") else next(iter(typed), None)  # others have no zone
         zone = getattr(dates, "tz", None) or getattr(dates, "time_zone", None)
         if zone is not None:
             zones[str(zone)] = name
@@ -369,9 +383,10 @@ def align(*panels: Any) -> tuple[Any, ...]:
     ``portfolios, factors = align(portfolios, factors)``
 
     Each panel is a pandas DataFrame or Series with the dates in its index, or a Polars frame with
-    one date column. Annual data (at most one row per year in every panel) are matched by year and
-    quarterly and monthly data (at most one row in each) by quarter or month, so dates at the start and
-    at the end of a period match; other data are matched by day.
+    one date column, which can hold numbers such as 202001 or text such as 2020-01. Annual data (at
+    most one row per year in every panel) are matched by year and quarterly and monthly data (at most one
+    row in each) by quarter or month, so dates at the start and at the end of a period match; other data are
+    matched by day.
 
     Returns the panels in the order given as pandas objects (needs pandas) with the same index,
     sorted by date: a PeriodIndex of the years, quarters or months, or the days. Values are not changed

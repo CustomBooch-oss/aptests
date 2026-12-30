@@ -446,6 +446,27 @@ def test_a_delisting_dated_within_the_month_is_refused_not_taken_for_a_period(st
             call(ret, size)
 
 
+@pytest.mark.parametrize("kind", ["int64", "float64", "object"])
+def test_two_dates_in_one_month_are_refused_also_when_dates_are_numbers(kind: str) -> None:
+    """With dates such as 20020331 a split month counted as two periods, without a message."""
+    r, c, _ = _stocks(n=80)
+    dates = pd.date_range("2001-01-31", periods=len(r), freq=pd.offsets.MonthEnd())
+    ret, size = _long(r, "ret", dates), _long(c[:, :, 0], "size", dates)
+    split = pd.Timestamp("2002-03-28")
+    half = (ret["date"] == "2002-03-31") & ret["asset"].isin([f"s{i}" for i in range(40)])
+    early = ret.assign(date=ret["date"].where(~half, split))
+    both = pd.concat([size, size[size["date"] == "2002-03-31"].assign(date=split)])
+
+    def numbers(x: pd.DataFrame) -> pd.DataFrame:
+        return x.assign(date=x["date"].dt.strftime("%Y%m%d").astype("int64").astype(kind))
+
+    for call in (apt.characteristic_portfolios, apt.sort_portfolios, apt.characteristic_premia):
+        same = [call(ret, size), call(numbers(ret), numbers(size))]  # one date a month
+        np.testing.assert_array_equal(*(getattr(x, "premia", x) for x in same))
+        with pytest.raises(ValueError, match=r"returns has \d+ stocks on 20020(328|331).* on a date near it"):
+            call(numbers(early), numbers(both))
+
+
 def test_stocks_can_enter_and_leave_quickly_and_periods_can_be_days_or_years() -> None:
     rng = np.random.default_rng(3)
     r, c = 0.1 * rng.standard_normal((40, 200)), rng.standard_normal((40, 200))
