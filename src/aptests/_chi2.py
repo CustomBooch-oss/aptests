@@ -95,6 +95,8 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
         return float(x < 0.0)
     if x <= 0.0:
         return 1.0
+    if stats.chi2.cdf(x / w.max(), 1) <= np.finfo(float).eps / 4.0:
+        return 1.0
     x, w = x / w.max(), w / w.max()  # the quadrature below has absolute tolerances
     if w.max() - w.min() <= 1e-12 * w.max():  # equal weights: a scaled chi-square, exactly
         return float(stats.chi2.sf(x / w.mean(), w.size))

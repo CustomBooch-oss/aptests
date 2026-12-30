@@ -516,6 +516,11 @@ def test_weighted_chi2_sf_is_one_far_below_the_mean_however_unequal_the_weights(
             assert 1 - apt.weighted_chi2_sf(x, w) <= np.prod(stats.chi2.cdf(x / w, 1)) + 1e-12
 
 
+@pytest.mark.parametrize("x, weights", [(1.0, [1e-200, 1e200]), (1e-300, [1e-300, 1e300])])
+def test_weighted_chi2_sf_is_one_when_the_largest_weight_dominates(x: float, weights: list[float]) -> None:
+    assert apt.weighted_chi2_sf(x, weights) == 1.0
+
+
 @pytest.mark.parametrize("size", [(300, 250), (900, 600), (2500, 1500)])
 def test_weighted_chi2_with_hundreds_of_weights_is_the_convolution_of_two_chi_squares(
     size: tuple[int, int],
