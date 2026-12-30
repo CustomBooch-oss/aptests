@@ -48,7 +48,7 @@ Each reference file records what produced it.
     |---|---|
     | `tests/data/thimme_reference.json` | the SHA-256 of every file of Thimme's code that was run, with the Python, NumPy and SciPy versions and the date |
     | `tests/data/authors_reference.json` | the source and SHA-256 of each outside file, whether it was run or transcribed, the versions and the date |
-    | `tests/data/spantest_reference.json`, `tests/data/sandwich_reference.json`, `tests/data/plm_reference.json`, `tests/data/fixest_reference.json`, `tests/data/pwr_reference.json` | the versions of the R package and of R, and the date |
+    | `tests/data/spantest_reference.json`, `tests/data/sandwich_reference.json`, `tests/data/plm_reference.json`, `tests/data/fixest_reference.json`, `tests/data/pwr_reference.json`, `tests/data/sharpe_reference.json` | the versions of the R package and of R, and the date |
     | `tests/data/stata_reference.json` | the versions of Stata, ranktest and rwolf2, and the date |
     | `tests/data/real_data_results.json` | the SHA-256 of the data and the aptests, Python, NumPy and SciPy versions |
 

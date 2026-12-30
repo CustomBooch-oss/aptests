@@ -61,10 +61,13 @@ In these simulations, `romano_wolf` rejects at least one true null in no more th
 
 ### Deflated Sharpe ratio
 
-`deflated_sharpe` reproduces the authors' example.
+`deflated_sharpe` reproduces the authors' example and agrees with two R packages.
 
 ??? note "Details: the example"
     The expected best daily Sharpe ratio among 100 trials is 0.1132. The deflated Sharpe probability is 0.9004 for an annual Sharpe ratio of 2.5 over 1,250 days with skewness -3 and kurtosis 10.
+
+??? note "Details: agreement with R"
+    With 2 to 1,000 trials, the probabilities equal those of quantstrat's formula to `1e-11` on 150 series of 24 to 600 periods. With one trial, that formula has no value. There the probabilities equal those of `ProbSharpeRatio` in PerformanceAnalytics 2.1.0 on 100 series with a positive Sharpe ratio; it refuses negative ones. All were given the same skewness and kurtosis. Nine more series are in the test suite, and `scripts/sharpe_reference.R` regenerates them.
 
 ### Monotonicity test
 

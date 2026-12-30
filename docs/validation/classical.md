@@ -222,11 +222,12 @@ In simulations the autocorrelation and missing-factor checks each flagged clean 
 
 ### Sharpe ratios
 
-`sharpe_test` agrees with R's PeerPerformance when `lags=0`, up to the reference's `T - 1` divisor. `sharpe_ratio` has the textbook standard error for normal returns, and `sharpe_test` keeps its size for correlated fat-tailed returns with equal Sharpe ratios.
+`sharpe_test` agrees with R's PeerPerformance when `lags=0`, up to the reference's `T - 1` divisor. `sharpe_ratio` agrees with R's SharpeR, and `sharpe_test` keeps its size for correlated fat-tailed returns with equal Sharpe ratios.
 
 ??? note "Details: comparisons"
     The reference is PeerPerformance 2.4.1, `sharpeTesting(x, y, control = list(hac = FALSE, ttype = 1))`. The two agree to `1e-12`, up to its `T - 1` divisor.
 
+    - The Sharpe ratios and standard errors of `sharpe_ratio` equal those of `sr_vcov` in SharpeR 1.4.0, with the covariances of sandwich 3.1.3, to about 12 digits. The comparison has 200 skewed and fat-tailed series of 24 to 600 periods, with 0, 1, 3 or 6 lags. Nine more series are in the test suite, and `scripts/sharpe_reference.R` regenerates them. Lags chosen automatically were not compared.
     - The standard error of `sharpe_ratio` matches the textbook `sqrt((1 + SR^2/2) / T)` for normal returns.
     - The 95% interval covers the true ratio 92% to 98% of the time for t(5) returns.
     - `sharpe_test` keeps its size for correlated fat-tailed series with equal ratios.
