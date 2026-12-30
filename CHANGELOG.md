@@ -5,6 +5,7 @@
 - `fama_macbeth` and `evaluate`: the Shanken t-statistic of the constant could be NaN, with a warning, when the returns are an exact combination of a few series (simulated returns without noise). Other results are the same up to the last digits. Reported by @ishansutwala, fixed by @hexaforge-ai.
 - `fama_macbeth` and `four_split` refuse betas that are collinear up to about 1 part in 10 million, with their message about collinear betas. Before, such betas gave wrong premia without a warning, or NumPy's `LinAlgError`. Real data are far from this limit. Reported by @sleekvoid.
 - `weighted_chi2_sf` gives 1 where the point is hundreds of digits below the largest weight. Before, it raised an error. Other results are the same. Fixed by @Yheo-Nr1.
+- **Results with `lags="auto"` change** in `rank_test`, `premia_test`, `premia_interval`, `premia_confidence_set` (all with an intercept, the default) and `beta_test(null="equal", robust=True)`, and so in `evaluate` where it runs them. The lags were chosen from differences to the last or first asset, so the p-value depended on the order of the assets. They are now chosen from the assets less their average, the same in every order; with two assets nothing changes. Results with a fixed number of lags are the same as before: pass the old number, in the old result's `lags`, to get an old result again. Reported and fixed by @ashokgaire.
 
 ## 2.1.0 (2026-12-29)
 
