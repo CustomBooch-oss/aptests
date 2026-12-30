@@ -11,7 +11,8 @@
     - The exact F test has uniform p-values under the null.
     - `rank_test` with one factor equals the robust beta test.
     - With two to four factors and as many assets (one more with an intercept), with and without lags, the statistic and chi-square p-value of `rank_test` equal the Kleibergen-Paap test of the R package fixest. Its robust version takes no other shape. The function is from fixest's development version: that of release 0.14.2 is wrong with two or more factors.
-    - With up to 25 assets and four factors, with and without lags, the statistic and chi-square p-value of `rank_test` equal those of `ranktest11` in Stata 19.5 (from the package ranktest, with `full wald robust`), to about 13 digits on 40 panels; twelve more are in the test suite. Version 2 of `ranktest` itself regresses the factors on the assets when there are more assets than factors, which gives another statistic. The bootstrap p-value (the default) has no outside check.
+    - With up to 25 assets and four factors, with and without lags, the statistic and chi-square p-value of `rank_test` equal those of `ranktest11` in Stata 19.5 (from the package ranktest, with `full wald robust`), to about 13 digits on 40 panels; twelve more are in the test suite. Version 2 of `ranktest` itself regresses the factors on the assets when there are more assets than factors, which gives another statistic.
+    - The bootstrap p-value (the default) was rebuilt in parts with other packages, since no program runs the same bootstrap. rrpack 0.1.14 in R fits the betas of reduced rank, and `ranktest11` gives the statistic of the data and of each of 199 samples. On four panels, one with lags, every statistic agrees to about 13 digits and the p-values are equal. Only the random signs come from aptests. `scripts/bootstrap_reference.py` regenerates the values in the test suite.
     - `rank_test` is unchanged by rescaling or combining factors and (with `intercept=True`) by which asset comes last.
     - In simulations `rank_test` rejects identified models and accepts useless and level factors.
 
@@ -32,6 +33,9 @@ In simulations the exact F versions of `premia_test` keep their size where the c
     In simulations, the test at zero rejects 5% to 7% of the time at the 5% level whether the factor's betas are strong, weak or zero.
 
     With T = 40 and N = 20, the exact F versions reject 3.5% to 6.5% of the time at the 5% level, and the chi-square versions over-reject.
+
+??? note "Details: FM-LM confidence sets"
+    With `factor_means="fixed"`, the ends of the FM-LM intervals are where the p-value of Thimme's code crosses 5%, to about 11 digits. The comparison has 128 ends on 40 panels of 60 to 600 periods and 5 to 25 assets, with strong, weak and useless factors. The sets on a grid of 161 premia per panel are the same. Four more panels are in the test suite.
 
 ### CLR p-value
 
@@ -151,7 +155,9 @@ In simulations `premia_test(..., factor_means="estimated")` rejects the true pre
 
     No published code for these corrected tests was found. GRS-FAR and GLS-LM are therefore also compared with the general GMM of statsmodels, given only the moments of the returns and factors, with the factor means as parameters.
 
-    With 40,000 periods, one and two factors, the statistics agree within 5%. The fixed-factor statistics are more than 20% larger.
+    GMM is weighted here for errors with a constant covariance, as these tests assume. With 40,000 periods, one and two factors, the statistics agree within 0.1%. The fixed-factor statistics are more than 20% larger.
+
+    The two estimate the covariances at different betas, so they differ in short samples: with 120 periods, typically by 3% for GRS-FAR and 16% for GLS-LM.
 
 ## Simulation: a useless factor
 

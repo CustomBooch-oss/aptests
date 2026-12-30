@@ -12,10 +12,11 @@ import pytest
 import aptests as apt
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "scripts"))
-from thimme_reference import PREMIA, panel, panel_gx
+from thimme_reference import PREMIA, panel, panel_gx, panel_weak
 
 REF = json.loads((Path(__file__).parent / "data" / "thimme_reference.json").read_text(encoding="utf-8"))
 PROVENANCE = REF.pop("_provenance")
+FM_LM = REF.pop("fm_lm_intervals", {})
 
 
 @pytest.mark.parametrize("seed", sorted(REF))
@@ -68,6 +69,18 @@ def test_kleibergen_premia_tests_match_thimme(seed: str) -> None:
     assert apt.premia_test(
         r, f, PREMIA, method="jgls", factor_means="fixed", intercept=False
     ).statistic == pytest.approx(ref["jgls_f"][0], rel=1e-10)
+
+
+@pytest.mark.parametrize("seed", sorted(FM_LM))
+def test_fm_lm_intervals_have_the_ends_found_with_the_code_of_thimme(seed: str) -> None:
+    r, f = panel_weak(int(seed))
+    from_minus_infinity, *ends = FM_LM[seed]
+    options = {"method": "fm_lm", "factor_means": "fixed", "intercept": False}
+    intervals = np.asarray(apt.premia_interval(r, f, **options).intervals)
+    np.testing.assert_allclose(intervals[np.isfinite(intervals)], ends, rtol=1e-9)
+    grid = np.r_[np.linspace(-1.0, 1.0, 81), np.linspace(-0.05, 0.05, 80)]
+    inside = (np.searchsorted(ends, grid) % 2 == 1) != from_minus_infinity
+    assert (np.isin(grid, apt.premia_confidence_set(r, f, grid, **options)) == inside).all()
 
 
 @pytest.mark.parametrize("seed", sorted(REF))

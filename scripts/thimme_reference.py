@@ -24,6 +24,7 @@ from pathlib import Path
 import numpy as np
 
 OUT = Path(__file__).parents[1] / "tests" / "data" / "thimme_reference.json"
+WEAK = (0, 5, 8, 13)  # the seeds of ``panel_weak``
 PREMIA = [0.004, -0.002]  # the premia at which the Kleibergen tests are evaluated
 
 
@@ -47,6 +48,15 @@ def panel_gx(seed: int) -> tuple[np.ndarray, np.ndarray]:
     r = 0.002 + v @ rng.uniform(0.2, 1.5, (3, 30)) + 0.03 * rng.standard_normal((600, 30))
     g = v @ rng.uniform(-1.0, 1.0, (3, 2)) + 0.01 * rng.standard_normal((600, 2))
     return r, g
+
+
+def panel_weak(seed: int) -> tuple[np.ndarray, np.ndarray]:
+    """One factor, the weaker the larger ``seed``, for the confidence sets."""
+    rng = np.random.default_rng([54, seed])
+    t, n = (60, 120, 240, 600)[seed % 4], (5, 10, 25)[seed % 3]
+    f = 0.005 + 0.04 * rng.standard_normal((t, 1))
+    b = rng.uniform(0.3, 1.5, (1, n)) * (1, 0.2, 0.05, 0)[seed // 4]
+    return 0.002 + f @ b + 0.02 * rng.standard_normal((t, n)), f
 
 
 def main() -> None:
@@ -90,6 +100,7 @@ def main() -> None:
         return [float(v) for v in np.real(np.asarray(x, dtype=complex)).ravel()]
 
     import scipy
+    from scipy.optimize import brentq
 
     # Which code and versions produced the values: the reference file can be checked against a
     # later copy of Thimme's code without rerunning it.
@@ -160,6 +171,21 @@ def main() -> None:
             out[str(seed)][key + "_premia"] = real(res["Theta_GX"])
             out[str(seed)][key + "_se"] = real(res["SE"])
             out[str(seed)][key + "_rsquared"] = real(res["RSQ_cs_GX"])
+
+    # The ends of the 95% set of FM-LM: where the p-value of his 4.15 crosses 5%, found on a grid.
+    out["fm_lm_intervals"] = {}
+    grid = np.geomspace(1e-5, 1e3, 2_000)
+    grid = np.concatenate([-grid[::-1], [0.0], grid])
+    for seed in WEAK:
+        r, f = panel_weak(seed)
+
+        def above(gamma: float, r: np.ndarray = r, f: np.ndarray = f) -> float:
+            return real(omnibus_kz(r, f, 4.15, np.array([[gamma]]))["pval"])[0] - 0.05
+
+        p = np.array([above(gamma) for gamma in grid])
+        cross = np.flatnonzero((p[1:] >= 0) != (p[:-1] >= 0))
+        ends = [brentq(above, grid[i], grid[i + 1], xtol=1e-15, rtol=1e-14) for i in cross]
+        out["fm_lm_intervals"][str(seed)] = [bool(p[0] >= 0), *ends]
     OUT.write_text(json.dumps(out, indent=1) + "\n", encoding="utf-8")
     shutil.rmtree(lag0)
     print(f"wrote {OUT}")

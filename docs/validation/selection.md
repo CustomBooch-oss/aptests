@@ -43,6 +43,13 @@ The p-values also equal those of the Stata command rwolf2, given the draws it ma
 
     rwolf2 resamples single periods, so the comparison does not cover blocks (`lags`).
 
+With `lags`, the p-values equal those rebuilt in parts with other packages.
+
+??? note "Details: blocks of periods"
+    From the same seed, arch 9.0.0 draws the same circular blocks. On five panels of 60 to 240 periods, with blocks of 2 to 12 periods and 199 draws, regressions by statsmodels on each resample give the same single p-values. StepwiseTest 1.0 in R then makes the same step-down decisions at every level tried. It does not count the sample itself among the draws, as `romano_wolf` does, and the comparison allows for that. Four panels are in the test suite, and `scripts/bootstrap_reference.py` regenerates them.
+
+    The block length that `lags="auto"` chooses was not compared.
+
 ## Simulation: `romano_wolf`
 
 In these simulations, `romano_wolf` rejects at least one true null in no more than 5% of samples and finds more alphas than Holm when five are present.

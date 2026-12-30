@@ -8,7 +8,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-from scipy import optimize
+from scipy import linalg, optimize
 from statsmodels.sandbox.regression.gmm import GMM
 
 import aptests as apt
@@ -201,17 +201,21 @@ class _Pricing(GMM):
 
 
 def _j(r: np.ndarray, f: np.ndarray, gamma: np.ndarray | None) -> float:
-    betas = np.linalg.lstsq(np.column_stack([np.ones(len(f)), f]), r, rcond=None)[0][1:].T
-    start = np.concatenate([betas.ravel(), f.mean(axis=0), f.mean(axis=0) if gamma is None else []])
-    fit = _Pricing(r, f, gamma).fit(
-        start, maxiter=5, optim_method="bfgs", optim_args={"disp": 0}, wargs={"centered": True}
-    )
-    return float(fit.jtest()[0])
+    """The J statistic, weighted for errors with a constant covariance, as premia_test assumes."""
+    t = len(r)
+    x = np.column_stack([np.ones(t), f - f.mean(axis=0)])
+    b = np.linalg.lstsq(x, r, rcond=None)[0]
+    sigma, q = (e.T @ e / t for e in (r - x @ b, x[:, 1:]))
+    weights = np.linalg.inv(linalg.block_diag(sigma, np.kron(sigma, q), q))
+    start = np.concatenate([b[1:].T.ravel(), f.mean(axis=0), f.mean(axis=0) if gamma is None else []])
+    gmm = _Pricing(r, f, gamma)
+    params = gmm.fitgmm(start, weights=weights, optim_method="bfgs", optim_args={"disp": 0, "gtol": 1e-10})
+    return float(t * gmm.gmmobjective(params, weights))
 
 
 @pytest.mark.parametrize("k", [1, 2])
 def test_estimated_factor_means_match_a_general_gmm_that_estimates_them(k: int) -> None:
-    # GMM is robust to heteroskedasticity and premia_test assumes none, so they agree as T grows.
+    # The covariances are estimated at different betas, so they agree as T grows.
     t, n = 40_000, 4
     rng = np.random.default_rng(k)
     f = 0.5 + rng.standard_normal((t, k))
@@ -226,7 +230,7 @@ def test_estimated_factor_means_match_a_general_gmm_that_estimates_them(k: int) 
         lm = apt.premia_test(r, f, gamma, method="gls_lm", factor_means=means)  # type: ignore[arg-type]
         n1, d2 = far.df
         got[means] = {"far": far.statistic * n1 * (t - k - 1) / d2, "gls_lm": lm.statistic}
-    assert got["estimated"] == pytest.approx(expected, rel=0.05)
+    assert got["estimated"] == pytest.approx(expected, rel=0.005)
     assert min(got["fixed"][s] / expected[s] for s in expected) > 1.2  # the fixed-factor tests ignore it
 
 
