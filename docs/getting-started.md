@@ -118,7 +118,7 @@ In the example, `check_data` reports that `dropna=True` would keep 120 of 168 pe
 
     `read_returns(path, percent=False)` reads Kenneth French's files as downloaded (pass `percent=True`) and most spreadsheet exports. The [command-line page](command-line.md) says what it accepts.
 
-    `align` matches annual data by year and monthly data by month, so dates at the start and at the end of a year or month match. It takes pandas objects with the dates in the index and Polars frames with a date column, and returns pandas objects.
+    `align` matches annual data by year and monthly data by month, so dates at the start and at the end of a year or month match. It takes pandas objects with the dates in the index and Polars frames with a date column (dates, numbers such as 202001 or text such as 2020-01), and returns pandas objects.
 
     `check_data` looks for:
 

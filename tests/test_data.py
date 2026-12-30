@@ -44,6 +44,10 @@ def test_align_matches_month_ends_with_month_starts_and_sorts_the_dates() -> Non
     "convert",
     [
         lambda x: pl.from_pandas(x.reset_index(names="date")),
+        lambda x: pl.from_pandas(x.assign(month=[int(d.strftime("%Y%m")) for d in x.index])),
+        lambda x: pl.from_pandas(x.assign(day=[int(d.strftime("%Y%m%d")) for d in x.index])),
+        lambda x: pl.from_pandas(x.assign(month=[float(d.strftime("%Y%m")) for d in x.index])),
+        lambda x: pl.from_pandas(x.assign(text=x.index.strftime("%Y-%m").astype(object))),
         lambda x: x.set_axis(x.index.to_period("M")),
         lambda x: x.set_axis(x.index.tz_localize("UTC")),
         lambda x: x.set_axis([int(d.strftime("%Y%m")) for d in x.index]),
@@ -80,11 +84,21 @@ def test_align_matches_daily_data_by_day() -> None:
 
 def test_align_explains_panels_it_cannot_match() -> None:
     r, f = _frames()
+    polars = pl.from_pandas(r)
     cases = [
         ((r,), ValueError, "at least two"),
         ((r.to_numpy(), f), TypeError, "panel 1 has no dates"),
         ((r, f.reset_index(drop=True)), TypeError, "panel 2 has row numbers"),
         ((r, pl.from_pandas(f.assign(a=MONTHS, b=MONTHS))), TypeError, "panel 2 has 2 date columns"),
+        ((pl.from_pandas(r.assign(year=2000, row=range(240))), f), TypeError, "panel 1 has no dates"),
+        (
+            (polars.with_columns(a=pl.lit(200001), b=pl.lit("2000-01")), f),
+            TypeError,
+            "panel 1 has 2 date columns",
+        ),
+        ((polars.with_columns(name=pl.lit("value")), f), TypeError, "panel 1 has no dates"),
+        ((polars.with_columns(name=pl.lit("fund 2000")), f), ValueError, "dates in the column 'name'"),
+        ((pl.from_pandas(r.assign(n=200050 + np.arange(240))), f), ValueError, "dates in the column 'n'"),
         ((r.reset_index(drop=True).iloc[[1, 5, 8]], f), ValueError, "cannot read the dates in the index"),
         ((r.iloc[:5], f.iloc[9:]), ValueError, "share no dates: panel 1 runs 2000-01 to 2000-05"),
         ((r.iloc[::3], f), ValueError, "different frequencies"),

@@ -5,6 +5,9 @@
 - `fama_macbeth` and `evaluate`: the Shanken t-statistic of the constant could be NaN, with a warning, when the returns are an exact combination of a few series (simulated returns without noise). Other results are the same up to the last digits. Reported by @ishansutwala, fixed by @hexaforge-ai.
 - `fama_macbeth` and `four_split` refuse betas that are collinear up to about 1 part in 10 million, with their message about collinear betas. Before, such betas gave wrong premia without a warning, or NumPy's `LinAlgError`. Real data are far from this limit. Reported by @sleekvoid.
 - `weighted_chi2_sf` gives 1 where the point is hundreds of digits below the largest weight. Before, it raised an error. Other results are the same. Fixed by @Yheo-Nr1.
+- `align` reads dates written as numbers, such as 202001 or 20200131, or as text, such as 2020-01, in a column of a Polars frame. Before, it said that the frame has no dates.
+- `characteristic_premia`, `sort_portfolios` and `characteristic_portfolios` refuse two dates in the same month of monthly data also when the dates are numbers such as 20000131. Before, such a month counted as two periods without a message, and the results were wrong. Dates of a date type or text were always refused. If your dates are such numbers, run the function again.
+- `characteristic_premia`: the docs say how to move characteristics back one month when the dates are not periods.
 
 ## 2.1.0 (2026-12-29)
 
