@@ -218,7 +218,7 @@ print(res.to_frame().round(3))
     The periods are then resampled. The minimum SI over all candidates in each resample gives the distribution of the best result luck alone produces.
 
 ??? note "Details: unbalanced panels and lags"
-    With `unbalanced=True` the null is imposed asset by asset, so that the pseudo-factor leaves each asset's intercept unchanged over its own periods.
+    With `unbalanced=True` the pseudo-factor is the same for all assets, as in the authors' code.
 
     `lags` resamples blocks of `lags + 1` periods, the robustness check of Harvey and Liu for autocorrelated returns.
 

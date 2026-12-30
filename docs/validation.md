@@ -172,14 +172,14 @@ A grade describes the evidence, not the method. A C function is not known to be 
 | `pesaran_cd` | A | plm (R) |
 | `adjust_pvalues` | A | statsmodels |
 | `sharpe_test` | A | PeerPerformance (R), without lags |
-| `fama_macbeth` | A | Thimme's code and linearmodels; `unbalanced=True` linearmodels; `bootstrap` C |
+| `fama_macbeth` | A | Thimme's code and linearmodels; `unbalanced=True` linearmodels; `bootstrap` Kroencke's MATLAB code, run: equal premia in every draw |
 | `csrt` | A | Thimme's code (`robust=True`); the default B, Shanken's formula written separately |
 | `beta_test` | A | Thimme's code and statsmodels |
 | `rsquared_value_test` | A | Thimme's code (statistics and weights) |
 | `premia_test` | A | Thimme's code for the five Kleibergen methods; Kleibergen and Zhan's MATLAB code, run, for `"grs_far"` and `"gls_lm"`, and Kleibergen, Kong and Zhan's for `"jgls"` and `"clr"`; linearmodels for `"ar"`; `factor_means="estimated"` B: statsmodels' GMM for `"grs_far"` and `"gls_lm"`, equal only in long samples; `"jgls"` and `"fm_lm"` with it C |
 | `sdf_gmm` | A | Thimme's code with one factor; GMM formulas and numerical derivatives |
 | `giglio_xiu` | A | Thimme's code |
-| `sharpe_model_test` | A / C | nested: statsmodels; non-nested: jackknife |
+| `sharpe_model_test` | A | nested: statsmodels; non-nested: Barillas, Kan, Robotti and Shanken's MATLAB code, run, without its small-sample correction |
 | `bayes_alpha_test` | B | Barillas and Shanken's published example; numerical integration |
 | `bryzgalova_huang_julliard` | A | the authors' R code (BayesianFactorZoo), run; new in 2.0 |
 | `supervised_pca` | A | the authors' MATLAB code, run with the settings given (the cross-validation differs from theirs); the paper's simulation |
@@ -198,17 +198,17 @@ A grade describes the evidence, not the method. A C function is not known to be 
 | `sharpe_ratio` | A | SharpeR with sandwich (R), run, with and without `lags`, also chosen automatically; closed form; coverage |
 | `rank_test` | A | ranktest (Stata), run, up to 25 assets and four factors: the statistic and chi-square p-value; the bootstrap p-value, the default, rebuilt in parts with rrpack (R) and ranktest, given the random signs; fixest (R) with as many assets as factors; equals the robust `beta_test` with one factor (`null="equal"` with an intercept); invariances; bootstrap size |
 | `premia_interval`, `premia_confidence_set` | A | linearmodels for `"ar"`; Kleibergen and Zhan's MATLAB code, run, for `"grs_far"` and `"gls_lm"`; Thimme's code, run, for `"fm_lm"`; and Kleibergen, Kong and Zhan's MATLAB code, run with one repair, for `"clr"`, with fixed factor means; exact ends of the GRS-FAR set in simulations. `factor_means="estimated"` B for `"grs_far"` and `"gls_lm"` as in `premia_test`, C for `"fm_lm"` |
-| `traded_premia_test` | C | numerical influence functions |
-| `rsquared_test` | C | independent delta-method calculation; jackknife |
-| `hj_distance`, `hj_distance_test` | C | numerical minimisation; jackknife; Imhof against exact and simulated values |
+| `traded_premia_test` | B | Kan, Robotti and Shanken's MATLAB code, run, without its small-sample factors and with one line added for the factor's mean; numerical influence functions |
+| `rsquared_test` | A | Kan, Robotti and Shanken's MATLAB code, run, without its small-sample factors; independent delta-method calculation; jackknife |
+| `hj_distance`, `hj_distance_test` | A | Gospodinov, Kan and Robotti's MATLAB code, run, with the pricing errors centred: the distance, its p-values (the bootstrap given the same draws), the t-statistics and both comparisons of models; numerical minimisation; jackknife |
 | `weighted_chi2_sf` | A | CompQuadForm (R); exact for equal weights; Ruben's series against Imhof's integral |
 | `leave_out` | C | equals `fama_macbeth` without the assets |
-| `omitted_factor_check` | C | the portfolios by hand |
-| `harvey_liu` (new in 1.5) | C | each asset's own regression; the null exactly; no code from the authors |
+| `omitted_factor_check` | A | Giglio, Xiu and Zhang's MATLAB code, run, for the portfolio of latent factors with the settings given; the portfolios by hand |
+| `harvey_liu` (new in 1.5) | A | the authors' MATLAB code, run with one repair: equal p-values given the same draws, with and without missing returns; each asset's own regression |
 | `feng_giglio_xiu` (new in 1.5) | C | LASSO path equals scikit-learn's; Theorem 2's standard error by hand; the paper's simulation design |
 | `advise` (new in 2.0) | C | each rule by unit tests; how often each diagnostic fires, in simulations |
 | `model_confidence_set` (new in 2.0) | A | arch's `MCS` (circular bootstrap), run: equal p-values given the same draws; simulations |
-| `out_of_sample` (new in 2.0) | C | each measure by hand, period by period; simulations |
+| `out_of_sample` (new in 2.0) | A | Lettau and Pelger's MATLAB code, run, for the Sharpe ratio, and statsmodels' rolling regressions for the other measures; simulations |
 | `kozak_nagel_santosh` (new in 2.0) | A | Kozak's MATLAB code, run without its adjustment of the covariance; the gradients of the paper's objectives; simulations of the paper's prior |
 
 `evaluate`, `compare_models` and `tests_frame` run and tabulate these functions. Unit tests cover the data functions, and `fixed_b=True` p-values have grade C evidence.

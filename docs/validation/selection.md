@@ -95,12 +95,13 @@ With the same resamples and variances, `method="patton_timmermann"` matches the 
 
 ### Harvey-Liu selection
 
-The intercepts and standard errors from `harvey_liu` match those from each asset's own least-squares regression. No code from the authors is available for comparison.
+The intercepts and standard errors from `harvey_liu` match those from each asset's own least-squares regression. Given the same draws, the p-values equal those of the authors' MATLAB code, with and without missing returns.
 
 ??? note "Details: the checks"
     - Intercepts and standard errors equal the regressions to `1e-14` and `1e-10`, with and without missing returns.
     - A candidate replaced by Harvey and Liu's pseudo-factor has a statistic of 0 to `1e-12`.
-    - With missing returns (`unbalanced=True`) the pseudo-factor is built for each asset over its own periods.
+    - The authors' code ran after one repair: a variable it never defines. `tests/test_authors_reference.py` holds its output for five panels, for the mean and the median.
+    - With missing returns (`unbalanced=True`) the pseudo-factor is the same for all assets, as in the authors' code. Up to 2.1.0 it was built for each asset over its own periods.
     - Bootstrap draws are reproducible with `rng`.
     - The multiple-test p-value is never below the single one.
 
@@ -116,7 +117,7 @@ The intercepts and standard errors from `harvey_liu` match those from each asset
     | useless, mean 0 | 2.7% | 3.0% | 0.9% |
     | useless, mean 0.5% a month | 20.5% | 14.0% | 6.9% |
     | first priced (0.4% a month), others useless | 58.4% | 58.4% | 58.4% |
-    | useless, mean 0, 20% of returns missing | 2.8% | 2.7% | 0.8% |
+    | useless, mean 0, 20% of returns missing | 2.3% | 1.9% | 0.6% |
 
 ??? note "Details: why a mean far from 0 matters"
     The test is conservative when the useless candidates have mean 0, as in Harvey and Liu's own size checks. It rejects too often when their means are far from 0.

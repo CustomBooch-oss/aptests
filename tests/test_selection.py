@@ -58,13 +58,10 @@ def test_a_candidate_with_no_alpha_on_the_selected_factors_has_a_statistic_of_ze
     assert res.steps[0]["factor_1"] == pytest.approx(0.0, abs=1e-12)
 
 
-@pytest.mark.parametrize("missing", [0.0, 0.25])
-def test_the_null_leaves_every_assets_intercept_unchanged_over_its_own_periods(missing: float) -> None:
-    r, f = _panel(4, missing=missing)
-    present = np.isfinite(r).astype(float)
-    y, ok = np.where(present > 0, r, 0.0), np.ones(N, bool)
-    shift = _null_shift(present, f[:, :1], f[:, 1:])
-    a, _, plus, _ = _intercepts(y, present, f[:, :1], f[:, 1:], ok, shift)
+def test_the_null_leaves_every_assets_intercept_unchanged() -> None:
+    r, f = _panel(4)
+    shift = _null_shift(f[:, :1], f[:, 1:])
+    a, _, plus, _ = _intercepts(r, np.ones((T, N)), f[:, :1], f[:, 1:], np.ones(N, bool), shift)
     np.testing.assert_allclose(plus, np.repeat(a[:, None], 2, axis=1), atol=1e-13)
 
 
@@ -351,10 +348,10 @@ def test_harvey_liu_equals_an_asset_by_asset_computation_with_gaps_blocks_and_ma
             q = rows[here[rows, i]]
             if len(set(q)) < len(model) + 6:
                 continue
-            x, c, own = np.column_stack([np.ones(len(q)), f[q][:, model]]), f[q, j], here[:, i]
+            x, c = np.column_stack([np.ones(len(q)), f[q][:, model]]), f[q, j]
             if null:
-                z = np.column_stack([np.ones(own.sum()), f[own][:, model]])
-                c = c - np.linalg.lstsq(z, f[own, j], rcond=None)[0][0]
+                z = np.column_stack([np.ones(t), f[:, model]])
+                c = c - np.linalg.lstsq(z, f[:, j], rcond=None)[0][0]
             b = np.linalg.lstsq(x, r[q, i], rcond=None)[0]
             e = r[q, i] - x @ b
             se = np.sqrt(e @ e / (len(q) - x.shape[1]) * np.linalg.inv(x.T @ x)[0, 0])

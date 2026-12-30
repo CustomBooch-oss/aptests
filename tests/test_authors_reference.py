@@ -8,7 +8,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import statsmodels.api as sm
 from scipy import linalg, optimize
+from statsmodels.regression.rolling import RollingOLS
 from statsmodels.sandbox.regression.gmm import GMM
 
 import aptests as apt
@@ -261,6 +263,104 @@ def test_clr_and_jgls_match_the_code_of_kleibergen_kong_and_zhan(case: dict) -> 
     assert (
         np.isin(grid, apt.premia_confidence_set(r, f, grid, method="clr", factor_means="fixed")) == inside
     ).all()
+
+
+def _linear_case(case: dict) -> tuple[np.ndarray, np.ndarray, dict]:
+    r, f = panel(case["seed"], case["t"], case["n"], 4)
+    return r, f, {"lags": case["lags"], "fixed_b": False}
+
+
+linear_models = pytest.mark.parametrize("case", REF["linear_models"], ids=lambda c: f"T{c['t']}-N{c['n']}")
+
+
+@linear_models
+def test_model_comparisons_match_the_code_of_kan_robotti_and_their_coauthors(case: dict) -> None:
+    r, f, options = _linear_case(case)
+    one, other, gross = f[:, :2], f[:, [0, 2, 3]], 1 + r
+    for weighting, ref in case["rsquared"].items():
+        for second, kind in ((other, "non_nested"), (f, "nested")):
+            res = apt.rsquared_test(r, one, second, weighting=weighting, **options)
+            assert res.statistic == pytest.approx(ref[kind], rel=1e-9)
+        traded = [t.statistic for t in apt.traded_premia_test(r, f, weighting=weighting, **options)]
+        assert traded == pytest.approx(np.square(case["traded"][weighting]), rel=1e-9)
+    assert apt.sharpe_model_test(one, other, **options).statistic == pytest.approx(case["sharpe"], rel=1e-9)
+    ref = case["hj"]
+    for second, kind in ((other, "non_nested"), (f, "nested")):
+        assert apt.hj_distance_test(gross, one, second, **options).statistic == pytest.approx(
+            ref[kind], rel=1e-8
+        )
+    res = apt.hj_distance(gross, f, lags=case["lags"], bootstrap=0)
+    assert res.distance == pytest.approx(ref["distance"], rel=1e-9)
+    assert res.test.pvalue == pytest.approx(ref["limit_pvalue"], abs=1e-6)  # their integral stops at 1e-6
+    assert res.params == pytest.approx(ref["params"], rel=1e-8)
+    assert res.tstats("robust") == pytest.approx(ref["t_robust"], rel=1e-8)
+    assert res.tstats("misspecification_robust") == pytest.approx(ref["t_misspecified"], rel=1e-8)
+    boot = apt.hj_distance(gross, f, lags=case["lags"], bootstrap=199, rng=case["seed"])
+    assert boot.test.pvalue == pytest.approx((1 + ref["bootstrap_at_least"]) / 200)
+
+
+@linear_models
+def test_the_fama_macbeth_bootstrap_matches_other_code_given_the_same_draws(case: dict) -> None:
+    r, f, _ = _linear_case(case)
+    res = apt.fama_macbeth(r, f, lags=case["lags"], bootstrap=199, rng=case["seed"])
+    draws, ref = res.bootstrap_draws, case["fama_macbeth"]
+    np.testing.assert_allclose(draws[:3], ref["first_draws"], rtol=1e-8)
+    np.testing.assert_allclose(res.std_errors("bootstrap"), ref["std"], rtol=1e-8)
+    # MATLAB's percentiles take the draws as the middles of their steps, NumPy's default does not
+    ends = np.quantile(draws, [0.025, 0.975], axis=0, method="hazen")
+    np.testing.assert_allclose(ends, ref["ends"], rtol=1e-8)
+
+
+@linear_models
+@pytest.mark.parametrize("kind", ["complete", "gaps"])
+def test_harvey_liu_matches_the_authors_code_given_the_same_draws(case: dict, kind: str) -> None:
+    r, f, _ = _linear_case(case)
+    gaps = kind == "gaps"
+    if gaps:
+        r[: case["t"] // 3, 0] = np.nan
+        r[-30:, 3] = np.nan
+    for method, ref in case["harvey_liu"][kind].items():
+        res = apt.harvey_liu(
+            r,
+            f,
+            baseline=["factor_0"] if gaps else (),
+            method=method,
+            unbalanced=gaps,
+            lags=case["lags"],
+            bootstrap=199,
+            rng=case["seed"],
+        )
+        np.testing.assert_allclose(list(res.steps[0].values()), ref["statistics"], rtol=1e-8)
+        # they count the draws below the statistic and divide by 199
+        np.testing.assert_allclose(list(res.single_pvalues[0].values()), (1 + np.array(ref["below"])) / 200)
+        assert res.pvalues[0] == pytest.approx((1 + ref["below_multiple"]) / 200)
+
+
+@linear_models
+def test_out_of_sample_matches_lettau_and_pelgers_code_and_statsmodels(case: dict) -> None:
+    r, f, _ = _linear_case(case)
+    t, window = case["t"], case["t"] // 2
+    res = apt.out_of_sample(r, {"model": f}, window=window)
+    assert res.sharpe_ratios[0] == pytest.approx(case["sharpe_out_of_sample"], rel=1e-9)
+    betas = np.stack(
+        [RollingOLS(y, sm.add_constant(f), window).fit().params[window - 1 : -1, 1:] for y in r.T], axis=1
+    )
+    means = np.array([f[i - window : i].mean(axis=0) for i in range(window, t)])
+    out, size = r[window:], np.sum(r[window:] ** 2)
+    error = out - np.einsum("tnk,tk->tn", betas, f[window:])
+    assert res.total_rsquared[0] == pytest.approx(1 - np.sum(error**2) / size, rel=1e-9)
+    assert res.rms_alphas[0] == pytest.approx(np.sqrt(np.mean(error.mean(axis=0) ** 2)), rel=1e-9)
+    error = out - np.einsum("tnk,tk->tn", betas, means)
+    assert res.predictive_rsquared[0] == pytest.approx(1 - np.sum(error**2) / size, rel=1e-9)
+
+
+@pytest.mark.parametrize(
+    "case", [c for c in REF["linear_models"] if "latent_sharpe" in c], ids=lambda c: c["t"]
+)
+def test_omitted_factor_check_matches_the_authors_portfolio_of_latent_factors(case: dict) -> None:
+    r, f, _ = _linear_case(case)
+    res = apt.omitted_factor_check(r, f, n_components=3, n_selected=12)
+    assert res.latent_sharpe == pytest.approx(case["latent_sharpe"], rel=1e-9)
 
 
 def _mcs_losses(seed: int) -> np.ndarray:

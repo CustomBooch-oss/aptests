@@ -162,7 +162,7 @@ In simulations, shrinkage helps most when the sample is short or the Sharpe rati
 
 ### Out-of-sample evaluation
 
-`out_of_sample` matches a period-by-period loop. In the simulation, the model confidence set rarely dropped the CAPM, even though the two-factor model was true.
+`out_of_sample` matches a period-by-period loop, Lettau and Pelger's MATLAB code for the Sharpe ratio and statsmodels' rolling regressions for the rest. In the simulation, the model confidence set rarely dropped the CAPM, even though the two-factor model was true.
 
 ??? note "Details: agreement and simulation"
     The loop runs regressions, means and tangency weights period by period. Results agree to `1e-10`, for rolling and expanding windows.

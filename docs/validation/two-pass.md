@@ -83,7 +83,7 @@ The equal-beta and zero-premia Wald tests match Thimme's. The R-squared statisti
 
 ### Traded-factor premia
 
-The `traded_premia_test` statistic matches a numerical version. In simulations with two traded factors and ten assets, the test rejected a true null 5.1% to 6.1% of the time.
+The `traded_premia_test` statistic matches a numerical version, and Kan, Robotti and Shanken's MATLAB code with one line added for the factor's mean. In simulations with two traded factors and ten assets, the test rejected a true null 5.1% to 6.1% of the time.
 
 ??? note "Details: numerical check and size"
     The comparison statistic is built from the numerically differentiated influence functions of \(\hat\gamma_k - \bar f_k\). Agreement is to `1e-4`, for OLS and GLS, with and without an intercept.

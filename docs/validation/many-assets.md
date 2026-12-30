@@ -495,7 +495,7 @@
 
 ### Omitted-factor check
 
-**Computation.** `omitted_factor_check` equals the two portfolios computed by hand from the first half of the sample.
+**Computation.** `omitted_factor_check` equals the two portfolios computed by hand from the first half of the sample. The portfolio of latent factors also equals the one from the authors' MATLAB code.
 
 **Rates.** A significantly higher Sharpe ratio for the latent-factor portfolio is evidence of a missing factor. A significantly higher Sharpe ratio for the model-factor portfolio is only weak evidence about the test assets.
 

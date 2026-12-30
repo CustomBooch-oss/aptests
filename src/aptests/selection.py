@@ -181,19 +181,12 @@ def _fit(
     return coef[..., 0], se, plus, ok
 
 
-def _null_shift(present: Array, base: Array, cand: Array) -> Array:
-    """The intercept of each candidate's regression on ``[1, base]`` over each asset's periods with a
-    return (assets x candidates). Subtracting it gives the pseudo-factor of Harvey and Liu (2021),
-    which leaves every asset's intercept unchanged in the sample; with missing returns it is
-    computed asset by asset, so that this holds for each asset over its own periods."""
-    t, k = base.shape[0], base.shape[1] + 1
-    x = np.hstack([np.ones((t, 1)), base])
-    n, j = present.shape[1], cand.shape[1]
-    xx = (present.T @ (x[:, :, None] * x[:, None, :]).reshape(t, -1)).reshape(n, k, k)
-    xc = (present.T @ (x[:, :, None] * cand[:, None, :]).reshape(t, -1)).reshape(n, k, j)
-    few = present.sum(axis=0) < k + 1
-    xx[few] = np.eye(k)  # assets too short ever to enter the statistic
-    out: Array = np.linalg.solve(xx, xc)[:, 0, :]
+def _null_shift(base: Array, cand: Array) -> Array:
+    """The intercept of each candidate's regression on ``[1, base]`` over all periods. Subtracting it gives
+    the pseudo-factor of Harvey and Liu (2021). As in their code, one for all assets also when returns are
+    missing, so that an asset with gaps can have another intercept beside it."""
+    x = np.column_stack([np.ones(len(base)), base])
+    out: Array = np.linalg.solve(x.T @ x, x.T @ cand)[0]
     return out
 
 
@@ -239,7 +232,8 @@ def harvey_liu(
 
     Under the null that a candidate adds nothing, it is replaced by itself less the intercept of its
     regression on the selected factors (with no factor selected yet, the candidate demeaned), so that
-    they explain its mean. The pseudo-factor leaves every intercept unchanged in the sample.
+    they explain its mean. The pseudo-factor leaves every intercept unchanged in the sample, except those of
+    assets with missing returns: it is the same for all assets, as in the authors' code.
     Resampling the periods (with ``bootstrap`` draws, in blocks of ``lags + 1`` periods) gives each
     candidate's null distribution, and the minimum over the candidates in each draw gives the
     multiple-testing adjusted p-value of the best one (White 2000). The best candidate is selected
@@ -359,7 +353,7 @@ def harvey_liu(
     threshold = round(1.0 - confidence_level, 12)  # 1 - 0.9 is below 0.1
     while candidates:
         cand = f[:, candidates]
-        null = _null_shift(present, f[:, model], cand)
+        null = _null_shift(f[:, model], cand)
         real = stats(whole, model, candidates)[0]
         try:
             boot = np.concatenate([stats(sums, model, candidates, null) for sums in kept or draw_sums()])

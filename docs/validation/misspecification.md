@@ -8,6 +8,7 @@ The distance, its Imhof p-values and `weighted_chi2_sf` match independent calcul
 
 ??? note "Details: the comparisons"
     - The distance matches direct numerical minimisation.
+    - The distance, its p-values and the t-statistics match Gospodinov, Kan and Robotti's MATLAB code, once its pricing errors are centred in their covariance.
     - The Imhof p-values match the exact chi-square and simulated weighted sums.
     - `weighted_chi2_sf` equals the R package CompQuadForm 1.4.4 on 200 random sets of 1 to 25 weights.
     - In the 187 sets where its `davies` or `farebrother` reports convergence, agreement is to `1e-9`.
@@ -87,7 +88,7 @@ With a correct one-factor SDF, 8 assets and T = 600, the J test and the t-test o
 
 ### Non-nested models
 
-The non-nested `rsquared_test` statistic equals an independent delta-method calculation. With OLS it rejects a true null too often: 10% to 13% at the 5% level with 60 to 240 periods.
+The non-nested `rsquared_test` statistic equals an independent delta-method calculation. Both versions, nested and non-nested, equal Kan, Robotti and Shanken's MATLAB code without its small-sample factors. With OLS it rejects a true null too often: 10% to 13% at the 5% level with 60 to 240 periods.
 
 ??? note "Details: the delta-method calculation"
     Agreement is to `1e-7`, for OLS and GLS, with 0 and 3 Newey-West lags.
