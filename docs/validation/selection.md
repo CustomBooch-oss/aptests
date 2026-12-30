@@ -133,7 +133,7 @@ The LASSO path and limiting cases of `feng_giglio_xiu` check out, but it can sel
 
     Given the same controls, the estimates equal those of the authors' code, apart from its covariances with \(T - 1\) and its centring. The authors' selections with their penalties, repeated in R (glmnet), give the 15 published premia to four decimals.
 
-    With its own penalties, aptests selects other controls on the authors' data. Its t-statistics for the 15 factors have a correlation of 0.14 with the published ones; with the weights of the authors' code it is 0.36.
+    With its own penalties, aptests selects other controls on the authors' data. Its t-statistics for the 15 factors have a correlation of 0.24 and 0.31 with the published ones, in two runs of 20 random splits; with the weights of the authors' code it is 0.41 and 0.42. Between the two runs, 3 of the 15 verdicts at the 5% level changed.
 
     In 12 simulated designs of 400 samples each, the three sets of weights (aptests, the paper's text and the authors' code) gave about the same errors and rejection rates.
 

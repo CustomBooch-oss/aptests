@@ -260,7 +260,7 @@ The loading gets a standard t-test. `selection_frequency` shows how often each c
     Double selection keeps the controls that explain mean returns and those whose exposures move with the new factor's. It then estimates the loading by OLS on those.
 
 ??? note "Details: penalties and splits"
-    Cross-validation over random folds of periods chooses the penalties. Different random splits choose different penalties, so Feng, Giglio and Xiu average over 200 splits. `repeats` (20 by default) does the same.
+    Cross-validation over random folds of periods chooses the penalties. Different random splits choose different penalties, so Feng, Giglio and Xiu average over 200 splits. `repeats` (20 by default) does the same. With 20 splits the verdict can still change with `rng`: on the authors' data it did so for 3 of 15 factors. For results that matter, use `repeats=200`, as the paper does, and compare two values of `rng`.
 
     `penalty` fixes the three penalties instead, to check how much the conclusion depends on them.
 
