@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, v2]  # v2: the coming 2.0, until it merges
+    branches: [main]
   pull_request:
 
 permissions:
