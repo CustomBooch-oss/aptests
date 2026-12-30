@@ -191,12 +191,12 @@ A grade describes the evidence, not the method. A C function is not known to be 
 | `kan_zhou_f2`, `step_down`, `kempf_memmel` | A | statsmodels regressions; exact size |
 | `characteristic_premia` | A | linearmodels' `FamaMacBeth`; new in 2.0 |
 | `giglio_liao_xiu` (new in 2.1) | B | the authors' code, run: t-statistics with a correlation of 0.9998 without gaps; the paper's Table 1 with its own settings |
-| `romano_wolf` | C | a version with a regression per resample; family-wise size; new in 2.0 |
+| `romano_wolf` | A | rwolf2 (Stata), run: equal p-values given the same draws; family-wise size; new in 2.0. With `lags` or without factors C |
 | `deflated_sharpe` | B | the paper's example (0.1132 and 0.9004); new in 2.0 |
 | `monotonicity_test` | A / B | `method="patton_timmermann"`: the R package monotonicity, given the same resamples and variances; the default method: the same statistic, and the published p-values for size and book-to-market portfolios from an independent version; size; new in 2.0 |
 | `grs_power` | A | pwr (R), 108 cases; rejection rates in samples with the same noncentrality; new in 2.0 |
 | `sharpe_ratio` | C | closed form; coverage |
-| `rank_test` | C | fixest (R), only with as many assets as factors; equals the robust `beta_test` with one factor (`null="equal"` with an intercept); invariances; bootstrap size |
+| `rank_test` | A | ranktest (Stata), run, up to 25 assets and four factors: the statistic and chi-square p-value; the bootstrap p-value, the default, C; fixest (R) with as many assets as factors; equals the robust `beta_test` with one factor (`null="equal"` with an intercept); invariances; bootstrap size |
 | `premia_interval`, `premia_confidence_set` | A | linearmodels for `"ar"`; Kleibergen and Zhan's MATLAB code, run, for `"grs_far"` and `"gls_lm"` with fixed factor means; exact ends of the GRS-FAR set in simulations. `"fm_lm"`, `"clr"` and `factor_means="estimated"` C |
 | `traded_premia_test` | C | numerical influence functions |
 | `rsquared_test` | C | independent delta-method calculation; jackknife |

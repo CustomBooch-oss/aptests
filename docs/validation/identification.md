@@ -10,7 +10,8 @@
     - For one asset, `beta_test` equals the squared OLS t-statistic. Its robust version equals statsmodels' HC0 and HAC Wald statistics.
     - The exact F test has uniform p-values under the null.
     - `rank_test` with one factor equals the robust beta test.
-    - With two to four factors and as many assets (one more with an intercept), with and without lags, the statistic and chi-square p-value of `rank_test` equal the Kleibergen-Paap test of the R package fixest. Its robust version takes no other shape, so larger sets of assets and the bootstrap p-value (the default) are not covered. The function is from fixest's development version: that of release 0.14.2 is wrong with two or more factors.
+    - With two to four factors and as many assets (one more with an intercept), with and without lags, the statistic and chi-square p-value of `rank_test` equal the Kleibergen-Paap test of the R package fixest. Its robust version takes no other shape. The function is from fixest's development version: that of release 0.14.2 is wrong with two or more factors.
+    - With up to 25 assets and four factors, with and without lags, the statistic and chi-square p-value of `rank_test` equal those of `ranktest11` in Stata 19.5 (from the package ranktest, with `full wald robust`), to about 13 digits on 40 panels; twelve more are in the test suite. Version 2 of `ranktest` itself regresses the factors on the assets when there are more assets than factors, which gives another statistic. The bootstrap p-value (the default) has no outside check.
     - `rank_test` is unchanged by rescaling or combining factors and (with `intercept=True`) by which asset comes last.
     - In simulations `rank_test` rejects identified models and accepts useless and level factors.
 

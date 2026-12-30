@@ -36,6 +36,13 @@
 ??? note "Details: the comparison"
     The t-statistics and both kinds of p-value agree on 60 random panels with the same draws. One of the two comparison versions was written without seeing the `romano_wolf` implementation.
 
+The p-values also equal those of the Stata command rwolf2, given the draws it made.
+
+??? note "Details: the Stata comparison"
+    rwolf2 1.0.0 was run in Stata 19.5 on six panels of 5 to 20 assets and one to four factors, two-sided and one-sided, with 199 draws. Its draws were recorded and given to `romano_wolf`. Every step-down and single p-value was the same, for 61 alphas in all. The test suite has four such panels, which `scripts/stata_reference.py` regenerates.
+
+    rwolf2 resamples single periods, so the comparison does not cover blocks (`lags`). Means without factors (`factors=None`) were not compared.
+
 ## Simulation: `romano_wolf`
 
 In these simulations, `romano_wolf` rejects at least one true null in no more than 5% of samples and finds more alphas than Holm when five are present.
