@@ -517,9 +517,7 @@ def test_weighted_chi2_sf_is_one_far_below_the_mean_however_unequal_the_weights(
 
 
 @pytest.mark.parametrize("x, weights", [(1.0, [1e-200, 1e200]), (1e-300, [1e-300, 1e300])])
-def test_weighted_chi2_sf_is_one_when_the_largest_weight_dominates(
-    x: float, weights: list[float]
-) -> None:
+def test_weighted_chi2_sf_is_one_when_the_largest_weight_dominates(x: float, weights: list[float]) -> None:
     assert apt.weighted_chi2_sf(x, weights) == 1.0
 
 
