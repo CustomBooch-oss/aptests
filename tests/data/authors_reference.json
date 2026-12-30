@@ -82,6 +82,15 @@
     "CAPM_FAR.m": "ee26c2a0bcbebf283902a998ebc6931d3b01e3eca961b6f2819b407b6c1fe3b2",
     "CAPM_GLS_LM.m": "3ec344914296300664fd5445616ed6a7d72f1d9ff6b5b38e915725a1a4346720"
    }
+  },
+  "clr": {
+   "source": "stat_tests.m and fs_tests.m in the replication files of Kleibergen, Kong and Zhan (2023), Identification Robust Testing of Risk Premia in Finite Samples, Journal of Financial Econometrics",
+   "sha256": {
+    "stat_tests.m": "cf36bb0f42ab5b9e744844906a3299d8ad593a536c8ee9832cb3fce19b0ffaf5",
+    "fs_tests.m": "ca9cb6b90fc9df0e79970ab5abe428d69d2ac2415935df68c028082f9b2e0423"
+   },
+   "how": "run in MATLAB R2026b Update 4 (26.2.0.3491903) with 2,000,000 draws. The CLR test is commented out in fs_tests.m; its lines were run unchanged, but with the rank statistic multiplied by T, which they leave out and CAPM_FAR_rk.m (see premia_test) has. The toolbox functions chi2rnd, chi2cdf and fcdf were replaced by base MATLAB's randn, gammainc and betainc. The files are not distributed, because they have no licence",
+   "date": "2026-12-30"
   }
  },
  "supervised_pca": [
@@ -1080,6 +1089,69 @@
     -0.037245890641192325,
     -0.00012438507870809337,
     0.46337387681554765
+   ]
+  }
+ ],
+ "clr": [
+  {
+   "seed": 0,
+   "t": 60,
+   "n": 6,
+   "strength": 1.0,
+   "premium": 0.006786600661722515,
+   "clr": 0.3433781373221052,
+   "clr_pvalue": 0.5597719999999999,
+   "jgls": 0.46715537022328524,
+   "jgls_pvalue": 0.7595437719324415,
+   "from_minus_infinity": false,
+   "ends": [
+    0.0016484871267795898,
+    0.00964191948295396
+   ]
+  },
+  {
+   "seed": 1,
+   "t": 120,
+   "n": 10,
+   "strength": 1.0,
+   "premium": 0.009672792125138226,
+   "clr": 11.544560709784008,
+   "clr_pvalue": 0.0007844999999999658,
+   "jgls": 0.9833271815973428,
+   "jgls_pvalue": 0.4529354810152687,
+   "from_minus_infinity": false,
+   "ends": [
+    -0.002045469843163094,
+    0.006485484035321139
+   ]
+  },
+  {
+   "seed": 8,
+   "t": 60,
+   "n": 25,
+   "strength": 0.05,
+   "premium": 0.0067938565032294234,
+   "clr": 13.167173968812193,
+   "clr_pvalue": 0.11398600000000003,
+   "jgls": 0.67486698500884,
+   "jgls_pvalue": 0.8382356783138103,
+   "from_minus_infinity": true,
+   "ends": []
+  },
+  {
+   "seed": 44,
+   "t": 60,
+   "n": 25,
+   "strength": 0.1,
+   "premium": 0.004909436117255505,
+   "clr": 19.549720232255652,
+   "clr_pvalue": 0.010265999999999997,
+   "jgls": 1.2473079818992352,
+   "jgls_pvalue": 0.27014934352392084,
+   "from_minus_infinity": true,
+   "ends": [
+    -0.029410842340348166,
+    0.07032264861471613
    ]
   }
  ]

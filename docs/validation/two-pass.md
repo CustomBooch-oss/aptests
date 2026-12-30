@@ -16,7 +16,7 @@ The main standard errors and tests match Julian Thimme's code, except for the JG
     With one and two factors, the Kleibergen statistics of `premia_test` (`grs_far`, `gls_lm`, `jgls`, `fm_lm`, `jfm`) and their p-values agree to about `1e-11`, except for the JGLS p-value.
 
 ??? note "Details: the JGLS exception"
-    For the JGLS p-value, Thimme's code uses one denominator degree of freedom fewer than Theorem 4 of Kleibergen, Kong and Zhan (2023). aptests follows the theorem. The p-values differ in the fourth digit.
+    For the JGLS p-value, Thimme's code uses one denominator degree of freedom fewer than Theorem 4 of Kleibergen, Kong and Zhan (2023). aptests follows the theorem, and its p-values equal those of the authors' own MATLAB code. Thimme's differ in the fourth digit.
 
     The degrees of freedom in aptests are T - m, with m test assets after differencing. The statistic is scaled by the same number.
 

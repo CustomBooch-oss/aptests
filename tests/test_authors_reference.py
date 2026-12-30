@@ -234,6 +234,35 @@ def test_estimated_factor_means_match_a_general_gmm_that_estimates_them(k: int) 
     assert min(got["fixed"][s] / expected[s] for s in expected) > 1.2  # the fixed-factor tests ignore it
 
 
+def _weak_panel(seed: int, t: int, n: int, strength: float) -> tuple[np.ndarray, np.ndarray]:
+    """One factor whose betas are multiplied by ``strength``."""
+    rng = np.random.default_rng([59, seed])
+    f = 0.005 + 0.04 * rng.standard_normal((t, 1))
+    b = strength * rng.uniform(0.3, 1.5, (1, n))
+    return 0.002 + f @ b + 0.02 * rng.standard_normal((t, n)), f
+
+
+@pytest.mark.parametrize("case", REF["clr"], ids=lambda c: f"T{c['t']}-N{c['n']}-strength{c['strength']}")
+def test_clr_and_jgls_match_the_code_of_kleibergen_kong_and_zhan(case: dict) -> None:
+    r, f = _weak_panel(case["seed"], case["t"], case["n"], case["strength"])
+    jgls = apt.premia_test(r, f, [case["premium"]], method="jgls", factor_means="fixed")
+    assert jgls.statistic == pytest.approx(case["jgls"], rel=1e-10)
+    assert jgls.pvalue == pytest.approx(case["jgls_pvalue"], rel=1e-10)
+    clr = apt.premia_test(r, f, [case["premium"]], method="clr", factor_means="fixed")
+    assert clr.statistic == pytest.approx(case["clr"], rel=1e-10)
+    # their p-value is simulated with 2,000,000 draws, and so are the ends, where it crosses 5%
+    assert clr.pvalue == pytest.approx(case["clr_pvalue"], abs=0.0015)
+    intervals = np.asarray(apt.premia_interval(r, f, method="clr", factor_means="fixed").intervals)
+    ends = np.array(case["ends"])
+    np.testing.assert_allclose(intervals[np.isfinite(intervals)], ends, rtol=0.01)
+    grid = np.linspace(-1.0, 1.0, 81)
+    grid = grid[[np.all(np.abs(g - ends) > 0.02 * np.abs(ends)) for g in grid]]
+    inside = (np.searchsorted(ends, grid) % 2 == 1) != case["from_minus_infinity"]
+    assert (
+        np.isin(grid, apt.premia_confidence_set(r, f, grid, method="clr", factor_means="fixed")) == inside
+    ).all()
+
+
 def _mcs_losses(seed: int) -> np.ndarray:
     """Seven models' losses with a common shock and autocorrelation (as generated for the arch run)."""
     rng = np.random.default_rng(seed)

@@ -39,9 +39,13 @@ In simulations the exact F versions of `premia_test` keep their size where the c
 
 ### CLR p-value
 
-The CLR statistic equals that of Kleibergen and Zhan's MATLAB code. The conditional p-value is checked against simulation and limiting cases, because the p-value their code simulates can differ from it by up to 0.02.
+The CLR statistic, p-value and confidence sets equal those of the MATLAB code of Kleibergen, Kong and Zhan (2023), up to its simulation noise.
 
 ??? note "Details: checks"
+    Kleibergen, Kong and Zhan's code has the CLR test in lines that are commented out. They were run with one repair: the rank statistic was multiplied by T, which they leave out and the 2025 code of Kleibergen and Zhan has. On 24 panels with strong, weak and useless factors, the statistics agree to about 12 digits and the p-values within 0.001, the noise of a million draws. At the 36 ends of the intervals their p-value is 5% within noise, and 240 premia on a grid are in the same sets. Four more panels are in the test suite.
+
+    The 2025 code of Kleibergen and Zhan gives the same statistic. Its simulated p-value can differ by up to 0.02.
+
     The p-value is computed by numerical integration. It equals a Monte Carlo simulation of Kleibergen's (2009) limiting distribution given the rank statistic, within Monte Carlo error (400,000 draws, p-values from 0.003 to 0.90).
 
     It also equals the chi-square limits at the two ends (no identification, and strong identification).
