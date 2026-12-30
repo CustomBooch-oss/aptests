@@ -144,12 +144,17 @@ def test_deflated_sharpe_gives_the_published_example() -> None:
 @pytest.mark.parametrize("case", R, ids=lambda c: f"{c[0]}-{c[1]}")
 def test_sharpe_ratio_and_deflated_sharpe_match_r(case: list) -> None:
     """SharpeR with sandwich; quantstrat, and PerformanceAnalytics with one trial."""
-    name, column, sharpe, se, se_lags, one, *many, given = case
+    name, column, sharpe, se, se_lags, auto, andrews, one, *many, given = case
     x = np.loadtxt(DATA / f"{name}_r2.csv", delimiter=",", ndmin=2)[:, column]
-    for lags, expected in ((0, se), (3, se_lags)):
+    for lags, expected, tol in (
+        (0, se, 1e-11),
+        (3, se_lags, 1e-11),
+        ("auto", auto, 1e-11),
+        ("andrews", andrews, 1e-7),
+    ):
         got = apt.sharpe_ratio(x, lags=lags)
         assert got.sharpe_ratios[0] == pytest.approx(sharpe, rel=1e-11)
-        assert got.std_errors()[0] == pytest.approx(expected, rel=1e-11)
+        assert got.std_errors()[0] == pytest.approx(expected, rel=tol)
     for trials, expected in zip((2, 50, 1000), many, strict=True):
         assert apt.deflated_sharpe(x, trials).probabilities[0] == pytest.approx(expected, abs=1e-11)
     assert apt.deflated_sharpe(x, 50, sharpe_variance=0.002).probabilities[0] == pytest.approx(

@@ -49,7 +49,9 @@ def test_rank_test_matches_ranktest_in_stata(case: dict) -> None:
     assert out.df == (case["df"],)
 
 
-@pytest.mark.parametrize("case", REF["rwolf2"], ids=lambda c: f"T{c['t']}-N{c['n']}-{c['alternative']}")
+@pytest.mark.parametrize(
+    "case", REF["rwolf2"], ids=lambda c: f"T{c['t']}-N{c['n']}-K{c['k']}-{c['alternative']}"
+)
 def test_romano_wolf_equals_rwolf2_in_stata_given_the_same_resamples(
     case: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -58,6 +60,8 @@ def test_romano_wolf_equals_rwolf2_in_stata_given_the_same_resamples(
     assert (counts.sum(axis=1) == len(r)).all()
     resamples = SimpleNamespace(counts=lambda: iter([counts]))
     monkeypatch.setattr(_bootstrap, "Resamples", lambda *args: resamples)
-    out = apt.romano_wolf(r, f, alternative=case["alternative"], bootstrap=len(counts), rng=0)
+    out = apt.romano_wolf(
+        r, f if case["k"] else None, alternative=case["alternative"], bootstrap=len(counts), rng=0
+    )
     np.testing.assert_allclose(out.pvalues, case["pvalues"], atol=1e-12)
     np.testing.assert_allclose(out.single_pvalues, case["single_pvalues"], atol=1e-12)

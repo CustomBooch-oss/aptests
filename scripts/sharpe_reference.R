@@ -16,6 +16,11 @@ for (cs in c("small_null", "mid_null", "mid_alpha", "fat_tails")) {
     r <- x[, j]
     fits <- list(sr_vcov(r, function(m) vcovHC(m, type = "HC0")),
                  sr_vcov(r, function(m) NeweyWest(m, lag = 3, prewhite = FALSE, adjust = FALSE)))
+    # the lags chosen by sandwich, from the influence of each period on the ratio
+    v <- mean(r^2) - mean(r)^2
+    h <- (r - mean(r)) * mean(r^2) / v^1.5 - (r^2 - mean(r^2)) * mean(r) / (2 * v^1.5)
+    chosen <- sqrt(c(lrvar(h, type = "Newey-West", prewhite = FALSE, adjust = FALSE),
+                     lrvar(h, type = "Andrews", adjust = FALSE)))
     sr <- as.numeric(fits[[1]]$SR)
     skew <- as.numeric(skewness(r, method = "moment"))
     kurt <- as.numeric(kurtosis(r, method = "moment"))
@@ -24,12 +29,12 @@ for (cs in c("small_null", "mid_null", "mid_alpha", "fat_tails")) {
     many <- sapply(c(2, 50, 1000), function(m)
       1 - .deflatedSharpe(sr, m, 1 / length(r), skew, kurt, length(r), 1)$p.value)
     given <- 1 - .deflatedSharpe(sr, 50, 0.002, skew, kurt, length(r), 1)$p.value
-    values <- c(sr, sapply(fits, function(f) sqrt(f$Ohat[1, 1])), one, many, given)
+    values <- c(sr, sapply(fits, function(f) sqrt(f$Ohat[1, 1])), chosen, one, many, given)
     rows <- c(rows, sprintf('    ["%s", %d, %s]', cs, j - 1, paste(sprintf("%.17g", values), collapse = ", ")))
   }
 }
 versions <- sapply(c("SharpeR", "sandwich", "PerformanceAnalytics"), function(p) as.character(packageVersion(p)))
 writeLines(c("{", sprintf('  "_provenance": {"generated": "%s", %s, "quantstrat commit": "%s", "R": "%s"},', Sys.Date(),
                           paste(sprintf('"%s": "%s"', names(versions), versions), collapse = ", "), commit, getRversion()),
-             '  "columns": ["data", "column", "sharpe", "se", "se, 3 lags", "1 trial", "2 trials", "50 trials", "1000 trials", "50 trials, variance 0.002"],',
+             '  "columns": ["data", "column", "sharpe", "se", "se, 3 lags", "se, auto", "se, andrews", "1 trial", "2 trials", "50 trials", "1000 trials", "50 trials, variance 0.002"],',
              '  "cases": [', paste(rows, collapse = ",\n"), "  ]", "}"), "tests/data/sharpe_reference.json")

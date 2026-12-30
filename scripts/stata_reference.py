@@ -42,6 +42,8 @@ ALPHAS = [
     (3, 120, 8, 2, "greater"),
     (4, 60, 12, 1, "greater"),
     (5, 60, 10, 3, "two-sided"),
+    (6, 60, 12, 0, "greater"),  # no factors: means
+    (7, 120, 8, 0, "two-sided"),
 ]
 
 

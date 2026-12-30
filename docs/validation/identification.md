@@ -35,7 +35,7 @@ In simulations the exact F versions of `premia_test` keep their size where the c
 
 ### CLR p-value
 
-CLR has no outside implementation, so its conditional p-value is checked against simulation and limiting cases.
+The CLR statistic equals that of Kleibergen and Zhan's MATLAB code. The conditional p-value is checked against simulation and limiting cases, because the p-value their code simulates can differ from it by up to 0.02.
 
 ??? note "Details: checks"
     The p-value is computed by numerical integration. It equals a Monte Carlo simulation of Kleibergen's (2009) limiting distribution given the rank statistic, within Monte Carlo error (400,000 draws, p-values from 0.003 to 0.90).

@@ -39,9 +39,9 @@
 The p-values also equal those of the Stata command rwolf2, given the draws it made.
 
 ??? note "Details: the Stata comparison"
-    rwolf2 1.0.0 was run in Stata 19.5 on six panels of 5 to 20 assets and one to four factors, two-sided and one-sided, with 199 draws. Its draws were recorded and given to `romano_wolf`. Every step-down and single p-value was the same, for 61 alphas in all. The test suite has four such panels, which `scripts/stata_reference.py` regenerates.
+    rwolf2 1.0.0 was run in Stata 19.5 on six panels of 5 to 20 assets and one to four factors, two-sided and one-sided, with 199 draws. Its draws were recorded and given to `romano_wolf`. Every step-down and single p-value was the same, for 61 alphas in all. On four more panels, `factors=None` gave the same p-values as regressions on a constant alone. The test suite has six panels, two of them without factors, which `scripts/stata_reference.py` regenerates.
 
-    rwolf2 resamples single periods, so the comparison does not cover blocks (`lags`). Means without factors (`factors=None`) were not compared.
+    rwolf2 resamples single periods, so the comparison does not cover blocks (`lags`).
 
 ## Simulation: `romano_wolf`
 
