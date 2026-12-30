@@ -438,6 +438,12 @@ def test_grs_power_equals_the_rejection_rate_in_samples_with_the_same_noncentral
     assert np.mean(np.array(p) < 0.05) == pytest.approx(float(expected), abs=0.025)
 
 
+def test_grs_power_matches_r_pwr() -> None:
+    pwr = np.array(json.loads((DATA / "pwr_reference.json").read_text())["cases"])
+    t, n, k, total, own, power = pwr.T
+    np.testing.assert_allclose(apt.grs_power(t, n, k, total, factor_sharpe_ratio=own), power, atol=1e-8)
+
+
 def test_grs_power_rises_with_the_sample_and_is_the_level_under_the_null() -> None:
     power = apt.grs_power([60, 120, 240, 600], 10, 3, 0.3, factor_sharpe_ratio=0.1)
     assert (np.diff(power) > 0).all() and power.shape == (4,)

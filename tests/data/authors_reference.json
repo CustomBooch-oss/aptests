@@ -73,6 +73,15 @@
    },
    "how": "run in R 4.6.1 with statBootstrap and SB_variance, which draw the resamples and give the variances, replaced by the resamples and bootstrap variances of aptests; the studentised p-value for adjacent portfolios",
    "date": "2026-12-26"
+  },
+  "premia_interval": {
+   "source": "CAPM_FAR.m and CAPM_GLS_LM.m, https://doi.org/10.5281/zenodo.14025673 (Kleibergen and Zhan 2025, CC BY 4.0)",
+   "how": "run unchanged in MATLAB R2026b Update 4 (26.2.0.3491903) on 40,001 premia along the whole line; fzero found where each statistic crosses its 5% critical value (the F or chi-square one, times the change of scale in test_authors_reference.py)",
+   "date": "2026-12-30",
+   "sha256": {
+    "CAPM_FAR.m": "ee26c2a0bcbebf283902a998ebc6931d3b01e3eca961b6f2819b407b6c1fe3b2",
+    "CAPM_GLS_LM.m": "3ec344914296300664fd5445616ed6a7d72f1d9ff6b5b38e915725a1a4346720"
+   }
   }
  },
  "supervised_pca": [
@@ -855,6 +864,223 @@
    "n": 10,
    "lags": 5,
    "pvalue": 0.3313313313313314
+  }
+ ],
+ "premia_interval": [
+  {
+   "seed": 300,
+   "t": 60,
+   "n": 25,
+   "method": "grs_far",
+   "from_minus_infinity": false,
+   "ends": [
+    -0.02142691617649793,
+    0.033534109537002935
+   ]
+  },
+  {
+   "seed": 300,
+   "t": 60,
+   "n": 25,
+   "method": "gls_lm",
+   "from_minus_infinity": true,
+   "ends": [
+    -0.20216494504157198,
+    -0.005061254653592146,
+    0.014155277757171028,
+    3.6161976839744674
+   ]
+  },
+  {
+   "seed": 301,
+   "t": 60,
+   "n": 10,
+   "method": "grs_far",
+   "from_minus_infinity": false,
+   "ends": [
+    -0.02205875543789547,
+    0.009211300841825526
+   ]
+  },
+  {
+   "seed": 301,
+   "t": 60,
+   "n": 10,
+   "method": "gls_lm",
+   "from_minus_infinity": false,
+   "ends": [
+    -0.01334981721538866,
+    0.0019181512527739716,
+    0.19228850393885044,
+    0.3818096040794703
+   ]
+  },
+  {
+   "seed": 317,
+   "t": 60,
+   "n": 25,
+   "method": "grs_far",
+   "from_minus_infinity": false,
+   "ends": []
+  },
+  {
+   "seed": 317,
+   "t": 60,
+   "n": 25,
+   "method": "gls_lm",
+   "from_minus_infinity": false,
+   "ends": [
+    -0.4986337524580242,
+    -0.37436814793420997,
+    0.003548408119155217,
+    0.011165615206902194
+   ]
+  },
+  {
+   "seed": 366,
+   "t": 60,
+   "n": 4,
+   "method": "grs_far",
+   "from_minus_infinity": true,
+   "ends": []
+  },
+  {
+   "seed": 366,
+   "t": 60,
+   "n": 4,
+   "method": "gls_lm",
+   "from_minus_infinity": true,
+   "ends": []
+  },
+  {
+   "seed": 413,
+   "t": 60,
+   "n": 4,
+   "method": "grs_far",
+   "from_minus_infinity": true,
+   "ends": [
+    0.028349235031502093,
+    0.14594370620712005
+   ]
+  },
+  {
+   "seed": 413,
+   "t": 60,
+   "n": 4,
+   "method": "gls_lm",
+   "from_minus_infinity": true,
+   "ends": [
+    -0.016511950033697504,
+    0.03622082662880978,
+    0.12601205850837777,
+    0.576752253890747
+   ]
+  },
+  {
+   "seed": 483,
+   "t": 60,
+   "n": 4,
+   "method": "grs_far",
+   "from_minus_infinity": false,
+   "ends": [
+    -0.04048535313405644,
+    0.10962796336776877
+   ]
+  },
+  {
+   "seed": 483,
+   "t": 60,
+   "n": 4,
+   "method": "gls_lm",
+   "from_minus_infinity": true,
+   "ends": []
+  },
+  {
+   "seed": 619,
+   "t": 120,
+   "n": 4,
+   "method": "grs_far",
+   "from_minus_infinity": false,
+   "ends": []
+  },
+  {
+   "seed": 619,
+   "t": 120,
+   "n": 4,
+   "method": "gls_lm",
+   "from_minus_infinity": true,
+   "ends": [
+    -0.5412152728616367,
+    -0.052845436644335914,
+    0.026465376381356324,
+    0.16626723384123146
+   ]
+  },
+  {
+   "seed": 632,
+   "t": 120,
+   "n": 4,
+   "method": "grs_far",
+   "from_minus_infinity": true,
+   "ends": []
+  },
+  {
+   "seed": 632,
+   "t": 120,
+   "n": 4,
+   "method": "gls_lm",
+   "from_minus_infinity": false,
+   "ends": [
+    -0.5788791788534338,
+    -0.13236927661919654,
+    -0.0391429996030819,
+    0.13412038897876924
+   ]
+  },
+  {
+   "seed": 636,
+   "t": 60,
+   "n": 10,
+   "method": "grs_far",
+   "from_minus_infinity": true,
+   "ends": []
+  },
+  {
+   "seed": 636,
+   "t": 60,
+   "n": 10,
+   "method": "gls_lm",
+   "from_minus_infinity": true,
+   "ends": [
+    -0.19577408330082693,
+    -0.10555823227047222,
+    0.014077527448369128,
+    0.01783110472495346
+   ]
+  },
+  {
+   "seed": 782,
+   "t": 60,
+   "n": 4,
+   "method": "grs_far",
+   "from_minus_infinity": true,
+   "ends": [
+    -0.4472123717533617,
+    -0.015390051732687145
+   ]
+  },
+  {
+   "seed": 782,
+   "t": 60,
+   "n": 4,
+   "method": "gls_lm",
+   "from_minus_infinity": false,
+   "ends": [
+    -0.12417273954917026,
+    -0.037245890641192325,
+    -0.00012438507870809337,
+    0.46337387681554765
+   ]
   }
  ]
 }

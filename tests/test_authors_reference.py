@@ -133,6 +133,18 @@ def test_premia_tests_with_fixed_factors_match_the_code_of_kleibergen_and_zhan(c
         assert _clr_pvalue(clr(*theirs), case["rank"], n - 1) == pytest.approx(case["clr_pvalue"], abs=0.004)
 
 
+@pytest.mark.parametrize("case", REF["premia_interval"], ids=lambda c: f"{c['method']}-{c['seed']}")
+def test_premia_intervals_have_the_ends_found_with_the_code_of_kleibergen_and_zhan(case: dict) -> None:
+    r, f = panel(case["seed"], case["t"], case["n"], 1)
+    options = {"method": case["method"], "factor_means": "fixed"}
+    intervals = np.asarray(apt.premia_interval(r, f, **options).intervals)
+    ends = np.array(case["ends"])
+    np.testing.assert_allclose(intervals[np.isfinite(intervals)], ends, rtol=1e-9)
+    grid = np.r_[np.linspace(-1.0, 1.0, 81), np.linspace(-0.05, 0.05, 80)]
+    inside = (np.searchsorted(ends, grid) % 2 == 1) != case["from_minus_infinity"]
+    assert (np.isin(grid, apt.premia_confidence_set(r, f, grid, **options)) == inside).all()
+
+
 @pytest.mark.parametrize("case", REF["kozak_nagel_santosh"], ids=lambda c: f"seed{c['seed']}")
 def test_shrinkage_sdf_matches_the_code_of_kozak(case: dict) -> None:
     rng = np.random.default_rng(case["seed"])

@@ -11,6 +11,11 @@
 
     The statistics agree to about `1e-12` and the p-values to `1e-8`. `scripts/spantest_reference.R` regenerates the values; aptests uses no spantest code.
 
+`grs_power` matches the R package pwr.
+
+??? note "Details: the comparison"
+    The reference is `pwr.f2.test` in pwr 1.3.0, on 108 combinations of 60 to 600 periods, 1 to 25 assets, one or five factors and Sharpe ratios up to 1. The powers, from 6% to 100%, agree to `1e-8`. `scripts/pwr_reference.R` regenerates the values; aptests uses no pwr code.
+
 ### Time-series alphas
 
 `alphas`, its standard errors and the R-squared equal statsmodels' OLS asset by asset.

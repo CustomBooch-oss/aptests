@@ -73,6 +73,42 @@ def test_rank_test_with_one_factor_and_no_intercept_equals_robust_beta_test() ->
     assert rank.df == (6,)
 
 
+@pytest.mark.parametrize("intercept", [False, True])
+@pytest.mark.parametrize("lags", [0, 3])
+@pytest.mark.parametrize("k", [1, 2])
+def test_premia_test_equals_a_wald_test_on_the_joint_covariance_of_linearmodels(
+    k: int, lags: int, intercept: bool
+) -> None:
+    """The default method: mean returns less betas times the premia, by the delta method from a system of
+    time-series regressions and factor means."""
+    system = pytest.importorskip("linearmodels.system")
+    f, r = _panel(8, 120, _betas(8, 6, k))
+    d = r[:, :-1] - r[:, -1:] if intercept else r
+    n, one = d.shape[1], np.ones((len(d), 1))
+    equations = {f"r{i}": {"dependent": d[:, [i]], "exog": np.hstack([one, f])} for i in range(n)}
+    equations |= {f"f{j}": {"dependent": f[:, [j]], "exog": one} for j in range(k)}
+    cov = {"cov_type": "kernel", "kernel": "bartlett", "bandwidth": lags} if lags else {"cov_type": "robust"}
+    fit = system.SUR(equations).fit(method="ols", debiased=False, **cov)
+    estimates = np.asarray(fit.params)
+    lines, means = estimates[:-k].reshape(n, k + 1), estimates[-k:]
+
+    def wald(premia: np.ndarray) -> float:
+        gap = means - premia
+        jac = np.hstack([np.kron(np.eye(n), np.r_[1.0, gap]), lines[:, 1:]])
+        error = lines[:, 0] + lines[:, 1:] @ gap
+        return float(error @ np.linalg.solve(jac @ np.asarray(fit.cov) @ jac.T, error))
+
+    options = {"lags": lags, "intercept": intercept, "fixed_b": False}
+    for premia in (np.zeros(k), means, np.full(k, 0.02)):
+        assert apt.premia_test(r, f, premia, **options).statistic == pytest.approx(wald(premia), rel=1e-9)
+    if k == 1:
+        intervals = np.asarray(apt.premia_interval(r, f, **options).intervals)
+        ends = intervals[np.isfinite(intervals)]
+        assert len(ends)
+        for end in ends:
+            assert wald(np.array([end])) == pytest.approx(stats.chi2.isf(0.05, n), rel=1e-7)
+
+
 FIXEST = json.loads((DATA / "fixest_reference.json").read_text())
 
 

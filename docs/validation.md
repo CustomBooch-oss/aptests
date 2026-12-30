@@ -176,7 +176,7 @@ A grade describes the evidence, not the method. A C function is not known to be 
 | `csrt` | A | Thimme's code (`robust=True`); the default B, Shanken's formula written separately |
 | `beta_test` | A | Thimme's code and statsmodels |
 | `rsquared_value_test` | A | Thimme's code (statistics and weights) |
-| `premia_test` | A | Thimme's code for the five Kleibergen methods; Kleibergen and Zhan's MATLAB code, run, for `"grs_far"`, `"gls_lm"` and `"clr"`; `"ar"` and `factor_means="estimated"` C |
+| `premia_test` | A | Thimme's code for the five Kleibergen methods; Kleibergen and Zhan's MATLAB code, run, for `"grs_far"`, `"gls_lm"` and `"clr"`; linearmodels for `"ar"`; `factor_means="estimated"` C |
 | `sdf_gmm` | A | Thimme's code with one factor; GMM formulas and numerical derivatives |
 | `giglio_xiu` | A | Thimme's code |
 | `sharpe_model_test` | A / C | nested: statsmodels; non-nested: jackknife |
@@ -194,10 +194,10 @@ A grade describes the evidence, not the method. A C function is not known to be 
 | `romano_wolf` | C | a version with a regression per resample; family-wise size; new in 2.0 |
 | `deflated_sharpe` | B | the paper's example (0.1132 and 0.9004); new in 2.0 |
 | `monotonicity_test` | A / B | `method="patton_timmermann"`: the R package monotonicity, given the same resamples and variances; the default method: the same statistic, and the published p-values for size and book-to-market portfolios from an independent version; size; new in 2.0 |
-| `grs_power` | C | rejection rates in samples with the same noncentrality; new in 2.0 |
+| `grs_power` | A | pwr (R), 108 cases; rejection rates in samples with the same noncentrality; new in 2.0 |
 | `sharpe_ratio` | C | closed form; coverage |
 | `rank_test` | C | fixest (R), only with as many assets as factors; equals the robust `beta_test` with one factor (`null="equal"` with an intercept); invariances; bootstrap size |
-| `premia_interval`, `premia_confidence_set` | C | exact ends of the GRS-FAR set; every point checked against `premia_test` |
+| `premia_interval`, `premia_confidence_set` | A | linearmodels for `"ar"`; Kleibergen and Zhan's MATLAB code, run, for `"grs_far"` and `"gls_lm"` with fixed factor means; exact ends of the GRS-FAR set in simulations. `"fm_lm"`, `"clr"` and `factor_means="estimated"` C |
 | `traded_premia_test` | C | numerical influence functions |
 | `rsquared_test` | C | independent delta-method calculation; jackknife |
 | `hj_distance`, `hj_distance_test` | C | numerical minimisation; jackknife; Imhof against exact and simulated values |
