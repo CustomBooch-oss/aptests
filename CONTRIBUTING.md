@@ -9,6 +9,8 @@ Bug reports, questions, corrections to the docs and new methods are all welcome.
 
 This way two people do not fix the same thing, and we agree on a change before you spend time on it. A pull request without an assigned issue may be closed.
 
+If an AI model found the problem, please name the model at the end of "What happened, and what you expected" in the bug report, for example "Found by Kimi K3.1 Pro." You do not need to say how you used it. Run the example yourself before you post it.
+
 Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). Report security problems privately, as [SECURITY.md](SECURITY.md) describes.
 
 ## Set up

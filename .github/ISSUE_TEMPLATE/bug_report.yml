@@ -14,7 +14,7 @@ body:
     id: result
     attributes:
       label: What happened, and what you expected
-      description: The output or the full error. For a wrong number, say what it should be and where that comes from (a paper, another package, a formula).
+      description: The output or the full error. For a wrong number, say what it should be and where that comes from (a paper, another package, a formula). If an AI model found it, name the model at the end.
     validations:
       required: true
   - type: textarea
