@@ -53,6 +53,17 @@ Pass `lags` for Newey-West lags.
 !!! warning "When the statistic is not normal"
     The non-nested statistic is not normal if both models price the assets exactly, or if the factors they do not share have zero prices of covariance risk in both. Kan, Robotti and Shanken test those cases first. `aptests` does not run those pre-tests.
 
+!!! warning "Too many false alarms with OLS"
+    With `weighting="ols"`, the default, the non-nested test rejects equal R-squared too often. Do not rest a conclusion on a p-value a little below 0.05. Rejections at the 5% level with 12 assets ([validation](../validation/misspecification.md#non-nested-models)):
+
+    | Periods | OLS | GLS |
+    | :--- | :--- | :--- |
+    | 60 | 10.3% | 1.2% |
+    | 120 | 12.7% | 2.3% |
+    | 240 | 12.2% | 3.6% |
+    | 600 | 9.0% | 4.8% |
+    | 1,200 | 7.0% | 5.1% |
+
 ??? note "Details: standard error"
     The standard error comes from the influence functions of the two sample R-squared. These account for estimated betas, mean returns and, for GLS, the estimated weight matrix.
 

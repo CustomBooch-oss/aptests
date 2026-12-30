@@ -148,6 +148,22 @@ def test_characteristic_premia_equal_an_independent_version_and_linearmodels(lag
     np.testing.assert_allclose(got.std_errors(), fit.std_errors, rtol=1e-9)
 
 
+def test_characteristic_premia_refuse_values_too_large_or_small_to_square() -> None:
+    r, c, _ = _stocks()
+    base = apt.characteristic_premia(r, c)
+    for scale in (1e-90, 1e90):
+        got = apt.characteristic_premia(r, scale * c)
+        assert got.premia * [1, scale, scale] == pytest.approx(base.premia)
+        assert got.tstats() == pytest.approx(base.tstats())
+    for scale, word in ((1e-200, "small"), (1e200, "large")):
+        with pytest.raises(
+            ValueError, match=f"characteristic 1: the largest value is .* too {word} to compute"
+        ):
+            apt.characteristic_premia(r, c * [1, scale])
+        with pytest.raises(ValueError, match=f"returns: the largest value is .* too {word} to compute"):
+            apt.characteristic_premia(r * scale, c)
+
+
 def test_characteristic_premia_from_frames_and_automatic_lags() -> None:
     r, c, _ = _stocks(5)
     dates = pd.date_range("2001-01-31", periods=len(r), freq=pd.offsets.MonthEnd())

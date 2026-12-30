@@ -253,9 +253,15 @@ def grs_power(
         )
     d2 = t - n - k
     critical: Any = stats.f.isf(1.0 - confidence_level, n, d2)
-    out: Any = stats.ncf.sf(critical, n, d2, t * (total**2 - own**2) / (1.0 + own**2))
-    # scipy's noncentral F is not defined without noncentrality in every version
-    power: Array = np.where(total == own, 1.0 - confidence_level, out)
+    size = np.hypot(1.0, own)  # squares of the ratios themselves could overflow
+    with np.errstate(over="ignore", under="ignore"):
+        noncentrality = t * ((total - own) / size) * (total / size + own / size)
+    # scipy's noncentral F is wrong near zero, and NaN or a crash (scipy 1.9) at huge values, where the power
+    # is 1 to the last digit
+    none, certain = noncentrality < 1e-20, noncentrality > np.maximum(1e8, 100.0 * n * critical)
+    with np.errstate(divide="ignore"):  # scipy 1.9 divides by zero on the way to the right number
+        out: Any = stats.ncf.sf(critical, n, d2, np.where(none | certain, 1.0, noncentrality))
+    power: Array = np.where(none, 1.0 - confidence_level, np.where(certain, 1.0, out))
     return power
 
 

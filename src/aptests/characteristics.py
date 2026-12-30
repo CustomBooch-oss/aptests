@@ -299,6 +299,16 @@ def _check_codes(c: Array, name: str) -> None:
         )
 
 
+def _check_scale(x: Array, name: str) -> None:
+    """Refuse values so large or small that their squares overflow or vanish."""
+    largest = np.nanmax(np.abs(x), initial=0.0)
+    if largest and not 1e-100 < largest < 1e100:
+        raise ValueError(
+            f"{name}: the largest value is {largest:.1g} in size, too {'large' if largest > 1 else 'small'} "
+            "to compute with; give it in other units"
+        )
+
+
 def sort_portfolios(
     returns: Any,
     characteristic: Any,
@@ -612,9 +622,11 @@ def characteristic_premia(
         )
     if np.isinf(c).any():
         raise ValueError("characteristics must be finite numbers or NaN")
+    _check_scale(r, "returns")
     _check_stock_returns(r)
     for j in range(c.shape[2]):
         _check_codes(c[:, :, j], f"characteristic {names[j] if names else j}")
+        _check_scale(c[:, :, j], f"characteristic {names[j] if names else j}")
     k = c.shape[2]
     names = names or [f"characteristic_{i}" for i in range(k)]
     use = np.isfinite(r[1:]) & np.isfinite(c[:-1]).all(axis=2)

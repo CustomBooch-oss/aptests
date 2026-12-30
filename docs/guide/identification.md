@@ -66,6 +66,8 @@ With autocorrelated factors and residuals, pass `lags` with the bootstrap. It th
 
     The exact F test stayed close to 5% in the same simulations.
 
+    The bootstrap `rank_test` also over-rejects when the assets are nearly as many as the periods: 12% with \(N = 100\), \(T = 120\), against 6% at \(T = 240\) (`rank_test_wide_sizes`).
+
     With first-order autocorrelation 0.5 in factors and residuals (N = 10, T = 240), rejections of a useless factor were:
 
     | p-value | Rejections |

@@ -1759,6 +1759,26 @@ def nested_rsquared_size(reps: int = 10_000) -> None:
     check(abs(size - 0.05) < 0.015, "nested rsquared_test size")
 
 
+def _nonnested_rsquared_sample(
+    rng: np.random.Generator, t: int, b: np.ndarray, alpha: np.ndarray
+) -> list[bool]:
+    f = 0.005 + 0.04 * rng.standard_normal((t, 2))
+    r = alpha + f @ b + 0.02 * rng.standard_normal((t, b.shape[1]))
+    return [apt.rsquared_test(r, f[:, :1], f[:, 1:], weighting=w).pvalue < 0.05 for w in ("ols", "gls")]
+
+
+def nonnested_rsquared_size(reps: int = 10_000) -> None:
+    """rsquared_test with two one-factor models that are mirror images: every asset has a twin with the two
+    betas swapped and the same alpha, so both are misspecified and have the same R-squared."""
+    half = np.random.default_rng(7).uniform(0.4, 1.6, (2, 6))
+    alpha = np.tile(0.002 * np.random.default_rng(8).standard_normal(6), 2)
+    for t in (60, 120, 240, 600, 1200):
+        x = samples(_nonnested_rsquared_sample, reps, 94, t, np.hstack([half, half[::-1]]), alpha)
+        ols, gls = np.array(x).mean(axis=0)
+        print(f"non-nested rsquared_test, T={t}, {reps} samples: OLS {ols:.4f}, GLS {gls:.4f}", flush=True)
+        check(ols < 0.15 and gls < 0.07, f"non-nested rsquared_test size, T={t}")
+
+
 HL_SETTINGS = (
     ("useless candidates, mean 0", 0.0, 0.0, False),
     ("useless candidates, mean 0.5%", 0.005, 0.0, False),
@@ -1989,6 +2009,21 @@ def many_assets_sizes(reps: int = 10_000) -> None:
                 flush=True,
             )
         check(bool((x[2:4] < 0.07).all()), f"bootstrap beta and rank test size, N=25, T={t}")
+
+
+def _rank_size_sample(rng: np.random.Generator, n: int, t: int) -> bool:
+    f = 0.04 * rng.standard_normal((t, 2))  # the second is useless
+    r = f[:, :1] * rng.uniform(0.5, 1.5, n) + 0.02 * rng.standard_normal((t, n))
+    return apt.rank_test(r, f, bootstrap=199, rng=rng).pvalue < 0.05
+
+
+def rank_test_wide_sizes(reps: int = 5_000) -> None:
+    """The bootstrap rank test of a priced and a useless factor when the assets are nearly as many as the
+    periods."""
+    for n, t in ((25, 120), (50, 120), (100, 120), (100, 240)):
+        size = np.mean(samples(_rank_size_sample, reps, 95, n, t))
+        print(f"rank_test bootstrap, N={n}, T={t}, {reps} samples: {size:.4f}", flush=True)
+        check(size < 0.07 or t < 2 * n, f"rank_test bootstrap size, N={n}, T={t}")
 
 
 def _hj_bootstrap_sample(rng: np.random.Generator, error: float) -> list[float]:
@@ -2369,8 +2404,10 @@ CHECKS = (
     hard_funds_rates,
     autocorrelated_sizes,
     nested_rsquared_size,
+    nonnested_rsquared_size,
     hard_threshold_size,
     many_assets_sizes,
+    rank_test_wide_sizes,
     hj_bootstrap_size,
     premia_interval_shapes,
     traded_premia_sizes,

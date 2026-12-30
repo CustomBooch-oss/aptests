@@ -367,6 +367,21 @@ def test_text_for_a_true_or_false_option_is_refused() -> None:
     assert apt.csrt(R, F, robust=np.bool_(True)) == apt.csrt(R, F, robust=True)
 
 
+@pytest.mark.parametrize(
+    ("x", "weights", "expected"),
+    [
+        (1.0, [1e-200, 1e200], 1.0),
+        (1e-300, [1e-300, 1e300], 1.0),
+        (1e200, [1e-200, 1e200], 0.31731050786291415),  # one chi-square: the small weight adds nothing
+        (1e200, [1e-200, 2e-200], 0.0),
+    ],
+)
+def test_weighted_chi2_with_weights_hundreds_of_digits_apart(
+    x: float, weights: list[float], expected: float
+) -> None:
+    assert _no_warnings(lambda: apt.weighted_chi2_sf(x, weights)) == pytest.approx(expected, rel=1e-12)
+
+
 def test_complex_numbers_and_dates_are_not_read_as_numbers() -> None:
     for call in [
         lambda x: apt.adjust_pvalues(x),

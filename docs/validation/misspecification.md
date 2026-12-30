@@ -87,12 +87,23 @@ With a correct one-factor SDF, 8 assets and T = 600, the J test and the t-test o
 
 ### Non-nested models
 
-The non-nested `rsquared_test` statistic equals an independent delta-method calculation.
+The non-nested `rsquared_test` statistic equals an independent delta-method calculation. With OLS it rejects a true null too often: 10% to 13% at the 5% level with 60 to 240 periods.
 
 ??? note "Details: the delta-method calculation"
     Agreement is to `1e-7`, for OLS and GLS, with 0 and 3 Newey-West lags.
 
     Both cross-sectional R-squared are written as functions of the sample moments of returns and factors, with numerical gradients and the moments' covariance. The calculation shares no code or algebra with aptests' influence functions.
+
+??? note "Details: false alarms"
+    Rejections of a true null at the 5% level over 10,000 samples with 12 assets (`nonnested_rsquared_size`). The two one-factor models are mirror images, so both are misspecified and have the same R-squared.
+
+    | T | OLS | GLS |
+    |---|---|---|
+    | 60 | 10.3% | 1.2% |
+    | 120 | 12.7% | 2.3% |
+    | 240 | 12.2% | 3.6% |
+    | 600 | 9.0% | 4.8% |
+    | 1,200 | 7.0% | 5.1% |
 
 ### Nested models
 

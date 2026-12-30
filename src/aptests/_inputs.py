@@ -381,6 +381,17 @@ def check_values(a: Array, name: str, source: object = None) -> None:
                     "mean, which changes no beta, premium or SDF"
                 )
             raise ValueError(message)
+    if name in ASSET_NAMES and 0 < 2 * len(kinds["percent"]) < a.shape[1]:
+        sizes = np.array([typical_size(c) for c in a.T])
+        usual = float(np.median(np.delete(sizes, kinds["percent"])))
+        for j in kinds["percent"]:
+            # A unit error is a factor of 100; a stock in percent beside short bonds in percent is 20 to 40.
+            if sizes[j] > 50 * usual > 0 and in_percent(a[np.isfinite(a[:, j]), j]):
+                label = column_labels(source, a.shape[1], [j])[0]
+                raise ValueError(
+                    f"{name} column {label} looks like returns in percent beside others in decimals (typical "
+                    f"size {sizes[j]:.2g} against {usual:.2g}); give every column in decimals"
+                )
 
 
 def takes_gross(func: Callable[P, T]) -> Callable[P, T]:

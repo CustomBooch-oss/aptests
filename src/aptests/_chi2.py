@@ -95,16 +95,17 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
         return float(x < 0.0)
     if x <= 0.0:
         return 1.0
-    if stats.chi2.cdf(x / w.max(), 1) <= np.finfo(float).eps / 4.0:
+    x, w = float(x) / float(w.max()), w / w.max()  # the quadrature below has absolute tolerances
+    if stats.chi2.cdf(x, 1) <= np.finfo(float).eps / 4.0:
         return 1.0
-    x, w = x / w.max(), w / w.max()  # the quadrature below has absolute tolerances
+    w = w[w > 0.0]  # a weight 1e-324 of the largest is now zero
     if w.max() - w.min() <= 1e-12 * w.max():  # equal weights: a scaled chi-square, exactly
         return float(stats.chi2.sf(x / w.mean(), w.size))
+    if stats.chi2.sf(x, w.size) == 0.0:  # an upper bound, as no weight is above 1
+        return 0.0
     lower = _ruben_cdf(x, w)
     if lower is not None and lower < 0.5:  # small x, where Imhof's integral converges slowly
         return 1.0 - lower
-    if stats.chi2.sf(x, w.size) == 0.0:  # an upper bound, as no weight is above 1
-        return 0.0
     if x != w.sum():
         tail = _far_tail(x, w)
         if tail < 0.01:  # where its error is below 1e-8 of the probability

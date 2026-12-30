@@ -451,6 +451,18 @@ def test_grs_power_rises_with_the_sample_and_is_the_level_under_the_null() -> No
         apt.grs_power([60, 120], [1, 2, 3], 3, 0.1)
 
 
+def test_grs_power_runs_from_the_level_to_one_at_any_sharpe_ratio() -> None:
+    ratios = np.array([0.0, 1e-300, 1e-200, 1e-160, 1e-12, 1e3, 1e5, 1e8, 1e160, 1e200, 1e308])
+    with np.errstate(all="raise", under="ignore"):
+        for n, t in ((5, 120), (1, 3)):  # one degree of freedom at worst
+            power = apt.grs_power(t, n, 1, ratios)
+            assert power == pytest.approx([0.05] * 5 + [1.0] * 6, abs=1e-12)
+    # 3-4-5: with a huge factor Sharpe ratio only the relative gap counts
+    assert apt.grs_power(120, 5, 2, 5e200, factor_sharpe_ratio=4e200) == pytest.approx(
+        float(apt.grs_power(120, 5, 2, 5e9, factor_sharpe_ratio=4e9))
+    )
+
+
 @pytest.mark.parametrize("size", [(60, 5, 1), (40, 25, 3), (12, 1, 1), (7, 5, 1)])
 def test_grs_power_is_the_integral_of_a_noncentral_chi_square_over_the_other(
     size: tuple[int, int, int],

@@ -423,6 +423,30 @@ def test_returns_in_percent_and_non_traded_factor_levels_are_still_accepted() ->
     assert apt.grs(100 * r, 100 * f).pvalue == pytest.approx(apt.grs(r, f).pvalue)
 
 
+def test_one_asset_in_percent_among_decimals_is_refused_by_name() -> None:
+    r, f = _model()
+    frame = pd.DataFrame(r).add_prefix("a")
+    frame["a3"] *= 100
+    for fit in (apt.grs, apt.fama_macbeth):
+        with pytest.raises(
+            ValueError, match="column 'a3' looks like returns in percent beside others in dec"
+        ):
+            fit(frame, f)
+    frame.iloc[:5, :4] = np.nan  # gaps do not hide it
+    with pytest.raises(ValueError, match="'a3' looks like returns in percent beside"):
+        apt.grs(frame, f, dropna=True)
+
+
+def test_a_volatile_stock_is_not_taken_for_one_in_percent() -> None:
+    """Nor is a stock beside short bonds, all in percent, or a factor in another unit."""
+    rng = np.random.default_rng(0)
+    r, f = 0.01 * rng.standard_normal((240, 9)), 0.04 * rng.standard_normal((240, 1))
+    wild = np.maximum(np.exp(0.6 * rng.standard_normal((240, 1))) - 1, -0.99)
+    apt.fama_macbeth(np.hstack([r, wild]), f)
+    apt.fama_macbeth(np.hstack([0.1 + 10 * r, 4.5 * rng.standard_normal((240, 1))]), f)
+    apt.fama_macbeth(r, np.hstack([f, 100 * rng.standard_normal((240, 1)), f**2]))
+
+
 def test_true_false_values_are_refused() -> None:
     r, f = _model()
     with pytest.raises(TypeError, match="true/false"):

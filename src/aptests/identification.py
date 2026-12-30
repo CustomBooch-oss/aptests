@@ -413,7 +413,8 @@ def rank_test(
     ``bootstrap=0`` (and ``lags="andrews"``, which has no number of lags) gives the limit,
     \(\chi^2_{N-K+1}\), as in the paper. It rejects a true null far too often with many assets, so that a
     model looks identified when it is not: with 25 assets 68% of the time at the 5% level at T = 120 and
-    12% at T = 720, against 6% and 4% for the bootstrap.
+    12% at T = 720, against 6% and 4% for the bootstrap. The bootstrap too rejects too often when the assets
+    are nearly as many as the periods: 12% with 100 assets at T = 120, against 6% at T = 240.
 
     ```pycon
     >>> import numpy as np

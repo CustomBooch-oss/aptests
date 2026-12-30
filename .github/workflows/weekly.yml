@@ -67,9 +67,11 @@ jobs:
           - hard_funds_rates
           - autocorrelated_sizes
           - nested_rsquared_size
+          - nonnested_rsquared_size
           - hard_threshold_size
           - feng_giglio_xiu_few_assets
           - many_assets_sizes
+          - rank_test_wide_sizes
           - hj_bootstrap_size
           - premia_interval_shapes
           - traded_premia_sizes

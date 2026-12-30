@@ -57,6 +57,8 @@ In simulations with 25 assets, the wild-bootstrap p-values stay near the 5% leve
 
     Both found a factor with betas in every sample.
 
+    The bootstrap `rank_test` with a priced and a useless factor, 5,000 samples (`rank_test_wide_sizes`): 5.3% with N = 25, 6.4% with N = 50 and 11.7% with N = 100 at T = 120, and 6.1% with N = 100 at T = 240.
+
 ??? note "Details: HJ test"
     T = 300 (`hj_bootstrap_size`). Rejection rates:
 

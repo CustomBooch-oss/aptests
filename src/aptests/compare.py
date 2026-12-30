@@ -161,6 +161,11 @@ def rsquared_test(
     exactly, or the factors they do not share have zero prices in both, the statistic's
     distribution is not normal; Kan, Robotti and Shanken test those cases first.
 
+    **False alarms.** With ``weighting="ols"`` the non-nested test rejects equal \(R^2\) too often: at the 5%
+    level 10% to 13% of the time with 60 to 240 periods, 9% with 600 and 7% with 1,200, in simulations with
+    12 assets. Do not rest a conclusion on a p-value a little below 0.05. With ``weighting="gls"`` it
+    rejects 1% to 5% of the time, too seldom in short samples.
+
     In both cases the p-value is from the fixed-b distribution of Kiefer and Vogelsang (2005) for the
     Newey-West lags used, which over-rejects less than the limit; ``fixed_b=False`` gives the limit.
 
