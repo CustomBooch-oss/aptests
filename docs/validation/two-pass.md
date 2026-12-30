@@ -41,7 +41,7 @@ The main standard errors and tests match Julian Thimme's code, except for the JG
 ??? note "Details: the linearmodels comparison"
     linearmodels' `SUR` gives the joint robust or Newey-West covariance of the regressions and the factor means. The delta method then gives the covariance of the mean returns less betas times the premia. The statistic agrees to `1e-14` on 40 panels, with one and two factors, with and without lags and an intercept. The ends of `premia_interval` agree to `1e-12` on 60 panels.
 
-    The comparison is with `fixed_b=False`. The default p-values use the fixed-b distribution, whose evidence is C ([grades](../validation.md#strength-of-the-evidence-function-by-function)).
+    The comparison is with `fixed_b=False`. The default p-values use the fixed-b distribution, whose evidence is B ([grades](../validation.md#strength-of-the-evidence-function-by-function)).
 
 ### Stata
 

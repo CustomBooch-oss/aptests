@@ -15,12 +15,24 @@ def _economy(seed: int, t: int = 240, n: int = 5) -> tuple[np.ndarray, np.ndarra
     return f @ rng.uniform(0.5, 1.5, (1, n)) + 0.02 * rng.standard_normal((t, n)), f
 
 
-@pytest.mark.parametrize("b", [0.02, 0.1, 0.3, 0.5, 1.0])
-def test_critical_values_match_the_polynomial_of_kiefer_and_vogelsang(b: float) -> None:
-    # Kiefer and Vogelsang (2005): 97.5% quantile of the Bartlett fixed-b t limit, 1.96 + 2.9694 b + ...
-    published = 1.9600 + 2.9694 * b + 0.4160 * b**2 - 0.5324 * b**3
-    lags = round(b * 1000) - 1
-    assert _fixed_b.t_critical(0.95, lags, 1000) == pytest.approx(published, rel=0.015)
+# Kiefer and Vogelsang (2005), Table I (CAE working paper 05-08): 90%, 95%, 97.5% and 99% quantiles of t with
+# the Bartlett kernel, from 50,000 simulated samples; those at b = 1 are exact.
+KIEFER_VOGELSANG = {
+    0.02: (1.323, 1.690, 2.018, 2.377),
+    0.1: (1.414, 1.861, 2.235, 2.709),
+    0.2: (1.563, 2.081, 2.553, 3.140),
+    0.3: (1.709, 2.324, 2.878, 3.580),
+    0.5: (2.022, 2.781, 3.514, 4.480),
+    0.7: (2.325, 3.198, 4.054, 5.190),
+    0.9: (2.618, 3.616, 4.568, 5.782),
+    1.0: (2.740, 3.764, 4.771, 6.090),
+}
+
+
+@pytest.mark.parametrize("b", KIEFER_VOGELSANG)
+def test_critical_values_match_the_table_of_kiefer_and_vogelsang(b: float) -> None:
+    ours = [_fixed_b.t_critical(level, round(b * 1000) - 1, 1000) for level in (0.8, 0.9, 0.95, 0.98)]
+    np.testing.assert_allclose(ours, KIEFER_VOGELSANG[b], rtol=0.003 if b == 1 else 0.016)
 
 
 def test_with_few_lags_in_a_long_sample_the_p_values_are_nearly_the_normal_ones() -> None:

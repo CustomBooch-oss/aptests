@@ -422,6 +422,26 @@ def test_leave_out_equals_refitting_by_hand() -> None:
     assert table.loc["without B", "HML"] == res.left_out["B"].risk_premia[2]
 
 
+@pytest.mark.parametrize("intercept", [True, False])
+def test_leave_out_matches_linearmodels_without_the_assets(intercept: bool) -> None:
+    lm = pytest.importorskip("linearmodels.asset_pricing")
+    rng = np.random.default_rng(3)
+    t, k = 240, 2
+    f = 0.005 + 0.04 * rng.standard_normal((t, k))
+    r = 0.002 + f @ rng.uniform(0.3, 1.6, (k, 8)) + 0.02 * rng.standard_t(5, (t, 8))
+    frame, factors = pd.DataFrame(r, columns=list("ABCDEFGH")), pd.DataFrame(f, columns=["x", "y"])
+    groups = {"one": ["C"], "three": ["A", "D", "H"]}
+    res = apt.leave_out(frame, factors, groups=groups, intercept=intercept)
+    for name, columns in groups.items():
+        ours = res.left_out[name]
+        theirs = lm.LinearFactorModel(frame.drop(columns=columns), factors, risk_free=intercept).fit(
+            cov_type="robust"
+        )
+        np.testing.assert_allclose(theirs.risk_premia.to_numpy(), ours.risk_premia, rtol=1e-9)
+        se = ours.std_errors("misspecification_robust") * np.sqrt(t / (t - k - 1))
+        np.testing.assert_allclose(theirs.risk_premia_se.to_numpy(), se, rtol=1e-8)
+
+
 def test_the_leave_out_table_tells_long_factor_names_apart() -> None:
     rng = np.random.default_rng(0)
     names = ["quality_minus_junk_US", "quality_minus_junk_EU"]

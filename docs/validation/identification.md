@@ -125,7 +125,7 @@ In simulations, `premia_interval` agrees with the exact solution for `method="gr
 
 ### Estimated factor means
 
-In simulations `premia_test(..., factor_means="estimated")` rejects the true premia at close to the 5% level for GRS-FAR, GLS-LM, JGLS and FM-LM.
+In simulations `premia_test(..., factor_means="estimated")` rejects the true premia at close to the 5% level for GRS-FAR, GLS-LM, JGLS and FM-LM. JGLS is the same number with fixed and with estimated factor means, because it tests the model at any premia.
 
 ??? note "Details: design and rejection rates"
     10,000 simulated samples for each of 10 designs: T = 120, 240 or 600; 10 or 25 assets; one to three factors drawn afresh in each sample.

@@ -15,6 +15,8 @@
 - **Results with `lags="auto"` change** in `rank_test`, `premia_test`, `premia_interval`, `premia_confidence_set` (all with an intercept, the default) and `beta_test(null="equal", robust=True)`, and so in `evaluate` where it runs them. The lags were chosen from differences to the last or first asset, so the p-value depended on the order of the assets. They are now chosen from the assets less their average, the same in every order; with two assets nothing changes. Results with a fixed number of lags are the same as before: pass the old number, in the old result's `lags`, to get an old result again. Reported and fixed by @ashokgaire.
 - **Results of `harvey_liu(unbalanced=True)` change** when returns are missing. The factor that stands for the null is now the same for all assets, as in the code of Harvey and Liu. Before, each asset had its own, over its own periods. In simulations with stocks that enter late, it selected a factor that the baseline explains 8% of the time at the 5% level, 12% before, and a priced factor 34% of the time, 38% before. Results without missing returns are the same.
 - Nine functions were compared with code from the papers' authors, run in MATLAB; the [grades](https://custombooch-oss.github.io/aptests/validation/#strength-of-the-evidence-function-by-function) say how. No other results change.
+- `leave_out` was compared with linearmodels, `premia_test(method="jgls", factor_means="estimated")` with the version for fixed means and a general GMM, and the `fixed_b=True` p-values with the published critical values of Kiefer and Vogelsang. No results change.
+- The docs of `feng_giglio_xiu` say how its selection of controls differs from the authors' code. No results change.
 
 ## 2.1.0 (2026-12-29)
 

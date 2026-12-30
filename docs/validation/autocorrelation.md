@@ -26,7 +26,10 @@ With missing returns and the same betas, `fama_macbeth(unbalanced=True)` matches
 
 ### Leave-out
 
-Every regression in `leave_out` equals `fama_macbeth` on the data without those assets.
+Every regression in `leave_out` equals `fama_macbeth` on the data without those assets, and linearmodels' `LinearFactorModel` on the same data.
+
+??? note "Details: the linearmodels comparison"
+    The premia, standard errors and R-squared of 126 regressions agree to `1e-11`, with 8 to 25 assets, one to three factors, and with and without an intercept. The standard errors are the misspecification-robust ones, up to linearmodels' `T / (T - K - 1)` factor.
 
 ## Simulation: t-tests of alphas with autocorrelated residuals
 
@@ -64,6 +67,15 @@ The joint robust test over-rejects with every lag choice, as in the other chapte
     | power (alphas 0.3%), fixed-b | 58.3% | 36.2% | 29.1% | 26.5% | 23.1% | 21.2% | 32.9% | 27.2% | 77.7% | 52.2% |
 
     In the AR(1) design the factor has autocorrelation 0.3.
+
+### The published critical values
+
+The critical values of a t-test are within 1.6% of all 200 in Table I of Kiefer and Vogelsang (2005).
+
+??? note "Details: the comparison"
+    The table has four quantiles (90% to 99%) at 50 bandwidths. Its values are simulated, except those for a bandwidth of the whole sample, which are exact; there the difference is at most 0.3%.
+
+    For tests of 1, 2 and 5 restrictions, the simulator of the R package fixedCV gives the same critical values within its simulation error (T = 100, 4,000 to 40,000 samples).
 
 ### How the fixed-b distribution is computed
 

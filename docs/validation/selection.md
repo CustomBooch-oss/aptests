@@ -126,7 +126,16 @@ The intercepts and standard errors from `harvey_liu` match those from each asset
 
 ### Feng-Giglio-Xiu
 
-The LASSO path and limiting cases of `feng_giglio_xiu` check out, but no code from the authors is available for comparison.
+The LASSO path and limiting cases of `feng_giglio_xiu` check out, but it can select other controls than the authors' code.
+
+??? note "Details: the authors' code"
+    The authors' MATLAB code does not standardise the covariances before the LASSO, and its penalty weights are inverse to the mean squared beta of each control. aptests standardises, with weights inverse to the norm of the betas, as in the text of the paper.
+
+    Given the same controls, the estimates equal those of the authors' code, apart from its covariances with \(T - 1\) and its centring. The authors' selections with their penalties, repeated in R (glmnet), give the 15 published premia to four decimals.
+
+    With its own penalties, aptests selects other controls on the authors' data. Its t-statistics for the 15 factors have a correlation of 0.14 with the published ones; with the weights of the authors' code it is 0.36.
+
+    In 12 simulated designs of 400 samples each, the three sets of weights (aptests, the paper's text and the authors' code) gave about the same errors and rejection rates.
 
 ??? note "Details: the checks"
     The LASSO path (least angle regression) equals scikit-learn's `lars_path` to `1e-9` at every penalty on a grid. It was tested on four panels from 30 x 30 to 200 x 150, one with more controls than rows.

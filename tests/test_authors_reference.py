@@ -234,6 +234,15 @@ def test_estimated_factor_means_match_a_general_gmm_that_estimates_them(k: int) 
         got[means] = {"far": far.statistic * n1 * (t - k - 1) / d2, "gls_lm": lm.statistic}
     assert got["estimated"] == pytest.approx(expected, rel=0.005)
     assert min(got["fixed"][s] / expected[s] for s in expected) > 1.2  # the fixed-factor tests ignore it
+    # JGLS tests the model at any premia, so the factor means do not matter: it equals the version with fixed
+    # means, which is compared with the authors' code, and the smallest J.
+    jgls = [
+        apt.premia_test(r, f, gamma, method="jgls", factor_means=means).statistic  # type: ignore[arg-type]
+        for means in ("estimated", "fixed")
+    ]
+    assert jgls[0] == pytest.approx(jgls[1], rel=1e-9)
+    n -= 1  # the return differences
+    assert jgls[0] * (t - k - 1) * (n - k) / (t - n) == pytest.approx(j - expected["gls_lm"], rel=0.005)
 
 
 def _weak_panel(seed: int, t: int, n: int, strength: float) -> tuple[np.ndarray, np.ndarray]:

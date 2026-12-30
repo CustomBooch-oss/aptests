@@ -176,7 +176,7 @@ A grade describes the evidence, not the method. A C function is not known to be 
 | `csrt` | A | Thimme's code (`robust=True`); the default B, Shanken's formula written separately |
 | `beta_test` | A | Thimme's code and statsmodels |
 | `rsquared_value_test` | A | Thimme's code (statistics and weights) |
-| `premia_test` | A | Thimme's code for the five Kleibergen methods; Kleibergen and Zhan's MATLAB code, run, for `"grs_far"` and `"gls_lm"`, and Kleibergen, Kong and Zhan's for `"jgls"` and `"clr"`; linearmodels for `"ar"`; `factor_means="estimated"` B: statsmodels' GMM for `"grs_far"` and `"gls_lm"`, equal only in long samples; `"jgls"` and `"fm_lm"` with it C |
+| `premia_test` | A | Thimme's code for the five Kleibergen methods; Kleibergen and Zhan's MATLAB code, run, for `"grs_far"` and `"gls_lm"`, and Kleibergen, Kong and Zhan's for `"jgls"` and `"clr"`; linearmodels for `"ar"`; `factor_means="estimated"` B: statsmodels' GMM for `"grs_far"` and `"gls_lm"`, equal only in long samples; `"jgls"` with it A, the same number as with fixed means; `"fm_lm"` with it C |
 | `sdf_gmm` | A | Thimme's code with one factor; GMM formulas and numerical derivatives |
 | `giglio_xiu` | A | Thimme's code |
 | `sharpe_model_test` | A | nested: statsmodels; non-nested: Barillas, Kan, Robotti and Shanken's MATLAB code, run, without its small-sample correction |
@@ -202,22 +202,22 @@ A grade describes the evidence, not the method. A C function is not known to be 
 | `rsquared_test` | A | Kan, Robotti and Shanken's MATLAB code, run, without its small-sample factors; independent delta-method calculation; jackknife |
 | `hj_distance`, `hj_distance_test` | A | Gospodinov, Kan and Robotti's MATLAB code, run, with the pricing errors centred: the distance, its p-values (the bootstrap given the same draws), the t-statistics and both comparisons of models; numerical minimisation; jackknife |
 | `weighted_chi2_sf` | A | CompQuadForm (R); exact for equal weights; Ruben's series against Imhof's integral |
-| `leave_out` | C | equals `fama_macbeth` without the assets |
+| `leave_out` | A | linearmodels without the assets: premia, standard errors and R-squared |
 | `omitted_factor_check` | A | Giglio, Xiu and Zhang's MATLAB code, run, for the portfolio of latent factors with the settings given; the portfolios by hand |
 | `harvey_liu` (new in 1.5) | A | the authors' MATLAB code, run with one repair: equal p-values given the same draws, with and without missing returns; each asset's own regression |
-| `feng_giglio_xiu` (new in 1.5) | C | LASSO path equals scikit-learn's; Theorem 2's standard error by hand; the paper's simulation design |
+| `feng_giglio_xiu` (new in 1.5) | C | LASSO path equals scikit-learn's; Theorem 2's standard error by hand; the paper's simulation design; it can select other controls than the authors' code |
 | `advise` (new in 2.0) | C | each rule by unit tests; how often each diagnostic fires, in simulations |
 | `model_confidence_set` (new in 2.0) | A | arch's `MCS` (circular bootstrap), run: equal p-values given the same draws; simulations |
 | `out_of_sample` (new in 2.0) | A | Lettau and Pelger's MATLAB code, run, for the Sharpe ratio, and statsmodels' rolling regressions for the other measures; simulations |
 | `kozak_nagel_santosh` (new in 2.0) | A | Kozak's MATLAB code, run without its adjustment of the covariance; the gradients of the paper's objectives; simulations of the paper's prior |
 
-`evaluate`, `compare_models` and `tests_frame` run and tabulate these functions. Unit tests cover the data functions, and `fixed_b=True` p-values have grade C evidence.
+`evaluate`, `compare_models` and `tests_frame` run and tabulate these functions. Unit tests cover the data functions, and `fixed_b=True` p-values have grade B evidence.
 
 ??? note "Details: data functions and `fixed_b`"
 
     `read_returns`, `align`, `characteristic_portfolios`, `sort_portfolios` and `check_data` handle data. `characteristic_portfolios` is checked against the weights of Kozak, Nagel and Santosh 2020, eqs. 31-32, computed stock by stock.
 
-    `fixed_b=True` p-values come from a simulated limit, checked against more draws and in simulations (C).
+    `fixed_b=True` p-values come from a simulated limit. It reproduces Kiefer and Vogelsang's table of critical values and is checked against more draws and in simulations (B).
 
 ## Where aptests departs from the published method
 
@@ -238,6 +238,7 @@ The rates are of a true null rejected at the 5% level or, for `giglio_liao_xiu`,
 | `hj_distance` | p-value from a bootstrap of the periods, by default | 25%, the same sample | 2% | `bootstrap=0` |
 | `pesaran_cd` | the sum of correlations is scaled by its own variation over the periods and compared with random signs, by default | 15% to 28% with common volatility | 5% to 7% | `robust=False` |
 | `pesaran_yamagata` | p-value from a chi-square of the same variance, by default | 7% | 5% to 6% | `small_sample=False` |
+| `feng_giglio_xiu` | the covariances are standardised before the LASSO, so it can select other controls | 2% to 6% (400 samples) | 2% to 6% (400 samples) | not available |
 | `feng_giglio_xiu` | the standard error counts the noise of the assets' own returns, by default | up to 70% for a factor of pure noise | 2% to 3% | `small_sample=False` |
 | `supervised_pca` | cross-validation over consecutive blocks, with the fewest components close to the best | | | give `n_components` and `n_selected` |
 
