@@ -191,7 +191,7 @@ A grade describes the evidence, not the method. A C function is not known to be 
 | `kan_zhou_f2`, `step_down`, `kempf_memmel` | A | statsmodels regressions; exact size |
 | `characteristic_premia` | A | linearmodels' `FamaMacBeth`; new in 2.0 |
 | `giglio_liao_xiu` (new in 2.1) | B | the authors' code, run: t-statistics with a correlation of 0.9998 without gaps; the paper's Table 1 with its own settings |
-| `romano_wolf` | A | rwolf2 (Stata), run: equal p-values given the same draws; with `lags`, rebuilt in parts with arch, statsmodels and StepwiseTest (R); family-wise size; new in 2.0. The block length of `lags="auto"` C |
+| `romano_wolf` | A | rwolf2 (Stata), run: equal p-values given the same draws; with `lags`, rebuilt in parts with arch, statsmodels and StepwiseTest (R), and np (R) for the block length of `lags="auto"`; family-wise size; new in 2.0 |
 | `deflated_sharpe` | A | quantstrat (R) and, with one trial, PerformanceAnalytics (R), both run; the paper's example (0.1132 and 0.9004); new in 2.0 |
 | `monotonicity_test` | A / B | `method="patton_timmermann"`: the R package monotonicity, given the same resamples and variances; the default method: the same statistic, and the published p-values for size and book-to-market portfolios from an independent version; size; new in 2.0 |
 | `grs_power` | A | pwr (R), 108 cases; rejection rates in samples with the same noncentrality; new in 2.0 |

@@ -48,7 +48,7 @@ With `lags`, the p-values equal those rebuilt in parts with other packages.
 ??? note "Details: blocks of periods"
     From the same seed, arch 9.0.0 draws the same circular blocks. On five panels of 60 to 240 periods, with blocks of 2 to 12 periods and 199 draws, regressions by statsmodels on each resample give the same single p-values. StepwiseTest 1.0 in R then makes the same step-down decisions at every level tried. It does not count the sample itself among the draws, as `romano_wolf` does, and the comparison allows for that. Four panels are in the test suite, and `scripts/bootstrap_reference.py` regenerates them.
 
-    The block length that `lags="auto"` chooses was not compared.
+    The block length that `lags="auto"` chooses equals that of `b.star` in the R package np, on 35 series in the test suite and 300 more of 24 to 1,500 periods. arch's own choice differs on 10 of the 300, because it judges the autocorrelations by a slightly different rule.
 
 ## Simulation: `romano_wolf`
 
