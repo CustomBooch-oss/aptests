@@ -47,12 +47,23 @@ def _sym_power(a: Array, power: float) -> Array:
     return out
 
 
-def _betas(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array, Array, Lags]:
-    """OLS betas ``B`` (N x K), residuals ``e``, factor covariance, ``a = (f_t - f_bar)' V_f^-1``
-    (T x K) and the lag. ``sqrt(T) vec(B_hat - B)`` (column-stacked) has the long-run covariance of
+def _less_average(d: Array) -> Array:
+    """The assets less their average, up to the sign, from their differences ``d`` to one of them: the same
+    whichever asset that is, and so are automatic lags chosen from them. Two assets keep their one
+    difference, the same in either order: less their average they would cancel in ``nw_bandwidth``, which
+    adds up the columns."""
+    if d.shape[1] == 1:
+        return d
+    x = np.column_stack([d, np.zeros(len(d))])
+    out: Array = x - x.mean(axis=1, keepdims=True)
+    return out
+
+
+def _betas(f: Array, r: Array) -> tuple[Array, Array, Array, Array]:
+    """OLS betas ``B`` (N x K), residuals ``e``, factor covariance and ``a = (f_t - f_bar)' V_f^-1``
+    (T x K). ``sqrt(T) vec(B_hat - B)`` (column-stacked) has the long-run covariance of
     the rows ``kron(a_t, e_t)``; callers take only the blocks or projections they need, which is
-    linear in those rows. ``"auto"`` is the Newey-West 1994 lag of the full rows; ``"andrews"`` is
-    applied to what the caller takes."""
+    linear in those rows."""
     t = f.shape[0]
     fc = f - f.mean(axis=0)
     rc = r - r.mean(axis=0)
@@ -61,9 +72,21 @@ def _betas(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array, Array, 
     b = (rc.T @ fc / t) @ v_f_inv
     e = rc - fc @ b.T
     a = fc @ v_f_inv  # T x K
-    if lags == "auto":
-        lags = nw_bandwidth(((a * f.std(axis=0))[:, :, None] * e[:, None, :]).reshape(t, -1))
-    return b, e, v_f, a, lags
+    return b, e, v_f, a
+
+
+def _beta_lags(f: Array, r: Array, lags: Lags, bootstrap: int, differenced: bool) -> Lags:
+    """``lags`` for a test of the betas, with ``"auto"`` resolved: the Newey-West 1994 lag of the rows
+    ``kron(a_t, e_t)`` of ``_betas`` or, with ``bootstrap``, the lags for blocks of the residuals.
+    ``differenced``: ``r`` holds differences of the test assets."""
+    if lags != "auto":
+        return _bootstrap.auto_lags(lags, bootstrap, f)
+    _, e, _, a = _betas(f, r)
+    if differenced:
+        e = _less_average(e)
+    if bootstrap:
+        return _bootstrap.auto_lags(lags, bootstrap, e)
+    return nw_bandwidth(((a * f.std(axis=0))[:, :, None] * e[:, None, :]).reshape(len(f), -1))
 
 
 def _check(t: int, k: int, n: int, test: str, differenced: bool = False) -> None:
@@ -77,7 +100,7 @@ def _check(t: int, k: int, n: int, test: str, differenced: bool = False) -> None
 def _wald(f: Array, r: Array, lags: Lags) -> tuple[Array, Array, Array]:
     """Robust Wald statistics of ``beta_k = 0`` for every factor, with the betas and residuals."""
     t = r.shape[0]
-    b, e, _, a, lags = _betas(f, r, lags)
+    b, e, _, a = _betas(f, r)
     out = np.empty(f.shape[1])
     for j in range(f.shape[1]):
         s = long_run(a[:, j : j + 1] * e, lags)  # block j of the long-run covariance
@@ -247,13 +270,13 @@ def beta_test(
     )
     out = []
     if robust:
-        lags = _bootstrap.auto_lags(lags, bootstrap, _wald(f, r, 0)[2] if bootstrap else f)
+        lags = _beta_lags(f, r, lags, bootstrap, null == "equal")
         wald, _, e = _wald(f, r, lags)
         df: tuple[float, ...]
         if bootstrap:
             rng = np.random.default_rng(rng)
             fc = f - f.mean(axis=0)
-            a = _betas(f, r, 0)[3]
+            a = _betas(f, r)[3]
             z = np.linalg.qr(np.column_stack([np.ones(t), fc]))[0]
             pvals = []
             for j in range(k):
@@ -292,7 +315,7 @@ def _kp(f: Array, r: Array, lags: Lags, closest: bool = True) -> tuple[float, Ar
     metric of the statistic; ``None`` unless ``closest``, which saves two eigendecompositions) and the
     residuals."""
     t, k = f.shape
-    b, e, v_f, a, lags = _betas(f, r, lags)
+    b, e, v_f, a = _betas(f, r)
     sigma = e.T @ e / t
     left, right = _sym_power(sigma, -0.5), _sym_power(v_f, 0.5)
     theta = left @ b @ right
@@ -419,7 +442,7 @@ def rank_test(
     if n < k:
         raise ValueError(f"rank_test needs at least K test assets ({k}){' plus one' if intercept else ''}")
     _check(t, k, n, "rank_test", intercept)
-    lags = _bootstrap.auto_lags(lags, bootstrap, _kp(f, r, 0)[2] if bootstrap else f)
+    lags = _beta_lags(f, r, lags, bootstrap, intercept)
     stat, b_null, e = _kp(f, r, lags, closest=bool(bootstrap))
     df = n - k + 1
     null = "rank([1, B]) = K" if intercept else "rank(B) = K - 1"
@@ -438,17 +461,20 @@ def rank_test(
     return TestResult("Kleibergen-Paap rank test", stat, p, _bootstrap.label("wild", bootstrap), (), null)
 
 
-def _ar(f: Array, r: Array, gamma: Array, lags: Lags) -> float:
+def _ar(f: Array, r: Array, gamma: Array, lags: Lags, differenced: bool = False) -> float:
+    """Anderson-Rubin statistic. ``differenced``: ``r`` holds differences of the test assets."""
     t = f.shape[0]
-    b, e, v_f, _, _ = _betas(f, r, 0)
+    b, e, v_f, _ = _betas(f, r)
     err = r.mean(axis=0) - b @ gamma
     w = (f - f.mean(axis=0)) @ np.linalg.solve(v_f, gamma)
     h = (r - r.mean(axis=0)) - e * w[:, None]  # influence of R_bar - B_hat gamma
+    if lags == "auto":
+        lags = nw_bandwidth(_less_average(h) if differenced else h)
     return float(t * err @ np.linalg.solve(long_run(h, lags), err))
 
 
 def _ar_curve(
-    f: Array, r: Array, lags: int | Literal["auto", "llsw"]
+    f: Array, r: Array, lags: int | Literal["auto", "llsw"], differenced: bool = False
 ) -> Callable[[float], tuple[float, int]]:
     """``_ar`` of one factor, and its lags, as a function of its premium, without another pass over the
     periods.
@@ -457,14 +483,15 @@ def _ar_curve(
     ``c = gamma / var(f)``, so its autocovariances are quadratic in ``c``. Their three parts are computed
     once for each lag, and the automatic lag needs no more than the autocovariances.
     """
-    t, n = r.shape
-    b, e, v_f, _, _ = _betas(f, r, 0)
+    t = len(r)
+    b, e, v_f, _ = _betas(f, r)
     mean = r.mean(axis=0)
-    m = np.hstack([r - mean, e * (f - f.mean(axis=0))])
+    u, v = r - mean, e * (f - f.mean(axis=0))
     if lags == "llsw":
         lags = llsw_lags(t)
 
-    def parts(lag: int) -> Array:
+    def parts(lag: int, u: Array = u, v: Array = v) -> Array:
+        n, m = u.shape[1], np.hstack([u, v])
         g = m[lag:].T @ m[: t - lag] / t
         return np.array([g[:n, :n], -g[:n, n:] - g[n:, :n], g[n:, n:]])
 
@@ -477,7 +504,10 @@ def _ar_curve(
         out: Array = half + np.swapaxes(half, 1, 2)
         return out
 
-    pilot = np.array([parts(lag) for lag in range(nw_pilot(t) + 1)]) if lags == "auto" else np.empty(0)
+    pilot = np.empty(0)
+    if lags == "auto":
+        uv = (_less_average(u), _less_average(v)) if differenced else (u, v)
+        pilot = np.array([parts(lag, *uv) for lag in range(nw_pilot(t) + 1)])
 
     def statistic(gamma: float) -> tuple[float, int]:
         c = gamma / float(v_f[0, 0])
@@ -591,13 +621,15 @@ def _premia(
     lags: Lags,
     factor_means: str = "fixed",
     data: _Moments | None = None,
+    differenced: bool = False,
 ) -> tuple[float, float, str, tuple[int, ...]]:
     """Statistic, p-value, distribution and degrees of freedom of ``method`` at ``gamma``. ``data``: the
-    ``_moments`` of ``f`` and ``r``, for a caller that asks for many premia."""
+    ``_moments`` of ``f`` and ``r``, for a caller that asks for many premia. ``differenced``: ``r`` holds
+    differences of the test assets."""
     t, k = f.shape
     n = r.shape[1]
     if method == "ar":
-        stat = _ar(f, r, gamma, lags)
+        stat = _ar(f, r, gamma, lags, differenced)
         return stat, float(stats.chi2.sf(stat, n)), "chi2", (n,)
     if lags != 0:
         raise ValueError(f"method={method!r} assumes errors independent over time; it takes no lags")
@@ -640,12 +672,18 @@ def _premia(
 
 
 def _pvalue_curve(
-    f: Array, r: Array, method: str, lags: Lags, factor_means: str, fixed_b: bool | None
+    f: Array,
+    r: Array,
+    method: str,
+    lags: Lags,
+    factor_means: str,
+    fixed_b: bool | None,
+    differenced: bool,
 ) -> Callable[[float], float]:
     """The p-value of ``_premia`` for one factor as a function of its premium, fast to call many times."""
     t, n = r.shape
     if method == "ar" and lags != "andrews" and (isinstance(lags, str) or lags < t):
-        statistic = _ar_curve(f, r, lags)
+        statistic = _ar_curve(f, r, lags, differenced)
         if fixed_b is False:
             return lambda gamma: float(stats.chi2.sf(statistic(gamma)[0], n))
 
@@ -655,7 +693,7 @@ def _pvalue_curve(
 
         return pvalue
     data = None if method == "ar" else _moments(f, r)
-    return lambda gamma: _premia(f, r, np.array([gamma]), method, lags, factor_means, data)[1]
+    return lambda gamma: _premia(f, r, np.array([gamma]), method, lags, factor_means, data, differenced)[1]
 
 
 def _check_fixed_b(fixed_b: bool | None, method: str) -> None:
@@ -802,7 +840,7 @@ def premia_test(
         raise ValueError("risk_premia must be at most 1e8 in size, in the units of the factors")
     if method not in _NAMES:
         raise ValueError(f"method must be one of {', '.join(map(repr, _NAMES))}; got {method!r}")
-    stat, p, dist, df = _premia(f, r, g, method, lags, means)
+    stat, p, dist, df = _premia(f, r, g, method, lags, means, differenced=intercept)
     value = ", ".join(f"{v:g}" for v in g)
     value = f"({value})" if len(g) > 1 else value
     null = f"E[R] = B gamma_1 at gamma_1 = {value}" if method in {"jgls", "jfm"} else f"gamma_1 = {value}"
@@ -864,7 +902,7 @@ def premia_confidence_set(
     _check_fixed_b(fixed_b, method)
     if fixed_b:
         _fixed_b.bandwidth(lags if lags == "andrews" else 0, len(f))  # refuses lags without a number
-    pvalue = _pvalue_curve(f, r, method, lags, means, fixed_b)
+    pvalue = _pvalue_curve(f, r, method, lags, means, fixed_b, intercept)
     keep = np.array([pvalue(float(v)) >= 1 - confidence_level for v in values], dtype=bool)
     out: Array = values[keep]
     return out
@@ -983,7 +1021,7 @@ def premia_interval(
     if method not in {"ar", "grs_far", "gls_lm", "fm_lm", "clr"}:
         raise ValueError(f"method must be 'ar', 'grs_far', 'gls_lm', 'fm_lm' or 'clr'; got {method!r}")
     _check_fixed_b(fixed_b, method)
-    pvalue = _pvalue_curve(f, r, method, lags, means, fixed_b)
+    pvalue = _pvalue_curve(f, r, method, lags, means, fixed_b, intercept)
 
     def accept(gamma: float) -> float:
         return pvalue(float(gamma)) - (1 - confidence_level)

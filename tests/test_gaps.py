@@ -439,9 +439,9 @@ def test_a_bootstrap_with_lags_uses_the_residuals_and_the_lags() -> None:
     r = R.copy()
     for i in range(1, 240):  # residuals that need more lags than the factors
         r[i] += 0.6 * (r[i - 1] - F[i - 1] @ np.linalg.lstsq(F, R, rcond=None)[0])
-    diff = r[:, :-1] - r[:, -1:]
+    less = r - r.mean(axis=1, keepdims=True)
     x = np.column_stack([np.ones(240), F])
-    lags = _bootstrap.block_lags(diff - x @ np.linalg.lstsq(x, diff, rcond=None)[0])
+    lags = _bootstrap.block_lags(less - x @ np.linalg.lstsq(x, less, rcond=None)[0])
     assert lags != _bootstrap.block_lags(F)
     options: dict[str, Any] = {"null": "equal", "robust": True, "bootstrap": 99, "rng": 1}
     assert apt.beta_test(r, F, lags="auto", **options) == apt.beta_test(r, F, lags=lags, **options)
@@ -662,7 +662,9 @@ def test_the_automatic_lag_of_a_bootstrapped_rank_test_comes_from_its_residuals(
     for i in range(1, 240):  # residuals that need more lags than the factors
         e[i] += 0.8 * e[i - 1]
     r = R + e
-    lag = _bootstrap.auto_lags("auto", 99, identification._kp(F, r[:, :-1] - r[:, -1:], 0)[2])
+    x = np.column_stack([np.ones(240), F])
+    resid = r - x @ np.linalg.lstsq(x, r, rcond=None)[0]
+    lag = _bootstrap.block_lags(resid - resid.mean(axis=1, keepdims=True))  # of the assets less their average
     assert lag != _bootstrap.auto_lags("auto", 99, F)
     res = apt.rank_test(r, F, lags="auto", bootstrap=99, rng=1)
     assert res == apt.rank_test(r, F, lags=lag, bootstrap=99, rng=1)

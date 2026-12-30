@@ -206,14 +206,14 @@ In simulations the autocorrelation and missing-factor checks each flagged clean 
     | Test | N = 25, T = 400, AR 0.5 | N = 25, T = 240, AR 0.5 | N = 12, T = 240, AR 0.5 | N = 25, T = 400, AR 0.2 |
     |---|---|---|---|---|
     | recommended: `rsquared_value_test`, `lags="llsw"` (factors not traded) | 4.4% | 4.5% | 6.9% | 3.2% |
-    | recommended: `beta_test`, bootstrap | 8.7% | 12.6% | 7.9% | 5.9% |
-    | recommended: `rank_test`, bootstrap | 7.8% | 10.8% | 7.6% | 5.8% |
+    | recommended: `beta_test`, bootstrap | 8.5% | 12.8% | 7.9% | 6.0% |
+    | recommended: `rank_test`, bootstrap | 8.1% | 11.7% | 7.8% | 6.0% |
     | recommended, with a warning: robust `grs`, `lags="llsw"`, fixed-b | 26.5% | 46.9% | 15.7% | 10.1% |
     | left out: `pesaran_yamagata` | 98.6% | 98.2% | 86.8% | 49.0% |
     | left out: `csrt`, robust | 74.7% | 91.4% | 38.4% | 41.8% |
-    | left out: `premia_interval` (`premia_test`, `"ar"`) | 77.9% | 92.4% | 43.5% | 45.7% |
+    | left out: `premia_interval` (`premia_test`, `"ar"`) | 77.9% | 92.4% | 43.8% | 45.7% |
     | not used: `beta_test`, robust chi-square | 75.9% | 90.4% | 46.6% | 52.3% |
-    | not used: `rank_test`, chi-square | 70.2% | 86.2% | 37.9% | 46.7% |
+    | not used: `rank_test`, chi-square | 70.2% | 86.2% | 37.5% | 46.3% |
 
 ### Sharpe ratios
 
