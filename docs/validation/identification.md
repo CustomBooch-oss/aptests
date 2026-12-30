@@ -127,6 +127,11 @@ In simulations, `premia_interval` agrees with the exact solution for `method="gr
 
 In simulations `premia_test(..., factor_means="estimated")` rejects the true premia at close to the 5% level for GRS-FAR, GLS-LM, JGLS and FM-LM. JGLS is the same number with fixed and with estimated factor means, because it tests the model at any premia.
 
+In long samples FM-LM equals a Wald test on the premia of linearmodels, whose covariance counts the error in the factor means.
+
+??? note "Details: FM-LM and linearmodels"
+    The comparison uses linearmodels' `LinearFactorModel` on the return differences, with 4 to 10 assets, one to three factors, and premia three standard errors from the estimate. The two use other betas, so they agree only as T grows: over 16 samples in each design the statistics differ by 0.5% or less on average with T = 40,000, and by up to 31% in a single sample with T = 600. With fixed factor means the statistic is 1.9 to 3 times as large on average.
+
 ??? note "Details: design and rejection rates"
     10,000 simulated samples for each of 10 designs: T = 120, 240 or 600; 10 or 25 assets; one to three factors drawn afresh in each sample.
 

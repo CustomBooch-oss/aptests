@@ -245,6 +245,32 @@ def test_estimated_factor_means_match_a_general_gmm_that_estimates_them(k: int) 
     assert jgls[0] * (t - k - 1) * (n - k) / (t - n) == pytest.approx(j - expected["gls_lm"], rel=0.005)
 
 
+@pytest.mark.parametrize("k", [1, 2])
+def test_fm_lm_with_estimated_factor_means_matches_a_wald_test_on_linearmodels_premia(k: int) -> None:
+    # Its covariance counts the error in the factor means, but uses other betas: they agree as T grows.
+    lm = pytest.importorskip("linearmodels.asset_pricing")
+    t = 400_000
+    rng = np.random.default_rng(k)
+    f = 0.5 + rng.standard_normal((t, k))
+    r = 0.1 + f @ rng.uniform(0.3, 1.5, (k, k + 3)) + 0.5 * rng.standard_normal((t, k + 3))
+    res = lm.LinearFactorModel(r[:, :-1] - r[:, -1:], f, risk_free=False).fit(cov_type="robust")
+    premia, cov = np.asarray(res.risk_premia), np.asarray(res.cov)[-k:, -k:]  # the premia come last
+    away = 3 * np.sqrt(np.diag(cov))
+    wald = away @ np.linalg.solve(cov, away)
+    got = {
+        means: apt.premia_test(r, f, premia + away, method="fm_lm", factor_means=means).statistic  # type: ignore[arg-type]
+        * ((t - k - 1) * k / (t - 2 * k))
+        for means in ("estimated", "fixed")
+    }
+    assert got["estimated"] == pytest.approx(wald, rel=0.015)
+    assert got["fixed"] > 1.15 * wald  # it ignores that error, by how much depends on the betas
+    if k == 1:
+        sets = apt.premia_interval(r, f, method="fm_lm", factor_means="estimated").intervals
+        ends = next(s for s in sets if s[0] < premia[0] < s[1])
+        half = 1.959964 * away[0] / 3
+        np.testing.assert_allclose(ends, [premia[0] - half, premia[0] + half], atol=0.015 * half)
+
+
 def _weak_panel(seed: int, t: int, n: int, strength: float) -> tuple[np.ndarray, np.ndarray]:
     """One factor whose betas are multiplied by ``strength``."""
     rng = np.random.default_rng([59, seed])
