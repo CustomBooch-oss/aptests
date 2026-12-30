@@ -11,7 +11,7 @@ import statsmodels.api as sm
 from scipy import stats
 
 import aptests as apt
-from aptests import _bootstrap
+from aptests import _bootstrap, _hac
 
 DATA = Path(__file__).parent / "data"
 
@@ -202,6 +202,59 @@ def test_premia_test_does_not_depend_on_which_asset_comes_last() -> None:
     f, r = _priced(1, 300, 6, 1.0, 0.5)
     a = apt.premia_test(r, f, [0.2], lags=2).statistic
     assert apt.premia_test(r[:, ::-1], f, [0.2], lags=2).statistic == pytest.approx(a, rel=1e-9)
+
+
+def _autocorrelated(n: int) -> tuple[np.ndarray, np.ndarray]:
+    rng = np.random.default_rng(43)
+    f, e = rng.standard_normal((240, 2)), rng.standard_normal((240, n))
+    for i in range(1, 240):
+        f[i] += 0.3 * f[i - 1]
+        e[i] += 0.3 * e[i - 1]
+    f = 0.045 * f
+    return f, f[:, :1] * rng.uniform(0.7, 1.3, n) + 0.02 * e
+
+
+@pytest.mark.parametrize(
+    "test",
+    [
+        lambda r, f: [apt.rank_test(r, f, lags="auto", bootstrap=99, rng=0)],
+        lambda r, f: [apt.rank_test(r, f, lags="auto", bootstrap=0)],
+        lambda r, f: apt.beta_test(r, f, null="equal", robust=True, lags="auto", bootstrap=99, rng=0),
+        lambda r, f: apt.beta_test(r, f, null="equal", robust=True, lags="auto", bootstrap=0),
+        lambda r, f: [apt.premia_test(r, f, [0.0, 0.01], lags="auto")],
+    ],
+    ids=["rank_test bootstrap", "rank_test", "beta_test bootstrap", "beta_test", "premia_test"],
+)
+def test_automatic_lags_do_not_depend_on_the_order_of_the_assets(test) -> None:
+    f, r = _autocorrelated(10)
+    base = test(r, f)
+    for i in range(1, 10):  # every asset first once, and last once
+        for new, old in zip(test(np.roll(r, i, axis=1), f), base, strict=True):
+            assert new.lags == old.lags
+            assert new.statistic == pytest.approx(old.statistic, rel=1e-8)
+            assert new.pvalue == pytest.approx(old.pvalue, rel=1e-6)
+
+
+def test_premia_sets_with_automatic_lags_do_not_depend_on_the_order_of_the_assets() -> None:
+    f, r = _autocorrelated(10)
+    f, grid = f[:, :1], np.linspace(-0.05, 0.05, 101)
+    interval = apt.premia_interval(r, f, lags="auto")
+    kept = apt.premia_confidence_set(r, f, grid, lags="auto")
+    for i in range(1, 10):
+        turned = np.roll(r, i, axis=1)
+        new = apt.premia_interval(turned, f, lags="auto")
+        assert new.lags == interval.lags
+        np.testing.assert_allclose(new.intervals, interval.intervals, rtol=1e-6)
+        np.testing.assert_array_equal(apt.premia_confidence_set(turned, f, grid, lags="auto"), kept)
+
+
+def test_two_assets_keep_the_automatic_lags_of_their_difference() -> None:
+    """Less their average they would cancel in the sum the lags are chosen from, which gives 0 lags."""
+    f, r = _autocorrelated(2)
+    diff = r[:, :1] - r[:, 1:]
+    for assets in (r, r[:, ::-1]):
+        res = apt.premia_test(assets, f[:, :1], [0.0], lags="auto")
+        assert res.lags == _hac.nw_bandwidth(diff - diff.mean(axis=0)) > 0
 
 
 @pytest.mark.parametrize("scale", [1.0, 0.1, 0.0])
@@ -412,7 +465,7 @@ def test_beta_bootstrap_shortcut_equals_rerunning_the_regression_for_each_draw(l
     f, r = _panel(31, t, _betas(31, 5, 2))
     _, b, e = identification._wald(f, r, 0)
     fc = f - f.mean(axis=0)
-    a = identification._betas(f, r, 0)[3]
+    a = identification._betas(f, r)[3]
     z = np.linalg.qr(np.column_stack([np.ones(len(f)), fc]))[0]
     signs = _bootstrap.sign_weights(t, 20, lags, np.random.default_rng(0))
     for j in range(2):
@@ -697,9 +750,11 @@ def test_the_anderson_rubin_curve_is_the_statistic_computed_from_the_periods(lag
         e[i] += 0.5 * e[i - 1]
     r = f @ rng.uniform(0.2, 1.4, (1, 5)) + e
     r[:, 0] = f[:, 0]  # without residuals
-    curve = _ar_curve(f, r, lags)
-    for gamma in (-1e4, -0.3, -0.01, 0.0, 0.004, 0.02, 1.0, 1e4):
-        np.testing.assert_allclose(curve(gamma)[0], _ar(f, r, np.array([gamma]), lags), rtol=1e-9)
+    for differenced in (False, True):
+        curve = _ar_curve(f, r, lags, differenced)
+        for gamma in (-1e4, -0.3, -0.01, 0.0, 0.004, 0.02, 1.0, 1e4):
+            expected = _ar(f, r, np.array([gamma]), lags, differenced)
+            np.testing.assert_allclose(curve(gamma)[0], expected, rtol=1e-9)
 
 
 def test_rank_test_bootstrap_draws_equal_those_of_the_resampled_data() -> None:
