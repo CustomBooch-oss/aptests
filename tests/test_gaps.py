@@ -413,6 +413,22 @@ def test_stock_panels_of_one_date_or_with_dates_for_numbers_are_refused() -> Non
         apt.sort_portfolios(r, _long(SIZE, "size"), n_portfolios=3, breakpoint_stocks=marks)
 
 
+def test_advice_in_errors_can_be_followed() -> None:
+    for call in (
+        lambda: apt.harvey_liu(R, F, bootstrap=50),
+        lambda: apt.romano_wolf(R, F, bootstrap=50),
+        lambda: apt.monotonicity_test(R, bootstrap=50),
+        lambda: apt.model_confidence_set(R**2, bootstrap=50),
+    ):
+        with pytest.raises(ValueError, match="needs at least 99 draws; got 50"):
+            call()
+    again = np.random.default_rng(0).integers(0, 240, 240)
+    with pytest.raises(ValueError, match="such as 1e-10, to returns"):
+        apt.sharpe_ratio(R[again])
+    with pytest.raises(ValueError, match="such as 1e-10, to factors"):
+        apt.grs(R[again], F[again])
+
+
 def test_model_comparisons_in_either_order_with_prices_and_without_a_difference() -> None:
     a, b = apt.sharpe_model_test(F, F[:, :2]), apt.sharpe_model_test(F[:, :2], F)
     assert (a.name, a.statistic) == ("Nested Sharpe ratio test", pytest.approx(b.statistic, rel=1e-12))
