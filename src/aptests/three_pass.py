@@ -136,24 +136,32 @@ def giglio_xiu(
         p = int(n_components)
     v = np.sqrt(t) * vt[:p]  # (p, T), v v' / T = I
     beta = rc.T @ v.T / t  # (N, p)
-    x = np.hstack([np.ones((n, 1)), beta])
-    gamma = np.linalg.solve(x.T @ x, x.T @ r.mean(axis=0))
-    alpha = r.mean(axis=0) - x @ gamma
+    bbar, size = beta.mean(axis=0), np.sqrt((beta**2).sum(axis=0))
+    demeaned = r.mean(axis=0) - r.mean()
+    # The SVD of the demeaned loadings, as their normal equations lose the premia when loadings hardly differ.
+    left, spread, right = thin_svd((beta - bbar) / size)
+    if spread[-1] < 1e-10:
+        raise ValueError(
+            "the test assets have the same loadings on a latent factor, so its premium cannot be told from "
+            "the zero-beta rate; add test assets with other loadings or use fewer n_components"
+        )
+    inverse = right.T / spread / size[:, None]  # times left.T, the pseudo-inverse of the demeaned loadings
+    slopes = inverse @ (left.T @ demeaned)
+    gamma = np.concatenate([[r.mean() - bbar @ slopes], slopes])
+    alpha = demeaned - (beta - bbar) @ slopes
     eta = (v @ fc).T / t  # (K, p); v v' / T = I
     w = fc.T - eta @ v  # (K, T), residuals of the factors on the latent factors
     premia = eta @ gamma[1:]
-    demeaned, bc = r.mean(axis=0) - r.mean(), beta - beta.mean(axis=0)
-    explained = demeaned @ bc @ np.linalg.solve(bc.T @ bc, bc.T @ demeaned)
-    rsq = np.nan if means_are_flat(demeaned, r) else float(explained / (demeaned @ demeaned))
+    explained = float(((left.T @ demeaned) ** 2).sum())
+    rsq = np.nan if means_are_flat(demeaned, r) else explained / float(demeaned @ demeaned)
 
     # Theorem 4: the time-series part is the long-run variance of w_t v_t' Sigma_v^-1 gamma + eta v_t;
     # the cross-sectional part comes from the dispersion of the pricing errors.
     s2 = float(np.var(alpha, ddof=1))
-    bbar = beta.mean(axis=0)
     h = (w * (v.T @ gamma[1:])).T + v.T @ eta.T
-    cs = np.linalg.inv(beta.T @ beta / n - np.outer(bbar, bbar))
+    cs = n * inverse @ inverse.T
     cov = np.zeros((k + 1, k + 1))
-    cov[0, 0] = s2 / n / (1.0 - float(bbar @ np.linalg.solve(beta.T @ beta / n, bbar)))
+    cov[0, 0] = s2 / n * (1.0 + float(bbar @ cs @ bbar))
     cov[1:, 1:] = long_run(h, lags) / t + s2 * eta @ cs @ eta.T / n
     return ThreePassResult(
         with_intercept(column_names(factors, k, "factor")),

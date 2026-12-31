@@ -24,6 +24,7 @@ Fixes only. The issues and pull requests are in the [2.1.1 milestone](https://gi
 - Dates: two dates in one month written as numbers, such as 20000131, in the functions for characteristics, and times in a time zone beside dates without one in `align`
 - `monotonicity_test` with codes for missing returns such as -99.99
 - `fama_macbeth` and `four_split` with betas that are almost collinear
+- `giglio_xiu` when loadings differ by less than about 0.000001
 - `harvey_liu` and `kozak_nagel_santosh` when the mean returns are all zero
 - `SharpeResult.to_frame(kind)` with a `confidence_level` other than 0.95
 - `leave_out(...).to_frame()` with a factor named like another column
