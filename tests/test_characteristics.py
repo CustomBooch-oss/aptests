@@ -303,7 +303,9 @@ def test_a_period_in_which_nobody_differs_in_a_characteristic_is_refused_not_zer
     """Zeros for the years before a characteristic starts looked like returns to whatever came next."""
     r, c = _stock_panel()
     c[2, :, 1] = value
-    with pytest.raises(ValueError, match=r"characteristic 1 is missing or the same .* in period 3 .*1 such"):
+    with pytest.raises(
+        ValueError, match=r"characteristic 1 is missing or the same at the end of period 2 .*1 such"
+    ):
         apt.characteristic_portfolios(r, c)
 
 

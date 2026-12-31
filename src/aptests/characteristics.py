@@ -255,8 +255,9 @@ def characteristic_portfolios(
         flat = np.flatnonzero(~weights.any(axis=1))
         if flat.size:
             raise ValueError(
-                f"characteristic {k} is missing or the same for every stock with a return in period "
-                f"{flat[0] + 1} (counted from 0), so its portfolio holds nothing ({flat.size} such periods): "
+                f"characteristic {k} is missing or the same at the end of period {flat[0]} (counted from 0) "
+                "for every stock with a return in the next, so its portfolio holds nothing "
+                f"({flat.size} such periods): "
                 "start when every characteristic does, and carry those that come out less often than the "
                 "returns forward"
             )

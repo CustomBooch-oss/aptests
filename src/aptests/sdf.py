@@ -565,7 +565,9 @@ class KozakNagelSantoshResult(Estimates):
 
     def summary(self) -> str:
         """A text summary: the penalty, the R-squared and the nonzero coefficients."""
-        sparse = f", {self.n_factors} nonzero coefficients" if self.n_factors is not None else ""
+        sparse = (
+            f", {np.count_nonzero(self.params)} nonzero coefficients" if self.n_factors is not None else ""
+        )
         lines = [
             f"Kozak-Nagel-Santosh shrinkage SDF, T = {self._periods()}{sparse}",
             f"kappa = {self.kappa:.4g} (gamma = {self.gamma:.4g}), in-sample R2 = {self.rsquared:.3f}"

@@ -5,7 +5,7 @@ import warnings
 import numpy as np
 import pandas as pd
 import pytest
-from scipy import optimize, stats
+from scipy import linalg, optimize, stats
 
 import aptests as apt
 from aptests import _bootstrap, _chi2, sdf
@@ -404,6 +404,9 @@ def test_kns_sparse_sdf_is_the_elastic_net_of_scikit_learn_with_that_many_factor
     with pytest.raises(ValueError, match="no standard errors"):
         res.std_errors()
     assert "4 nonzero coefficients" in res.summary()
+    h = linalg.hadamard(64)  # three tied portfolios: no step of the path has one coefficient
+    tied = 0.005 + 0.015 * h[:, 1:4] + 0.001 * h[:, [8, 16, 32]]
+    assert " 0 nonzero coefficients" in apt.kozak_nagel_santosh(tied, kappa=0.4, n_factors=1).summary()
 
 
 def test_kns_chooses_kappa_by_the_out_of_sample_r2_of_consecutive_blocks() -> None:

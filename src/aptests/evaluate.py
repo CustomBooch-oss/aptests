@@ -335,21 +335,20 @@ class Evaluation(Result):
 
     def _render(self, fmt: str, color: bool = False) -> str:
         title, tables, meta = "Evaluation of a linear factor model", self._tables(), self._meta()
+        texts = []
+        if self.advice is not None:
+            chosen = (self.chosen or {}).items()
+            texts = [self.advice.summary(), *(f"{k}:\n{res}" for k, res in chosen if k not in _CHOOSABLE)]
         if fmt == "html":
-            return report.to_html(title, tables, meta=meta)
+            return report.to_html(title, tables, meta=meta, texts=texts)
         if fmt == "markdown":
-            return report.to_markdown(title, tables, meta=meta)
-        return report.to_text(title, tables, meta=meta, color=color)
+            return report.to_markdown(title, tables, meta=meta, texts=texts)
+        return report.to_text(title, tables, meta=meta, texts=texts, color=color)
 
     def summary(self) -> str:
         """A text report: every test as numbered tables with notes (with ``choose=True``, then the advice
         and the chosen tests the tables do not show)."""
-        text = self._render("text")
-        if self.advice is None:
-            return text
-        shown = set(_CHOOSABLE)
-        extra = [f"{name}:\n{res}" for name, res in (self.chosen or {}).items() if name not in shown]
-        return "\n\n".join([text, self.advice.summary(), *extra])
+        return self._render("text")
 
     def to_markdown(self) -> str:
         """The report as Markdown, one section per table."""
@@ -467,7 +466,9 @@ def evaluate(
                 "choose=True picks the tests and options itself; leave out lags, bootstrap, rng and risk_free"
             )
         advice = advise(test_assets, factors, traded=True, dropna=dropna)
-        _refuse_percent(as_panel(test_assets, "test_assets"), "test_assets", test_assets)
+        _refuse_percent(
+            paired(factors, test_assets, "factors", "test_assets", dropna)[1], "test_assets", test_assets
+        )
         ran = advice.run()
         return Evaluation(
             nobs=advice.nobs or 0,

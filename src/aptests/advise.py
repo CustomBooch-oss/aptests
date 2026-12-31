@@ -251,6 +251,8 @@ def advise(
     missing = False
     if n < 2:
         findings.append("cross-sectional dependence of the residuals: not checked, it needs 2 test assets")
+    elif t <= k + 2:
+        findings.append(f"cross-sectional dependence of the residuals: not checked, it needs {k + 3} periods")
     else:
         cd = pesaran_cd(r, f, rng=0)
         doubt = " (too small, as the residuals are autocorrelated)" if auto_e else ""
