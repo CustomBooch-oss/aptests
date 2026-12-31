@@ -722,6 +722,12 @@ def kozak_nagel_santosh(
             out = np.ones(t, dtype=bool)
             out[block] = False
             (m1, s1), (m2, s2) = _moments(x[out]), _moments(x[block])
+            if np.abs(m2).max() <= 1e-12 * np.abs(x[block]).max():
+                raise ValueError(
+                    f"every mean return is zero in periods {block[0]} to {block[-1]} (counted from 0), a "
+                    "block held out to choose kappa, so its R-squared is undefined; leave those periods out "
+                    "or give kappa"
+                )
             cv += [_r2(m2, s2, _kns_fit(m1, s1, gamma(s1, int(out.sum()), k), n_factors)) for k in grid]
         cv /= folds
     k = float(grid[int(np.argmax(cv))] if cv is not None else grid[0])

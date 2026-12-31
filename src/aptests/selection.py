@@ -193,11 +193,16 @@ def _null_shift(base: Array, cand: Array) -> Array:
 def _statistics(a: Array, s: Array, plus: Array, ok: np.ndarray, weights: Array | None, method: str) -> Array:
     """The scaled-intercept statistic SI of each candidate (one per column of ``plus``)."""
     base, aug = np.abs(a[ok]) / s[ok], np.abs(plus[ok]) / s[ok, None]
-    if method == "median":
-        mid = np.median(base)
-        out: Array = (np.median(aug, axis=0) - mid) / mid
-        return out
     w = np.ones(int(ok.sum())) if weights is None else weights[ok]
+    size = np.median(base) if method == "median" else w @ base / w.sum()
+    if size <= 1e-10:  # rounding error: the intercepts are in units of their standard errors
+        raise ValueError(
+            "the mean returns of the test assets (their alphas, with factors in the model) are zero, so "
+            "there is nothing for a factor to explain; were the means taken out?"
+        )
+    if method == "median":
+        out: Array = (np.median(aug, axis=0) - size) / size
+        return out
     return np.asarray((w @ (aug - base[:, None])) / (w @ base), dtype=float)
 
 

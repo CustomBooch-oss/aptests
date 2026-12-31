@@ -11,6 +11,9 @@
 - `characteristic_premia`, `sort_portfolios` and `characteristic_portfolios` refuse two dates in the same month of monthly data also when the dates are numbers such as 20000131. Before, such a month counted as two periods without a message, and the results were wrong. Dates of a date type or text were always refused. If your dates are such numbers, run the function again.
 - `characteristic_premia`: the docs say how to move characteristics back one month when the dates are not periods.
 - `monotonicity_test` refuses codes for missing returns such as -99.99, price levels, a column in percent among others in decimals, and repeated rows, as the other functions do. Before, one -99.99 could decide the p-value without a warning.
+- `sharpe_model_test` compares two models whose factors differ by a constant, such as a fund before and after a fixed fee. Before, it refused them and said that their Sharpe ratios are the same.
+- `harvey_liu` refuses test assets whose mean returns are all zero, and `kozak_nagel_santosh` a held-out block in which they are. Before, the statistics were NaN or rounding error, and `harvey_liu` could select every factor.
+- The docs of `traded_premia_test` say that a test asset almost equal to the factor counts as the factor.
 - `grs_power` gives the test's level for Sharpe ratios near zero, such as 1e-200, and 1 for huge ones. Before, it gave a negative power or NaN, or crashed Python with SciPy 1.9. Other results are the same up to the last digits.
 - `evaluate(choose=True)`: the HTML and Markdown reports and `show()` hold the advice and every recommended result, as `summary()` did. With `dropna=True` it looks for returns in percent among the periods it uses only; before, it could accept percent and report alphas 100 times too large.
 - `advise` works with K + 2 periods; it says that the dependence of the residuals was not checked. Before, it stopped with an error.

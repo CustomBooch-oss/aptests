@@ -592,3 +592,16 @@ def test_kns_takes_the_last_step_with_fewer_factors_when_none_has_that_many(monk
     monkeypatch.setattr(sdf, "lars_path", lambda x, y: (None, path))
     got = sdf._kns_fit(np.ones(4), np.eye(4), 0.1, 3)
     np.testing.assert_array_equal(got, path[3])
+
+
+def test_kns_names_a_block_without_mean_returns_unless_kappa_is_given() -> None:
+    rng = np.random.default_rng(0)
+    x = 0.01 + 0.04 * rng.standard_normal((240, 1)) + 0.02 * rng.standard_normal((240, 6))
+    zeros, demeaned = x.copy(), x.copy()
+    zeros[:80] = 0
+    demeaned[80:160] -= demeaned[80:160].mean(axis=0)
+    with pytest.raises(ValueError, match=r"zero in periods 0 to 79 .* leave those periods out or give kappa"):
+        apt.kozak_nagel_santosh(zeros)
+    with pytest.raises(ValueError, match="zero in periods 80 to 159"):
+        apt.kozak_nagel_santosh(demeaned)
+    assert np.isfinite(apt.kozak_nagel_santosh(zeros, kappa=0.1).rsquared)
