@@ -89,7 +89,13 @@ def test_every_test_with_fixed_b_has_the_fixed_b_p_value_of_its_statistic() -> N
         lambda **kw: apt.hj_distance_test(1 + r, np.hstack([f, g]), f, lags=6, **kw),
         lambda **kw: apt.hj_distance_test(1 + r, g, f, lags=6, **kw),
     ]
-    factors = {0: f.shape[1], 1: 2, 4: f.shape[1], 5: f.shape[1]}  # tests of a regression's residuals
+    factors = {
+        0: f.shape[1],
+        1: 2,
+        2: f.shape[1],
+        4: f.shape[1],
+        5: f.shape[1],
+    }  # tests of a regression's residuals
     for i, call in enumerate(calls):
         plain, fixed, default = call(fixed_b=False), call(fixed_b=True), call()
         assert default == (plain if call is calls[2] else fixed)  # beta_test: here without the bootstrap
@@ -313,3 +319,14 @@ def test_a_simulated_p_value_is_not_given_beyond_what_the_draws_reach() -> None:
     assert 0 < exact.pvalue < 1e-20 and f"p = {exact.pvalue:.3g} " in str(exact)
     res = apt.alphas(r + 0.1, f, lags=3)
     assert (res.pvalues("robust", fixed_b=True) == 1e-10).all()
+
+
+@pytest.mark.parametrize("null", ["zero", "equal"])
+def test_without_lags_the_beta_test_has_hotellings_distribution_for_the_residuals(null: str) -> None:
+    r, f = _economy(5, n=4)
+    x = np.hstack([f, 0.04 * np.random.default_rng(6).standard_normal((240, 4))])
+    res = apt.beta_test(r, x, null=null, robust=True, fixed_b=True)[-1]
+    p, df = int(res.df[0]), 240 - x.shape[1] - 1
+    f_statistic = res.statistic * (df - p + 1) / (240 * p)
+    assert p == (4 if null == "zero" else 3)
+    assert res.pvalue == pytest.approx(stats.f.sf(f_statistic, p, df - p + 1), rel=1e-12)
