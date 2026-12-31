@@ -537,6 +537,30 @@ def test_giglio_xiu_takes_as_many_components_as_a_short_wide_panel_has() -> None
         apt.giglio_xiu(r, F[:30], n_components=30)
 
 
+def _nearly_equal_loadings(gap: float) -> tuple[np.ndarray, np.ndarray]:
+    """Test assets whose mean returns are exactly the factor's mean times their loadings, 1 +- ``gap``."""
+    rng = np.random.default_rng(1)
+    f = rng.normal(0.006, 0.04, 120)
+    u, e, x = f - f.mean(), rng.normal(0, 0.015, (120, 30)), rng.normal(size=30)
+    e -= e.mean(axis=0)
+    e -= np.outer(u, u @ e / (u @ u))
+    b = 1 + gap * (x - x.mean())
+    return np.outer(f, b) + (e - np.outer(e @ b, b / (b @ b))), f
+
+
+@pytest.mark.parametrize("gap", [1e-3, 1e-7])
+def test_giglio_xiu_keeps_the_premium_when_loadings_hardly_differ(gap: float) -> None:
+    r, f = _nearly_equal_loadings(gap)
+    for y in (r, r[:, ::-1]):
+        np.testing.assert_allclose(apt.giglio_xiu(y, f, n_components=1).risk_premia[1], f.mean(), rtol=1e-6)
+
+
+def test_giglio_xiu_refuses_equal_loadings() -> None:
+    with pytest.raises(ValueError, match="the same loadings on a latent factor"):
+        r, f = _nearly_equal_loadings(0.0)
+        apt.giglio_xiu(r, f, n_components=1)
+
+
 def test_the_fixed_b_wald_test_takes_newey_west_covariances_alone() -> None:
     gaps = R.copy()
     gaps[:30, 0] = np.nan
