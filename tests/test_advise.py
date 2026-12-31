@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import html
+
 import numpy as np
 import pandas as pd
 import polars as pl
@@ -86,7 +88,7 @@ def test_dropna_drops_incomplete_periods_and_passes_dropna_to_every_test() -> No
         apt.advise(r, f, traded=True)
 
 
-def test_evaluate_with_choose_runs_the_advised_tests_and_says_why() -> None:
+def test_evaluate_with_choose_runs_the_advised_tests_and_says_why(capsys) -> None:
     r, f = _panel(n=20, rho=0.5, missing=True)
     ev = apt.evaluate(r, f, choose=True)
     advice = apt.advise(r, f, traded=True)
@@ -96,6 +98,11 @@ def test_evaluate_with_choose_runs_the_advised_tests_and_says_why() -> None:
     assert set(ev.chosen) == set(_functions(advice))
     text = ev.summary()
     assert "Recommended tests:" in text and "giglio_xiu:" in text
+    three_pass = str(ev.chosen["giglio_xiu"])
+    assert three_pass in text and three_pass in ev.to_markdown()
+    assert html.escape(three_pass) in ev.to_html() and html.escape(advice.summary()) in ev.to_html()
+    ev.show(color=False)
+    assert capsys.readouterr().out == text + "\n"
     with pytest.raises(ValueError, match="choose=True picks"):
         apt.evaluate(r, f, choose=True, lags=2)
     with pytest.raises(ValueError, match="leave out lags, bootstrap, rng"):
@@ -106,6 +113,23 @@ def test_evaluate_with_choose_runs_the_advised_tests_and_says_why() -> None:
     assert "Shanken CSRT was not chosen by advise." in " ".join(text.split())
     clean = " ".join(apt.evaluate(*_panel(), choose=True).summary().split())
     assert "Tests that assume errors i.i.d. over time: GRS." in clean
+
+
+def test_evaluate_with_choose_checks_the_units_of_the_periods_it_uses() -> None:
+    r, f = _panel()
+    early, late = r.copy(), r.copy()
+    early[:150] *= 100
+    late[150:] *= 100
+    f[:150] = np.nan
+    assert apt.evaluate(early, f, choose=True, dropna=True).nobs == 90
+    with pytest.raises(ValueError, match="looks like returns in percent"):
+        apt.evaluate(late, f, choose=True, dropna=True)
+
+
+def test_advise_leaves_out_the_check_of_dependence_that_needs_one_period_more() -> None:
+    r, f = _panel()
+    advice = apt.advise(r[:4, :3], f[:4], traded=True)
+    assert "it needs 5 periods" in advice.summary() and "alphas" in _functions(advice)
 
 
 def test_weak_factors_are_named_as_the_caller_named_them() -> None:

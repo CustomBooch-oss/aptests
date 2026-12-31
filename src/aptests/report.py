@@ -80,9 +80,16 @@ def _right(i: int) -> bool:
     return i > 0  # the first column holds labels, the others numbers or distributions
 
 
-def to_text(title: str, tables: list[Table], *, meta: Sequence[str] = (), color: bool = False) -> str:
-    """Aligned plain text, notes wrapped at 100 characters; with ``color``, significance stars are
-    shown in bold."""
+def to_text(
+    title: str,
+    tables: list[Table],
+    *,
+    meta: Sequence[str] = (),
+    texts: Sequence[str] = (),
+    color: bool = False,
+) -> str:
+    """Aligned plain text, notes wrapped at 100 characters, then ``texts`` as they are; with ``color``,
+    significance stars are shown in bold."""
 
     def wrap(text: str) -> str:
         return textwrap.fill(text, 100, break_long_words=False, break_on_hyphens=False)
@@ -115,7 +122,7 @@ def to_text(title: str, tables: list[Table], *, meta: Sequence[str] = (), color:
             ]
         if t.notes:
             out.append(wrap("Notes: " + " ".join(t.notes)))
-    return "\n".join(out)
+    return "\n\n".join(["\n".join(out), *texts])
 
 
 def _footer() -> str:
@@ -124,8 +131,11 @@ def _footer() -> str:
     return f"Computed with aptests {__version__} on {datetime.date.today().isoformat()}."
 
 
-def to_markdown(title: str, tables: list[Table], *, meta: Sequence[str] = ()) -> str:
-    """Markdown: each table under a bold "Table k." caption, its notes in a paragraph below."""
+def to_markdown(
+    title: str, tables: list[Table], *, meta: Sequence[str] = (), texts: Sequence[str] = ()
+) -> str:
+    """Markdown: each table under a bold "Table k." caption, its notes in a paragraph below, then ``texts``
+    as code blocks."""
     out = [f"# {title}"]
     if meta:
         out += ["", "; ".join(meta).replace("*", "\\*") + "."]
@@ -141,6 +151,8 @@ def to_markdown(title: str, tables: list[Table], *, meta: Sequence[str] = ()) ->
             out += ["| " + " | ".join(r) + " |" for r in esc[1:]]
         if t.notes:
             out += ["", "*Notes:* " + " ".join(t.notes).replace("*", "\\*")]
+    for text in texts:
+        out += ["", "```text", text, "```"]
     out += ["", f"*{_footer()}*"]
     return "\n".join(out) + "\n"
 
@@ -224,6 +236,7 @@ th:last-child,td:last-child{padding-right:0}
 .notes{font-size:.85rem;margin:.45rem 0 0;text-align:justify}
 .notes i{font-style:italic}
 figure{margin:0 0 2.2rem;text-align:center}
+pre{font-size:.8rem;white-space:pre-wrap;margin:0 0 2.2rem}
 figcaption{text-align:left;margin:.4rem 0 0}
 .fignotes{font-size:.85rem;text-align:justify}
 .chart{width:100%;max-width:380px;height:auto}
@@ -238,9 +251,10 @@ footer{font-size:.8rem;text-align:center;margin-top:2.5rem}
 """
 
 
-def to_html(title: str, tables: list[Table], *, meta: Sequence[str] = ()) -> str:
+def to_html(title: str, tables: list[Table], *, meta: Sequence[str] = (), texts: Sequence[str] = ()) -> str:
     """A standalone HTML page in the layout of a journal article: numbered tables with horizontal
-    rules and notes, and a numbered figure. It needs no outside resources and prints on A4."""
+    rules and notes, and a numbered figure, then ``texts`` as they are. It needs no outside resources and
+    prints on A4."""
 
     def e(text: str) -> str:
         text = html.escape(text.rstrip()).replace("R^2", "R<sup>2</sup>")
@@ -287,5 +301,6 @@ def to_html(title: str, tables: list[Table], *, meta: Sequence[str] = ()) -> str
             out.append(
                 f"<figure>{t.figure}<figcaption><b>Figure {figures}.</b> {e(t.caption)}</figcaption></figure>"
             )
+    out += [f"<pre>{html.escape(text)}</pre>" for text in texts]
     out.append(f"<footer>{e(_footer())}</footer></main></body></html>")
     return "\n".join(out) + "\n"
