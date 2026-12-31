@@ -341,7 +341,7 @@ def test_the_numbers_of_a_function_are_the_ones_kept(name: str) -> None:
 # 120 periods (the premia tests and the comparisons have one factor when the assets are odd in number, and
 # sharpe_model_test takes no assets).
 FEWEST = {
-    "advise": (5, 1),
+    "advise": (4, 1),
     "alphas": (4, 1),
     "bayes_alpha_test": (28, 1),
     "beta_test": (29, 1),
