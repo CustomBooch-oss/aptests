@@ -53,12 +53,13 @@ SE_TYPES = ("fama_macbeth", "shanken", "robust", "misspecification_robust")
 class TwoPassResult(Estimates):
     r"""Estimates of a two-pass cross-sectional regression \(E[R] = \gamma_0 + B\gamma_1\).
 
-    ``names`` labels ``risk_premia``: ``"const"`` first when an intercept is fitted, then the factors'
-    column names (``factor_0``, ... for unnamed input). ``asset_names`` labels the rows of ``betas``
-    and ``pricing_errors``. ``rsquared_std_error`` is the standard error of ``rsquared`` (Kan, Robotti and
-    Shanken 2013; valid when the model is misspecified, with ``lags`` Newey-West lags); both are NaN when
-    the mean returns do not differ across assets (or, without an intercept, are zero). ``cov`` maps
-    each standard-error type to the \(P \times P\) covariance matrix of ``risk_premia``:
+    ``names`` labels ``risk_premia``: ``"const"`` first when an intercept is fitted, then the factors' column
+    names (``factor_0``, ... for unnamed input). ``asset_names`` labels the rows of ``betas`` and
+    ``pricing_errors``. ``rsquared_std_error`` is the standard error of ``rsquared`` (Kan, Robotti and
+    Shanken 2013; valid when the model is misspecified, with ``lags`` Newey-West lags; too small when the
+    true R-squared is 1 or close to it, which ``rsquared_value_test`` tests); both are NaN when the mean
+    returns do not differ across assets (or, without an intercept, are zero). ``cov`` maps each
+    standard-error type to the \(P \times P\) covariance matrix of ``risk_premia``:
 
     - ``"fama_macbeth"``: time-series variance of the per-period estimates; ignores that \(B\) is
       estimated.

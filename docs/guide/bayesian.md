@@ -89,7 +89,7 @@ Read probabilities against the prior, not against a 1/2 threshold.
     A small `psi` also shrinks every price of risk.
 
     - **`intercept=False`** makes the factors explain the level of the mean returns. With the default intercept only the differences between assets count.
-    - **`psi`** sets how much of the test assets' squared Sharpe ratio the prior expects the factors to explain; `res.prior_sharpe` reports the implied Sharpe ratio. The authors use 1 to 10 on monthly data with many test assets. Choose it from the Sharpe ratio you think the factors can reach.
+    - **`psi`** sets how much of the test assets' squared Sharpe ratio the prior expects the factors to explain; `res.prior_sharpe` reports the implied Sharpe ratio (formula in the docstring). The authors use 1 to 10 on monthly data with many test assets. Choose it from the Sharpe ratio you think the factors can reach.
     - **`prior_inclusion=(a, b)`** is the Beta prior on each factor's inclusion: `(1, 1)` gives each factor prior probability 1/2, `(1, 9)` favours sparse models.
     - **`weighting="gls"`** weights pricing errors by the inverse correlation matrix of the test assets (their Proposition 4).
 

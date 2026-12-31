@@ -231,13 +231,13 @@ def harvey_liu(
     \(s_i\).
 
     Under the null that a candidate adds nothing, it is replaced by itself less the intercept of its
-    regression on the selected factors (with no factor selected yet, the candidate demeaned), so that
-    they explain its mean. The pseudo-factor leaves every intercept unchanged in the sample, except those of
-    assets with missing returns: it is the same for all assets, as in the authors' code.
-    Resampling the periods (with ``bootstrap`` draws, in blocks of ``lags + 1`` periods) gives each
-    candidate's null distribution, and the minimum over the candidates in each draw gives the
-    multiple-testing adjusted p-value of the best one (White 2000). The best candidate is selected
-    when that p-value is at most \(1 - \text{confidence\_level}\), and the search repeats with it
+    regression on the selected factors (with no factor selected yet, the candidate demeaned), so that they
+    explain its mean. The pseudo-factor leaves every intercept unchanged in the sample, except those of
+    assets with missing returns: it is the same for all assets, as in the authors' code. Resampling the
+    periods (with ``bootstrap`` draws, in blocks of ``lags + 1`` periods, whose length ``lags="auto"``
+    chooses from ``factors``) gives each candidate's null distribution, and the minimum over the candidates
+    in each draw gives the multiple-testing adjusted p-value of the best one (White 2000). The best candidate
+    is selected when that p-value is at most \(1 - \text{confidence\_level}\), and the search repeats with it
     added to the model; it stops at the first step where the best candidate is not significant.
 
     ``factors`` holds every candidate, and ``baseline`` names (or numbers) those of its columns
@@ -514,15 +514,15 @@ def feng_giglio_xiu(
        is printed, each lag adds \(\hat\lambda_g\hat\lambda_g'\) and the standard error is too large
        for a priced factor.
 
-    Each LASSO has an unpenalised intercept, standardised regressors and the paper's penalty
-    weights, inversely proportional to the size of each control's univariate betas and scaled to average 1
-    (so give the controls in the same units: one in percent beside others in decimals is penalised 100 times
-    more). The paper's equations do not standardise, and the authors' code uses weights inversely
-    proportional to the mean squared beta, so both can select other controls than this function. The penalties
-    are chosen by ``folds``-fold cross-validation with folds of periods drawn at random (the LASSO
-    is fitted to the training periods' mean returns and covariances and scored on the held-out
-    periods'), averaged in logs over ``repeats`` random splits, as the paper averages over 200.
-    ``penalty`` gives the three penalties (first selection, second selection, and the time-series
+    Each LASSO has an unpenalised intercept, standardised regressors and the paper's penalty weights,
+    \(1 / \sqrt{\sum_i \hat\beta_{ij}^2}\) for control \(j\), with the sum over the test assets of its
+    squared univariate betas, scaled to average 1 (so give the controls in the same units: one in percent
+    beside others in decimals is penalised 100 times more). The paper's equations do not standardise, and the
+    authors' code uses weights inversely proportional to the mean squared beta, so both can select other
+    controls than this function. The penalties are chosen by ``folds``-fold cross-validation with folds of
+    periods drawn at random (the LASSO is fitted to the training periods' mean returns and covariances and
+    scored on the held-out periods'), averaged in logs over ``repeats`` random splits, as the paper averages
+    over 200. ``penalty`` gives the three penalties (first selection, second selection, and the time-series
     selection of equation 10 for the standard errors) instead, on the scale of
     \(\tfrac{1}{2n}\lVert y - Xb\rVert^2 + \alpha\sum_j w_j|b_j|\) with standardised \(X\).
 

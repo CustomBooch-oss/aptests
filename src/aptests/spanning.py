@@ -215,10 +215,10 @@ def grs_power(
     (``factor_sharpe_ratio``, in the sample). Both are per period: for months, an annual ratio over
     \(\sqrt{12}\).
 
-    Every argument can be an array, and the result has their common shape. A test that seldom rejects says
-    little when it does not: with 120 months and 25 assets, a missing annual Sharpe ratio of 0.5 beside a
-    market of 0.4 (0.64 together) is found about one time in ten. The formula assumes normal residuals, and
-    power falls with more test assets unless they add to the Sharpe ratio.
+    Every argument except ``confidence_level`` can be an array, and the result has their common shape. A test
+    that seldom rejects says little when it does not: with 120 months and 25 assets, a missing annual Sharpe
+    ratio of 0.5 beside a market of 0.4 (0.64 together) is found about one time in ten. The formula assumes
+    normal residuals, and power falls with more test assets unless they add to the Sharpe ratio.
 
     ```pycon
     >>> import aptests as apt
@@ -670,6 +670,11 @@ def pesaran_yamagata(
     95), and 6% to 7% with the normal distribution of the paper, which ``small_sample=False`` gives. With
     strong volatility clustering that moves in common it was 6% to 8% against 8% to 10%.
 
+    The test assumes residuals that are not autocorrelated, and has no ``lags``. A small autocorrelation is
+    enough to reject a true null far too often, the more so with more assets: at T = 240, 0.1 gave 18% with 25
+    assets and 38% with 100, and 0.2 gave 42% and 86%. With autocorrelated residuals use
+    ``romano_wolf(..., lags="auto")``.
+
     ```pycon
     >>> import numpy as np
     >>> import aptests as apt
@@ -829,9 +834,12 @@ def fan_liao_yao(
     is 300 or more (0.8% to 2.4%). For returns that resemble Kenneth French's 25 and 95 size and
     book-to-market portfolios, it was 6% to 12% at \(T = 60\), 5% to 9% at 120 and 3% to 5% at 750.
 
-    The test assumes residuals that are not autocorrelated and a sparse residual covariance: with a factor
-    as volatile as the residuals missing from the model, even one without a premium, it refused 36% of the
-    samples and rejected a true null in 40% of the others (N = 100, T = 480).
+    The test assumes residuals that are not autocorrelated and a sparse residual covariance: with a factor as
+    volatile as the residuals missing from the model, even one without a premium, it refused 36% of the
+    samples and rejected a true null in 40% of the others (N = 100, T = 480). A small autocorrelation is
+    enough to reject a true null far too often, the more so with more assets: at T = 240, 0.1 gave 19% with
+    25 assets and 40% with 100, and 0.2 gave 43% and 87%. With autocorrelated residuals use
+    ``romano_wolf(..., lags="auto")``.
 
     ```pycon
     >>> import numpy as np

@@ -127,6 +127,20 @@ print(apt.pesaran_yamagata(stocks + 0.004, factors).pvalue)  # 0.4% a month of a
 
 The p-value is one-sided. The test assumes residuals that are not autocorrelated.
 
+!!! warning "Autocorrelated residuals"
+    `pesaran_yamagata` and `fan_liao_yao` have no `lags`, and even a small autocorrelation makes them reject a true model far too often. More assets make it worse. Use [`romano_wolf(..., lags="auto")`](multiple-testing.md#many-signals-against-a-benchmark-romano_wolf) then: it rejects the model if any asset has an alpha.
+
+    Rejections of a true model at the 5% level (240 months, three factors, 1,000 samples):
+
+    | Assets | Autocorrelation | `pesaran_yamagata` | `fan_liao_yao` | `romano_wolf(..., lags="auto")` |
+    |---|---|---|---|---|
+    | 25 | 0 | 5.4% | 5.6% | 4.7% |
+    | 25 | 0.1 | 18.1% | 18.8% | 6.0% |
+    | 25 | 0.2 | 42.1% | 42.8% | 6.4% |
+    | 100 | 0 | 4.0% | 4.6% | 3.6% |
+    | 100 | 0.1 | 38.1% | 39.5% | 4.6% |
+    | 100 | 0.2 | 86.0% | 86.6% | 4.9% |
+
 ??? note "Details: options and the p-value"
     `threshold_p` (default 0.05) controls which residual correlations count when estimating cross-sectional dependence; `None` keeps them all. The statistic matches the R package spantest.
 
@@ -153,7 +167,7 @@ print(res.wald.pvalue, apt.pesaran_yamagata(stocks, factors).pvalue)  # 0.22 and
 
 `res.screened` names the assets whose alphas passed the screen; when it is empty, the test is the Wald test. `res.to_frame()` has a row per asset: its alpha, t-statistic and whether it passed `res.screening_threshold`.
 
-- The test assumes residuals that are not autocorrelated.
+- The test assumes residuals that are not autocorrelated (see the warning above).
 - A smaller `threshold_c` than the default has more power and rejects a true null more often.
 - When many assets each have a small alpha, the screen adds little. `pesaran_yamagata` was then the more powerful in simulations.
 

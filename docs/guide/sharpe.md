@@ -41,7 +41,7 @@ print(apt.deflated_sharpe(strategy, 100))
 
 - `n_trials` counts every variant tried, not only those reported. The formula treats trials as independent, so many variants of one idea count as fewer.
 - Give `sharpe_variance`, the variance of the per-period Sharpe ratios across trials, if you have it. The default is too small when true ratios differ.
-- Returns are taken as independent over time. With every trial's return series, prefer [`romano_wolf`](multiple-testing.md#many-signals-against-a-benchmark-romano_wolf).
+- Returns are taken as independent over time. With every trial's return series, prefer [`romano_wolf`](multiple-testing.md#many-signals-against-a-benchmark-romano_wolf), with `lags="auto"` if they are autocorrelated.
 
 `minimum_periods` gives the sample length needed for a 95% probability that the true Sharpe ratio exceeds the benchmark, if the observed ratio stays the same.
 
