@@ -107,6 +107,12 @@ def test_sharpe_result_shares_the_estimates_interface_and_keeps_its_confidence_l
         res.conf_int(confidence_level=0.99)[:, 1] - res.sharpe_ratios, stats.norm.ppf(0.995) * se
     )
     assert list(res.to_frame().columns) == ["sharpe_ratio", "std_errors", "lower", "upper"]
+    for frame, level in (
+        (res.to_frame(), 0.9),
+        (res.to_frame("robust"), 0.9),
+        (res.to_frame(confidence_level=0.8), 0.8),
+    ):
+        np.testing.assert_array_equal(frame[["lower", "upper"]], res.conf_int(confidence_level=level))
 
 
 def test_a_constant_series_is_refused_whatever_its_value() -> None:
