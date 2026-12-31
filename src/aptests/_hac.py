@@ -52,7 +52,7 @@ def llsw_lags(t: int) -> int:
     r"""Lags for ``lags="llsw"``: the Newey-West truncation \(S = 1.3\sqrt T\) that Lazarus, Lewis, Stock
     and Watson (2018) recommend with fixed-b critical values; the weights are \(1 - j/S\), so lags
     \(S - 1\), rounded."""
-    return record_lag(int(min(max(round(1.3 * np.sqrt(t)) - 1, 0), t - 1)))
+    return record_lag(int(min(max(round(1.3 * np.sqrt(t) - 1), 0), t - 1)))
 
 
 def _andrews(h: Array) -> Array:

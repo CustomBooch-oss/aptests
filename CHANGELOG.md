@@ -20,6 +20,7 @@
 - The docs of `feng_giglio_xiu` say how its selection of controls differs from the authors' code. No results change.
 - The docs of `premia_test`, `romano_wolf`, `pesaran_yamagata` and `fan_liao_yao` say how often they reject a true null when residuals are autocorrelated, and what to use then. No results change.
 - The docs say that `rsquared_std_error` is too small when the true R-squared is close to 1, which series `lags="auto"` uses in `romano_wolf` and `harvey_liu`, and give the formulas of the penalty weights of `feng_giglio_xiu`, of `prior_sharpe` and of the betas in the correction for estimated factor means. No results change.
+- `lags="llsw"` rounds after subtracting 1, as the docs say. The lags change by one with exactly 25, 225, 625, 1225, ... periods, where 1.3 times the square root of T ends in .5, and results change a little there.
 
 ## 2.1.0 (2026-12-29)
 
