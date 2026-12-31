@@ -815,6 +815,11 @@ def premia_test(
     JFM and CLR are not available. ``"ar"`` always accounts for the factor means, so the option does
     not change it.
 
+    Set ``lags`` when the residuals are autocorrelated. Without them ``"ar"`` rejected true premia 5.6% of the
+    time at the 5% level with independent residuals, 11.5% with an autocorrelation of 0.1 and 30% with 0.3
+    (T = 240, 10 assets, three factors). In short samples ``lags`` helps only in part: with 0.3 it was 11%
+    with ``lags="auto"`` and 8% with ``"llsw"``.
+
     ```pycon
     >>> import numpy as np
     >>> import aptests as apt

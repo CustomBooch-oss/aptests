@@ -194,6 +194,7 @@ With an intercept, prefer GLS-LM, JGLS or CLR.
 
 - On its own, an LM statistic can accept premia where the model fits worst. Pair it with the J statistic as a pre-test, or use CLR (Kleibergen 2009).
 - `"ar"` with `fixed_b=False` over-rejects when N is large relative to T.
+- With autocorrelated residuals, use `"ar"` with `lags`. Without them it rejects a true premium far too often; in short samples it still does so somewhat with them (table below).
 - When N is close to T, prefer `"grs_far"`, `"jgls"` or `"fm_lm"`, whose default `factor_means="estimated"` suits traded factors.
 
 ??? note "Details: power, size and the choice of asset"
@@ -219,6 +220,15 @@ With an intercept, prefer GLS-LM, JGLS or CLR.
 
     With the default the rate was 5.7% with 25 assets and T = 120.
 
+    With autocorrelated residuals, `"ar"` rejected the true premia at these rates at the 5% level (T = 240, 10 assets, three factors, 1,000 samples):
+
+    | Autocorrelation | no `lags` (default) | `lags=5` | `lags="auto"` | `lags="llsw"` |
+    | :--- | :--- | :--- | :--- | :--- |
+    | 0 | 5.6% | 5.2% | 5.3% | 6.0% |
+    | 0.1 | 11.5% | 6.1% | 6.5% | 6.7% |
+    | 0.3 | 30.1% | 8.5% | 11.2% | 7.8% |
+    | 0.5 | 65.1% | 16.4% | 17.7% | 10.7% |
+
 !!! warning "Fixed factors"
     With `factor_means="fixed"`, methods other than `"ar"` test the premia given the factors' sample path. When the factors are random, as return factors are, `"fixed"` leaves out sampling error in their means, so tests that look along the betas over-reject. The default, `"estimated"`, adds the missing sampling error; `"jfm"` and `"clr"` have no such correction.
 
@@ -242,7 +252,7 @@ With an intercept, prefer GLS-LM, JGLS or CLR.
 
     It is worse still with `intercept=False`, where the statistics look along the betas themselves. It is small for weak factors such as consumption growth, the case these methods were designed for.
 
-    **The correction.** `factor_means="estimated"` adds the sampling error of the factor means to the covariance of the pricing errors. With \(c = 1/(1 + \gamma' Q^{-1}\gamma)\) and \(Q\) the factor covariance, \(\Omega = c\Sigma + c^2 \tilde B Q \tilde B'\) replaces \(c\Sigma\) in GRS-FAR, GLS-LM, JGLS and FM-LM. They keep their F and chi-square distributions as approximations.
+    **The correction.** `factor_means="estimated"` adds the sampling error of the factor means to the covariance of the pricing errors. With \(c = 1/(1 + \gamma' Q^{-1}\gamma)\) and \(Q\) the factor covariance, \(\Omega = c\Sigma + c^2 \tilde B Q \tilde B'\) replaces \(c\Sigma\) in GRS-FAR, GLS-LM, JGLS and FM-LM. Here \(\tilde B = \hat B + c\,\hat e(\gamma)\gamma' Q^{-1}\), with \(\hat e(\gamma) = \bar R - \hat B\gamma\), is the estimate of the betas when the premia are \(\gamma\): the slopes of the returns on \(f_t - \bar f + \gamma\) without an intercept. They keep their F and chi-square distributions as approximations.
 
     `"fixed"` tests the premia given the factors drawn. `"estimated"`, the default since 2.0 for every method that has it, tests the unconditional \(E[R] = \gamma_0 + B\gamma_1\). A traded factor's premium (its mean) needs this.
 

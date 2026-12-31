@@ -155,7 +155,7 @@ Fixed-b does not repair too few lags: the residuals' autocorrelation is still le
     With an autocorrelation of 0.5 and 10 assets, `"andrews"` rejected 26%, `"auto"` 18% and `"llsw"` 13%. With 25 assets all three rejected over 40%.
 
 ??? note "Details: the block length with `bootstrap`"
-    The bootstrap's blocks are `lags + 1` periods long. With `bootstrap`, `"auto"` chooses that number from the series the bootstrap resamples: returns and factors, or the residuals for the wild bootstrap of `beta_test` and `rank_test`.
+    The bootstrap's blocks are `lags + 1` periods long. With `bootstrap`, `"auto"` chooses that number from different series: returns and factors in `fama_macbeth`, `four_split` and `hj_distance`, the residuals in `beta_test`, `rank_test` and `romano_wolf`, the factors in `harvey_liu`, the differences between neighbouring portfolios in `monotonicity_test`, and the losses in `model_confidence_set`.
 
     It follows Politis and White (2004) as corrected by Patton, Politis and White (2009), taking the longest over the series. The same lags then enter the statistic. It equals `b.star(round = TRUE)` of the R package np on 35 series.
 
@@ -239,7 +239,7 @@ print(apt.leave_out(stocks[120:, 1::4], two_factors[120:], groups={"first two": 
 
 ## How precise is the R-squared?
 
-`res.rsquared_std_error` is the standard error of the cross-sectional \(R^2\) from Kan, Robotti and Shanken (2013), valid when the model is misspecified. It is usually large. Lewellen, Nagel and Shanken (2010) make the same point: a high sample \(R^2\) on size/book-to-market portfolios says little.
+`res.rsquared_std_error` is the standard error of the cross-sectional \(R^2\) from Kan, Robotti and Shanken (2013), valid when the model is misspecified. It is usually large. When the true \(R^2\) is 1 or close to it, it is too small: with a true model of 25 assets, \(R^2\) plus 1.96 standard errors stayed below 1 in 4.5% of samples of 240 months and 10.9% of 1,200 months, against 2.5% if the standard error were right. Use `rsquared_value_test` below for that question. Lewellen, Nagel and Shanken (2010) make the same point: a high sample \(R^2\) on size/book-to-market portfolios says little.
 
 `rsquared_value_test(test_assets, factors, null="one")` tests that the OLS \(R^2\) is 1: the model prices the assets exactly. With `null="zero"` it tests that \(R^2\) is 0: the factors explain none of the cross-section.
 

@@ -57,7 +57,7 @@ The same name always means the same thing.
 
     **`lags`** is `"auto"` in `model_confidence_set`, which uses a block bootstrap. In `giglio_liao_xiu` it is an integer, the order of an autoregression.
 
-    **`fixed_b=False`** gives the usual limit. It is the default in `beta_test`, which has the bootstrap.
+    **`fixed_b=False`** gives the usual limit. It is also the default in `beta_test`, but there the p-value with `robust=True` comes from the bootstrap: the limit needs `bootstrap=0`.
 
     **`bootstrap`** depends on what the draws are for:
 

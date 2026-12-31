@@ -69,6 +69,18 @@ print(res)
 
 The first line lists the signals for which the test finds evidence of a positive alpha. The chance of one or more false discoveries stays near the level. `factors=None` tests the mean returns instead. `alternative="two-sided"` (the default) also finds negative alphas.
 
+Set `lags="auto"` when what the model leaves unexplained is autocorrelated. By default each period counts as independent, and false discoveries become too frequent.
+
+??? note "Details: false discoveries with autocorrelated residuals"
+    Share of samples with one or more false discoveries at the 5% level (240 months, 10 assets, no true alphas, 1,000 samples):
+
+    | Autocorrelation | no `lags` (default) | `lags=4` | `lags="auto"` |
+    |---|---|---|---|
+    | 0 | 5.7% | 6.4% | 5.7% |
+    | 0.1 | 11.6% | 7.2% | 7.7% |
+    | 0.2 | 20.6% | 8.4% | 7.9% |
+    | 0.3 | 33.0% | 9.8% | 9.0% |
+
 ??? note "Details: how it differs from other tools"
     `romano_wolf` resamples the periods, so it uses the actual correlation between the signals. Holm's adjustment must allow for the worst case.
 
@@ -163,7 +175,7 @@ print(len(names), (names < 15).sum())  # 70 12: 58 are wrong
 
     Set `traded=False` if some of `factors` are not returns.
 
-To limit the chance of even one wrong name instead of their share, use `romano_wolf(..., alternative="greater")`, with a model that leaves nothing out.
+To limit the chance of even one wrong name instead of their share, use `romano_wolf(..., alternative="greater")`, with a model that leaves nothing out, and `lags="auto"` if the returns are autocorrelated.
 
 **Funds that open and close.** Mark the missing returns by NaN and use `unbalanced=True`, which tests each fund on its own months:
 

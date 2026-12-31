@@ -275,12 +275,14 @@ def bryzgalova_huang_julliard(
     an example with ``prior_inclusion=(1, 9)``, ``psi=20`` and T = 3,000); the two approach each other as T
     grows.
 
-    ``psi`` sets how much of the test assets' squared Sharpe ratio the prior expects the factors to
-    explain; the result reports it as ``prior_sharpe``. The authors use ``psi`` from 1 to 10 and
-    ``spike`` 0.001; ``prior_inclusion=(1, 1)`` gives each factor a prior probability of 1/2, and
-    ``(1, 9)`` favours sparse models. ``draws`` is the length of the chain; the first draw starts from
-    the sample estimates. ``rng`` seeds it. With many factors the posterior probabilities settle more
-    slowly: compare two seeds.
+    ``psi`` sets how much of the test assets' squared Sharpe ratio the prior expects the factors to explain;
+    the result reports the Sharpe ratio as ``prior_sharpe``, \(\sqrt{S^2 \psi\eta / (1 + \psi\eta)}\), where
+    \(S^2\) is the highest squared Sharpe ratio of the test assets in the sample and
+    \(\eta = \frac{a_\omega}{a_\omega + b_\omega} \sum_j \tilde\rho_j'\tilde\rho_j / N\). The authors use
+    ``psi`` from 1 to 10 and ``spike`` 0.001; ``prior_inclusion=(1, 1)`` gives each factor a prior
+    probability of 1/2, and ``(1, 9)`` favours sparse models. ``draws`` is the length of the chain; the first
+    draw starts from the sample estimates. ``rng`` seeds it. With many factors the posterior probabilities
+    settle more slowly: compare two seeds.
 
     ```pycon
     >>> import numpy as np
