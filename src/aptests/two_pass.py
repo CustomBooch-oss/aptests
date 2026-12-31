@@ -23,6 +23,7 @@ from ._inputs import (
     numbered,
     paired,
     unbalanced_panels,
+    with_intercept,
 )
 from ._regression import common_components, residual_cov
 from ._results import Estimates, Result, TestResult, fixed_b_test
@@ -421,7 +422,8 @@ def _unbalanced(
     e = means - x @ gamma
     e0 = means - means.mean() if intercept else means
     r2 = np.nan if means_are_flat(e0, np.where(present, r, 0.0)) else 1.0 - float(e @ e) / float(e0 @ e0)
-    names = (["const"] if intercept else []) + column_names(factors, k, "factor")
+    names = column_names(factors, k, "factor")
+    names = with_intercept(names) if intercept else names
     assets = column_names(test_assets, n, "asset")
     return TwoPassResult(names, gamma, {"fama_macbeth": cov}, betas, e, r2, np.nan, "ols", nobs, assets)
 
@@ -520,7 +522,8 @@ def two_pass_estimates(
     _, h_r2 = rsquared_influence(f, r, weighting, intercept)
     r2_se = float(np.sqrt(long_run(h_r2[:, None], lags)[0, 0] / t))
 
-    names = (["const"] if intercept else []) + column_names(factors, k, "factor")
+    names = column_names(factors, k, "factor")
+    names = with_intercept(names) if intercept else names
     covs = {"fama_macbeth": cov_fm, "shanken": cov_sh, "robust": cov_rob, "misspecification_robust": cov_mis}
     res = TwoPassResult(
         names, gamma, covs, betas, e, r2, r2_se, weighting, t, column_names(test_assets, n, "asset")

@@ -924,3 +924,25 @@ def test_four_split_refuses_returns_made_of_other_factors(noise: float) -> None:
         )
         with pytest.raises(ValueError, match="betas of the four blocks are collinear"):
             apt.four_split(r, 0.04 * g.standard_normal((120, 3)))
+
+
+def test_a_factor_may_not_have_the_name_of_the_intercept() -> None:
+    rng = np.random.default_rng(0)
+    f = pd.DataFrame(0.005 + 0.04 * rng.standard_normal((240, 2)), columns=["const", "alpha"])
+    r = f.to_numpy() @ rng.uniform(0.5, 1.5, (2, 20)) + 0.02 * rng.standard_normal((240, 20))
+    rows = pd.MultiIndex.from_product([range(60), range(50)], names=["date", "asset"])
+    signal = pd.DataFrame({"const": rng.standard_normal(3000)}, index=rows)
+    stocks = pd.DataFrame({"return": 0.1 * rng.standard_normal(3000)}, index=rows)
+    for call in (
+        lambda: apt.fama_macbeth(r, f),
+        lambda: apt.giglio_xiu(r, f, n_components=2),
+        lambda: apt.hj_distance(1 + r, f),
+        lambda: apt.leave_out(r, f),
+        lambda: apt.characteristic_premia(stocks, signal),
+    ):
+        with pytest.raises(ValueError, match="a column is named 'const'"):
+            call()
+    with pytest.raises(ValueError, match="a column is named 'alpha'"):
+        apt.sdf_gmm(r, f, intercept=True)
+    assert apt.fama_macbeth(r, f, intercept=False).names == ["const", "alpha"]
+    assert apt.sdf_gmm(r, f, intercept=False).names == ["const", "alpha"]

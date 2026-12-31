@@ -695,6 +695,13 @@ def column_names(x: object, n: int, prefix: str) -> list[str]:
     return [f"{prefix}_{i}" for i in range(n)]
 
 
+def with_intercept(names: list[str], label: str = "const") -> list[str]:
+    """``names`` after the ``label`` of the intercept, which none of them may have."""
+    if label in names:
+        raise ValueError(f"a column is named {label!r}, as the intercept is in the results; rename it")
+    return [label, *names]
+
+
 def numbered(names: list[str]) -> bool:
     """Whether the columns are named by numbers such as 1 to 25, which could be positions as well: a number
     then means the name. With tickers such as 2330 a small number can only be a position."""

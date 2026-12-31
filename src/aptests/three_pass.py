@@ -10,7 +10,7 @@ from numpy.typing import ArrayLike
 
 from ._base import Array, Lags, check_lags, pandas_module
 from ._hac import long_run
-from ._inputs import check_regressors, check_returns, column_names, paired
+from ._inputs import check_regressors, check_returns, column_names, paired, with_intercept
 from ._regression import thin_svd
 from ._results import Estimates
 from ._sample import with_sample
@@ -156,7 +156,7 @@ def giglio_xiu(
     cov[0, 0] = s2 / n / (1.0 - float(bbar @ np.linalg.solve(beta.T @ beta / n, bbar)))
     cov[1:, 1:] = long_run(h, lags) / t + s2 * eta @ cs @ eta.T / n
     return ThreePassResult(
-        ["const", *column_names(factors, k, "factor")],
+        with_intercept(column_names(factors, k, "factor")),
         np.concatenate([[gamma[0]], premia]),
         {"robust": cov},
         p,

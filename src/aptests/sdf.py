@@ -26,6 +26,7 @@ from ._inputs import (
     column_names,
     paired,
     takes_gross,
+    with_intercept,
 )
 from ._lasso import lars_path
 from ._results import Estimates, Result, TestResult
@@ -234,7 +235,7 @@ def hj_distance(
     }
     test = TestResult("Jagannathan-Wang HJ", stat, pval, dist, df, "HJ distance = 0")
     return HJResult(
-        float(np.sqrt(delta2)), lam, test, weights, t, ["const", *column_names(factors, k, "factor")], cov
+        float(np.sqrt(delta2)), lam, test, weights, t, with_intercept(column_names(factors, k, "factor")), cov
     )
 
 
@@ -395,7 +396,7 @@ def hj_factor_selection(
         dropped.append(names[keep.pop(min(weak, key=lambda i: abs(tstats[i])))])
         res = None
     if res is not None:
-        res = replace(res, names=["const", *(names[j] for j in keep)])
+        res = replace(res, names=with_intercept([names[j] for j in keep]))
     return FactorSelectionResult([names[j] for j in keep], dropped, steps, threshold, res, names)
 
 
@@ -514,7 +515,7 @@ def sdf_gmm(
         err,
         test,
         t,
-        (["alpha"] if intercept else []) + names,
+        with_intercept(names, "alpha") if intercept else names,
         cov,
         column_names(test_assets, n, "asset"),
     )

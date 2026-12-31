@@ -26,6 +26,7 @@ from ._inputs import (
     paired,
     refuse_lazy,
     takes_gross,
+    with_intercept,
 )
 from ._results import Estimates, TestResult
 from ._sample import with_sample
@@ -665,7 +666,7 @@ def characteristic_premia(
     check_lags_below(lags, len(h))
     lags = nw_bandwidth(h) if lags == "auto" else llsw_lags(len(h)) if lags == "llsw" else lags
     return CharacteristicPremiaResult(
-        ["const", *names],
+        with_intercept(names),
         premia,
         {"fama_macbeth": long_run(h, lags) / len(h)},
         slopes,

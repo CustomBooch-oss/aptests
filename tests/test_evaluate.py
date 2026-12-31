@@ -205,9 +205,19 @@ def test_annual_returns_in_decimals_are_not_taken_for_percent() -> None:
 
 def test_the_header_names_every_factor_whatever_its_name() -> None:
     rng = np.random.default_rng(0)
-    f = pd.DataFrame(0.005 + 0.04 * rng.standard_normal((120, 2)), columns=["const", "Mkt"])
+    f = pd.DataFrame(0.005 + 0.04 * rng.standard_normal((120, 2)), columns=["Const", "Mkt"])
     r = f.to_numpy() @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((120, 6))
-    assert "2 factors: const, Mkt" in apt.evaluate(r, f).summary()
+    assert "2 factors: Const, Mkt" in apt.evaluate(r, f).summary()
+
+
+@pytest.mark.parametrize("choose", [False, True])
+@pytest.mark.parametrize("name", ["const", "alpha"])
+def test_evaluate_refuses_a_factor_named_as_an_intercept(name: str, choose: bool) -> None:
+    rng = np.random.default_rng(0)
+    f = pd.DataFrame(0.005 + 0.04 * rng.standard_normal((120, 2)), columns=[name, "Mkt"])
+    r = f.to_numpy() @ rng.uniform(0.5, 1.5, (2, 6)) + 0.02 * rng.standard_normal((120, 6))
+    with pytest.raises(ValueError, match=f"a column is named '{name}'"):
+        apt.evaluate(r, f, choose=choose)
 
 
 def test_evaluate_refuses_a_rate_in_percent_and_counts():
