@@ -69,6 +69,33 @@ def test_ties_go_to_the_lower_portfolio_and_empty_portfolios_are_refused() -> No
         apt.sort_portfolios(r, c, n_portfolios=2, breakpoint_stocks=np.zeros(c.shape, dtype=bool))
 
 
+@pytest.mark.parametrize("stocks", [91, 171, 181])
+@pytest.mark.parametrize("kind", ["distinct", "tied", "marked"])
+def test_a_stock_equal_to_a_breakpoint_goes_to_the_lower_portfolio(stocks: int, kind: str) -> None:
+    # np.quantile rounds the 70% breakpoint of 1, ..., 91, which is 64, to 63.99999999999999
+    size = np.random.default_rng(0).permutation(np.arange(1.0, stocks + 1))
+    marked = None
+    if kind == "tied":
+        size = np.append(np.ceil(size / 2), stocks)  # pairs of equal stocks
+        marked = np.tile(np.arange(stocks + 1) < stocks, (2, 1))
+    elif kind == "marked":  # stocks between the marked ones, and beyond them
+        size = np.append(size, np.arange(0.5, stocks + 1))
+        marked = np.tile(np.arange(len(size)) < stocks, (2, 1))
+    c = np.tile(size, (2, 1))
+    returns = np.vstack([np.zeros(len(size)), size / 1000])  # a stock in another portfolio changes the means
+    got = apt.sort_portfolios(returns, c, breakpoint_stocks=marked)
+    np.testing.assert_allclose(got, sorted_portfolios(returns, c, 10, marked=marked), rtol=1e-12)
+
+
+@pytest.mark.parametrize("n", [2, 3, 5, 10, 25])
+def test_breakpoints_equal_numpys_quantiles_up_to_rounding(n: int) -> None:
+    rng = np.random.default_rng(n)
+    for size in (1, 2, 7, 26, 200):
+        x = rng.standard_normal(size)
+        expected = np.quantile(x, np.arange(1, n) / n)
+        np.testing.assert_allclose(characteristics._breakpoints(x, n), expected, rtol=0, atol=1e-13)
+
+
 @pytest.mark.parametrize(
     ("change", "message"),
     [

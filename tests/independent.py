@@ -8,6 +8,9 @@ derivatives by complex steps.
 
 from __future__ import annotations
 
+import math
+from fractions import Fraction
+
 import numpy as np
 from scipy import linalg, stats
 
@@ -511,19 +514,27 @@ def shrinkage_scores(x: np.ndarray, grid: np.ndarray, folds: int) -> np.ndarray:
 
 
 def sorted_portfolios(returns, characteristic, n, values=None, marked=None):
-    """Portfolio returns by a loop over stocks; NYSE breakpoints with ``marked``."""
+    """Portfolio returns by a loop over stocks; NYSE breakpoints with ``marked``. The breakpoints are exact
+    fractions, without rounding."""
     t_max, stocks = returns.shape
     out = np.full((t_max - 1, n), np.nan)
     for t in range(t_max - 1):
         c = characteristic[t]
         base = [c[i] for i in range(stocks) if np.isfinite(c[i]) and (marked is None or marked[t, i])]
-        cuts = np.quantile(base, [k / n for k in range(1, n)])
+        base = sorted(Fraction(float(x)) for x in base)
+        cuts = []
+        for k in range(1, n):
+            place = Fraction(k * (len(base) - 1), n)
+            low, high = base[math.floor(place)], base[math.ceil(place)]
+            cuts.append(low + (high - low) * (place - math.floor(place)))
         members = [[] for _ in range(n)]
         for i in range(stocks):
             if np.isfinite(c[i]) and np.isfinite(returns[t + 1, i]):
                 weight = 1.0 if values is None else values[t, i]
                 if weight > 0:
-                    members[sum(1 for cut in cuts if cut < c[i])].append((weight, returns[t + 1, i]))
+                    members[sum(1 for cut in cuts if cut < Fraction(float(c[i])))].append(
+                        (weight, returns[t + 1, i])
+                    )
         for j, held in enumerate(members):
             if held:
                 out[t, j] = sum(w * r for w, r in held) / sum(w for w, _ in held)

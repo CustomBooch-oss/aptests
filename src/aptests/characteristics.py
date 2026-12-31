@@ -309,6 +309,16 @@ def _check_scale(x: Array, name: str) -> None:
         )
 
 
+def _breakpoints(x: Array, n: int) -> Array:
+    """The quantiles 1/n, 2/n, ... of x, interpolated linearly as in ``np.quantile``. Their positions come
+    from integers, as rounding would put a quantile that equals a value of x just below or above it."""
+    x = np.sort(x)
+    below, rest = np.divmod(np.arange(1, n) * (len(x) - 1), n)
+    above = np.minimum(below + 1, len(x) - 1)
+    out: Array = np.where(rest == 0, x[below], x[below] + (x[above] - x[below]) * (rest / n))
+    return out
+
+
 def sort_portfolios(
     returns: Any,
     characteristic: Any,
@@ -414,11 +424,10 @@ def sort_portfolios(
             raise ValueError(f"breakpoint_stocks must hold true and false in the shape of returns, {r.shape}")
         marked = known & marks[:-1]
     out = np.empty((len(c), n_portfolios))
-    levels = np.arange(1, n_portfolios) / n_portfolios
     for t in range(len(c)):
         if not marked[t].any():
             raise ValueError(f"no stock to take the breakpoints from in period {t} (counted from 0)")
-        group = np.searchsorted(np.quantile(c[t, marked[t]], levels), c[t, held[t]])  # ties go below
+        group = np.searchsorted(_breakpoints(c[t, marked[t]], n_portfolios), c[t, held[t]])  # ties go below
         total = np.bincount(group, weights[t, held[t]], n_portfolios)
         if (total == 0).any():
             raise ValueError(
