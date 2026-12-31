@@ -25,6 +25,7 @@ from ._inputs import (
     listed,
     paired,
     refuse_lazy,
+    takes_gross,
 )
 from ._results import Estimates, TestResult
 from ._sample import with_sample
@@ -449,6 +450,7 @@ def _marks(frame: Any) -> NDArray[np.bool_]:
     return marks
 
 
+@takes_gross  # only the steps between the portfolios count
 @with_sample
 def monotonicity_test(
     returns: ArrayLike,
@@ -494,7 +496,7 @@ def monotonicity_test(
     if method not in ("conservative", "patton_timmermann"):
         raise ValueError(f"method must be 'conservative' or 'patton_timmermann', got {method!r}")
     check_lags(lags)
-    x, _ = paired(returns, np.zeros((len(as_panel(returns, "returns")), 1)), "returns", "", dropna, False)
+    x, _ = paired(returns, np.zeros((len(as_panel(returns, "returns")), 1)), "returns", "", dropna)
     if x.shape[1] < 2:
         raise ValueError("monotonicity_test needs at least two portfolios, in the columns of returns")
     check_returns(x, "returns", returns, joint=False)
