@@ -18,10 +18,12 @@ from ._inputs import (
     as_panel,
     check_regressors,
     column_labels,
+    column_names,
     in_percent,
     paired,
     risk_free_column,
     select_rows,
+    with_intercept,
 )
 from ._results import Result, TestResult, value_or_reason
 from ._sample import with_sample
@@ -459,6 +461,9 @@ def evaluate(
     ```
     """
     check_lags(lags)
+    names = column_names(factors, as_panel(factors, "factors").shape[1], "factor")
+    for label in ("const", "alpha"):  # the intercepts of the premia and of the SDF
+        with_intercept(names, label)
     # rank_test and hj_distance use the bootstrap in any case; the same report each time unless rng is given
     draws, seed = bootstrap or None, 0 if rng is None and not bootstrap else rng
     if choose:
