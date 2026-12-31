@@ -286,8 +286,9 @@ def out_of_sample(
             predicted[these] = np.einsum("sk,skn->sn", lam, beta)
         if returns[:, m].std() <= 1e-12 * np.abs(returns[:, m]).max():
             raise ValueError(
-                f"model {names[m]!r}: its factors do not vary over the {len(returns)} out-of-sample "
-                "periods, so its Sharpe ratio is not defined; use a shorter window or other factors"
+                f"model {names[m]!r}: the returns of its portfolio do not vary over the {len(returns)} "
+                "out-of-sample periods (its factors are constant there, or their means in the windows are "
+                "zero), so its Sharpe ratio is not defined; use a shorter window or other factors"
             )
         out = r[window:]
         alpha = (out - fitted).mean(axis=0)
@@ -390,9 +391,7 @@ def model_confidence_set(
     check_rng(rng)
     if method not in ("range", "max"):
         raise ValueError(f"method must be 'range' or 'max', got {method!r}")
-    _bootstrap.check_draws(bootstrap)
-    if not bootstrap:
-        raise ValueError("the model confidence set needs bootstrap draws (at least 99)")
+    _bootstrap.check_draws(bootstrap, "model_confidence_set")
     raw = as_panel(losses, "losses")
     keep = np.isfinite(raw).all(axis=1) if dropna else np.ones(raw.shape[0], dtype=bool)
     if not keep.any():
