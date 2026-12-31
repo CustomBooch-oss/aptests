@@ -482,3 +482,15 @@ def test_the_note_on_excess_returns_appears_only_with_a_risk_free_rate_and_no_to
     assert note not in capsys.readouterr().err
     main(["report", str(a), str(b), "--percent", "--factor-columns", "Mkt-RF,SMB"])
     assert note not in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("extra", [[], ["--total-returns"]])
+def test_report_refuses_decimal_returns_beside_a_rate_in_percent(
+    tmp_path: Path, capsys, extra: list[str]
+) -> None:
+    a, b, r, *_ = _files(tmp_path)
+    pd.DataFrame(r, index=pd.read_csv(a, index_col=0).index).add_prefix("p").to_csv(a)
+    with pytest.raises(SystemExit) as stop:
+        main(["report", str(a), str(b), "--risk-free", "RF", *extra])
+    error = capsys.readouterr().err
+    assert stop.value.code == 2 and "rate in percent" in error and "both files in the same units?" in error
