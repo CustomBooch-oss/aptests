@@ -448,7 +448,9 @@ class FengGiglioXiuResult(Estimates):
     ``selected_second`` (those whose covariances track the tested factors', equation 8).
     ``params_single`` are the single-selection estimates, with ``selected_first`` alone, whose
     inference the paper shows is biased. ``penalties`` are the LASSO penalties of the first, second
-    and variance (equation 10) selections, and ``selection_frequency`` how often each control was
+    and variance (equation 10) selections; with several tested factors the last two are averages (in logs)
+    over the factors, each of which has its own, so passing them as ``penalty`` can select other
+    controls. ``selection_frequency`` is how often each control was
     selected (in either step) at the penalties chosen by each random split of the cross-validation:
     how stable the selection is. ``folds`` and ``repeats`` are those of the cross-validation (``None`` with
     given penalties).
