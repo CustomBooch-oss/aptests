@@ -153,6 +153,23 @@ def test_monotonicity_test_finds_a_steady_rise_and_not_one_with_a_flat_step() ->
         apt.monotonicity_test(noise, method="cons")
 
 
+def test_monotonicity_test_refuses_what_cannot_be_returns_as_other_functions_do() -> None:
+    x = 0.004 * np.arange(5) + 0.02 * np.random.default_rng(0).standard_normal((240, 5))
+    code, percent = x.copy(), x.copy()
+    code[7, 2] = -99.99
+    percent[:, 2] *= 100
+    for bad, message in (
+        (code, "column 2 has a value such as -99.99"),
+        (100 * np.cumprod(1 + x, axis=0), "looks like prices or index levels"),
+        (percent, "column 2 looks like returns in percent"),
+        (np.vstack([x, x]), "same values in every column of returns;"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            apt.monotonicity_test(bad, rng=0)
+    for same in (100 * x, 1 + x):  # in percent, and gross returns
+        assert apt.monotonicity_test(same, rng=0).pvalue == apt.monotonicity_test(x, rng=0).pvalue
+
+
 @pytest.mark.parametrize("lags", [0, 3])
 def test_characteristic_premia_equal_an_independent_version_and_linearmodels(lags: int) -> None:
     linearmodels = pytest.importorskip("linearmodels")
