@@ -89,7 +89,7 @@ A small p-value rejects the model. `kan_zhou_f1` is the same statistic, reached 
 ??? note "Details: the robust version"
     `grs(test_assets, factors, robust=True, lags=...)` replaces the F test with the Wald statistic \(T\hat\alpha'\hat V_\alpha^{-1}\hat\alpha\). It uses the GMM covariance of the intercepts, robust to non-normal, heteroskedastic and (with `lags`) autocorrelated residuals.
 
-    The limit of the statistic is \(\chi^2(N)\), which rejects far too often unless T is many times N. The p-value therefore comes from the fixed-b distribution (Hotelling's \(T^2\) without lags). `fixed_b=False` gives the limit.
+    The limit of the statistic is \(\chi^2(N)\), which rejects far too often unless T is many times N. The p-value therefore comes from the fixed-b distribution (Hotelling's \(T^2\) without lags), with the \(T - K - 1\) degrees of freedom that the regression on \(K\) factors leaves. `fixed_b=False` gives the limit.
 
     The robust version still needs more periods than the F test. With 95 portfolios and 120 months it rejects a true model far too often with either p-value ([figures](../validation/many-assets.md#published-tests-and-the-defaults)).
 

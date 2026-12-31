@@ -27,7 +27,7 @@ from ._inputs import (
 )
 from ._regression import common_components, residual_cov
 from ._results import Estimates, Result, TestResult, fixed_b_test
-from ._sample import with_sample
+from ._sample import record_factors, with_sample
 
 __all__ = [
     "FourSplitResult",
@@ -736,6 +736,7 @@ def csrt(
         stat = q * df2 / df
         p = float(stats.f.sf(stat, df, df2))
         return TestResult("CSRT", stat, p, "F", (float(df), float(df2)), "pricing errors = 0")
+    record_factors(f.shape[1])
     g = (r @ p_perp) * (1.0 - fc @ lam)[:, None]
     g = g - g.mean(axis=0)
     if lags == "auto":  # from the moments' sum weighted by the errors, the same in every basis

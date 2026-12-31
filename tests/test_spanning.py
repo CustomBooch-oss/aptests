@@ -226,10 +226,10 @@ def test_a_constant_test_asset_is_refused_whatever_its_value() -> None:
 
 def test_robust_huberman_kandel_needs_more_periods_than_restrictions() -> None:
     rng = np.random.default_rng(0)
-    f, r = 0.04 * rng.standard_normal((19, 1)), 0.04 * rng.standard_normal((19, 9))
+    f, r = 0.04 * rng.standard_normal((20, 1)), 0.04 * rng.standard_normal((20, 9))
     assert apt.huberman_kandel(r, f, robust=True).statistic > 0
     with pytest.raises(ValueError, match="needs T > 2N"):
-        apt.huberman_kandel(r[:18], f[:18], robust=True)
+        apt.huberman_kandel(r[:19], f[:19], robust=True)
 
 
 PLM = json.loads((DATA / "plm_reference.json").read_text())
@@ -407,8 +407,9 @@ def test_huberman_kandel_when_the_benchmarks_do_span(n: int, robust: bool) -> No
     res = apt.huberman_kandel(r, x, robust=robust)
     assert 0.001 < res.pvalue < 0.999
     if robust:
-        hotelling = (150 - 2 * n) / (150 * 2 * n) * res.statistic
-        assert res.pvalue == pytest.approx(stats.f.sf(hotelling, 2 * n, 150 - 2 * n), rel=1e-12)
+        left = 150 - 3 - 2 * n  # of the 150 - 3 - 1 degrees of freedom of the residuals
+        hotelling = left / (150 * 2 * n) * res.statistic
+        assert res.pvalue == pytest.approx(stats.f.sf(hotelling, 2 * n, left), rel=1e-12)
         limit = apt.huberman_kandel(r, x, robust=True, fixed_b=False)
         assert limit.pvalue == pytest.approx(stats.chi2.sf(res.statistic, 2 * n), rel=1e-12)
     else:

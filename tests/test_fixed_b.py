@@ -5,7 +5,7 @@ import pytest
 from scipy import optimize, stats
 
 import aptests as apt
-from aptests import _fixed_b
+from aptests import _fixed_b, report
 from aptests._results import fixed_b_test
 
 
@@ -68,7 +68,7 @@ def test_intervals_and_p_values_agree() -> None:
     np.testing.assert_allclose(crit, crit[0])
     assert crit[0] > stats.norm.ppf(0.95)
     # an estimate on the interval's edge has the fixed-b p-value 0.1
-    assert _fixed_b.sf(float(crit[0]) ** 2, 1, 30, 240) == pytest.approx(0.1, abs=1e-6)
+    assert _fixed_b.sf(float(crit[0]) ** 2, 1, 30, 240, f.shape[1]) == pytest.approx(0.1, abs=1e-6)
 
 
 def test_every_test_with_fixed_b_has_the_fixed_b_p_value_of_its_statistic() -> None:
@@ -89,14 +89,15 @@ def test_every_test_with_fixed_b_has_the_fixed_b_p_value_of_its_statistic() -> N
         lambda **kw: apt.hj_distance_test(1 + r, np.hstack([f, g]), f, lags=6, **kw),
         lambda **kw: apt.hj_distance_test(1 + r, g, f, lags=6, **kw),
     ]
-    for call in calls:
+    factors = {0: f.shape[1], 1: 2, 4: f.shape[1], 5: f.shape[1]}  # tests of a regression's residuals
+    for i, call in enumerate(calls):
         plain, fixed, default = call(fixed_b=False), call(fixed_b=True), call()
         assert default == (plain if call is calls[2] else fixed)  # beta_test: here without the bootstrap
         plain, fixed = (plain, fixed) if isinstance(plain, tuple) else ((plain,), (fixed,))
         for a, b in zip(plain, fixed, strict=True):
             assert a.distribution in ("chi2", "normal") and b.distribution == "fixed-b"
             assert b.statistic == a.statistic and b.lags == a.lags and b.nobs == a.nobs
-            assert b == fixed_b_test(a, a.lags, a.nobs)
+            assert b == fixed_b_test(a, a.lags, a.nobs, factors.get(i, 0))
             assert b.df == (a.df[0] if a.df else 1.0, (a.lags + 1) / a.nobs)
             assert b.pvalue >= a.pvalue
 
@@ -286,3 +287,29 @@ def test_many_restrictions_in_a_long_sample_use_the_exact_eigenvalues() -> None:
     assert (found > 1e-9).sum() == t - 1  # the Fourier transform has zeros, which made p-values 1
     few = _fixed_b._eigenvalues(t, lags + 1, 25)
     assert (few > 1e-9).sum() < t - 1  # unchanged: the transform, which is accurate there
+
+
+@pytest.mark.parametrize("k", [1, 6])
+def test_without_lags_an_alpha_has_students_distribution_with_the_degrees_of_freedom_of_the_residuals(
+    k,
+) -> None:
+    rng = np.random.default_rng(k)
+    f = 0.005 + 0.04 * rng.standard_normal((60, k))
+    r = f @ rng.uniform(0.5, 1.5, (k, 3)) + 0.02 * rng.standard_normal((60, 3))
+    res = apt.alphas(r, f)
+    df = 60 - k - 1
+    t = np.sqrt(df / 60) * res.tstats("robust")
+    np.testing.assert_allclose(res.pvalues("robust", fixed_b=True), 2 * stats.t.sf(np.abs(t), df))
+    half = np.diff(res.conf_int("robust", fixed_b=True))[:, 0] / 2
+    np.testing.assert_allclose(half, stats.t.ppf(0.975, df) * np.sqrt(60 / df) * res.std_errors("robust"))
+
+
+def test_a_simulated_p_value_is_not_given_beyond_what_the_draws_reach() -> None:
+    r, f = _economy(0)
+    options = {"robust": True, "fixed_b": True}
+    simulated, exact = (apt.beta_test(r, f, lags=lags, **options)[0] for lags in (3, 0))
+    assert simulated.pvalue == 1e-10 and "p < 1e-10 " in str(simulated)
+    assert report.pvalue(simulated.pvalue) == "<1e-10"
+    assert 0 < exact.pvalue < 1e-20 and f"p = {exact.pvalue:.3g} " in str(exact)
+    res = apt.alphas(r + 0.1, f, lags=3)
+    assert (res.pvalues("robust", fixed_b=True) == 1e-10).all()
