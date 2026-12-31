@@ -429,5 +429,7 @@ def test_a_fixed_fee_changes_the_sharpe_ratio_and_a_multiple_does_not() -> None:
     assert test.statistic == pytest.approx((theta[0] ** 2 - theta[1] ** 2) / ((h1 - h2).std() / 140**0.5))
     with pytest.raises(ValueError, match="the same Sharpe ratio"):
         apt.sharpe_model_test(gross, 2 * gross)
+    with pytest.raises(ValueError, match="needs at least 3 periods"):
+        apt.sharpe_model_test(gross[:2], net[:2])
     with pytest.raises(ValueError, match="the same HJ distance"):  # there a constant changes nothing
         apt.hj_distance_test(1 + np.random.default_rng(1).normal(0.01, 0.04, (140, 5)), gross, net)

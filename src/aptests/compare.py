@@ -279,6 +279,11 @@ def sharpe_model_test(
             "Nested Sharpe ratio test",
             "the extra factors have zero alpha: the models have the same maximum squared Sharpe ratio",
         )
+    fewest = max(f1.shape[1], f2.shape[1]) + 2  # with fewer the factors fit the sample exactly
+    if len(f1) < fewest:
+        raise ValueError(
+            f"sharpe_model_test needs at least {fewest} periods for these models; got T={len(f1)}"
+        )
     (v1, h1), (v2, h2) = _sharpe_influence(f1), _sharpe_influence(f2)
     return _z(
         v1,
