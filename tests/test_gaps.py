@@ -103,6 +103,13 @@ def test_a_level_with_missing_values_is_still_recognised() -> None:
     assert not any(_inputs.column_kinds(returns).values())
 
 
+def test_check_data_reports_a_cumulative_series_as_a_level() -> None:
+    rising = R.copy()
+    rising[:, 2] = np.cumsum(np.abs(R[:, 2]))
+    assert any("2" in i and "cumulative returns" in i for i in apt.check_data(rising, F).issues)
+    assert not any("cumulative returns" in i for i in apt.check_data(R, F).issues)
+
+
 def test_advice_for_autocorrelated_data_names_the_lags_of_every_test() -> None:
     e = 0.02 * np.random.default_rng(2).standard_normal((240, 10))
     for t in range(1, 240):
