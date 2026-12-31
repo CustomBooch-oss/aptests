@@ -1,0 +1,23 @@
+name: Error in the docs
+description: A page or docstring that is wrong, unclear or missing something
+labels: [documentation]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Which page or function
+      description: A link to the page, or the name of the function if it is the docstring.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is wrong, unclear or missing
+      description: Quote the sentence if there is one. For a wrong formula or number, say where the right one comes from (a paper, the code, a short example). If an AI model found it, name the model at the end.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What it should say
+      description: Leave it empty if you are not sure.
