@@ -179,10 +179,13 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
             f"{path}: no table found (a header line, then one line per date, with commas, semicolons or tabs "
             "between the fields)"
         )
-    head = [x.strip() for x in next(csv.reader([table[0]], delimiter=sep))]
+    head = [x.strip() for x in next(csv.reader([table[0]], delimiter=sep, skipinitialspace=True))]
     numbers = all(re.fullmatch(r"-?\d*[.,]\d+", x) for x in head[1:])
     if _dated(head[0], _first_field(table[1], sep)[0] if numbers else ""):
         raise ValueError(f"{path}: the first line starts with a date, not column names; add a header line")
+    for name in filter(None, head[1:]):
+        if head[1:].count(name) > 1:  # pandas would call the second one name.1
+            raise ValueError(f"{path}: two columns are named {name!r}; give each its own name")
     decimal = "," if sep != "," and re.search(r"\d,\d", "\n".join(table[1:])) else "."
     try:
         frame = pd.read_csv(
@@ -203,9 +206,6 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
     unnamed = [c for c in frame.columns if str(c).startswith("Unnamed: ") and frame[c].isna().all()]
     frame = frame.drop(columns=unnamed)  # from a separator at the end of every line
     frame.columns = [str(c).strip() for c in frame.columns]
-    if frame.columns.has_duplicates:  # names that differ in spaces only
-        again = frame.columns[frame.columns.duplicated()][0]
-        raise ValueError(f"{path}: two columns are named {again!r}; give each its own name")
     text = [c for c in frame.columns if frame[c].dtype.kind not in "iuf"]
     if text:
         cells = frame[text[0]].dropna().astype(str)
