@@ -498,6 +498,24 @@ def test_panels_in_different_time_zones_are_refused_not_shifted_by_a_day() -> No
         apt.align(polars, b)
     for x, y in ((a, polars), (a, a.tz_localize(None))):  # one zone, or dates without one
         np.testing.assert_array_equal(*apt.align(x, y))
+    np.testing.assert_array_equal(*apt.align(b.tz_convert("Etc/UTC"), b))  # one zone under two names
+
+
+def test_times_in_a_zone_beside_dates_without_one_are_refused_not_matched_a_month_early() -> None:
+    months = pd.date_range("2000-01-01", periods=24, freq="MS")
+    plain = pd.DataFrame({"a": np.arange(24.0)}, months)
+    utc = plain.tz_localize("Asia/Tokyo").tz_convert("UTC")  # 15:00 on the last day of the month before
+    polars = pl.DataFrame({"date": utc.index.tz_localize(None), "a": np.arange(24.0)})
+    polars = polars.with_columns(pl.col("date").dt.replace_time_zone("UTC"))
+    for panels, message in (
+        ((utc, plain), "panel 1 hold times in the time zone UTC and those of panel 2"),
+        ((plain, utc), "panel 2 hold times in the time zone UTC and those of panel 1"),
+        ((polars, plain), "panel 1 hold times"),
+    ):
+        with pytest.raises(ValueError, match=message):
+            apt.align(*panels)
+    right = utc.tz_convert("Asia/Tokyo").tz_localize(None)  # what the message says
+    np.testing.assert_array_equal(*apt.align(right, plain))
 
 
 @pytest.mark.parametrize("dates", [("102010", "112010"), ("10312010", "11302010")])

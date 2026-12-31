@@ -316,23 +316,41 @@ def _by_date(pd: Any, x: Any, name: str) -> Any:
 
 
 def all_by_date(pd: Any, panels: Sequence[Any], names: Sequence[str]) -> list[Any]:
-    """``_by_date`` of each panel. Dates in different time zones are refused: the same period can have
-    another day in each."""
+    """``_by_date`` of each panel. Dates in different time zones are refused, and so are times in a zone
+    beside dates without one: the same period can have another day in each."""
     out = [_by_date(pd, p, n) for p, n in zip(panels, names, strict=True)]
-    zones = {}
-    for panel, name in zip(panels, names, strict=True):
+    zoned, plain = [], []
+    for panel, days, name in zip(panels, [p.index for p in out], names, strict=True):
         typed = [panel[c].dtype for c in date_columns(panel)]
         dates = panel.index if hasattr(panel, "iloc") else next(iter(typed), None)  # others have no zone
         zone = getattr(dates, "tz", None) or getattr(dates, "time_zone", None)
-        if zone is not None:
-            zones[str(zone)] = name
-    if len(zones) > 1:
-        (z1, n1), (z2, n2) = list(zones.items())[:2]
-        raise ValueError(
-            f"the dates of {n1} are in the time zone {z1} and those of {n2} in {z2}, where the same period "
-            "can fall on another day; convert them to one zone (tz_convert) or drop it (tz_localize(None))"
-        )
+        if zone is None:
+            plain.append(name)
+        else:
+            zoned.append((days, zone, name))
+    for d2, z2, n2 in zoned:
+        d1, z1, n1 = zoned[0]
+        if not (_same_clock(d1, z1, z2) and _same_clock(d2, z2, z1)):
+            raise ValueError(
+                f"the dates of {n1} are in the time zone {z1} and those of {n2} in {z2}, where the same "
+                "period can fall on another day; convert them to one zone (tz_convert) or drop it "
+                "(tz_localize(None))"
+            )
+        if plain and (d2 != d2.normalize()).any():
+            raise ValueError(
+                f"the dates of {n2} hold times in the time zone {z2} and those of {plain[0]} have no "
+                "zone, so the same period can fall on another day; convert them to the zone in which their "
+                "days are right (tz_convert), then drop it (tz_localize(None))"
+            )
     return out
+
+
+def _same_clock(local: Any, zone: Any, other: Any) -> bool:
+    """Whether the ``local`` times of ``zone`` are the same in ``other``, as for UTC and Etc/UTC."""
+    if str(zone) == str(other):
+        return True
+    times = local.tz_localize(zone, ambiguous=np.zeros(len(local), dtype=bool))
+    return bool(times.tz_convert(other).tz_localize(None).equals(local))
 
 
 def match_dates(pd: Any, panels: Sequence[Any], names: Sequence[str]) -> list[Any]:
