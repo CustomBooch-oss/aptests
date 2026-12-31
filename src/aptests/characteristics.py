@@ -585,8 +585,8 @@ def characteristic_premia(
     In each period the returns of the stocks are regressed on a constant and their characteristics at the
     end of the period before; the premia are the averages of the slopes over time, and their standard
     errors come from the variation of the slopes (Newey-West with ``lags``; the variance divides by T, not
-    T - 1). A premium says how much the
-    expected return rises with one unit of the characteristic, the others held fixed. Unlike the betas of
+    T - 1). With fewer than about 25 periods pass ``fixed_b=True`` to ``pvalues`` and ``conf_int``. A
+    premium says how much the expected return rises with one unit of the characteristic, the others held fixed. Unlike the betas of
     ``fama_macbeth``, characteristics are observed, so no correction for estimated regressors is needed.
 
     Equal weights let the many small stocks decide, and extreme values of a characteristic can too: it is
@@ -643,6 +643,11 @@ def characteristic_premia(
     k = c.shape[2]
     names = names or [f"characteristic_{i}" for i in range(k)]
     use = np.isfinite(r[1:]) & np.isfinite(c[:-1]).all(axis=2)
+    if len(use) < 2:
+        raise ValueError(
+            f"characteristic_premia needs at least 3 periods, got {len(r)}: the standard errors come from "
+            "the variation of the slopes over time, and the characteristics of the last period have no return"
+        )
     count = use.sum(axis=1)
     if (few := np.flatnonzero(count < k + 2)).size:
         raise ValueError(

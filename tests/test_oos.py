@@ -107,7 +107,7 @@ def test_auto_lags_choose_the_block_length_from_the_losses() -> None:
     [
         (np.ones((50, 1)), {}, "at least two models"),
         (None, {"method": "sum"}, "method must be 'range' or 'max'"),
-        (None, {"bootstrap": 0}, "needs bootstrap draws"),
+        (None, {"bootstrap": 0}, "model_confidence_set is a bootstrap test"),
         (None, {"lags": "andrews"}, "needs a block length"),
         (np.column_stack([_losses()[:, 0]] * 2), {}, "by the same amount in every period"),
         (np.column_stack([_losses()[:, 0]] * 2), {"method": "max"}, "by the same amount in every period"),
@@ -172,7 +172,9 @@ def test_a_model_whose_factors_stand_still_out_of_sample_is_named() -> None:
     f = 0.04 * rng.standard_normal((100, 1))
     f[60:] = 0.0  # a sparse factor
     r = f + 0.02 * rng.standard_normal((100, 4))
-    with pytest.raises(ValueError, match="model 'sparse': its factors do not vary over the 40 out-of-sample"):
+    with pytest.raises(
+        ValueError, match="model 'sparse': the returns of its portfolio do not vary over the 40 out-of-sample"
+    ):
         apt.out_of_sample(r, {"sparse": f}, window=60, expanding=True)
 
 

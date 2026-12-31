@@ -274,7 +274,7 @@ The loading gets a standard t-test. `selection_frequency` shows how often each c
 ??? note "Details: penalties and splits"
     Cross-validation over random folds of periods chooses the penalties. Different random splits choose different penalties, so Feng, Giglio and Xiu average over 200 splits. `repeats` (20 by default) does the same. With 20 splits the verdict can still change with `rng`: on the authors' data it did so for 3 of 15 factors. For results that matter, use `repeats=200`, as the paper does, and compare two values of `rng`.
 
-    `penalty` fixes the three penalties instead, to check how much the conclusion depends on them.
+    `penalty` fixes the three penalties instead, to check how much the conclusion depends on them. With several new factors, the second and third in `res.penalties` are averages over the factors, so passing them back can select other controls.
 
 ??? note "Details: size in simulations"
     In the simulation design of Feng, Giglio and Xiu, rejections of a true loading at the 5% level:

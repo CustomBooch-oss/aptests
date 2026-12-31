@@ -861,3 +861,80 @@ def test_supervised_components_try_thirty_percent_of_the_assets() -> None:
     beta = np.zeros((100, 2))
     beta[:30] = rng.uniform(0.5, 1.5, (30, 2))
     assert apt.supervised_pca(f @ beta.T + 0.05 * rng.standard_normal((120, 100)), f[:, :1]).n_selected == 30
+
+
+def test_check_data_reports_a_cumulative_series_as_a_level() -> None:
+    rising = R.copy()
+    rising[:, 2] = np.cumsum(np.abs(R[:, 2]))
+    assert any("2" in i and "cumulative returns" in i for i in apt.check_data(rising, F).issues)
+    assert not any("cumulative returns" in i for i in apt.check_data(R, F).issues)
+
+
+@pytest.mark.parametrize("name", ["rsquared", "n_assets", "tstats_market"])
+def test_leave_out_refuses_a_frame_in_which_a_factor_would_be_overwritten(name: str) -> None:
+    res = apt.leave_out(R, pd.DataFrame(F[:, :2], columns=[name, "market"]), groups={"a": [0]})
+    with pytest.raises(ValueError, match=f"names const, {name}, market is also another column"):
+        res.to_frame()
+
+
+def test_evaluate_refuses_a_risk_free_rate_that_is_missing_throughout() -> None:
+    with pytest.raises(ValueError, match="risk_free is missing in every period"):
+        apt.evaluate(R, F, risk_free=np.full(240, np.nan), dropna=True)
+
+
+def test_premia_of_characteristics_need_two_cross_sections() -> None:
+    size = SIZE[:, :, None]
+    with pytest.raises(ValueError, match="needs at least 3 periods, got 2"):
+        apt.characteristic_premia(STOCKS[:2], size[:2])
+    assert apt.characteristic_premia(STOCKS[:3], size[:3]).std_errors()[1] > 0
+
+
+def test_supervised_pca_names_a_factor_that_stands_still_in_a_fold() -> None:
+    rng = np.random.default_rng(7)
+    f = pd.DataFrame(rng.normal(0, 0.03, (120, 2)), columns=["market", "event"])
+    f["event"] = 0.0
+    f.loc[[50, 70, 90, 110], "event"] = [0.25, -0.25, 0.25, -0.25]
+    r = f.to_numpy() @ rng.uniform(0.2, 1, (2, 30)) + rng.normal(0.005, 0.015, (120, 30))
+    with pytest.raises(ValueError, match=r"column 'event' stays at its mean .* in periods 1 to 40; give"):
+        apt.supervised_pca(r, f)
+    assert apt.supervised_pca(r, f, n_components=2, n_selected=30).n_components == 2
+
+
+def _nearly_equal_loadings(gap: float) -> tuple[np.ndarray, np.ndarray]:
+    """Test assets whose mean returns are exactly the factor's mean times their loadings, 1 +- ``gap``."""
+    rng = np.random.default_rng(1)
+    f = rng.normal(0.006, 0.04, 120)
+    u, e, x = f - f.mean(), rng.normal(0, 0.015, (120, 30)), rng.normal(size=30)
+    e -= e.mean(axis=0)
+    e -= np.outer(u, u @ e / (u @ u))
+    b = 1 + gap * (x - x.mean())
+    return np.outer(f, b) + (e - np.outer(e @ b, b / (b @ b))), f
+
+
+@pytest.mark.parametrize("gap", [1e-3, 1e-7])
+def test_giglio_xiu_keeps_the_premium_when_loadings_hardly_differ(gap: float) -> None:
+    r, f = _nearly_equal_loadings(gap)
+    for y in (r, r[:, ::-1]):
+        np.testing.assert_allclose(apt.giglio_xiu(y, f, n_components=1).risk_premia[1], f.mean(), rtol=1e-6)
+
+
+def test_giglio_xiu_refuses_equal_loadings() -> None:
+    with pytest.raises(ValueError, match="the same loadings on a latent factor"):
+        r, f = _nearly_equal_loadings(0.0)
+        apt.giglio_xiu(r, f, n_components=1)
+
+
+def test_advice_in_errors_can_be_followed() -> None:
+    for call in (
+        lambda: apt.harvey_liu(R, F, bootstrap=50),
+        lambda: apt.romano_wolf(R, F, bootstrap=50),
+        lambda: apt.monotonicity_test(R, bootstrap=50),
+        lambda: apt.model_confidence_set(R**2, bootstrap=50),
+    ):
+        with pytest.raises(ValueError, match="needs at least 99 draws; got 50"):
+            call()
+    again = np.random.default_rng(0).integers(0, 240, 240)
+    with pytest.raises(ValueError, match="such as 1e-10, to returns"):
+        apt.sharpe_ratio(R[again])
+    with pytest.raises(ValueError, match="such as 1e-10, to factors"):
+        apt.grs(R[again], F[again])

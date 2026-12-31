@@ -25,6 +25,8 @@ Fixes only. The issues and pull requests are in the [2.1.1 milestone](https://gi
 - `fama_macbeth` and `four_split` with betas that are almost collinear
 - `harvey_liu` and `kozak_nagel_santosh` when the mean returns are all zero
 - `SharpeResult.to_frame(kind)` with a `confidence_level` other than 0.95
+- `evaluate(dropna=True)` when the whole risk-free rate is missing, `characteristic_premia` with two periods, and `supervised_pca` with a factor that does not move in a fold of the cross-validation
+- `leave_out(...).to_frame()` with a factor named like another column, and `giglio_xiu` when loadings differ by less than about 0.000001
 
 **Also fixed**
 
@@ -32,6 +34,7 @@ Fixes only. The issues and pull requests are in the [2.1.1 milestone](https://gi
 - `evaluate(choose=True)` shows the advice in every format, and simulated p-values below 1e-10 are given as `p < 1e-10`
 - `read_returns` refuses two columns of one name, and a factor may not be named `const` or `alpha` where the intercept is
 - `sharpe_model_test` compares factors that differ by a constant, and `align` reads dates such as 202001 in Polars
+- Three error messages gave advice that could not work, and the docs explain the `penalties` of `feng_giglio_xiu` with several factors
 - The docs say how often more tests reject a true null, and [how the functions compare with their authors' code](https://custombooch-oss.github.io/aptests/validation/#strength-of-the-evidence-function-by-function)
 
 Thanks to @ashokgaire, @hexaforge-ai, @ishansutwala, @sleekvoid and @Yheo-Nr1.
