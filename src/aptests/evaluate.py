@@ -496,8 +496,10 @@ def evaluate(
     if risk_free is not None:
         rf = risk_free_column(risk_free, test_assets, factors)
         known = np.isfinite(rf[:, 0])
-        if dropna and known.any() and not known.all():  # so that every test uses the same periods
+        if dropna and not known.all():  # so that every test uses the same periods
             paired(factors, test_assets, "factors", "test_assets", dropna)  # refuse mismatches first
+            if not known.any():
+                raise ValueError("risk_free is missing in every period; give its values or leave it out")
             test_assets, factors, rf = select_rows(test_assets, known), select_rows(factors, known), rf[known]
     f, r = paired(factors, test_assets, "factors", "test_assets", dropna)
     check_regressors(f, "factors", factors)

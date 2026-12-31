@@ -594,6 +594,29 @@ def test_data_without_one_complete_period_are_refused_in_words(call: Callable[[A
         call(np.full((60, 4), np.nan))
 
 
+def test_evaluate_refuses_a_risk_free_rate_that_is_missing_throughout() -> None:
+    with pytest.raises(ValueError, match="risk_free is missing in every period"):
+        apt.evaluate(R, F, risk_free=np.full(240, np.nan), dropna=True)
+
+
+def test_premia_of_characteristics_need_two_cross_sections() -> None:
+    size = SIZE[:, :, None]
+    with pytest.raises(ValueError, match="needs at least 3 periods, got 2"):
+        apt.characteristic_premia(STOCKS[:2], size[:2])
+    assert apt.characteristic_premia(STOCKS[:3], size[:3]).std_errors()[1] > 0
+
+
+def test_supervised_pca_names_a_factor_that_stands_still_in_a_fold() -> None:
+    rng = np.random.default_rng(7)
+    f = pd.DataFrame(rng.normal(0, 0.03, (120, 2)), columns=["market", "event"])
+    f["event"] = 0.0
+    f.loc[[50, 70, 90, 110], "event"] = [0.25, -0.25, 0.25, -0.25]
+    r = f.to_numpy() @ rng.uniform(0.2, 1, (2, 30)) + rng.normal(0.005, 0.015, (120, 30))
+    with pytest.raises(ValueError, match=r"column 'event' stays at its mean .* in periods 1 to 40; give"):
+        apt.supervised_pca(r, f)
+    assert apt.supervised_pca(r, f, n_components=2, n_selected=30).n_components == 2
+
+
 def test_the_out_of_sample_window_is_named() -> None:
     for expanding, word in ((True, "expanding"), (False, "rolling")):
         res = apt.out_of_sample(R, {"m": F}, window=120, expanding=expanding)

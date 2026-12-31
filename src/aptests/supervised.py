@@ -11,7 +11,7 @@ from scipy import linalg
 
 from ._base import Array, Lags, check_integer, check_lags, pandas_module
 from ._hac import long_run
-from ._inputs import check_regressors, check_returns, column_names, paired
+from ._inputs import check_regressors, check_returns, column_labels, column_names, paired
 from ._results import Estimates, Result, TestResult
 from ._sample import with_sample
 from .sharpe import sharpe_test
@@ -69,7 +69,7 @@ def _components(r: Array, g: Array, p: int, q: int) -> _Fit:
     return _Fit(weights, betas, latent, gamma, gc @ latent.T / t)
 
 
-def _tune(r: Array, g: Array, components: list[int], sizes: list[int]) -> tuple[int, int]:
+def _tune(r: Array, g: Array, components: list[int], sizes: list[int], source: ArrayLike) -> tuple[int, int]:
     """The number of components and of selected assets, by the three-fold cross-validated R-squared
     of the factors' hedging portfolios, averaged over the factors, as the authors do (a factor that
     hardly moves in one fold then dominates the average). The R-squared is flat beyond the
@@ -81,6 +81,13 @@ def _tune(r: Array, g: Array, components: list[int], sizes: list[int]) -> tuple[
         train = np.setdiff1d(np.arange(t), fold)
         gm = g[train].mean(axis=0)
         sst = ((g[fold] - gm) ** 2).sum(axis=0)
+        if (flat := np.flatnonzero(sst <= 1e-20 * ((g - g.mean(axis=0)) ** 2).sum(axis=0))).size:
+            label = column_labels(source, g.shape[1], flat)[0]
+            raise ValueError(
+                f"the cross-validation is not defined: factors column {label} stays at its mean of the other "
+                f"periods in periods {fold[0] + 1} to {fold[-1] + 1}; "
+                "give n_components and n_selected"
+            )
         for i, q in enumerate(sizes):
             fit = _components(r[train], g[train], max(components), q)
             x, err = (r[fold] - r[train].mean(axis=0)).T, (g[fold] - gm).T
@@ -111,7 +118,9 @@ def _checked(
     return f, r
 
 
-def _choose(r: Array, f: Array, n_components: int | None, n_selected: int | None) -> tuple[int, int]:
+def _choose(
+    r: Array, f: Array, n_components: int | None, n_selected: int | None, source: ArrayLike
+) -> tuple[int, int]:
     t, n = r.shape
     limit = min(n, t * (_FOLDS - 1) // _FOLDS) // 2
     ps = (
@@ -124,7 +133,7 @@ def _choose(r: Array, f: Array, n_components: int | None, n_selected: int | None
         if n_selected is None
         else [check_integer(n_selected, "n_selected", 2, n)]
     )
-    return (ps[0], qs[0]) if len(ps) == len(qs) == 1 else _tune(r, f, ps, qs)
+    return (ps[0], qs[0]) if len(ps) == len(qs) == 1 else _tune(r, f, ps, qs, source)
 
 
 @dataclass(frozen=True, eq=False)
@@ -239,7 +248,7 @@ def supervised_pca(
     check_lags(lags)
     f, r = _checked(factors, test_assets, dropna, "supervised_pca", 30)
     t, k = f.shape
-    p, q = _choose(r, f, n_components, n_selected)
+    p, q = _choose(r, f, n_components, n_selected, factors)
     fit = _components(r, f, p, q)
     fc = f - f.mean(axis=0)
     w = fc - (fit.eta @ fit.latent).T  # the factors' residuals on the latent factors
@@ -344,7 +353,7 @@ def omitted_factor_check(
     half = len(r) // 2
     f1, r1 = f[:half], r[:half]
     check_regressors(f1, "in the first half of the sample, factors", factors)
-    p, q = _choose(r1, f1, n_components, n_selected)
+    p, q = _choose(r1, f1, n_components, n_selected, factors)
     latent = r[half:] @ _sdf_weights(r1, _components(r1, f1, p, q).weights)
     fc = f1 - f1.mean(axis=0)
     model = f[half:] @ np.linalg.solve(fc.T @ fc / half, f1.mean(axis=0))
