@@ -65,6 +65,7 @@ nav:
   - Stability: stability.md
   - Conventions: conventions.md
   - Upgrading: upgrading.md
+  - Changelog: changelog.md
   - API reference: api.md
 
 markdown_extensions:

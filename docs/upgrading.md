@@ -14,11 +14,11 @@ Most code runs unchanged, but many p-values differ: they are corrected for short
 
 A few calls that gave meaningless results are now refused: `hj_distance` with fewer than about two periods for each test asset (unless `bootstrap=0`), and `sdf_gmm` with no more periods than test assets. `evaluate` and `aptests report` use the new p-values; for the old ones call the tests themselves.
 
-For the same bootstrap p-value each time, pass `rng=0`. `advise` now asks for `traded=True` or `False`, and `premia_test` with `"jfm"` or `"clr"` for `factor_means="fixed"`; both only warn. The [full changelog of 2.1.0](https://github.com/CustomBooch-oss/aptests/blob/v2.1.0/CHANGELOG.md) has the reasons and the rates.
+For the same bootstrap p-value each time, pass `rng=0`. `advise` now asks for `traded=True` or `False`, and `premia_test` with `"jfm"` or `"clr"` for `factor_means="fixed"`; both only warn. The [changelog](changelog.md#210-2026-12-29) has the reasons and the rates.
 
 ## To 2.0
 
-Most code runs unchanged. These changes can alter a result or stop a call; the [full changelog](https://github.com/CustomBooch-oss/aptests/blob/v2.1.0/CHANGELOG.md) lists everything, with the bugs fixed.
+Most code runs unchanged. These changes can alter a result or stop a call; the [changelog](changelog.md#200-2026-12-24) lists everything, with the bugs fixed.
 
 ### Numbers that change
 

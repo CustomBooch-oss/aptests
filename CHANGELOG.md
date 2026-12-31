@@ -1,6 +1,6 @@
 # Changelog
 
-The versions up to 2.1.0 are summarised here. The [full text](https://github.com/CustomBooch-oss/aptests/blob/v2.1.0/CHANGELOG.md) has every change, with rates and details.
+A summary of each version. The [full changelog](https://custombooch-oss.github.io/aptests/changelog/) on the documentation site has every change in the published versions, with rates and details.
 
 ## 2.1.1 (unreleased)
 
