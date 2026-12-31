@@ -2,39 +2,37 @@
 
 ## 2.1.1 (unreleased)
 
-- `fama_macbeth` and `evaluate`: the Shanken t-statistic of the constant could be NaN, with a warning, when the returns are an exact combination of a few series (simulated returns without noise). Other results are the same up to the last digits. Reported by @ishansutwala, fixed by @hexaforge-ai.
-- `fama_macbeth` and `four_split` refuse betas that are collinear up to about 1 part in 10 million, with their message about collinear betas. Before, such betas gave wrong premia without a warning, or NumPy's `LinAlgError`. Real data are far from this limit. Reported by @sleekvoid.
-- `weighted_chi2_sf` gives 1 where the point is hundreds of digits below the largest weight. Before, it raised an error. Other results are the same. Fixed by @Yheo-Nr1.
-- `SharpeResult.to_frame("robust")` gives the bounds at the `confidence_level` of the result. Before, they were those of 95% whatever the level.
-- `align` reads dates written as numbers, such as 202001 or 20200131, or as text, such as 2020-01, in a column of a Polars frame. Before, it said that the frame has no dates.
-- `align` refuses times in a time zone, such as 15:00 UTC, beside a panel whose dates have no zone. Before, they could match the wrong day or month without a message. Dates at midnight in a zone match as before, and one zone under two names, such as UTC and Etc/UTC, is accepted.
-- `characteristic_premia`, `sort_portfolios` and `characteristic_portfolios` refuse two dates in the same month of monthly data also when the dates are numbers such as 20000131. Before, such a month counted as two periods without a message, and the results were wrong. Dates of a date type or text were always refused. If your dates are such numbers, run the function again.
-- `characteristic_premia`: the docs say how to move characteristics back one month when the dates are not periods.
-- `monotonicity_test` refuses codes for missing returns such as -99.99, price levels, a column in percent among others in decimals, and repeated rows, as the other functions do. Before, one -99.99 could decide the p-value without a warning.
-- `sharpe_model_test` compares two models whose factors differ by a constant, such as a fund before and after a fixed fee. Before, it refused them and said that their Sharpe ratios are the same.
-- **Robust p-values change** in `grs(robust=True)`, `huberman_kandel(robust=True)`, `csrt(robust=True)`, `sdf_gmm`, and `alphas` and `beta_test` with `fixed_b=True`. They now allow for the number of factors, so they are larger, above all with many factors and few periods. Before, robust `grs` rejected a true model 14% of the time at the 5% level with 60 months, six factors and 10 assets; now it does so 9% of the time without lags and 5% with four. The statistics are the same. `huberman_kandel(robust=True)` needs more than 2N + K periods.
-- Fixed-b p-values below 1e-10 are given as `p < 1e-10` when there are lags. Such a p-value is simulated, and the simulation does not reach further. Before, it was printed as 0 or as a number such as 1e-245.
-- `harvey_liu` refuses test assets whose mean returns are all zero, and `kozak_nagel_santosh` a held-out block in which they are. Before, the statistics were NaN or rounding error, and `harvey_liu` could select every factor.
-- The docs of `traded_premia_test` say that a test asset almost equal to the factor counts as the factor.
-- `grs_power` gives the test's level for Sharpe ratios near zero, such as 1e-200, and 1 for huge ones. Before, it gave a negative power or NaN, or crashed Python with SciPy 1.9. Other results are the same up to the last digits.
-- `evaluate(choose=True)`: the HTML and Markdown reports and `show()` hold the advice and every recommended result, as `summary()` did. With `dropna=True` it looks for returns in percent among the periods it uses only; before, it could accept percent and report alphas 100 times too large.
-- `advise` works with K + 2 periods; it says that the dependence of the residuals was not checked. Before, it stopped with an error.
-- `kozak_nagel_santosh`: the summary counts the coefficients that are not zero, which can be fewer than `n_factors`. `characteristic_portfolios`: the error about a characteristic that is the same for every stock names the period of the characteristic, not the next one.
-- `characteristic_premia` refuses returns and characteristics beyond about 1e100, or all below 1e-100, and says so. Before, it called such characteristics constant or collinear, and such returns gave t-statistics of 0 or infinity.
-- A factor or characteristic named `const` (`alpha` in `sdf_gmm`) is refused where the results have an intercept of that name. Before, two results had the same name.
-- `read_returns` refuses a file in which two columns have the same name. Before, the second became `name.1`.
-- `aptests report --total-returns` refuses returns in decimals beside a risk-free rate in percent, as it does without the option. Before, it subtracted the rate and gave alphas of about -30% a month without a warning.
-- Functions that take test assets refuse a column in percent among others in decimals, and name it. Before, `fama_macbeth`, `rsquared_test` and others gave wrong results without a warning. Panels wholly in percent are accepted as before. Reported by @ashokgaire.
-- The docs of `rsquared_test` and `rank_test` say how often they reject a true null. With OLS and two non-nested models, `rsquared_test` does so 10% to 13% of the time at the 5% level with 60 to 240 periods. No results change. Reported by @ashokgaire.
-- **Results with `lags="auto"` change** in `rank_test`, `premia_test`, `premia_interval`, `premia_confidence_set` (all with an intercept, the default) and `beta_test(null="equal", robust=True)`, and so in `evaluate` where it runs them. The lags were chosen from differences to the last or first asset, so the p-value depended on the order of the assets. They are now chosen from the assets less their average, the same in every order; with two assets nothing changes. Results with a fixed number of lags are the same as before: pass the old number, in the old result's `lags`, to get an old result again. Reported and fixed by @ashokgaire.
-- **Results of `sort_portfolios` can change** when a breakpoint falls exactly on a stock, as the 70% breakpoint of 91 stocks does. Rounding could put that stock in the portfolio above the breakpoint, not in the one below it as the docs say; usually this moved one stock. Other results are the same. If your sorts have such dates, run them again. Reported and fixed by @ashokgaire.
-- **Results of `harvey_liu(unbalanced=True)` change** when returns are missing. The factor that stands for the null is now the same for all assets, as in the code of Harvey and Liu. Before, each asset had its own, over its own periods. In simulations with stocks that enter late, it selected a factor that the baseline explains 8% of the time at the 5% level, 12% before, and a priced factor 34% of the time, 38% before. Results without missing returns are the same.
-- Nine functions were compared with code from the papers' authors, run in MATLAB; the [grades](https://custombooch-oss.github.io/aptests/validation/#strength-of-the-evidence-function-by-function) say how. No other results change.
-- `leave_out` was compared with linearmodels, `premia_test(method="jgls", factor_means="estimated")` with the version for fixed means and a general GMM, `method="fm_lm"` with it with linearmodels, and the `fixed_b=True` p-values with the published critical values of Kiefer and Vogelsang. No results change.
-- The docs of `feng_giglio_xiu` say how its selection of controls differs from the authors' code. No results change.
-- The docs of `premia_test`, `romano_wolf`, `pesaran_yamagata` and `fan_liao_yao` say how often they reject a true null when residuals are autocorrelated, and what to use then. No results change.
-- The docs say that `rsquared_std_error` is too small when the true R-squared is close to 1, which series `lags="auto"` uses in `romano_wolf` and `harvey_liu`, and give the formulas of the penalty weights of `feng_giglio_xiu`, of `prior_sharpe` and of the betas in the correction for estimated factor means. No results change.
-- `lags="llsw"` rounds after subtracting 1, as the docs say. The lags change by one with exactly 25, 225, 625, 1225, ... periods, where 1.3 times the square root of T ends in .5, and results change a little there.
+Fixes only. The issues and pull requests are in the [2.1.1 milestone](https://github.com/CustomBooch-oss/aptests/milestone/1?closed=1).
+
+**Results that change**
+
+| Function | When | What changes |
+|---|---|---|
+| `grs`, `huberman_kandel` and `csrt` with `robust=True`, `sdf_gmm`; `alphas` and `beta_test` with `fixed_b=True` | always | larger p-values, which allow for the number of factors: with 60 months, six factors and 10 assets, robust `grs` rejects a true model 9% of the time at the 5% level, 14% before |
+| `huberman_kandel(robust=True)` | 2N + K periods or fewer | refused; it needed more than 2N before |
+| `rank_test`, `premia_test`, `premia_interval`, `premia_confidence_set` with an intercept, and `beta_test(null="equal", robust=True)` | `lags="auto"` | the lags no longer depend on the order of the assets; pass the old result's `lags` as a number to get it again |
+| `sort_portfolios` | a stock is exactly on a breakpoint | it goes to the portfolio below, as the docs say |
+| `harvey_liu(unbalanced=True)` | returns are missing | the factor that stands for the null is the same for all assets, as in the authors' code |
+| functions with `lags="llsw"` | exactly 25, 225, 625, ... periods | the lags change by one |
+
+**Wrong without a warning before, now right or refused**
+
+- Units: a column in percent among others in decimals, percent data in `evaluate(choose=True, dropna=True)`, and `aptests report --total-returns` with files in different units
+- Dates: two dates in one month written as numbers, such as 20000131, in the functions for characteristics, and times in a time zone beside dates without one in `align`
+- `monotonicity_test` with codes for missing returns such as -99.99
+- `fama_macbeth` and `four_split` with betas that are almost collinear
+- `harvey_liu` and `kozak_nagel_santosh` when the mean returns are all zero
+- `SharpeResult.to_frame(kind)` with a `confidence_level` other than 0.95
+
+**Also fixed**
+
+- Errors or meaningless numbers with extreme values or very few periods in `advise`, `characteristic_premia`, `fama_macbeth`, `grs_power` and `weighted_chi2_sf`
+- `evaluate(choose=True)` shows the advice in every format, and simulated p-values below 1e-10 are given as `p < 1e-10`
+- `read_returns` refuses two columns of one name, and a factor may not be named `const` or `alpha` where the intercept is
+- `sharpe_model_test` compares factors that differ by a constant, and `align` reads dates such as 202001 in Polars
+- The docs say how often more tests reject a true null, and [how the functions compare with their authors' code](https://custombooch-oss.github.io/aptests/validation/#strength-of-the-evidence-function-by-function)
+
+Thanks to @ashokgaire, @hexaforge-ai, @ishansutwala, @sleekvoid and @Yheo-Nr1.
 
 ## 2.1.0 (2026-12-29)
 
