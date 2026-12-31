@@ -7,6 +7,7 @@
 - `weighted_chi2_sf` gives 1 where the point is hundreds of digits below the largest weight. Before, it raised an error. Other results are the same. Fixed by @Yheo-Nr1.
 - `SharpeResult.to_frame("robust")` gives the bounds at the `confidence_level` of the result. Before, they were those of 95% whatever the level.
 - `align` reads dates written as numbers, such as 202001 or 20200131, or as text, such as 2020-01, in a column of a Polars frame. Before, it said that the frame has no dates.
+- `align` refuses times in a time zone, such as 15:00 UTC, beside a panel whose dates have no zone. Before, they could match the wrong day or month without a message. Dates at midnight in a zone match as before, and one zone under two names, such as UTC and Etc/UTC, is accepted.
 - `characteristic_premia`, `sort_portfolios` and `characteristic_portfolios` refuse two dates in the same month of monthly data also when the dates are numbers such as 20000131. Before, such a month counted as two periods without a message, and the results were wrong. Dates of a date type or text were always refused. If your dates are such numbers, run the function again.
 - `characteristic_premia`: the docs say how to move characteristics back one month when the dates are not periods.
 - `monotonicity_test` refuses codes for missing returns such as -99.99, price levels, a column in percent among others in decimals, and repeated rows, as the other functions do. Before, one -99.99 could decide the p-value without a warning.
