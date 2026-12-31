@@ -16,6 +16,7 @@ import numpy as np
 
 from . import __version__
 from ._base import Lags
+from ._inputs import risk_free_column
 from ._sample import named_risk_free
 from .check import check_data
 from .data import match_dates, read_table
@@ -207,9 +208,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             "French's portfolio files, add --total-returns",
             file=sys.stderr,
         )
-    if args.total_returns:
-        assets = assets.sub(risk_free, axis=0)
     try:
+        if args.total_returns:
+            if args.command == "report":
+                risk_free_column(risk_free, assets, factors)  # a rate in percent must not pass as a return
+            assets = assets.sub(risk_free, axis=0)
         if args.command == "check":
             checked = check_data(assets, factors)
             print(checked)
@@ -224,11 +227,14 @@ def main(argv: Sequence[str] | None = None) -> int:
             rng=args.seed,
         )
     except (TypeError, ValueError) as exc:
+        hint = "pass --percent"
+        if str(exc).startswith("risk_free"):  # the rate is in the factor file
+            hint = "are both files in the same units? If both are in percent, pass --percent"
         fail(
             str(exc)
             .replace("pass dropna=True", "pass --dropna")
             .replace("divide by 100 (basis points: by 10,000)", "divide by 100")
-            .replace("divide by 100", "check that column" if args.percent else "pass --percent")
+            .replace("divide by 100", "check that column" if args.percent else hint)
         )
     if args.output:
         try:
