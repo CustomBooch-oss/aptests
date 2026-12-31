@@ -122,7 +122,7 @@ In this example, `characteristic_1` is `other`. It predicts returns only through
 The three functions agree with independent versions.
 
 ??? note "Details: checks"
-    - `sort_portfolios` equals a version written stock by stock, with and without market values and separate breakpoints.
+    - `sort_portfolios` equals a version written stock by stock, with breakpoints in exact fractions, with and without market values and separate breakpoints.
     - `characteristic_premia` equals linearmodels' `FamaMacBeth` to 1e-9, with lags and missing values.
     - `monotonicity_test` equals a version written from the papers, and its size and power are simulated (validation page, `monotonicity_rates`).
 
