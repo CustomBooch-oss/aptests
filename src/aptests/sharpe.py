@@ -61,7 +61,8 @@ class SharpeResult(Estimates):
         name in ``names``. With ``kind`` (``"robust"``) or ``confidence_level`` the t-statistics and
         p-values against zero are added."""
         if kind is not None or confidence_level is not None:
-            return self._one_kind(kind, confidence_level)
+            level = self.confidence_level if confidence_level is None else confidence_level
+            return self._one_kind(kind, level)
         pd = pandas_module()
         ci = self.conf_int()
         data = {
