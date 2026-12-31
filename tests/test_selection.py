@@ -768,3 +768,15 @@ def test_tied_controls_that_would_enter_with_the_wrong_sign_stay_out() -> None:
     np.testing.assert_allclose(
         lasso_at(alphas, coefs, np.array([0.0035]))[0], [0, 0.0035, 0.0035], atol=1e-12
     )
+
+
+@pytest.mark.parametrize("method", ["mean", "median"])
+def test_harvey_liu_refuses_returns_without_means(method: str) -> None:
+    rng = np.random.default_rng(0)
+    half = rng.integers(-120, 121, (120, 5)) / 4096
+    exact = np.column_stack([half, -half]).reshape(240, 5)  # each value and its negative: means exactly zero
+    rounded = rng.normal(0, 0.04, (240, 5))
+    rounded -= rounded.mean(axis=0)
+    for x in (exact, rounded):
+        with pytest.raises(ValueError, match=r"mean returns of the test assets .* are zero"):
+            apt.harvey_liu(x[:, 2:], 0.005 + x[:, :2], method=method, bootstrap=99, rng=0)

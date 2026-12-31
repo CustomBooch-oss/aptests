@@ -416,3 +416,18 @@ def test_models_with_different_dates_are_refused_when_the_test_assets_have_none(
     models = {"a": pd.DataFrame(f, early), "b": pd.DataFrame(f[:, :1], early + pd.DateOffset(years=3))}
     with pytest.raises(ValueError, match="factors of 'a' and factors of 'b' have different indexes"):
         apt.compare_models(r, models)
+
+
+def test_a_fixed_fee_changes_the_sharpe_ratio_and_a_multiple_does_not() -> None:
+    gross = np.random.default_rng(0).normal(0.01, 0.03, 140)
+    net = gross - 0.001
+    test = apt.sharpe_model_test(gross, net)
+    theta, u = zip(
+        *((x.mean() / x.std(), x.mean() * (x - x.mean()) / x.var()) for x in (gross, net)), strict=True
+    )
+    h1, h2 = (2 * v - v**2 + s**2 for s, v in zip(theta, u, strict=True))
+    assert test.statistic == pytest.approx((theta[0] ** 2 - theta[1] ** 2) / ((h1 - h2).std() / 140**0.5))
+    with pytest.raises(ValueError, match="the same Sharpe ratio"):
+        apt.sharpe_model_test(gross, 2 * gross)
+    with pytest.raises(ValueError, match="the same HJ distance"):  # there a constant changes nothing
+        apt.hj_distance_test(1 + np.random.default_rng(1).normal(0.01, 0.04, (140, 5)), gross, net)

@@ -851,7 +851,8 @@ def traded_premia_test(
     meaningful; Lewellen, Nagel and Shanken also recommend including the factors among the test
     assets. With GLS weights and no intercept a factor among the test assets has a premium equal to its
     mean by construction, as has every factor with T - 1 test assets; its statistic is then 0 and its
-    p-value 1. The p-value is from the fixed-b distribution of Kiefer and Vogelsang (2005) for the Newey-West
+    p-value 1, also when the test asset differs from the factor by less than about 1e-7 of its standard
+    deviation. The p-value is from the fixed-b distribution of Kiefer and Vogelsang (2005) for the Newey-West
     lags used, which over-rejects less than the limit \(\chi^2_1\); ``fixed_b=False`` gives the limit.
 
     Returns one result per factor, in the order of the columns of ``factors``.

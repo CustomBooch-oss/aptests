@@ -91,13 +91,14 @@ def _pair_models(
     return f1, f2, r
 
 
-def _nesting(f1: Array, f2: Array, same: str) -> tuple[int, NDArray[np.bool_]]:
+def _nesting(f1: Array, f2: Array, same: str, shifts: bool = True) -> tuple[int, NDArray[np.bool_]]:
     """Which model is larger (1 or 2; 0 if not nested) and the mask of its extra columns.
 
-    Raises when the two factor sets span the same space (``same`` names what would then be equal).
+    Raises when the two factor sets span the same space (``same`` names what would then be equal), up to
+    constants with ``shifts``.
     """
     both = np.hstack([f1, f2])
-    both = (both - both.mean(axis=0)) / np.where(both.std(axis=0) > 0, both.std(axis=0), 1.0)
+    both = (both - both.mean(axis=0) * shifts) / np.where(both.std(axis=0) > 0, both.std(axis=0), 1.0)
     rank, rank1, rank2 = map(np.linalg.matrix_rank, (both, both[:, : f1.shape[1]], both[:, f1.shape[1] :]))
     if rank == rank1 == rank2:
         raise ValueError(
@@ -264,7 +265,7 @@ def sharpe_model_test(
     check_lags(lags)
     check_regressors(f1, "factors1", factors1)
     check_regressors(f2, "factors2", factors2)
-    larger, extra = _nesting(f1, f2, "Sharpe ratio")
+    larger, extra = _nesting(f1, f2, "Sharpe ratio", shifts=False)  # a constant changes the Sharpe ratio
     if larger:
         big, small = (f2, f1) if larger == 2 else (f1, f2)
         t = small.shape[0]
