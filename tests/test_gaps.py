@@ -86,6 +86,13 @@ def test_a_single_column_name_is_a_group_of_one_for_leave_out() -> None:
     assert one == listed
 
 
+@pytest.mark.parametrize("name", ["rsquared", "n_assets", "tstats_market"])
+def test_leave_out_refuses_a_frame_in_which_a_factor_would_be_overwritten(name: str) -> None:
+    res = apt.leave_out(R, pd.DataFrame(F[:, :2], columns=[name, "market"]), groups={"a": [0]})
+    with pytest.raises(ValueError, match=f"names const, {name}, market is also another column"):
+        res.to_frame()
+
+
 def test_names_of_tests_say_which_version_ran() -> None:
     assert apt.pesaran_cd(R, F, robust=True).name == "Robust Pesaran CD"
     kwargs: dict[str, Any] = {"bootstrap": 99, "rng": 0}

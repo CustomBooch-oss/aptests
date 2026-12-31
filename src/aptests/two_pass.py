@@ -559,6 +559,11 @@ class LeaveOutResult(Result):
         for j, n in enumerate(self.full.names):
             data[f"tstats_{n}"] = [res.tstats(kind)[j] for res in rows.values()]
         data["rsquared"] = [res.rsquared for res in rows.values()]
+        if len(data) < 2 * len(self.full.names) + 2:  # one column replaced another of the same name
+            raise ValueError(
+                f"one of the names {', '.join(self.full.names)} is also another column of the frame "
+                "(n_assets, rsquared or tstats_<factor>); rename the factor"
+            )
         return pandas_module().DataFrame(data, index=list(rows))
 
     def summary(self) -> str:
