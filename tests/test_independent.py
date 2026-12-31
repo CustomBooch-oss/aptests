@@ -56,7 +56,7 @@ def test_robust_alpha_tests_and_every_choice_of_lags(shape: tuple[int, int, int,
     r, f = ind.panel(*shape)
     alphas, test = apt.alphas(r, f, lags=lags), apt.grs(r, f, robust=True, lags=lags, fixed_b=False)
     h = ind.alpha_influence(r, f)
-    used = {"auto": ind.newey_west_1994(h), "llsw": round(1.3 * np.sqrt(len(r))) - 1}.get(lags, lags)
+    used = {"auto": ind.newey_west_1994(h), "llsw": round(1.3 * np.sqrt(len(r)) - 1)}.get(lags, lags)
     assert alphas.lags == test.lags == used
     assert_allclose(alphas.cov["robust"], ind.long_run(h, used) / len(r), rtol=1e-7)
     same(test, ind.grs_robust(r, f, used))

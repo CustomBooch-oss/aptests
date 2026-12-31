@@ -291,6 +291,7 @@ def test_llsw_lags_are_one_point_three_root_t_less_one_and_match_that_integer() 
         res = run("llsw")
         assert res.lags == 19 and res == run(19)
     assert apt.sharpe_ratio(r, lags="llsw").lags.tolist() == [19] * 4
+    assert apt.sharpe_ratio(r[:25], lags="llsw").lags.tolist() == [6] * 4  # 5.5: rounded after subtracting 1
     with pytest.raises(ValueError, match="integer number of lags"):
         apt.fama_macbeth(r, f, lags="andrews", bootstrap=99)
 
