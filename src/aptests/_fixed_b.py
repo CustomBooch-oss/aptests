@@ -17,6 +17,10 @@ are computed exactly (the transform made a p-value of 5.0% 5.8% with 200 restric
 Because \(Q\) is orthogonally invariant, \(W\) has the distribution
 of \(\chi^2_p / q\) with \(q = 1/[Q^{-1}]_{11}\) independent of the \(\chi^2_p\), so
 \(P(W > w) = E[P(\chi^2_p > w q)]\): the p-values average a smooth function over the draws of \(q\).
+
+A Wald statistic from the residuals of a regression on a constant and \(K\) factors has \(T - K - 1\)
+degrees of freedom in its covariance, not \(T - 1\): it is taken as \((T - K)/T\) times the statistic from
+\(T - K\) periods. Without lags that is Hotelling's \(T^2\) with \(T - K - 1\) degrees of freedom.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ NARROW = 0.02  # the widest bandwidth, as a share of T, for which the Fourier ei
 KEPT = 200  # eigenvalues drawn one by one when there are more than the grid's
 EXACT = 5000  # periods up to which the matrix of the weights, T x T, is worth its memory and time
 SEED = 20051130
+LEAST = 1e-10  # the draws do not reach further into the tail
 
 
 def bandwidth(lags: Any, nobs: int | None, p: int = 1) -> tuple[int, float]:
@@ -105,8 +110,16 @@ def _q(p: int, n: int, m: float) -> Array:
     return out
 
 
-def sf(statistic: float, p: int, lags: Any, nobs: int | None) -> float:
-    """Fixed-b p-value of a Wald statistic of ``p`` restrictions (a squared t-statistic when ``p = 1``)."""
+def _less(nobs: int | None, factors: int) -> tuple[int | None, float]:
+    """The periods left after ``factors`` slopes, and their share of ``nobs``."""
+    return (nobs, 1.0) if not factors or nobs is None else (nobs - factors, (nobs - factors) / nobs)
+
+
+def sf(statistic: float, p: int, lags: Any, nobs: int | None, factors: int = 0) -> float:
+    """Fixed-b p-value of a Wald statistic of ``p`` restrictions (a squared t-statistic when ``p = 1``) from
+    the residuals of a regression on ``factors`` factors."""
+    nobs, share = _less(nobs, factors)
+    statistic *= share
     n, m = bandwidth(lags, nobs, p)
     if not np.isfinite(statistic):
         return float("nan")
@@ -115,8 +128,17 @@ def sf(statistic: float, p: int, lags: Any, nobs: int | None) -> float:
     return float(np.mean(stats.chi2.sf(max(statistic, 0.0) * _q(p, n, round(m, 6)), p)))
 
 
-def t_critical(level: float, lags: Any, nobs: int | None) -> float:
+def pvalue(statistic: float, p: int, lags: Any, nobs: int | None, factors: int = 0) -> float:
+    """``sf``, but not below ``LEAST`` where it is simulated."""
+    out = sf(statistic, p, lags, nobs, factors)
+    return LEAST if int(lags) > 0 and out < LEAST else out
+
+
+def t_critical(level: float, lags: Any, nobs: int | None, factors: int = 0) -> float:
     """Two-sided fixed-b critical value of a t-statistic: \\(c\\) with \\(P(|t| > c) = 1 - \\) ``level``."""
+    if factors:
+        nobs, share = _less(nobs, factors)
+        return t_critical(level, lags, nobs) / float(np.sqrt(share))
     n, m = bandwidth(lags, nobs)
     if int(lags) == 0 and n > 1:
         return float(stats.t.ppf((1 + level) / 2, n - 1) * np.sqrt(n / (n - 1)))

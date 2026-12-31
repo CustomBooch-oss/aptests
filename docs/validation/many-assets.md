@@ -165,7 +165,7 @@
 
 !!! warning
 
-    With turbulent months, 95 portfolios and 120 months, the defaults of the robust tests reject a true model 21% to 52% of the time at the 5% level. Their correction for the number of periods falls well short.
+    With turbulent months, 95 portfolios and 120 months, the defaults of the robust tests reject a true model 12% to 26% of the time at the 5% level. Their correction for the number of periods falls short.
 
 ??? note "Details: all tests on French-like returns"
 
@@ -175,12 +175,12 @@
 
     | N | T | `grs` | `pesaran_yamagata` | as in the paper | `fan_liao_yao` | as in the paper | `grs(robust=True)` | as published | `sdf_gmm` | as published |
     |---|---|---|---|---|---|---|---|---|---|---|
-    | 25 | 60 | 4% to 5% | 7% to 8% | 8% to 9% | 6% to 7% | 32% to 37% | 15% to 28% | 80% to 88% | 12% to 17% | 62% to 63% |
-    | 25 | 120 | 5% | 6% | 7% to 8% | 5% to 6% | 16% to 19% | 9% to 14% | 37% to 47% | 8% to 9% | 26% to 28% |
-    | 25 | 750 | 6% | 5% to 6% | 7% | 4% to 5% | 6% to 7% | 6% to 7% | 8% to 9% | 5% to 6% | 7% |
+    | 25 | 60 | 4% to 5% | 7% to 8% | 8% to 9% | 6% to 7% | 32% to 37% | 10% to 16% | 80% to 88% | 8% to 9% | 62% to 63% |
+    | 25 | 120 | 5% | 6% | 7% to 8% | 5% to 6% | 16% to 19% | 7% to 10% | 37% to 47% | 6% to 7% | 26% to 28% |
+    | 25 | 750 | 6% | 5% to 6% | 7% | 4% to 5% | 6% to 7% | 6% | 8% to 9% | 5% to 6% | 7% |
     | 95 | 60 | cannot run | 10% to 12% | 11% to 12% | 10% to 12% | 43% to 52% | cannot run | cannot run | cannot run | cannot run |
-    | 95 | 120 | 5% to 6% | 8% to 10% | 9% to 11% | 8% to 9% | 19% to 25% | 25% to 52% | 100% | 21% to 37% | 100% |
-    | 95 | 750 | 5% to 6% | 6% | 6% to 7% | 3% to 4% | 5% to 6% | 8% to 12% | 36% to 43% | 7% to 10% | 31% to 35% |
+    | 95 | 120 | 5% to 6% | 8% to 10% | 9% to 11% | 8% to 9% | 19% to 25% | 13% to 26% | 100% | 12% to 17% | 100% |
+    | 95 | 750 | 5% to 6% | 6% | 6% to 7% | 3% to 4% | 5% to 6% | 7% to 11% | 36% to 43% | 7% to 9% | 31% to 35% |
 
 ### Many alphas with hidden factors
 
@@ -546,9 +546,9 @@ The table shows how often each version rejects a true null at the 5% level, publ
 
 | Function | N = 25, T = 120 | T = 240 | T = 600 | T = 240, 3 lags | N = 95, T = 120 | T = 240 |
 |---|---|---|---|---|---|---|
-| `grs(robust=True)` | 31% / 6.4% | 15% / 6.3% | 7.8% / 5.2% | 39% / 6.2% | 100% / 10.7% | 95% / 8.2% |
-| `csrt(robust=True)` | 26% / 5.9% | 13% / 5.8% | 7.3% / 5.2% | 33% / 5.7% | 100% / 4.4% | 94% / 6.8% |
-| `sdf_gmm` | 27% / 6.5% | 14% / 5.9% | 7.4% / 5.2% | 33% / 5.8% | 100% / 10.8% | 94% / 8.4% |
+| `grs(robust=True)` | 31% / 5.9% | 15% / 5.9% | 7.8% / 5.1% | 39% / 6.0% | 100% / 8.1% | 95% / 7.5% |
+| `csrt(robust=True)` | 26% / 5.5% | 13% / 5.7% | 7.3% / 5.1% | 33% / 5.4% | 100% / 3.2% | 94% / 6.2% |
+| `sdf_gmm` | 27% / 6.0% | 14% / 5.8% | 7.4% / 5.1% | 33% / 5.6% | 100% / 8.4% | 94% / 7.7% |
 | `premia_test(method="ar")` | 26% / 5.7% | 14% / 5.7% | 7.4% / 5.0% | 35% / 5.6% | 100% / 6.6% | 94% / 7.1% |
 | `rank_test` | 68% / 5.4% | 34% / 4.6% | 15% / 4.8% | 57% / 5.3% | 100% / 12.3% | 100% / 6.0% |
 | `beta_test(robust=True)` | 71% / 5.7% | 36% / 4.8% | 15% / 4.9% | 61% / 5.5% | 100% / 12.7% | 100% / 6.2% |
@@ -565,5 +565,5 @@ Two limits remain:
 
     | Portfolios | Months | Rejections |
     |---|---|---|
-    | 25 | 120 | 8% to 14% |
-    | 95 | 120 | 21% to 52% |
+    | 25 | 120 | 6% to 10% |
+    | 95 | 120 | 12% to 26% |

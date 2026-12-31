@@ -67,8 +67,8 @@ It needs \(N > P\): more test assets than parameters. The default p-value is fix
 
     | \(T\) | Limit | Default |
     | :--- | :--- | :--- |
-    | 120 | 27% | 6.5% |
-    | 240 | 14% | 5.9% |
-    | 600 | 7.6% | 5.2% |
+    | 120 | 27% | 6.0% |
+    | 240 | 14% | 5.8% |
+    | 600 | 7.6% | 5.1% |
 
     The exact GRS test on the same samples as the limit kept 5.0% to 5.2%.

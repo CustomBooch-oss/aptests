@@ -85,6 +85,8 @@ class TestResult(_Shown):
         # a simulated p-value can be 0
         exact = self.distribution in ("F", "chi2", "normal", "weighted chi2", "standardized chi2")
         p = "p < 1e-300" if exact and self.pvalue == 0 else f"p = {self.pvalue:.3g}"
+        if self.distribution == "fixed-b" and self.pvalue == _fixed_b.LEAST:
+            p = f"p < {_fixed_b.LEAST:.0e}"
         return (
             f"{self.name}: {self.statistic:.4g} ~ {dist}, {p} "
             f"(null: {self.null}{note * (self.n_dropped > 0)})"
@@ -117,15 +119,17 @@ class BetaTests(_Shown, tuple[TestResult, ...]):
         return "\n".join(map(str, self))
 
 
-def fixed_b_test(test: TestResult, lags: Any, nobs: int) -> TestResult:
+def fixed_b_test(test: TestResult, lags: Any, nobs: int, factors: int = 0) -> TestResult:
     """``test``, a chi-square Wald or normal t statistic with a Newey-West covariance of ``lags`` lags
-    from ``nobs`` periods, with its p-value from the fixed-b distribution (Kiefer and Vogelsang 2005)."""
+    from ``nobs`` periods, with its p-value from the fixed-b distribution (Kiefer and Vogelsang 2005), for
+    residuals from a regression on ``factors`` factors."""
     _fixed_b.bandwidth(lags, nobs)  # refuses lags without a number
     normal = test.distribution == "normal"
     p = 1 if normal else int(test.df[0])
     stat = test.statistic**2 if normal else test.statistic
     b = (int(lags) + 1) / nobs
-    return replace(test, pvalue=_fixed_b.sf(stat, p, lags, nobs), distribution="fixed-b", df=(float(p), b))
+    pvalue = _fixed_b.pvalue(stat, p, lags, nobs, factors)
+    return replace(test, pvalue=pvalue, distribution="fixed-b", df=(float(p), b))
 
 
 class Result(_Shown):
@@ -224,7 +228,8 @@ class Estimates(Result):
         if not fixed_b:
             return 2 * stats.norm.sf(np.abs(t))
         lags, nobs = self._fixed_b(kind)
-        return np.array([_fixed_b.sf(x * x, 1, g, n) for x, g, n in zip(t, lags, nobs, strict=True)])
+        k = self._regressors()
+        return np.array([_fixed_b.pvalue(x * x, 1, g, n, k) for x, g, n in zip(t, lags, nobs, strict=True)])
 
     def conf_int(
         self, kind: str | None = None, *, confidence_level: float = 0.95, fixed_b: bool = False
@@ -243,8 +248,9 @@ class Estimates(Result):
         est, se = self._estimates(), self.std_errors(kind)
         if fixed_b:
             lags, nobs = self._fixed_b(kind)
+            k = self._regressors()
             z: Any = np.array(
-                [_fixed_b.t_critical(confidence_level, g, n) for g, n in zip(lags, nobs, strict=True)]
+                [_fixed_b.t_critical(confidence_level, g, n, k) for g, n in zip(lags, nobs, strict=True)]
             )
         else:
             z = stats.norm.ppf(0.5 + confidence_level / 2)
@@ -254,6 +260,10 @@ class Estimates(Result):
         """The types in ``cov`` that are a Newey-West long-run covariance and nothing else, so that the
         fixed-b distribution applies."""
         return ()
+
+    def _regressors(self) -> int:
+        """The factors in the regression whose residuals the fixed-b covariance is from."""
+        return 0
 
     def _fixed_b(self, kind: str | None) -> tuple[list[Any], list[Any]]:
         """The lags and periods behind each estimate, for fixed-b p-values with ``cov[kind]``."""

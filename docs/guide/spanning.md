@@ -42,10 +42,10 @@ The default F test assumes normal i.i.d. residuals. With fat tails or conditiona
 
     | Assets | Months | Rejections |
     | :--- | :--- | :--- |
-    | 25 | 120 | 29% |
-    | 25 | 240 | 16% |
-    | 25 | 600 | 8.5% |
-    | 5 | 120 | 8.5% |
+    | 25 | 120 | 23% |
+    | 25 | 240 | 14% |
+    | 25 | 600 | 7.9% |
+    | 5 | 120 | 7.5% |
 
     For one test asset the statistic equals statsmodels' HC0 (or HAC) Wald test of the same two restrictions.
 

@@ -43,7 +43,8 @@ def test_wald_tests_take_the_fixed_b_distribution_unless_told_otherwise(call: An
 
 def test_without_lags_the_fixed_b_distribution_is_hotellings() -> None:
     res = apt.grs(R, F, robust=True)
-    assert res.pvalue == pytest.approx(stats.f.sf(res.statistic * 95 / (25 * 120), 25, 95), rel=1e-12)
+    left = 95 - F.shape[1]  # the factors take a degree of freedom each
+    assert res.pvalue == pytest.approx(stats.f.sf(res.statistic * left / (25 * 120), 25, left), rel=1e-12)
 
 
 @pytest.mark.parametrize("call", WALD[:4])

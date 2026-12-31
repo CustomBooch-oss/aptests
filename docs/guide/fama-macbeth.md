@@ -172,9 +172,9 @@ Fixed-b does not repair too few lags: the residuals' autocorrelation is still le
 
     | Test | Fixed-b | Without fixed-b |
     |---|---|---|
-    | t-tests, 0 to 120 lags | 4.9% to 5.0% | |
-    | robust GRS, five assets, 4 and 24 lags | 5.0% to 5.1% | 8.2% and 26.1% |
-    | t-tests, AR(1) residuals of 0.5, 12 to 120 lags | 5.5% to 6.4% | 8.4% to 21.9% |
+    | t-tests, 0 to 120 lags | 4.7% to 4.9% | |
+    | robust GRS, five assets, 4 and 24 lags | 4.9% | 8.2% and 26.1% |
+    | t-tests, AR(1) residuals of 0.5, 12 to 120 lags | 5.2% to 6.4% | 8.4% to 21.9% |
 
     Fixed-b does not repair too few lags: with 0 or 4 lags, or `"auto"` (7.9%), the residuals' autocorrelation is still left out. `lags="llsw"` (19 lags at T = 240) with `fixed_b=True` rejected 4.9% with independent and 5.9% with AR(1) residuals, with power 27%.
 
@@ -331,7 +331,7 @@ With one factor the statistic is the squared t-statistic.
 ??? note "Details: construction, size and French's portfolios"
     The test uses the OLS pricing errors in the \(N - P\) dimensions orthogonal to \([\mathbf 1, \hat B]\). Their covariance comes from the time-series residuals times \(1 + \hat c\), Shanken's correction for estimated betas. The p-value uses his \(F(N - P, T - N + 1)\) approximation.
 
-    The robust version is that of Kan, Robotti and Shanken (2013). With a fixed-b p-value, the robust test rejected in 5.9% of samples with \(T = 120\), \(N = 25\).
+    The robust version is that of Kan, Robotti and Shanken (2013). With a fixed-b p-value, the robust test rejected in 5.5% of samples with \(T = 120\), \(N = 25\).
 
     Rejections at the 5% level (`alpha_and_beta_rates`):
 

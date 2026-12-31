@@ -26,6 +26,7 @@ class _Record:
     periods: list[int] = field(default_factory=list)  # rows of the panels before and
     kept: list[int] = field(default_factory=list)  # after dropping missing values
     lags: list[int] = field(default_factory=list)  # chosen by lags="auto" or "llsw"
+    factors: int = 0  # in the regression whose residuals the fixed-b covariance is from
 
 
 _RECORD: ContextVar[_Record | None] = ContextVar("aptests_record", default=None)
@@ -37,6 +38,14 @@ def record_lag(lag: int) -> int:
     if record is not None:
         record.lags.append(lag)
     return lag
+
+
+def record_factors(k: int) -> None:
+    """Note that the test's covariance is from residuals of a regression on ``k`` factors, which leave it
+    fewer degrees of freedom, for its fixed-b p-value."""
+    record = _RECORD.get()
+    if record is not None:
+        record.factors = k
 
 
 _INSIDE: ContextVar[bool] = ContextVar("aptests_inside", default=False)
@@ -169,21 +178,21 @@ def with_sample(function: Callable[P, T]) -> Callable[P, T]:
             # of premia_test's methods "ar" is a Wald test; several automatic lags leave no one bandwidth
             fixed_b = lags != "andrews" and kwargs.get("method", "ar") == "ar" and len(set(record.lags)) < 2
         if fixed_b:
-            filled = _fixed_b_all(filled, lags, record.kept[0])
+            filled = _fixed_b_all(filled, lags, record.kept[0], record.factors)
         return filled
 
     return warns_of_risk_free(wrapper)
 
 
-def _fixed_b_all(x: Any, lags: Any, nobs: int) -> Any:
+def _fixed_b_all(x: Any, lags: Any, nobs: int, factors: int) -> Any:
     """``fixed_b_test`` on every chi-square or normal ``TestResult`` in ``x``; the public functions with a
     ``fixed_b`` option refuse the statistics it does not apply to before they get here."""
     if isinstance(x, tuple):
-        return _like(x, (_fixed_b_all(v, lags, nobs) for v in x))
+        return _like(x, (_fixed_b_all(v, lags, nobs, factors) for v in x))
     if isinstance(x, TestResult) and x.distribution in ("chi2", "normal"):
-        return fixed_b_test(x, lags, nobs)
+        return fixed_b_test(x, lags, nobs, factors)
     if isinstance(x, Result) and hasattr(x, "test"):
-        return replace(x, test=_fixed_b_all(x.test, lags, nobs))  # type: ignore[type-var]
+        return replace(x, test=_fixed_b_all(x.test, lags, nobs, factors))  # type: ignore[type-var]
     return x
 
 

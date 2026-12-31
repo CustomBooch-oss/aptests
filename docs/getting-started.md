@@ -45,7 +45,7 @@ Every function takes **two return panels**: tables of returns with periods in ro
 
     **Robust joint tests with almost as many assets as periods.** `grs(robust=True)`, `sdf_gmm` and the like are corrected for short samples. With turbulent months and N close to T, that is not enough:
 
-    - With 95 portfolios and 120 months they still rejected a true model 21% to 52% of the time at the 5% level ([figures](validation/many-assets.md#published-tests-and-the-defaults)).
+    - With 95 portfolios and 120 months they still rejected a true model 12% to 26% of the time at the 5% level ([figures](validation/many-assets.md#published-tests-and-the-defaults)).
     - `grs` without `robust` kept its 5%.
     - GLS `fama_macbeth` also needs many more periods than test assets.
 

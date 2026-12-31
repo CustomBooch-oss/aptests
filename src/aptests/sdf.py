@@ -30,7 +30,7 @@ from ._inputs import (
 )
 from ._lasso import lars_path
 from ._results import Estimates, Result, TestResult
-from ._sample import with_sample
+from ._sample import record_factors, with_sample
 
 __all__ = [
     "FactorSelectionResult",
@@ -448,7 +448,7 @@ def sdf_gmm(
     >>> portfolios = factors @ rng.uniform(0.5, 1.5, (3, 10)) + 0.02 * rng.standard_normal((240, 10))
     >>> print(apt.sdf_gmm(portfolios, factors))
     GMM SDF, m = 1 - b'(f - Ef) (T = 240)
-    GMM J test: 5.532 ~ fixed-b(6, 0.00416667), p = 0.496 (null: E[R m] = alpha)
+    GMM J test: 5.532 ~ fixed-b(6, 0.00416667), p = 0.505 (null: E[R m] = alpha)
     SDF coefficients, misspecification-robust standard errors:
                   estimate   std_error   tstat    pvalue
     alpha         0.001318    0.002166    0.61     0.543
@@ -462,6 +462,7 @@ def sdf_gmm(
     t, k = f.shape
     n = r.shape[1]
     p = k + int(intercept)
+    record_factors(k)
     if weighting not in ("ols", "gls"):
         raise ValueError(f"weighting must be 'ols' or 'gls', got {weighting!r}")
     if n <= p:

@@ -27,7 +27,7 @@ from ._inputs import (
 )
 from ._regression import logdet, residual_cov
 from ._results import BetaTests, Result, TestResult
-from ._sample import warns_of_risk_free, with_sample
+from ._sample import record_factors, warns_of_risk_free, with_sample
 
 __all__ = [
     "PremiaIntervalResult",
@@ -217,7 +217,7 @@ def beta_test(
     \(F(N - 1,\ T - K - N + 1)\) and does not depend on which asset is subtracted.
 
     ``fixed_b=True`` (with ``robust=True``) takes the p-values from the fixed-b distribution of Kiefer and
-    Vogelsang (2005) for the Newey-West lags used instead. With many assets that is not enough here: 37%
+    Vogelsang (2005) for the Newey-West lags used instead. With many assets that is not enough here: 38%
     with 25 assets at T = 120.
 
     Returns a tuple with one result per factor, in the order of the columns of ``factors``, which also has
@@ -270,6 +270,7 @@ def beta_test(
     )
     out = []
     if robust:
+        record_factors(k)
         lags = _beta_lags(f, r, lags, bootstrap, null == "equal")
         wald, _, e = _wald(f, r, lags)
         df: tuple[float, ...]

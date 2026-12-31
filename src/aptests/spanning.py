@@ -37,7 +37,7 @@ from ._inputs import (
 )
 from ._regression import logdet, ols, residual_cov
 from ._results import Estimates, Result, TestResult, shortened
-from ._sample import with_sample
+from ._sample import record_factors, with_sample
 
 __all__ = [
     "AlphaResult",
@@ -155,7 +155,8 @@ def grs(
     ``lags``) autocorrelation-robust GMM covariance of the OLS intercepts, from the moments
     \(\varepsilon_t \otimes [1, f_t']'\). Its p-value is from the fixed-b distribution of Kiefer and
     Vogelsang (2005) for the Newey-West lags used, which allows for the estimation of that covariance;
-    without lags it is Hotelling's \(T^2\). ``fixed_b=False`` gives the limit, \(\chi^2(N)\), which needs
+    without lags it is Hotelling's \(T^2\) with \(T - K - 1\) degrees of freedom, those of the residuals.
+    ``fixed_b=False`` gives the limit, \(\chi^2(N)\), which needs
     many more periods than test assets (Ferson and Foerster 1994): with \(T = 240\), one factor, 25 test
     assets and independent normal errors, a 5% test rejected a true null 14.4% of the time with it, and
     48.3% with 4 lags (10,000 samples). ``lags="andrews"`` has no fixed-b distribution and uses the limit.
@@ -187,6 +188,7 @@ def grs(
     fc = f - mu
     omega = fc.T @ fc / t
     if robust:
+        record_factors(k)
         w = 1.0 - fc @ np.linalg.solve(omega, mu)  # first row of (X'X/T)^-1 x_t
         wald = float(t * alpha @ np.linalg.solve(long_run(e * w[:, None], lags), alpha))
         return TestResult("Robust GRS", wald, float(stats.chi2.sf(wald, n)), "chi2", (float(n),), "alpha = 0")
@@ -320,6 +322,9 @@ class AlphaResult(Estimates):
 
     def _fixed_b_kinds(self) -> tuple[str, ...]:
         return ("robust",)
+
+    def _regressors(self) -> int:
+        return len(self.factor_names)
 
     def to_frame(self, kind: str | None = None, *, confidence_level: float | None = None) -> Any:
         """One row per test asset: ``alphas``, ``std_errors_<kind>`` and ``tstats_<kind>`` for
@@ -521,7 +526,7 @@ def huberman_kandel(
     \(\hat\Omega\) is their Newey-West asymptotic covariance from the OLS moments
     \(\varepsilon_t \otimes [1, f_t']'\). Its p-value is from the fixed-b distribution (see ``grs``), and
     with ``fixed_b=False`` from the limit \(\chi^2(2N)\), as in the paper. Either way it rejects too often
-    when the assets are many for the periods: by default 16% of true nulls at the 5% level with 25 assets
+    when the assets are many for the periods: by default 14% of true nulls at the 5% level with 25 assets
     and 240 periods.
 
     ```pycon
@@ -542,9 +547,10 @@ def huberman_kandel(
     t, k, n = r1.shape[0], r1.shape[1], r2.shape[1]
     _check_dims(t, k, n, 1, "huberman_kandel")
     if robust:
-        if t <= 2 * n:  # the covariance of the 2N restrictions has rank T - 1 at most
-            raise ValueError(f"huberman_kandel with robust=True needs T > 2N; got T={t}, N={n}")
+        if t <= 2 * n + k:  # the 2N restrictions need as many degrees of freedom, and T - K - 1 are left
+            raise ValueError(f"huberman_kandel with robust=True needs T > 2N + K; got T={t}, N={n}, K={k}")
         refuse_level(r1, "benchmarks", benchmarks)
+        record_factors(k)
         x = np.hstack([np.ones((t, 1)), r1])
         sxx_inv = np.linalg.inv(x.T @ x / t)
         theta = sxx_inv @ (x.T @ r2 / t)  # (K+1, N)

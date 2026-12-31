@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ._base import Array
+from ._fixed_b import LEAST
 from ._results import TestResult
 
 TEST_HEADERS = ("Test", "Statistic", "Distribution", "p-value")
@@ -38,6 +39,8 @@ class Table:
 
 
 def pvalue(p: float) -> str:
+    if p == LEAST:  # of a simulated distribution
+        return f"<{p:.0e}"
     return "<1e-300" if p == 0 else f"{p:.1e}" if p < 1e-4 else f"{p:.4f}"
 
 
