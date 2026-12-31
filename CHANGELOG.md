@@ -20,6 +20,7 @@ Fixes only. The issues and pull requests are in the [2.1.1 milestone](https://gi
 **Wrong without a warning before, now right or refused**
 
 - Units: a column in percent among others in decimals, percent data in `evaluate(choose=True, dropna=True)`, and `aptests report --total-returns` with files in different units
+- `evaluate(dropna=True)` when the whole risk-free rate is missing, `characteristic_premia` with two periods, and `supervised_pca` with a factor that does not move in a fold of the cross-validation
 - Dates: two dates in one month written as numbers, such as 20000131, in the functions for characteristics, and times in a time zone beside dates without one in `align`
 - `monotonicity_test` with codes for missing returns such as -99.99
 - `fama_macbeth` and `four_split` with betas that are almost collinear
