@@ -43,7 +43,7 @@ While you work, run only the tests of your module, for example `pytest tests/tes
 | If you changed | Also do this |
 | :--- | :--- |
 | behaviour, or fixed a bug | add a test that fails without the change |
-| a number that users see | say so in [CHANGELOG.md](CHANGELOG.md), with what they should do |
+| a number that users see | say so in one line of [CHANGELOG.md](CHANGELOG.md), with what they should do; the details go in [docs/changelog.md](docs/changelog.md) at the release |
 | a page in `docs/how-to/` | run `python scripts/notebooks.py`, which rewrites the notebooks |
 | a function that takes seconds | run `python scripts/benchmark.py`, which checks its answer, speed and memory |
 

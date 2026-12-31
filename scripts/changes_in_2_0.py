@@ -1,4 +1,4 @@
-"""The before-and-after figures in the 1.5.3 and 2.0.0 sections of CHANGELOG.md, for the installed aptests.
+"""The before-and-after figures for 1.5.3 and 2.0.0 in docs/changelog.md, for the installed aptests.
 
 With aptests==2.0.0 it prints the new figures, with aptests==1.5.2 the old ones. Later versions have other
 defaults (2.1 for ``csrt`` and ``feng_giglio_xiu``) and print other figures.
