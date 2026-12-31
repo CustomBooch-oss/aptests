@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   test:
-    name: test (${{ matrix.os }}, ${{ matrix.python }}${{ matrix.oldest && ', oldest' || '' }})
+    name: test (${{ matrix.os }}, ${{ matrix.python }}${{ matrix.oldest && ', oldest' || '' }}${{ matrix.part && format(', part {0}', matrix.part) || '' }})
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
@@ -22,8 +22,15 @@ jobs:
         python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
         oldest: [false]  # so the include below adds a 3.11 job instead of changing the newest-versions one
         include:
+          # Windows is slow, so two jobs share its tests: three files take half the time, the other job runs the rest.
           - os: windows-latest
             python: "3.13"
+            part: 1
+            tests: tests/test_identification.py tests/test_random_calls.py tests/test_scripts.py
+          - os: windows-latest
+            python: "3.13"
+            part: 2
+            tests: --ignore=tests/test_identification.py --ignore=tests/test_random_calls.py --ignore=tests/test_scripts.py
           # The 3.11 job runs on the lowest versions pyproject.toml allows, so the floors stay true.
           - os: ubuntu-latest
             python: "3.11"
@@ -38,11 +45,11 @@ jobs:
       - if: ${{ matrix.oldest }}
         run: python -m pip install numpy==1.23.5 scipy==1.9.3 pandas==1.5.3 statsmodels==0.14.0 linearmodels==6.0 polars==1.0.0 pytest==7.4.4 matplotlib==3.6.3 scikit-learn==1.3.2
       - run: python -m pip install -e ".[test]" coverage==7.18.0 pytest-cov==7.1.0
-      # On 3.13 the tests must reach the share of the code set in pyproject.toml; the others may skip code for
+      # On Linux with 3.13 the tests must reach the share of the code set in pyproject.toml; the others may skip code for
       # other versions.
       - run: >-
-          python -m pytest -q -n auto --junitxml=junit.xml -o junit_family=legacy
-          --cov --cov-report=term --cov-report=xml ${{ matrix.python != '3.13' && '--cov-fail-under=0' || '' }}
+          python -m pytest ${{ matrix.tests }} -q -n auto --junitxml=junit.xml -o junit_family=legacy
+          --cov --cov-report=term --cov-report=xml ${{ (matrix.python != '3.13' || matrix.part) && '--cov-fail-under=0' || '' }}
         env:
           OPENBLAS_NUM_THREADS: "1"  # many small matrices: threads cost more than they save
           # numpy 1.23 bundles an old OpenBLAS that gave wrong results on some newer runner CPUs
