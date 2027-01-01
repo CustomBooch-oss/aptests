@@ -34,6 +34,7 @@ Fixes only. The issues and pull requests are in the [2.1.1 milestone](https://gi
 - Errors or meaningless numbers with extreme values or very few periods in `advise`, `characteristic_premia`, `fama_macbeth`, `grs_power` and `weighted_chi2_sf`
 - Three error messages gave advice that could not work
 - `evaluate(choose=True)` shows the advice in every format, and simulated p-values below 1e-10 are given as `p < 1e-10`
+- `read_returns` and the command line no longer take long over some small files, such as one with a long run of tabs, and name the file when a field is too long
 - `read_returns` refuses two columns of one name, and a factor may not be named `const` or `alpha` where the intercept is
 - `sharpe_model_test` compares factors that differ by a constant, and `align` reads dates such as 202001 in Polars
 - The docs explain the `penalties` of `feng_giglio_xiu` with several factors
