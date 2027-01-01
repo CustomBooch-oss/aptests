@@ -894,3 +894,26 @@ def test_a_field_too_long_to_read_names_the_file_and_a_long_cell_is_cut(tmp_path
     with pytest.raises(ValueError, match=r"such as 'x{60}\.\.\.' in the row for 2000-03") as error:
         apt.read_returns(path)
     assert len(str(error.value)) < 1000
+
+
+def test_read_returns_refuses_a_file_with_a_date_twice(tmp_path: Path) -> None:
+    path = tmp_path / "twice.csv"
+    path.write_text("date,a,b\n2020-02-29,0.05,0.06\n2020-01-31,0.01,0.02\n2020-01-31,0.03,0.04\n")
+    with pytest.raises(ValueError, match=r"twice\.csv: the date 2020-01-31 appears more than once"):
+        apt.read_returns(path)
+
+
+@pytest.mark.parametrize("header", ["date,b,c", "date,3,4", ",b,c", "\n,b,c", "month,b,c"])
+def test_read_returns_says_that_a_second_table_starts(tmp_path: Path, header: str) -> None:
+    path = tmp_path / "r.csv"
+    rows = "2000-01,0.1,0.2\n2000-02,0.2,0.1\n"
+    path.write_text(f"date,a,b\n{rows}{header}\n{rows}")
+    with pytest.raises(ValueError, match="looks like a second header, or the start of a second table"):
+        apt.read_returns(path)
+
+
+def test_a_wrong_cell_is_still_named_when_no_second_table_starts(tmp_path: Path) -> None:
+    path = tmp_path / "r.csv"
+    path.write_text("date,a\n2000-01,0.1\n2000-02,n/a?\n2000-03,0.2\n")
+    with pytest.raises(ValueError, match=r"are not numbers .such as 'n/a.' in the row for 2000-02"):
+        apt.read_returns(path)
