@@ -152,6 +152,20 @@ def _later(pd: Any, field: str, end: Any) -> bool:
         return False
 
 
+def _second_header(frame: Any, text: list[str]) -> int | None:
+    """The first row that holds names, not a date and numbers, and has a row with a date below it."""
+    dated = [i for i, x in enumerate(frame.index) if isinstance(x, str) and _is_date(x)]
+    for i, first in enumerate(frame.index[: max(dated, default=0)]):
+        if isinstance(first, str):
+            if not re.search(r"\d", first) and not _date_words(first):
+                return i
+        elif len(text) == frame.shape[1]:  # without a name for the dates, as in French's files
+            cells = [str(x) for x in frame.iloc[i]]
+            if all(re.search(r"[^\W\d_]", x) and x != "nan" and not _NUMBER.fullmatch(x) for x in cells):
+                return i
+    return None
+
+
 def read_table(pd: Any, path: str) -> tuple[Any, int]:
     """The first table of a CSV file as numbers indexed by date, and how many missing codes it held.
 
@@ -216,6 +230,12 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
     frame = frame.drop(columns=unnamed)  # from a separator at the end of every line
     frame.columns = [str(c).strip() for c in frame.columns]
     text = [c for c in frame.columns if frame[c].dtype.kind not in "iuf"]
+    names = _second_header(frame, text)
+    if names is not None:
+        raise ValueError(
+            f"{path}: the line {table[names + 1].strip()[:60]!r} looks like a second header, or the start of "
+            "a second table; give one table per file, with one header line"
+        )
     if text:
         cells = frame[text[0]].dropna().astype(str)
         number = rf"[-+]?\d*(?:[{decimal}]\d*)?(?:[eE][-+]?\d+)?"
@@ -247,6 +267,12 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
             f"{path}: a second table goes on from {later}, after the end of the first; remove the lines "
             "between them"
         )
+    again = frame.index[frame.index.duplicated() & frame.index.notna()]
+    if len(again):
+        raise ValueError(
+            f"{path}: the date {day_label(again[0])} appears more than once; give one row per date and one "
+            "column per return series"
+        )
     codes = frame.isin(MISSING_CODES)
     return frame.mask(codes), int(codes.to_numpy().sum())
 
@@ -259,8 +285,8 @@ def read_returns(path: str | os.PathLike[str], *, percent: bool = False) -> Data
     tables below it (such as his annual returns) are skipped, the separator may be a comma, a
     semicolon or a tab, decimal commas are understood, and dates may be written YYYYMM, YYYYMMDD,
     YYYY or in any form pandas reads. His codes for a missing return, -99.99 and -999, become NaN. A
-    file with a broken row, or with dates written in several ways, is refused; a row without a date and
-    without any value counts as blank. The rows are returned in order of time.
+    file with a broken row, a date twice, or dates written in several ways is refused; a row without a date
+    and without any value counts as blank. The rows are returned in order of time.
 
     With ``percent`` the numbers are divided by 100, so that 1.5 becomes 0.015: aptests takes
     returns in decimals, and French's files are in percent.
