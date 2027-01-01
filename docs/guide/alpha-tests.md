@@ -225,7 +225,7 @@ A large value means the assets share something the factors leave out. The test w
     | Method | Samples that found the factor |
     |---|---|
     | The component | 96% to 100% |
-    | Robust `pesaran_cd` | 15% to 63% |
+    | Robust `pesaran_cd` | 15% to 64% |
 
 ??? note "Details: French's 25 portfolios"
     July 1963 to December 2023. Each model leaves less in common, and all leave a great deal.
