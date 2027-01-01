@@ -48,6 +48,13 @@ def record_factors(k: int) -> None:
         record.factors = k
 
 
+def common_lags(lags: int | str, fits: Iterable[Any]) -> int | str:
+    """The number of lags that all ``fits`` used, or ``lags`` as given when ``"auto"`` chose several. A fit
+    that could not run is a text, the reason."""
+    used = {fit.lags for fit in fits if not isinstance(fit, str)}
+    return used.pop() if len(used) == 1 else lags
+
+
 _INSIDE: ContextVar[bool] = ContextVar("aptests_inside", default=False)
 _FACTORS = ("factors", "factors1", "factors2", "controls", "models")
 

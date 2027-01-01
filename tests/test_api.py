@@ -278,7 +278,8 @@ def test_every_result_records_its_sample_and_lags(name: str) -> None:
     ):  # "auto" is replaced by the number it chose; these take lags as a block length or an order
         auto = FUNCTIONS[name](*args, dropna=True, **robust, lags="auto")
         for x in auto if isinstance(auto, tuple) else [auto]:
-            assert x.lags == "auto" if name == "evaluate" else np.all(np.asarray(x.lags) >= 0)
+            several = name in ("compare_models", "evaluate", "hj_factor_selection")  # each fit its own
+            assert x.lags == "auto" if several else np.all(np.asarray(x.lags) >= 0)
         andrews = FUNCTIONS[name](*args, dropna=True, **robust, lags="andrews")
         for x in andrews if isinstance(andrews, tuple) else [andrews]:
             assert x.lags == "andrews"

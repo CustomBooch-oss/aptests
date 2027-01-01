@@ -30,7 +30,7 @@ from ._inputs import (
 )
 from ._lasso import lars_path
 from ._results import Estimates, Result, TestResult
-from ._sample import record_factors, with_sample
+from ._sample import common_lags, record_factors, with_sample
 
 __all__ = [
     "FactorSelectionResult",
@@ -297,6 +297,7 @@ class FactorSelectionResult(Result):
     dropped (in the order they were dropped), each step's misspecification-robust t-statistics of
     the SDF coefficients (``steps``: one ``{factor: t}`` dictionary per estimated model, the
     constant left out) and the final model's ``hj_distance`` (``None`` when every factor is dropped).
+    ``lags`` is ``"auto"`` when that option chose different numbers for the models.
     """
 
     kept: list[str]
@@ -361,7 +362,8 @@ def hj_factor_selection(
 
     A factor is dropped when its coefficient is not significant, whether it is useless or useful
     but unpriced; ``rank_test`` asks the separate question of whether the betas identify the
-    premia. ``lags`` and ``prices`` are as in ``hj_distance``. The p-value of the distance itself, in the
+    premia. ``lags`` and ``prices`` are as in ``hj_distance``, and ``lags="auto"`` chooses a number for each
+    model. The p-value of the distance itself, in the
     result's ``hj_distance``, is from the long-sample limit (``bootstrap=0`` there).
 
     ```pycon
@@ -384,10 +386,11 @@ def hj_factor_selection(
     if len(set(names)) < len(names):
         raise ValueError(f"the factors need distinct names to be told apart; got {', '.join(names)}")
     threshold = (1.0 - confidence_level) / len(names)
-    keep, dropped, steps = list(range(len(names))), [], []
+    keep, dropped, steps, fits = list(range(len(names))), [], [], []
     res: HJResult | None = None
     while keep:
         res = hj_distance(r, f[:, keep], prices=prices, lags=lags, bootstrap=0)
+        fits.append(res)
         tstats = res.tstats("misspecification_robust")[1:]
         steps.append({names[j]: float(v) for j, v in zip(keep, tstats, strict=True)})
         weak = [i for i, v in enumerate(tstats) if 2 * stats.norm.sf(abs(v)) > threshold]
@@ -397,7 +400,9 @@ def hj_factor_selection(
         res = None
     if res is not None:
         res = replace(res, names=with_intercept([names[j] for j in keep]))
-    return FactorSelectionResult([names[j] for j in keep], dropped, steps, threshold, res, names)
+    return FactorSelectionResult(
+        [names[j] for j in keep], dropped, steps, threshold, res, names, lags=common_lags(lags, fits)
+    )
 
 
 @with_sample
