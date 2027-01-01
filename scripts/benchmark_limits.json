@@ -55,7 +55,7 @@
   "memory": 0.832604
  },
  "fixed_b_first_call": {
-  "answer": 0.9653146587,
+  "answer": 0.968454665,
   "time": 344.6158958,
   "memory": 123.381647
  },
@@ -95,9 +95,9 @@
   "memory": 12.386278
  },
  "premia_interval_daily": {
-  "answer": 0.006525417316,
+  "answer": 0.006584286358,
   "time": 84.85586395,
-  "memory": 17.5935
+  "memory": 23.867679
  },
  "out_of_sample_daily": {
   "answer": 0.2159029563,
