@@ -64,6 +64,14 @@ def test_the_weekly_workflow_runs_every_simulation() -> None:
     assert sorted(re.findall(r"^          - (\w+)$", weekly, re.M)) == sorted(CHECKS)
 
 
+def test_the_docs_site_is_built_with_the_versions_in_pyproject() -> None:
+    pinned = (ROOT / ".github" / "requirements" / "docs.txt").read_text(encoding="utf-8")
+    group = re.search(r"^docs = \[(.*)\]$", (ROOT / "pyproject.toml").read_text(encoding="utf-8"), re.M)
+    assert group is not None
+    for name, version in re.findall(r'"([\w-]+)[^"=]*==([^"]+)"', group[1]):
+        assert f"\n{name}=={version} " in pinned, f"{name}: write docs.txt again, as RELEASING.md says"
+
+
 def test_every_module_belongs_to_one_component_on_codecov() -> None:
     root = Path(__file__).parents[1]
     listed = re.findall(r"src/aptests/(\w+\.py)", (root / "codecov.yml").read_text(encoding="utf-8"))
