@@ -9,7 +9,7 @@ and define \(\delta = \mathbf 1_N - \beta' \mathbf 1_K\). Spanning means \(\alph
 - \(\alpha = 0\): nothing added to the **tangency** portfolio for a zero riskless rate (means spanned);
 - \(\delta = 0\): nothing added to the **global minimum-variance** portfolio.
 
-For questions about the frontier itself, use returns, not excess returns.
+Give returns in decimals that include the risk-free rate (0.01, not 1.01), not excess returns.
 
 ??? note "Details: an example question"
     Does adding emerging markets help a developed-markets investor?
@@ -63,6 +63,8 @@ print(f2.pvalue)  # large: the minimum-variance portfolio is still spanned
 
 - `F1` tests \(\alpha = 0\) (equal to GRS).
 - `F2` tests \(\delta = 0\) given \(\alpha = 0\).
+
+`F1` asks about the tangency portfolio for a riskless rate of zero. So `F1` and `F2` depend on the level of the returns: adding the same constant to all of them changes the results. The joint test and `kempf_memmel` do not.
 
 ??? note "Details: power and overall size"
     The joint test mostly detects differences in the minimum-variance portfolio and has little power against differences in the tangency portfolio (Kan and Zhou). The step-down test separates the two.

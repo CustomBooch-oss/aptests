@@ -110,11 +110,15 @@ def kan_zhou_f1(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool =
     the test assets on the benchmarks with and without a constant. It equals the
     Gibbons-Ross-Shanken statistic (see ``grs``).
 
+    As a part of the spanning test it takes returns in decimals that include the risk-free rate (0.01, not
+    1.01). It asks about the tangency portfolio for a riskless rate of zero, so the result depends on the
+    level of the returns: adding the same constant to all of them changes it.
+
     ```pycon
     >>> import numpy as np
     >>> import aptests as apt
     >>> rng = np.random.default_rng(0)
-    >>> benchmarks = 0.008 + 0.04 * rng.standard_normal((240, 3))  # total returns, risk-free rate included
+    >>> benchmarks = 0.008 + 0.04 * rng.standard_normal((240, 3))  # risk-free rate included
     >>> weights = rng.dirichlet(np.ones(3), 5).T  # each fund is a mix of the benchmarks, plus noise
     >>> funds = benchmarks @ weights + 0.01 * rng.standard_normal((240, 5))
     >>> print(apt.kan_zhou_f1(funds, benchmarks))
@@ -460,8 +464,10 @@ def alphas(
 def kan_zhou_f2(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool = False) -> TestResult:
     r"""F test of \(\delta = 0\) given \(\alpha = 0\).
 
-    Give total returns, not excess returns, for both panels: with excess returns \(\delta = 0\)
-    has no meaning, and a model that prices the assets is rejected. For excess returns use ``grs``.
+    Give returns in decimals that include the risk-free rate (0.01, not 1.01), not excess returns, for both
+    panels: with excess returns \(\delta = 0\) has no meaning, and a model that prices the assets is
+    rejected. For excess returns use ``grs``. As \(\alpha = 0\) is taken as given, the result depends
+    on the level of the returns: adding the same constant to all of them changes it.
 
     The null is that the test assets cannot improve the benchmarks' global minimum-variance
     portfolio.
@@ -477,7 +483,7 @@ def kan_zhou_f2(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool =
     >>> import numpy as np
     >>> import aptests as apt
     >>> rng = np.random.default_rng(0)
-    >>> benchmarks = 0.008 + 0.04 * rng.standard_normal((240, 3))  # total returns, risk-free rate included
+    >>> benchmarks = 0.008 + 0.04 * rng.standard_normal((240, 3))  # risk-free rate included
     >>> weights = rng.dirichlet(np.ones(3), 5).T  # each fund is a mix of the benchmarks, plus noise
     >>> funds = benchmarks @ weights + 0.01 * rng.standard_normal((240, 5))
     >>> print(apt.kan_zhou_f2(funds, benchmarks))
@@ -507,8 +513,9 @@ def huberman_kandel(
 ) -> TestResult:
     r"""Huberman and Kandel (1987) joint test of \(\alpha = 0\) and \(\delta = 0\) (mean-variance spanning).
 
-    Give total returns, not excess returns, for both panels: with excess returns \(\delta = 0\)
-    has no meaning, and a model that prices the assets is rejected. For excess returns use ``grs``.
+    Give returns in decimals that include the risk-free rate (0.01, not 1.01), not excess returns, for both
+    panels: with excess returns \(\delta = 0\) has no meaning, and a model that prices the assets is
+    rejected. For excess returns use ``grs``.
 
     With \(U = |\hat\Sigma| / |\hat\Sigma_R|\), the unrestricted over the restricted residual
     covariance determinant,
@@ -537,7 +544,7 @@ def huberman_kandel(
     >>> import numpy as np
     >>> import aptests as apt
     >>> rng = np.random.default_rng(0)
-    >>> benchmarks = 0.008 + 0.04 * rng.standard_normal((240, 3))  # total returns, risk-free rate included
+    >>> benchmarks = 0.008 + 0.04 * rng.standard_normal((240, 3))  # risk-free rate included
     >>> weights = rng.dirichlet(np.ones(3), 5).T  # each fund is a mix of the benchmarks, plus noise
     >>> funds = benchmarks @ weights + 0.01 * rng.standard_normal((240, 5))
     >>> print(apt.huberman_kandel(funds, benchmarks))
@@ -590,8 +597,9 @@ def huberman_kandel(
 def kempf_memmel(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool = False) -> TestResult:
     r"""Kempf and Memmel (2006) test of \(\delta = 0\), with \(\alpha\) left free.
 
-    Give total returns, not excess returns, for both panels: with excess returns \(\delta = 0\)
-    has no meaning, and a model that prices the assets is rejected. For excess returns use ``grs``.
+    Give returns in decimals that include the risk-free rate (0.01, not 1.01), not excess returns, for both
+    panels: with excess returns \(\delta = 0\) has no meaning, and a model that prices the assets is
+    rejected. For excess returns use ``grs``.
 
     The null is that adding the test assets does not change the global minimum-variance portfolio.
 
@@ -605,7 +613,7 @@ def kempf_memmel(test_assets: ArrayLike, benchmarks: ArrayLike, *, dropna: bool 
     >>> import numpy as np
     >>> import aptests as apt
     >>> rng = np.random.default_rng(0)
-    >>> benchmarks = 0.008 + 0.04 * rng.standard_normal((240, 3))  # total returns, risk-free rate included
+    >>> benchmarks = 0.008 + 0.04 * rng.standard_normal((240, 3))  # risk-free rate included
     >>> weights = rng.dirichlet(np.ones(3), 5).T  # each fund is a mix of the benchmarks, plus noise
     >>> funds = benchmarks @ weights + 0.01 * rng.standard_normal((240, 5))
     >>> print(apt.kempf_memmel(funds, benchmarks))
@@ -627,8 +635,11 @@ def step_down(
 ) -> tuple[TestResult, TestResult]:
     r"""Kan and Zhou (2012) step-down spanning test: returns \((F_1, F_2)\).
 
-    Give total returns, not excess returns, for both panels: with excess returns \(\delta = 0\)
-    has no meaning, and a model that prices the assets is rejected. For excess returns use ``grs``.
+    Give returns in decimals that include the risk-free rate (0.01, not 1.01), not excess returns, for both
+    panels: with excess returns \(\delta = 0\) has no meaning, and a model that prices the assets is
+    rejected. For excess returns use ``grs``. \(F_1\) asks about the tangency
+    portfolio for a riskless rate of zero, so both results depend on the level of the returns: adding the
+    same constant to all of them changes them.
 
     The two statistics are independent under the joint null, so rejecting spanning when \(F_1\)
     rejects at level \(a_1\) or \(F_2\) at level \(a_2\) has size \(1 - (1 - a_1)(1 - a_2)\). Unlike
@@ -639,7 +650,7 @@ def step_down(
     >>> import numpy as np
     >>> import aptests as apt
     >>> rng = np.random.default_rng(0)
-    >>> benchmarks = 0.008 + 0.04 * rng.standard_normal((240, 3))  # total returns, risk-free rate included
+    >>> benchmarks = 0.008 + 0.04 * rng.standard_normal((240, 3))  # risk-free rate included
     >>> weights = rng.dirichlet(np.ones(3), 5).T  # each fund is a mix of the benchmarks, plus noise
     >>> funds = benchmarks @ weights + 0.01 * rng.standard_normal((240, 5))
     >>> for test in apt.step_down(funds, benchmarks):
