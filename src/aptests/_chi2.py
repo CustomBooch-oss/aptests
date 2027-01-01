@@ -85,10 +85,12 @@ def weighted_chi2_sf(x: float, weights: ArrayLike) -> float:
     0.0479
     ```
     """
+    if np.asarray(weights).dtype.kind in "SU":  # "12" would be one weight
+        raise TypeError("weights must be numbers, not text")
     w = as_numbers(weights, "weights").ravel()
     if w.size == 0 or not np.all(np.isfinite(w)) or np.any(w < 0.0):
         raise ValueError("weights must be a non-empty array of non-negative numbers")
-    if not np.isfinite(x):
+    if np.ndim(x) != 0 or np.asarray(x).dtype.kind not in "biuf" or not np.isfinite(x):
         raise ValueError("x must be a finite number")
     w = w[w > 0.0]
     if w.size == 0:

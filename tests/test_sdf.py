@@ -605,3 +605,20 @@ def test_kns_names_a_block_without_mean_returns_unless_kappa_is_given() -> None:
     with pytest.raises(ValueError, match="zero in periods 80 to 159"):
         apt.kozak_nagel_santosh(demeaned)
     assert np.isfinite(apt.kozak_nagel_santosh(zeros, kappa=0.1).rsquared)
+
+
+@pytest.mark.parametrize("x", [[5.0], np.array([5.0]), "5", None, 5j, np.inf])
+def test_weighted_chi2_sf_refuses_an_x_that_is_not_one_number(x: object) -> None:
+    with pytest.raises(ValueError, match="x must be a finite number"):
+        apt.weighted_chi2_sf(x, [1.0, 0.5])
+
+
+@pytest.mark.parametrize("weights", ["12", ["1", "2"]])
+def test_weighted_chi2_sf_refuses_weights_as_text(weights: object) -> None:
+    with pytest.raises(TypeError, match="weights must be numbers, not text"):
+        apt.weighted_chi2_sf(1.0, weights)
+
+
+@pytest.mark.parametrize("x", [5, np.int64(5), np.float32(5), np.array(5.0)])
+def test_weighted_chi2_sf_takes_any_kind_of_single_number(x: object) -> None:
+    assert apt.weighted_chi2_sf(x, [1, 0.5]) == apt.weighted_chi2_sf(5.0, [1.0, 0.5])
