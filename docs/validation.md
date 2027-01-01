@@ -14,7 +14,7 @@ The tests caught every planted change that moved a result on fresh random calls,
 
     The full-size simulations are in [`scripts/validation.py`](https://github.com/CustomBooch-oss/aptests/blob/main/scripts/validation.py), with fixed seeds, under the function names given in each chapter.
 
-Six kinds of tests also guard the functions, beside the checks listed by function below.
+Seven kinds of checks also guard the functions, beside the checks listed by function below.
 
 **Written twice**
 
@@ -63,6 +63,19 @@ Realistic panels must not be refused, and common mistakes must be.
     `tests/test_realistic_data.py` crosses ten asset classes (from microcaps to short bonds) with four frequencies and both units, with Treasury bills among the assets and benchmarks. Nothing may be refused.
 
     Twenty-two common mistakes, such as codes for missing values, prices, and percent beside decimals, must be refused.
+
+**Outside answers, in public**
+
+Each week GitHub's servers compare aptests with certified values of the US National Institute of Standards and Technology (NIST), with R packages that run there, and with linearmodels and statsmodels. The [page of each run](https://github.com/CustomBooch-oss/aptests/actions/workflows/outside-checks.yml) has the table.
+
+??? note "Details: what is compared"
+
+    `scripts/outside_checks.py` makes the table. The versions of R and of the packages are fixed in the workflow, and a fork can run it again.
+
+    - **NIST:** the statistic of `grs` for one asset is the squared t-statistic of the intercept. It agrees with NIST's certified regressions to 11 digits or more on ordinary data, and to 6 or more on three sets made to be hard for a computer. aptests refuses three more: two fit exactly, and one has nearly collinear columns.
+    - **R:** the results of spantest, plm, pwr, fixest, sandwich, SharpeR, PerformanceAnalytics and quantstrat are made again and compared with aptests and with the saved ones.
+
+    NIST's values check the regression under a test, not the test itself. Comparisons with Stata, MATLAB and the authors' own code use saved results.
 
 **30-digit arithmetic**
 

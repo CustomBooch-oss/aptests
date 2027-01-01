@@ -1,0 +1,45 @@
+name: outside checks
+
+# aptests against NIST's certified values, R packages run here and Python packages: scripts/outside_checks.py.
+# The table is on the page of each run.
+on:
+  schedule:
+    - cron: "29 6 * * 1"
+  workflow_dispatch:
+  pull_request:
+    paths: [".github/workflows/outside-checks.yml", "scripts/outside_checks.py", "scripts/*_reference.R"]
+
+permissions:
+  contents: read
+
+env:
+  OPENBLAS_NUM_THREADS: "1"  # many small matrices: threads cost far more than they save
+
+jobs:
+  compare:
+    runs-on: ubuntu-24.04  # the system of the R packages below
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: >-
+          python -m pip install -e ".[test]" numpy==2.5.5 scipy==1.18.1 pandas==3.1.2 linearmodels==7.1
+          statsmodels==0.15.0
+      - uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
+        with:
+          r-version: "4.6.2"
+          use-public-rspm: false
+      - name: Install the R packages as they were on 2026-12-30
+        run: |
+          options(repos = "https://packagemanager.posit.co/cran/__linux__/noble/2026-12-30")
+          packages <- c("fixest", "PerformanceAnalytics", "plm", "pwr", "sandwich", "SharpeR", "spantest")
+          install.packages(packages)
+          stopifnot(packages %in% rownames(installed.packages()))
+        shell: Rscript {0}
+      - name: Run the R scripts
+        run: for script in scripts/*_reference.R; do echo "$script"; Rscript "$script" || exit 1; done
+      - run: python scripts/outside_checks.py
