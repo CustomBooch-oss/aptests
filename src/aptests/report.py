@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ._base import Array
+from ._base import Array, visible
 from ._fixed_b import LEAST
 from ._results import TestResult
 
@@ -99,12 +99,13 @@ def to_text(
 
     out = [title]
     if meta:
-        out.append(wrap("; ".join(meta)))
+        out.append(wrap(visible("; ".join(meta))))
     for k, t in enumerate(tables, 1):
         caption = f"Table {k}. {t.title}"
         out += ["", caption]
         if t.rows:
-            widths = [max(len(h), *(len(r[i]) for r in t.rows)) for i, h in enumerate(t.headers)]
+            rows = [tuple(map(visible, r)) for r in t.rows]  # before the stars are made bold
+            widths = [max(len(h), *(len(r[i]) for r in rows)) for i, h in enumerate(t.headers)]
             rule = "-" * (sum(widths) + 2 * (len(widths) - 1))
 
             def line(cells: tuple[str, ...], widths: list[int] = widths) -> str:
@@ -120,12 +121,12 @@ def to_text(
                 rule.replace("-", "="),
                 line(t.headers),
                 rule,
-                *(line(r) for r in t.rows),
+                *(line(r) for r in rows),
                 rule.replace("-", "="),
             ]
         if t.notes:
-            out.append(wrap("Notes: " + " ".join(t.notes)))
-    return "\n\n".join(["\n".join(out), *texts])
+            out.append(wrap(visible("Notes: " + " ".join(t.notes))))
+    return "\n\n".join(["\n".join(out), *map(visible, texts)])
 
 
 def _footer() -> str:

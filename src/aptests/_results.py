@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, fields, replace
+from functools import wraps
 from typing import TYPE_CHECKING, Any, ClassVar, TypeVar
 
 import numpy as np
 from scipy import stats
 
 from . import _fixed_b
-from ._base import Array, check_flag, check_level, pandas_module
+from ._base import Array, check_flag, check_level, pandas_module, visible
 
 
 class _Shown:
@@ -87,7 +88,7 @@ class TestResult(_Shown):
         p = "p < 1e-300" if exact and self.pvalue == 0 else f"p = {self.pvalue:.3g}"
         if self.distribution == "fixed-b" and self.pvalue == _fixed_b.LEAST:
             p = f"p < {_fixed_b.LEAST:.0e}"
-        return (
+        return visible(
             f"{self.name}: {self.statistic:.4g} ~ {dist}, {p} "
             f"(null: {self.null}{note * (self.n_dropped > 0)})"
         )
@@ -135,6 +136,12 @@ def fixed_b_test(test: TestResult, lags: Any, nobs: int, factors: int = 0) -> Te
 class Result(_Shown):
     """A result whose ``print`` output is its ``summary()``. Two results are equal when all their
     fields are, arrays included (NaN equals NaN). The arrays cannot be written to: copy one to change it."""
+
+    def __init_subclass__(cls, **options: Any) -> None:
+        super().__init_subclass__(**options)
+        if "summary" in vars(cls):  # names from the data must not act on the terminal
+            summary = vars(cls)["summary"]
+            cls.summary = wraps(summary)(lambda self: visible(summary(self)))  # type: ignore[method-assign]
 
     def __post_init__(self) -> None:
         for f in fields(self):  # type: ignore[arg-type]
