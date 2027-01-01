@@ -395,11 +395,11 @@
 
     | Residuals | N = 10 | N = 25 | N = 100 | N = 500 | `pesaran_cd` |
     |---|---|---|---|---|---|
-    | independent | 0% | 0% | 0% | 0% | 4% to 7% |
+    | independent | 0% | 0% | 0% | 0% | 4% to 6% |
     | t(5), volatility that moves in common | 0% | 0% | 0% | 0% | 4% to 7% |
-    | autocorrelated, 0.5 | 1.5 / 0.2 / 0 / 0% | 0.4 / 0 / 0 / 0% | 0% | 0% | 10% to 14% |
-    | a missing factor, loadings N(0, 0.5²) | 53 / 68 / 79 / 87% | 96 / 100 / 100 / 100% | 100% | 100% | 15% to 63% |
-    | a weak one, loadings N(0, 0.25²) | 2 / 4 / 6 / 9% | 14 / 31 / 57 / 83% | 85 / 100 / 100 / 100% | 100% | 6% to 23% |
+    | autocorrelated, 0.5 | 1.5 / 0.2 / 0 / 0% | 0.4 / 0 / 0 / 0% | 0% | 0% | 10% to 15% |
+    | a missing factor, loadings N(0, 0.5²) | 53 / 68 / 79 / 87% | 96 / 100 / 100 / 100% | 100% | 100% | 15% to 64% |
+    | a weak one, loadings N(0, 0.25²) | 2 / 4 / 6 / 9% | 14 / 31 / 57 / 83% | 85 / 100 / 100 / 100% | 100% | 6% to 24% |
 
 **A priced missing factor.** The rule fired every time, while `fama_macbeth` was badly biased and `giglio_xiu` was not.
 
