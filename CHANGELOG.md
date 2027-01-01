@@ -15,6 +15,7 @@ Fixes only. The issues and pull requests are in the [2.1.1 milestone](https://gi
 | `rank_test`, `premia_test`, `premia_interval`, `premia_confidence_set` with an intercept, and `beta_test(null="equal", robust=True)` | `lags="auto"` | the lags no longer depend on the order of the assets; pass the old result's `lags` as a number to get it again |
 | `sort_portfolios` | a stock is exactly on a breakpoint | it goes to the portfolio below, as the docs say |
 | `harvey_liu(unbalanced=True)` | returns are missing | the factor that stands for the null is the same for all assets, as in the authors' code |
+| `feng_giglio_xiu` | `lags="auto"` | the standard errors use one number of lags, the one in `lags` of the result; before, each of their two parts had its own |
 | functions with `lags="llsw"` | exactly 25, 225, 625, ... periods | the lags change by one |
 
 **Wrong without a warning before, now right or refused**
@@ -22,6 +23,7 @@ Fixes only. The issues and pull requests are in the [2.1.1 milestone](https://gi
 - Units: a column in percent among others in decimals, percent data in `evaluate(choose=True, dropna=True)`, and `aptests report --total-returns` with files in different units
 - `evaluate(dropna=True)` when the whole risk-free rate is missing, `characteristic_premia` with two periods, and `supervised_pca` with a factor that does not move in a fold of the cross-validation
 - Dates: two dates in one month written as numbers, such as 20000131, in the functions for characteristics, and times in a time zone beside dates without one in `align`
+- `feng_giglio_xiu` with four or five periods, when cross-validation cannot compare the penalties
 - `monotonicity_test` with codes for missing returns such as -99.99
 - `fama_macbeth` and `four_split` with betas that are almost collinear
 - `giglio_xiu` when loadings differ by less than about 0.000001

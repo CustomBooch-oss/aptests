@@ -276,6 +276,11 @@ def cross_validated_lasso(
             if on.any():
                 err[on] += error(grid[on])
             err[~on] = np.inf
+        if not np.isfinite(err).any():
+            raise ValueError(
+                f"with {t} periods cross-validation cannot compare any penalties: the LASSO of the training "
+                "periods stops before all of them; use more periods, or give penalty"
+            )
         # the largest of equally good penalties, such as those that keep no control, equal up to rounding
         best[i] = grid[int(np.argmax(err <= err.min() * (1 + 1e-10)))]
     return float(np.exp(np.log(best).mean())), best

@@ -780,3 +780,30 @@ def test_harvey_liu_refuses_returns_without_means(method: str) -> None:
     for x in (exact, rounded):
         with pytest.raises(ValueError, match=r"mean returns of the test assets .* are zero"):
             apt.harvey_liu(x[:, 2:], 0.005 + x[:, :2], method=method, bootstrap=99, rng=0)
+
+
+@pytest.mark.parametrize("small_sample", [True, False])
+def test_feng_giglio_xiu_with_automatic_lags_reports_the_lags_that_repeat_its_standard_errors(
+    small_sample: bool,
+) -> None:
+    lags = set()
+    for seed in range(4):
+        rng = np.random.default_rng(seed)
+        g, h = rng.normal(0.004, 0.03, (120, 1)), rng.normal(0.002, 0.03, (120, 3))
+        r = g @ rng.uniform(0.3, 1.7, (1, 12)) + rng.normal(0, 0.025, (120, 12))
+        options = {"penalty": (1e-3, 1e-3, 1e-3), "small_sample": small_sample}
+        auto = apt.feng_giglio_xiu(r, g, h, lags="auto", **options)
+        assert auto == apt.feng_giglio_xiu(r, g, h, lags=auto.lags, **options)
+        lags.add(auto.lags)
+    assert len(lags) > 1
+
+
+def test_feng_giglio_xiu_refuses_to_choose_a_penalty_when_cross_validation_scored_none() -> None:
+    rng = np.random.default_rng(0)
+    r, g, h = (
+        rng.normal(0.005, 0.03, (4, 5)),
+        rng.normal(0.003, 0.02, (4, 1)),
+        rng.normal(0.003, 0.03, (4, 2)),
+    )
+    with pytest.raises(ValueError, match="with 4 periods cross-validation cannot compare any penalties"):
+        apt.feng_giglio_xiu(r, g, h, folds=2, repeats=1, rng=0)
