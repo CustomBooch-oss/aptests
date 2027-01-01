@@ -12,7 +12,7 @@ from numpy.typing import ArrayLike
 
 from . import _bootstrap
 from ._base import Array, Lags, check_integer, check_lags, check_lags_below, check_level, pandas_module
-from ._hac import long_run
+from ._hac import long_run, nw_bandwidth
 from ._inputs import (
     check_regressors,
     check_returns,
@@ -684,13 +684,16 @@ def feng_giglio_xiu(
     sz = z.T @ z / t
     u = (1.0 - v @ lam)[:, None] * np.linalg.solve(sz, z.T).T
     check_lags_below(lags, t)
-    cov_g = long_run(u - u.mean(axis=0), lags) / t
+    parts = [u]
     if small_sample:  # the assets' own noise in the mean returns, carried to the loadings by the OLS weights
         x = np.column_stack([np.ones(n), cg, ch[:, selected]])
         z1 = np.column_stack([np.ones(t), v])
         noise = r - z1 @ np.linalg.lstsq(z1, r, rcond=None)[0]
-        w = (noise * (1.0 - v @ lam)[:, None]) @ np.linalg.pinv(x).T[:, 1 : 1 + d]
-        cov_g += long_run(w - w.mean(axis=0), lags) / t
+        parts.append((noise * (1.0 - v @ lam)[:, None]) @ np.linalg.pinv(x).T[:, 1 : 1 + d])
+    parts = [part - part.mean(axis=0) for part in parts]
+    if lags == "auto":  # one lag for both parts
+        lags = max(map(nw_bandwidth, parts))
+    cov_g = np.sum([long_run(part, lags) for part in parts], axis=0) / t
     penalties = penalty
     if penalties is None:  # one penalty per LASSO; those of the tested factors averaged in logs
         logs = np.log(used)
