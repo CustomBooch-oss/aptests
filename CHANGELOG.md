@@ -2,9 +2,11 @@
 
 A summary of each version. The [full changelog](https://custombooch-oss.github.io/aptests/changelog/) on the documentation site has every change in the published versions, with rates and details.
 
-## 2.1.1 (unreleased)
+## 2.1.1 (2027-01-02)
 
 Fixes only. The issues and pull requests are in the [2.1.1 milestone](https://github.com/CustomBooch-oss/aptests/milestone/1?closed=1).
+
+**Releases will come less often from here.** More tests and features are planned, at a slower pace than before. Until then, serious bugs and security problems are still fixed as they come up, so please keep [reporting](https://github.com/CustomBooch-oss/aptests/issues) what you find. Every bug reported so far is fixed in this version. Since 2.1.0, 14 more functions have been checked against separate code that was run and moved up to grade A, which 40 of the 49 graded functions now have in full ([grades](https://custombooch-oss.github.io/aptests/validation/#strength-of-the-evidence-function-by-function)).
 
 **Results that change**
 
