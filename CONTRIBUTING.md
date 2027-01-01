@@ -46,6 +46,16 @@ While you work, run only the tests of your module, for example `pytest tests/tes
 | a number that users see | say so in one line of [CHANGELOG.md](CHANGELOG.md), with what they should do; the details go in [docs/changelog.md](docs/changelog.md) at the release |
 | a page in `docs/how-to/` | run `python scripts/notebooks.py`, which rewrites the notebooks |
 | a function that takes seconds | run `python scripts/benchmark.py`, which checks its answer, speed and memory |
+| a function that runs often | see how fast it is with `pytest benchmarks --codspeed` (after `pip install -e . --group bench`) |
+
+### Benchmarks on CodSpeed
+
+Every pull request is benchmarked on [CodSpeed](https://app.codspeed.io/CustomBooch-oss/aptests), which comments if a function got slower. Two sets of benchmarks run, in `benchmarks/`:
+
+- `test_monthly.py`: the calls most analyses make, on 50 years of monthly returns, measured by CPU simulation, which counts instructions and gives the same number on every run;
+- `test_problems.py`: the slow problems of `scripts/benchmark.py`, timed on a dedicated machine.
+
+Add a benchmark to `test_monthly.py` for a new function that analyses call often, and a problem to `scripts/benchmark.py` for one that takes seconds.
 
 ## Add a method
 

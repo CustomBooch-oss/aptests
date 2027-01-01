@@ -1,0 +1,53 @@
+name: CodSpeed
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:  # also lets CodSpeed run the benchmarks on demand
+
+permissions:
+  contents: read
+
+jobs:
+  simulation:
+    name: benchmarks (simulation)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # signs in to CodSpeed: no stored token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e . --group bench
+      - uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16  # v5.8.3
+        env:
+          OPENBLAS_NUM_THREADS: "1"
+        with:
+          mode: simulation
+          run: python -m pytest benchmarks/test_monthly.py --codspeed
+
+  walltime:
+    name: benchmarks (walltime)
+    runs-on: codspeed-macro  # a bare-metal machine that runs nothing else, so times are steady
+    permissions:
+      contents: read
+      id-token: write  # signs in to CodSpeed: no stored token
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install -e . --group bench
+      - uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16  # v5.8.3
+        env:
+          OPENBLAS_NUM_THREADS: "1"  # as scripts/benchmark.py: one thread, so times do not depend on the cores free
+        with:
+          mode: walltime
+          run: python -m pytest benchmarks/test_problems.py --codspeed
