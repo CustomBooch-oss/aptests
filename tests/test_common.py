@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 
 import numpy as np
 import pandas as pd
@@ -579,3 +580,22 @@ def test_collinear_columns_are_found_by_a_condition_number_of_1e5(condition: flo
     q = np.linalg.qr(np.random.default_rng(1).standard_normal((300, 3)))[0]
     z = q * np.sqrt(300) * np.array([1.0, 1.0, 1 / condition])
     assert (inputs._collinear(z) is not None) is refused
+
+
+def test_printed_results_write_out_control_characters_in_names_and_keep_the_names() -> None:
+    f, p = _frames()
+    name = "\x1b]0;title\x07\x9b31m\r"
+    f, p = f.set_axis([name, "HML"], axis=1), p.set_axis([name, *"abcd"], axis=1)
+    evaluation = apt.evaluate(p, f, choose=True)
+    results = [
+        apt.fama_macbeth(p, f),
+        apt.beta_test(p, f),
+        apt.beta_test(p, f)[0],
+        apt.alphas(p, f),
+        apt.sharpe_ratio(f),
+        evaluation,
+    ]
+    for res in results:
+        assert not re.search(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", str(res))
+        assert r"\x1b]0;title\x07\x9b31m\x0d" in str(res)
+    assert results[0].names[1] == name and evaluation.summary() == str(evaluation)

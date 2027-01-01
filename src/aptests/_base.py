@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib
+import re
 from typing import Any, Literal
 
 import numpy as np
@@ -16,6 +17,12 @@ def pandas_module(what: str = "to_frame") -> Any:
         return importlib.import_module("pandas")
     except ImportError as exc:
         raise ImportError(f"{what} needs pandas: pip install pandas") from exc
+
+
+def visible(text: str) -> str:
+    """``text`` with its control characters written out, such as ``\\x1b``, except tabs and line breaks: a
+    terminal acts on them, and the name of a column can hold any."""
+    return re.sub(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]", lambda m: f"\\x{ord(m.group()):02x}", text)
 
 
 def check_flag(value: object, name: str) -> None:

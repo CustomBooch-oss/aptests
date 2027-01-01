@@ -40,6 +40,7 @@ Fixes only. The issues and pull requests are in the [2.1.1 milestone](https://gi
 - `evaluate(choose=True)` shows the advice in every format, and simulated p-values below 1e-10 are given as `p < 1e-10`
 - `read_returns` refuses two columns of one name, and a factor may not be named `const` or `alpha` where the intercept is
 - `sharpe_model_test` compares factors that differ by a constant, and `align` reads dates such as 202001 in Polars
+- Printed results and reports write out control characters in names, such as `\x1b`, so that a terminal does not act on them
 - The docs explain the `penalties` of `feng_giglio_xiu` with several factors
 - The docs say how often more tests reject a true null, and [how the functions compare with their authors' code](https://custombooch-oss.github.io/aptests/validation/#strength-of-the-evidence-function-by-function)
 
