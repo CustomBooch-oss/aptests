@@ -29,6 +29,7 @@ Fixes only. The issues and pull requests are in the [2.1.1 milestone](https://gi
 - `giglio_xiu` when loadings differ by less than about 0.000001
 - `harvey_liu` and `kozak_nagel_santosh` when the mean returns are all zero
 - `SharpeResult.to_frame(kind)` with a `confidence_level` other than 0.95
+- `four_split` with `proxy_weights` in a Series whose factors are in another order
 - `leave_out(...).to_frame()` with a factor named like another column
 
 **Also fixed**

@@ -883,7 +883,10 @@ def test_four_split_refuses_proxy_weights_with_the_factors_in_another_order() ->
     weights = pd.DataFrame([[0.0, 1.0]], columns=["smb", "mkt"])
     with pytest.raises(ValueError, match="proxy_weights is not in the order of the factors"):
         apt.four_split(r, f, proxy_weights=weights)
-    apt.four_split(r, f, proxy_weights=weights[f.columns])
+    with pytest.raises(ValueError, match="proxy_weights is not in the order of the factors"):
+        apt.four_split(r, f, proxy_weights=weights.iloc[0])
+    right = apt.four_split(r, f, proxy_weights=weights[f.columns])
+    assert apt.four_split(r, f, proxy_weights=weights.iloc[0][f.columns]) == right
 
 
 def test_fama_macbeth_shanken_tstat_stays_finite_on_noiseless_returns() -> None:
