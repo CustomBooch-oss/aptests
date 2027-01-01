@@ -389,7 +389,7 @@ print(apt.four_split(returns, factor).conf_int()[0])  # [-49.99 47.39]: the data
 With a weak factor the estimate has heavy tails, so read its interval rather than its point estimate. `res.std_errors()` need no knowledge of which factors are strong, and include the factors' long-run variance, with `lags`.
 
 - **`n_missing`:** the number of missing factors, at most the number of factors. With `n_missing` equal to the number of factors, the estimates have heavy tails.
-- **`proxy_weights`:** the matrix \(A\) that builds the proxy for the missing loadings, by default the first rows of the identity.
+- **`proxy_weights`:** the matrix \(A\) that builds the proxy for the missing loadings, by default the first rows of the identity. The proxy is then made from the first factor (the first `n_missing` factors), so the results depend on the order of the columns of `factors`.
 - **`bootstrap`:** `four_split(..., bootstrap=999)` adds percentile intervals with `conf_int("bootstrap")`, and `res.traded_premia_test()` to check traded factors against their means.
 
 With strong factors and nothing missing, expect wider intervals than from `fama_macbeth`, because each beta uses only a quarter of the periods.

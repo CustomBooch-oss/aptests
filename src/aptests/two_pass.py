@@ -15,6 +15,7 @@ from ._base import Array, Lags, check_flag, check_lags, pandas_module
 from ._chi2 import weighted_chi2_sf
 from ._hac import long_run, nw_bandwidth
 from ._inputs import (
+    check_order,
     check_regressors,
     check_returns,
     check_unique,
@@ -1106,7 +1107,8 @@ def four_split(
 
     ``n_missing`` is the number \(k_v\) of missing factors, at most the number of factors (0: no
     proxy); the paper takes it as known. ``proxy_weights`` is \(A\), \(k_v \times k_F\) of full
-    rank, by default the first \(k_v\) rows of the identity. The covariance
+    rank, by default the first \(k_v\) rows of the identity: the proxy is then made from the first
+    \(k_v\) factors, and the estimates depend on the order of the factors. The covariance
     \(\hat\Sigma_{4S} = N^{-1} R' G^{-1} \hat\Sigma_0 G^{-1} R + T^{-1} \hat\Omega_F\) adds the
     factors' long-run variance \(\hat\Omega_F\), with ``lags``, and needs no knowledge of which
     factors are strong. The estimate is the premium plus the factors' sampling error, \(\lambda +
@@ -1164,6 +1166,8 @@ def four_split(
                 raise ValueError(
                     "proxy_weights is not in the order of the factors: use proxy_weights[factors.columns]"
                 )
+        else:
+            check_order(proxy_weights, "proxy_weights", column_names(factors, k, "factor"), "factors")
     lags = _bootstrap.auto_lags(lags, bootstrap, np.hstack([f, r]))
     premia, blocks, cross = _four_split(f, r, a, column_names(factors, k, "factor"))
     cov = {"robust": cross + long_run(f - f.mean(axis=0), lags) / t}
