@@ -91,7 +91,7 @@ A small p-value rejects the model. `kan_zhou_f1` is the same statistic, reached 
 
     The limit of the statistic is \(\chi^2(N)\), which rejects far too often unless T is many times N. The p-value therefore comes from the fixed-b distribution (Hotelling's \(T^2\) without lags), with the \(T - K - 1\) degrees of freedom that the regression on \(K\) factors leaves. `fixed_b=False` gives the limit.
 
-    The robust version still needs more periods than the F test. With 95 portfolios and 120 months it rejects a true model far too often with either p-value ([figures](../validation/many-assets.md#published-tests-and-the-defaults)).
+    The robust version still needs more periods than the F test, above all with several factors. With 25 assets and six factors it rejected a true model 21% of the time at the 5% level with 60 months, 11% with 120 and 7% with 240; the F test did so 5% of the time throughout ([table](../validation/many-assets.md#several-factors)). Use the F test when the residuals allow it, or fewer assets. With 95 portfolios and 120 months it rejects a true model far too often with either p-value ([figures](../validation/many-assets.md#published-tests-and-the-defaults)).
 
 ## Is the sample long enough? `grs_power`
 

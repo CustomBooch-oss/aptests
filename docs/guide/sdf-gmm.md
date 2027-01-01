@@ -54,7 +54,7 @@ With risk premia \(\lambda = \Sigma_f b\):
 It needs \(N > P\): more test assets than parameters. The default p-value is fixed-b.
 
 !!! warning "Many assets, short sample"
-    The \(\chi^2\) limit (`fixed_b=False`) over-rejects when there are many test assets relative to \(T\).
+    The \(\chi^2\) limit (`fixed_b=False`) over-rejects when there are many test assets relative to \(T\). With several factors the default does too, in short samples: with 25 assets and six factors it rejected a correct SDF 15% of the time at the 5% level with 60 months, 9% with 120 and 6% with 240.
 
 ??? note "Details: statistic and size"
     \[ J = T\,\hat e' \hat\Omega^{+} \hat e, \]

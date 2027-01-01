@@ -25,6 +25,7 @@ jobs:
           - small_sample_defaults
           - spanning_size
           - robust_wald_size
+          - several_factors_size
           - alpha_and_beta_rates
           - jackknife_convergence
           - hj_size

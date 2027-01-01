@@ -71,9 +71,9 @@ Short answers with code to copy: [GRS test in Python](how-to/grs-test-python.md)
 
 ## Why use it
 
-![How often seven tests reject a true null at the 5% level with 25 assets and 120 months: 25% to 71% of the time with textbook p-values, 2% to 7% with the defaults of aptests](images/short-samples.svg){ .chart }
+![How often seven tests reject a true null at the 5% level with 25 assets, one factor and 120 months: 25% to 71% of the time with textbook p-values, 2% to 7% with the defaults of aptests](images/short-samples.svg){ .chart }
 
-Simulated data, 25 assets, 120 months, tests at the 5% level. With more assets, or months as turbulent as real ones, some tests still reject too often: [the full table](validation/many-assets.md#published-tests-and-the-defaults).
+Simulated data, 25 assets, one factor, 120 months, tests at the 5% level. With more assets or factors, or months as turbulent as real ones, some tests still reject too often: [the full table](validation/many-assets.md#published-tests-and-the-defaults).
 
 - **Checked against outside implementations** (the R packages spantest, sandwich, plm and PeerPerformance; statsmodels; linearmodels; replication code by other researchers) and published examples, and by size simulations and the jackknife. See [How it is validated](validation.md).
 - **Honest standard errors.** `fama_macbeth` reports the classic, Shanken, robust and misspecification-robust errors side by side, so you can see when a conclusion depends on assuming the model is right.

@@ -436,7 +436,8 @@ def sdf_gmm(
     fixed-b distribution (see ``grs``), which allows for the estimation of \(\hat\Omega\).
     ``fixed_b=False`` gives the usual limit, \(\chi^2_{N - P}\), which over-rejects unless T is many times
     N: with 25 test assets priced exactly by one factor 27% of the time at the 5% level with T = 120, 14%
-    with T = 240 and 8% with T = 600 (10,000 samples).
+    with T = 240 and 8% with T = 600 (10,000 samples). With several factors and few periods the default does
+    too: with 25 test assets and six factors 15% of the time with T = 60, 9% with 120 and 6% with 240.
     ``lags="auto"`` chooses one number of Newey-West lags from the moments of the
     misspecification-robust covariance and uses it throughout.
 
