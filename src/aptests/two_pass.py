@@ -605,7 +605,8 @@ def leave_out(
     ``groups`` maps a name to the columns of ``test_assets`` in that group, by name or by number, for
     example ``{"small": ["SMALL LoBM", "ME1 BM2"]}``. Groups may overlap and need not cover all the
     assets. By default each test asset is left out in turn. The other options are those of
-    ``fama_macbeth``, and every regression uses the same periods.
+    ``fama_macbeth``, and every regression uses the same periods and number of lags: ``lags="auto"`` chooses
+    it with all the test assets.
 
     This is a description, not a test: choosing the assets to leave out after looking at this table
     invalidates the standard errors of what remains.
@@ -642,6 +643,7 @@ def leave_out(
             raise ValueError("groups is empty, or has a group without columns")
     options: dict[str, Any] = {"weighting": weighting, "intercept": intercept, "lags": lags}
     full = fama_macbeth(test_assets, factors, dropna=dropna, **options)
+    options["lags"] = full.lags  # so that only the test assets differ
     left_out = {}
     for label, columns in out.items():
         keep = [j for j in range(len(names)) if j not in columns]

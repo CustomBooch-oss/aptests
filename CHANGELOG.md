@@ -16,6 +16,7 @@ Fixes only. The issues and pull requests are in the [2.1.1 milestone](https://gi
 | `sort_portfolios` | a stock is exactly on a breakpoint | it goes to the portfolio below, as the docs say |
 | `harvey_liu(unbalanced=True)` | returns are missing | the factor that stands for the null is the same for all assets, as in the authors' code |
 | `feng_giglio_xiu` | `lags="auto"` | the standard errors use one number of lags, the one in `lags` of the result; before, each of their two parts had its own |
+| `leave_out` | `lags="auto"` | every regression uses the number of lags chosen with all the assets; before, each chose its own |
 | functions with `lags="llsw"` | exactly 25, 225, 625, ... periods | the lags change by one |
 
 **Wrong without a warning before, now right or refused**
@@ -35,6 +36,7 @@ Fixes only. The issues and pull requests are in the [2.1.1 milestone](https://gi
 **Also fixed**
 
 - Errors or meaningless numbers with extreme values or very few periods in `advise`, `characteristic_premia`, `fama_macbeth`, `grs_power` and `weighted_chi2_sf`
+- `compare_models` and `hj_factor_selection` report `lags` as `"auto"` when it chose several numbers, not the largest
 - Three error messages gave advice that could not work
 - `dir(aptests)` and completion with Tab list only the public functions and classes
 - `evaluate(choose=True)` shows the advice in every format, and simulated p-values below 1e-10 are given as `p < 1e-10`

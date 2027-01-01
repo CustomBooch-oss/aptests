@@ -28,7 +28,7 @@ from ._inputs import (
 )
 from ._regression import ols
 from ._results import Result, TestResult, value_or_reason
-from ._sample import with_sample
+from ._sample import common_lags, with_sample
 from .sdf import HJResult, hj_distance
 from .spanning import AlphaResult, alphas, grs
 from .two_pass import FLAT_MEANS, TwoPassResult, fama_macbeth, rsquared_influence, two_pass_estimates
@@ -379,7 +379,8 @@ class ModelComparisonResult(Result):
     function of that name, by model name, or the reason as text when it could not run; ``hj_distance`` is
     empty without ``risk_free``.
     ``sharpe_ratios`` are the highest Sharpe ratios per period that each model's factors attain in
-    the sample. ``to_frame()`` gives the statistics side by side.
+    the sample. ``to_frame()`` gives the statistics side by side. ``lags`` is ``"auto"`` when that option
+    chose different numbers for the results, each of which holds its own.
     """
 
     names: list[str]
@@ -512,19 +513,21 @@ def compare_models(
         sharpe.append(float(np.sqrt(_sharpe_influence(x)[0])))
     gross = None if rf is None else 1.0 + as_panel(assets, "test_assets") + rf
     by_name = dict(zip(names, panels, strict=True))
+    series = {n: value_or_reason(partial(alphas, assets, f, lags=lags)) for n, f in by_name.items()}
+    two_pass = {n: value_or_reason(partial(fama_macbeth, assets, f, lags=lags)) for n, f in by_name.items()}
+    distances = {}
+    if gross is not None:  # seeded, for the same table each time
+        distances = {
+            n: value_or_reason(partial(hj_distance, gross, f, lags=lags, rng=0)) for n, f in by_name.items()
+        }
     return ModelComparisonResult(
         names=names,
         n_factors=[a.shape[1] for a in arrays],
         n_assets=as_panel(assets, "test_assets").shape[1],
-        alphas={n: value_or_reason(partial(alphas, assets, f, lags=lags)) for n, f in by_name.items()},
+        alphas=series,
         grs={n: value_or_reason(partial(grs, assets, f)) for n, f in by_name.items()},
-        fama_macbeth={
-            n: value_or_reason(partial(fama_macbeth, assets, f, lags=lags)) for n, f in by_name.items()
-        },
-        hj_distance={}
-        if gross is None
-        else {  # seeded, for the same table each time
-            n: value_or_reason(partial(hj_distance, gross, f, lags=lags, rng=0)) for n, f in by_name.items()
-        },
+        fama_macbeth=two_pass,
+        hj_distance=distances,
         sharpe_ratios=np.array(sharpe),
+        lags=common_lags(lags, [*series.values(), *two_pass.values(), *distances.values()]),
     )

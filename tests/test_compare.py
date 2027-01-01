@@ -433,3 +433,25 @@ def test_a_fixed_fee_changes_the_sharpe_ratio_and_a_multiple_does_not() -> None:
         apt.sharpe_model_test(gross[:2], net[:2])
     with pytest.raises(ValueError, match="the same HJ distance"):  # there a constant changes nothing
         apt.hj_distance_test(1 + np.random.default_rng(1).normal(0.01, 0.04, (140, 5)), gross, net)
+
+
+def test_automatic_lags_are_reported_as_one_number_only_when_every_fit_used_it() -> None:
+    rng = np.random.default_rng(5)
+    f = 0.004 + 0.03 * rng.standard_normal((240, 3))
+    r = f @ rng.uniform(0.5, 1.5, (3, 20)) + 0.02 * rng.standard_normal((240, 20))
+    left = apt.leave_out(r, f, lags="auto")
+    assert isinstance(left.lags, int) and left.lags == apt.fama_macbeth(r, f, lags="auto").lags
+    assert {fit.lags for fit in left.left_out.values()} == {left.lags}
+    again = apt.leave_out(r, f, lags=left.lags)
+    for name, fit in left.left_out.items():
+        np.testing.assert_array_equal(fit.tstats(), again.left_out[name].tstats())
+
+    models = apt.compare_models(r, {"two": f[:, :2], "three": f}, lags="auto")
+    fits = [*models.alphas.values(), *models.fama_macbeth.values()]
+    assert models.lags == "auto" and len({fit.lags for fit in fits}) > 1
+    selection = apt.hj_factor_selection(1 + r, f, lags="auto")
+    assert selection.lags == "auto"
+    for lags, used in ((3, 3), ("llsw", 19), ("andrews", "andrews")):
+        assert apt.compare_models(r, {"all": f}, lags=lags).lags == used
+        assert apt.hj_factor_selection(1 + r, f, lags=lags).lags == used
+        assert apt.leave_out(r, f, lags=lags).lags == used
