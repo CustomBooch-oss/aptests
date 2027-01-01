@@ -41,6 +41,7 @@ Fixes only. The issues and pull requests are in the [2.1.1 milestone](https://gi
 - `read_returns` refuses a file with a date twice, and says when a second table or header is in the way
 - `dir(aptests)` and completion with Tab list only the public functions and classes
 - `evaluate(choose=True)` shows the advice in every format, and simulated p-values below 1e-10 are given as `p < 1e-10`
+- `weighted_chi2_sf` refuses weights given as text and an `x` that is not one number
 - `read_returns` and the command line no longer take long over some small files, such as one with a long run of tabs, and name the file when a field is too long
 - `read_returns` refuses two columns of one name, and a factor may not be named `const` or `alpha` where the intercept is
 - `sharpe_model_test` compares factors that differ by a constant, and `align` reads dates such as 202001 in Polars
