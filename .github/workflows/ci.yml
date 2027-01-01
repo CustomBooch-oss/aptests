@@ -55,7 +55,7 @@ jobs:
           # numpy 1.23 bundles an old OpenBLAS that gave wrong results on some newer runner CPUs
           OPENBLAS_CORETYPE: ${{ matrix.oldest && 'Haswell' || '' }}
       - if: ${{ !cancelled() && github.event_name == 'push' }}  # also when a test failed
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32  # v7.2.0
         with:
           use_oidc: true
           report_type: test_results
@@ -63,7 +63,7 @@ jobs:
           disable_search: true
           flags: ${{ matrix.os }},py${{ matrix.python }}${{ matrix.oldest && ',oldest' || '' }}
       - if: github.event_name == 'push'  # pull requests from forks cannot sign in
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32  # v7.2.0
         with:
           use_oidc: true
           files: coverage.xml
