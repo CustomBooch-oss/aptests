@@ -9,6 +9,7 @@ import itertools
 import os
 import re
 import zipfile
+from collections import Counter
 from collections.abc import Sequence
 from typing import TYPE_CHECKING, Any
 
@@ -80,7 +81,12 @@ def _separator(lines: list[str]) -> str:
     same number of fields. A comma can also be a decimal mark or stand in a note."""
 
     def rows(sep: str) -> tuple[int, int]:
-        cut = [_first_field(line, sep) for line in lines[:1000] if line.strip()]
+        cut = []
+        for line in filter(str.strip, lines[:1000]):
+            try:
+                cut.append(_first_field(line, sep))
+            except ValueError:  # too long for one field, as a wide table is with the wrong separator
+                cut.append(("", 1))
         runs = (len(list(same)) for n, same in itertools.groupby(n for _, n in cut) if n > 1)
         return sum(n > 1 and _is_date(first) for first, n in cut), max(runs, default=0)
 
@@ -108,7 +114,7 @@ def _first_table(lines: list[str], sep: str) -> tuple[list[str], str]:
         # with its header, and a note with a word.
         last = _first_field(block[-1], sep)[0] if block else ""
         mark = "." if sep == "," else ".,"
-        numbers = re.search(rf"(?:^|{sep})\s*\"?-?\d*[{mark}]\d", line)  # a row without its date
+        numbers = re.search(rf"(?:^|{sep})[^\S{sep}]*\"?-?\d*[{mark}]\d", line)  # a row without its date
         lost = numbers or first.lower() in _MISSING
         lost = lost or (n == 1 and i == len(lines) - 1 and _cut_short(first, last))
         if block and (_dated(first, last) or _NUMBER.fullmatch(first) or (table and lost)):
@@ -131,7 +137,10 @@ def _first_table(lines: list[str], sep: str) -> tuple[list[str], str]:
 def _first_field(line: str, sep: str) -> tuple[str, int]:
     """The first field of a line and the number of its fields (a quoted one may hold the separator). A
     note that a spreadsheet padded with empty cells has one."""
-    fields = [x.strip() for x in next(csv.reader([line], delimiter=sep))] or [""]  # a lone quote
+    try:
+        fields = [x.strip() for x in next(csv.reader([line], delimiter=sep))] or [""]  # a lone quote
+    except csv.Error as exc:
+        raise ValueError(f"cannot read the line that starts with {line[:60]!r}: {exc}") from None
     return fields[0], len(fields) if any(fields[1:]) or _is_date(fields[0]) else 1
 
 
@@ -183,8 +192,8 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
     numbers = all(re.fullmatch(r"-?\d*[.,]\d+", x) for x in head[1:])
     if _dated(head[0], _first_field(table[1], sep)[0] if numbers else ""):
         raise ValueError(f"{path}: the first line starts with a date, not column names; add a header line")
-    for name in filter(None, head[1:]):
-        if head[1:].count(name) > 1:  # pandas would call the second one name.1
+    for name, count in Counter(filter(None, head[1:])).items():
+        if count > 1:  # pandas would call the second one name.1
             raise ValueError(f"{path}: two columns are named {name!r}; give each its own name")
     decimal = "," if sep != "," and re.search(r"\d,\d", "\n".join(table[1:])) else "."
     try:
@@ -209,8 +218,8 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
     text = [c for c in frame.columns if frame[c].dtype.kind not in "iuf"]
     if text:
         cells = frame[text[0]].dropna().astype(str)
-        number = rf"\s*[-+]?\d*(?:[{decimal}]\d*)?(?:[eE][-+]?\d+)?\s*"
-        wrong = cells[~cells.str.fullmatch(number)]
+        number = rf"[-+]?\d*(?:[{decimal}]\d*)?(?:[eE][-+]?\d+)?"
+        wrong = cells[~cells.str.strip().str.fullmatch(number)]
         cell = ""
         if len(wrong):
             row = (
@@ -218,9 +227,8 @@ def read_table(pd: Any, path: str) -> tuple[Any, int]:
                 if isinstance(wrong.index[0], str)
                 else "in a row without a date"
             )
-            cell = (
-                f" (such as {wrong.iloc[0]!r} {row}{', with a comma as the decimal mark' * (decimal == ',')})"
-            )
+            shown = wrong.iloc[0] if len(wrong.iloc[0]) <= 60 else wrong.iloc[0][:60] + "..."
+            cell = f" (such as {shown!r} {row}{', with a comma as the decimal mark' * (decimal == ',')})"
         raise ValueError(
             f"{path}: column(s) {', '.join(map(repr, text))} are not numbers{cell}; the first column "
             "must hold the dates and every other column one return series"

@@ -868,3 +868,29 @@ def test_true_false_columns_are_dummy_factors_but_not_test_assets() -> None:
     with pytest.raises(TypeError, match="true/false"):
         apt.grs(r.assign(A=r["A"] > 0), f)
     assert apt.alphas(r, f.assign(up=f["SMB"] > 0)).alphas.shape == (6,)
+
+
+def test_reading_time_grows_in_line_with_a_run_of_tabs_or_the_number_of_columns(tmp_path: Path) -> None:
+    rows = "date\ta\tb\n2000-01\t0.01\t0.02\n2000-02\t0.03\t0.01\n"
+    (tmp_path / "tabs.csv").write_text(rows + "note" + "\t" * 300_000 + "x\n")  # over half an hour before
+    assert apt.read_returns(tmp_path / "tabs.csv").shape == (2, 2)
+    head = ";".join(f"c{i}" for i in range(30_000))  # a field too long for csv with any other separator
+    (tmp_path / "wide.csv").write_text(f"date;{head}\n2000-01{';0,1' * 30_000}\n")
+    assert apt.read_returns(tmp_path / "wide.csv").shape == (1, 30_000)
+
+
+def test_a_field_too_long_to_read_names_the_file_and_a_long_cell_is_cut(tmp_path: Path, capsys) -> None:
+    rows = "date,a,b\n2000-01,0.01,0.02\n2000-02,0.03,0.01\n"
+    path = tmp_path / "x.csv"
+    path.write_text(rows + "x" * 200_000 + "\n")
+    with pytest.raises(
+        ValueError, match=r"x\.csv: cannot read the line that starts with 'x{60}': field larger"
+    ):
+        apt.read_returns(path)
+    with pytest.raises(SystemExit):
+        main(["check", str(path), str(path)])
+    assert "cannot read the line" in capsys.readouterr().err
+    path.write_text(rows + "2000-03,0.01," + "x" * 100_000 + "\n")
+    with pytest.raises(ValueError, match=r"such as 'x{60}\.\.\.' in the row for 2000-03") as error:
+        apt.read_returns(path)
+    assert len(str(error.value)) < 1000
