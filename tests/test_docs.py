@@ -44,6 +44,12 @@ def test_mathjax_looks_for_the_delimiters_arithmatex_writes():
         assert f'"{delimiter}"' in config
 
 
+def test_the_docs_load_no_script_from_another_site() -> None:
+    config = (DOCS.parent / "mkdocs.yml").read_text(encoding="utf-8")
+    scripts = re.findall(r"^  - (\S+\.js)\b", config.split("extra_javascript:")[1].split("plugins:")[0], re.M)
+    assert len(scripts) == 2 and not any("//" in script for script in scripts)
+
+
 def test_sources_and_docs_hold_no_control_characters() -> None:
     # A lost backslash escape, such as the backslash of beta, turns into one and garbles the formula.
     root = Path(__file__).parents[1]

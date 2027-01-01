@@ -49,6 +49,7 @@ Changelog = "https://github.com/CustomBooch-oss/aptests/blob/main/CHANGELOG.md"
 
 [tool.hatch.build.targets.sdist]
 include = ["src", "tests", "scripts", "examples", "notebooks", "docs", "mkdocs.yml", "overrides", "README.md", "LICENSE", "CHANGELOG.md", "CITATION.cff", ".github/workflows/weekly.yml", "codecov.yml"]
+exclude = ["docs/javascripts/mathjax"]  # MathJax is for the documentation site only
 
 [tool.pytest.ini_options]
 minversion = "7"
