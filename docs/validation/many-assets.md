@@ -554,6 +554,28 @@ The table shows how often each version rejects a true null at the 5% level, publ
 | `beta_test(robust=True)` | 71% / 5.7% | 36% / 4.8% | 15% / 4.9% | 61% / 5.5% | 100% / 12.7% | 100% / 6.2% |
 | `hj_distance` | 25% / 1.9% | 13% / 3.9% | 7.4% / 4.3% | 11% / 3.2% | refused | 92% / 0.0% |
 
+### Several factors
+
+The table above is for one factor. With several factors and few months, the robust tests reject a true null more often, also by default. The F tests and `csrt` do not.
+
+| Months | Factors | `grs` | `csrt` | `grs(robust=True)` | `csrt(robust=True)` | `sdf_gmm` | `huberman_kandel` | `huberman_kandel(robust=True)` |
+|---|---|---|---|---|---|---|---|---|
+| 60 | 1 | 5.1% | 5.0% | 7.4% | 5.6% | 7.0% | 5.3% | 19.0% |
+| 60 | 6 | 5.3% | 5.1% | 21.0% | 6.4% | 14.5% | 5.1% | 0.3% |
+| 80 | 6 | 4.9% | 5.0% | 15.3% | 7.0% | 11.1% | 5.1% | 20.1% |
+| 120 | 6 | 4.8% | 5.2% | 11.0% | 7.0% | 9.1% | 5.2% | 22.4% |
+| 240 | 6 | 5.1% | 4.4% | 6.9% | 5.2% | 5.8% | 4.9% | 13.5% |
+
+The robust `huberman_kandel` needs more than 2N + K months. Just above that limit, as with 60 months and six factors, it hardly ever rejects.
+
+??? note "Details: design and power"
+
+    10,000 samples of normal returns that are independent over time, 25 assets, tests at the 5% level (`several_factors_size`).
+
+    When the alphas of the funds had a standard deviation of 1% a month, `huberman_kandel(robust=True)` rejected 44% of the time with 60 months and six factors, and the F test always.
+
+### Limits
+
 Two limits remain:
 
 - `hj_distance` is cautious with many assets and has little power there.

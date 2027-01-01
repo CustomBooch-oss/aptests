@@ -95,6 +95,46 @@ def robust_wald_size(reps: int = 5_000) -> None:
         check(bool(rate[3] < 0.1 or 2 * n > t / 10), f"robust spanning size (T={t}, N={n}, K={k})")
 
 
+def _several_factors_sample(rng: np.random.Generator, t: int, k: int) -> list[bool]:
+    n = 25
+    f = 0.005 + 0.04 * rng.standard_normal((t, k))
+    noise = 0.02 * rng.standard_normal((t, n))
+    r = f @ rng.uniform(0.3, 1.4, (k, n)) + noise
+    benchmarks = f + 0.003
+    funds = benchmarks @ rng.dirichlet(np.ones(k), n).T + noise
+    wrong = funds + 0.01 * rng.standard_normal(n)
+    tests = [apt.grs(r, f), apt.csrt(r, f), apt.grs(r, f, robust=True), apt.csrt(r, f, robust=True)]
+    tests += [apt.sdf_gmm(r, f).test]
+    tests += [
+        apt.huberman_kandel(x, benchmarks, robust=robust) for x in (funds, wrong) for robust in (False, True)
+    ]
+    return [test.pvalue < 0.05 for test in tests]
+
+
+def several_factors_size(reps: int = 10_000) -> None:
+    """Size at 5% of the joint tests with one and with six factors and 25 assets priced exactly, by default;
+    for spanning also the power when the alphas of the funds have a standard deviation of 1% a month."""
+    names = (
+        "grs",
+        "csrt",
+        "grs robust",
+        "csrt robust",
+        "sdf_gmm",
+        "hk",
+        "hk robust",
+        "hk power",
+        "hk robust power",
+    )
+    for t, k in ((60, 1), (60, 6), (80, 6), (120, 6), (240, 6)):
+        rate = np.mean(samples(_several_factors_sample, reps, 223, t, k), axis=0)
+        print(f"T={t}, N=25, K={k}, {reps} samples, rejections at 5%:", flush=True)
+        print("  " + "  ".join(f"{name} {x:.4f}" for name, x in zip(names, rate, strict=True)), flush=True)
+        check(
+            bool((np.abs(rate[[0, 1, 5]] - 0.05) < 0.015).all()),
+            f"size of the F tests and csrt (T={t}, K={k})",
+        )
+
+
 def alpha_and_beta_rates(reps: int = 10_000) -> None:
     """Rejection rates at 5% with normal returns on three traded factors and correlated errors: the alpha
     tests and csrt when the factors price the assets (size) and with alphas of standard deviation 0.2% a
@@ -2366,6 +2406,7 @@ CHECKS = (
     small_sample_defaults,
     spanning_size,
     robust_wald_size,
+    several_factors_size,
     alpha_and_beta_rates,
     jackknife_convergence,
     hj_size,

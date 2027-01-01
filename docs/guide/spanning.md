@@ -33,7 +33,7 @@ print(apt.huberman_kandel(spanned, benchmarks).pvalue)  # not rejected: spanned
 The default F test assumes normal i.i.d. residuals. With fat tails or conditional heteroskedasticity, use `huberman_kandel(test_assets, benchmarks, robust=True)`. Add Newey-West `lags` if the returns are autocorrelated.
 
 !!! warning "Robust test with many assets"
-    The robust p-value rejects too often when there are many assets for the months. Use the F test there, or fewer assets.
+    The robust p-value is not reliable when there are many assets for the months: it rejects too often or, close to its limit of \(T > 2N + K\), hardly ever. Use the F test there, or fewer assets.
 
 ??? note "Details: the robust test and its size"
     This is the GMM Wald test of Kan and Zhou (2012). Its p-value is from the [fixed-b distribution](fama-macbeth.md#choosing-the-lags). `fixed_b=False` gives Kan and Zhou's chi-square with 2N degrees of freedom, which rejects too often with many assets.
@@ -46,6 +46,8 @@ The default F test assumes normal i.i.d. residuals. With fat tails or conditiona
     | 25 | 240 | 14% |
     | 25 | 600 | 7.9% |
     | 5 | 120 | 7.5% |
+
+    These are for three benchmarks. With six benchmarks, 25 assets and 60 months, just above the limit, it rejected 0.3% of true nulls, and 44% of false ones that the F test always rejected ([table](../validation/many-assets.md#several-factors)).
 
     For one test asset the statistic equals statsmodels' HC0 (or HAC) Wald test of the same two restrictions.
 

@@ -160,6 +160,9 @@ def grs(
     many more periods than test assets (Ferson and Foerster 1994): with \(T = 240\), one factor, 25 test
     assets and independent normal errors, a 5% test rejected a true null 14.4% of the time with it, and
     48.3% with 4 lags (10,000 samples). ``lags="andrews"`` has no fixed-b distribution and uses the limit.
+    With several factors and few periods the robust test rejects too often by default as well: with 25 test
+    assets and six factors, 21% of the time with \(T = 60\), 11% with 120 and 7% with 240, where the F test
+    keeps its 5%.
 
     ```pycon
     >>> import numpy as np
@@ -525,9 +528,10 @@ def huberman_kandel(
     where \(a\) stacks \(\hat\alpha_i\) and \(1 - \sum_j \hat B_{ij}\) for each test asset and
     \(\hat\Omega\) is their Newey-West asymptotic covariance from the OLS moments
     \(\varepsilon_t \otimes [1, f_t']'\). Its p-value is from the fixed-b distribution (see ``grs``), and
-    with ``fixed_b=False`` from the limit \(\chi^2(2N)\), as in the paper. Either way it rejects too often
-    when the assets are many for the periods: by default 14% of true nulls at the 5% level with 25 assets
-    and 240 periods.
+    with ``fixed_b=False`` from the limit \(\chi^2(2N)\), as in the paper. It is not reliable
+    when the assets are many for the periods, with either p-value: by default it rejects 14% of true nulls at
+    the 5% level with 25 assets and 240 periods, and hardly any, true or false, when \(T\) is close to
+    \(2N + K\), the least it takes. Use the F test there.
 
     ```pycon
     >>> import numpy as np
