@@ -298,6 +298,11 @@ def test_markdown_files_have_no_runs_of_blank_lines() -> None:
         assert "\n\n\n" not in prose and "\r" not in text, path.name
 
 
+def test_dir_lists_the_public_names_only_and_submodules_can_still_be_reached() -> None:
+    assert dir(apt) == sorted(apt.__all__)
+    assert inspect.ismodule(apt.sharpe) and apt.__version__
+
+
 def test_every_public_function_has_a_one_sentence_summary() -> None:
     for name, fn in FUNCTIONS.items():
         first = (fn.__doc__ or "").strip().splitlines()[0]

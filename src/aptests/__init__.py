@@ -195,3 +195,7 @@ __all__ = [
     "traded_premia_test",
     "weighted_chi2_sf",
 ]
+
+
+def __dir__() -> list[str]:  # without the submodules, as completion with Tab shows it
+    return __all__
