@@ -9,6 +9,8 @@
 3. The release starts `.github/workflows/publish.yml`. Its build job checks that the tag equals the version and
    builds the wheel and the source archive with the tools in `.github/requirements/build.txt`. Its test job runs the
    tests on that wheel. Its publish job then waits for a reviewer's approval in the `pypi` environment.
+   If its run fails for a reason outside the package, fix the workflow on `main` and start it by hand with the tag:
+   `gh workflow run publish.yml -f tag=v<version>`. It builds the same tag.
 4. Approve it. The upload uses PyPI's trusted publishing, so no token is stored, and adds attestations that link the
    files to this repository and workflow.
 5. Install the new version from PyPI in a clean environment and run the example in the README. The conda-forge recipe
