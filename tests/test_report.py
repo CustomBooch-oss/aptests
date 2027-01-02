@@ -61,7 +61,7 @@ def test_text_report_shows_significant_statistics_in_bold_only_when_asked() -> N
 def test_markdown_report_numbers_tables_and_escapes_pipes_and_stars() -> None:
     md = report.to_markdown("Title", TABLES, meta=["2 factors"])
     assert md.startswith("# Title\n\n2 factors.\n") and "\n\n\n" not in md
-    assert "**Table 1.** Pricing <tests>" in md and "**Table 3.** Empty" in md
+    assert "**Table 1.** Pricing &lt;tests>" in md and "**Table 3.** Empty" in md
     assert "| GRS | 2.50\\*\\* | F(5, 100) | 0.0030 |" in md
     assert "*Notes:* Null hypotheses: alpha = 0 (GRS)." in md and "|:---|---:|---:|---:|" in md
     piped = report.to_markdown("T", [report.Table("t", ("Name", "Estimate"), [("a|b", "1")])])
@@ -117,6 +117,30 @@ def test_stars_in_names_are_not_taken_for_significance_stars_in_html() -> None:
     table = report.Table("Alphas", ("", "Estimate"), [("Big**", "0.0050**"), ("Mkt*RF", "0.0010")])
     page = report.to_html("T", [table])
     assert "<td>Big**</td>" in page and "Mkt*RF" in page and "0.0050<sup>**</sup>" in page
+
+
+def test_markdown_shows_names_from_the_data_as_text_not_as_html_links_or_attributes() -> None:
+    names = {
+        "<img src=x onerror=alert(1)>": "&lt;img src=x onerror=alert(1)>",
+        "[a](https://example.com)": "\\[a\\](https://example.com)",
+        "\\[a](b)": "&#92;\\[a\\](b)",  # its own backslash must not undo the one before the bracket
+        "a {: onclick=alert(1) }": "a \\{: onclick=alert(1) \\}",  # an attribute in Python-Markdown
+        "`a`": "\\`a\\`",
+        "&lt;b&gt;": "&amp;lt;b&amp;gt;",
+        "S&P < 1": "S&P < 1",
+    }
+    for name, shown in names.items():
+        table = report.Table(f"Of {name}", ("", "x"), [(name, "1")], notes=[f"With {name}."])
+        md = report.to_markdown("t", [table], meta=[f"1 factor: {name}"]).splitlines()
+        assert {f"| {shown} | 1 |", f"**Table 1.** Of {shown}", f"*Notes:* With {shown}."} <= set(md)
+        assert f"1 factor: {shown}." in md
+
+
+def test_markdown_indents_every_line_of_a_text_so_that_a_name_cannot_leave_the_code_block() -> None:
+    text = "a\n```\n\x0b<img src=x>\n\n<b>"
+    md = report.to_markdown("t", [], texts=[text])
+    block = md[md.index("    a") : md.index("\n\n*Computed")]
+    assert all(line.startswith("    ") for line in block.split("\n")) and "```" in block
 
 
 def test_markdown_keeps_a_name_with_a_line_break_on_one_row() -> None:

@@ -135,6 +135,13 @@ def _footer() -> str:
     return f"Computed with aptests {__version__} on {datetime.date.today().isoformat()}."
 
 
+def _escape_markdown(text: str) -> str:
+    """Text on one line that Markdown shows as it is: a name from the data must not become HTML, a link or an
+    attribute. No backslash of the text stays, as it would undo the one put before the next character."""
+    text = re.sub(r"&(?=#?\w+;)", "&amp;", " ".join(text.split())).replace("\\", "&#92;")
+    return re.sub(r"([*`\[\]{}])", r"\\\1", re.sub(r"<(?=\S)", "&lt;", text))
+
+
 def to_markdown(
     title: str, tables: list[Table], *, meta: Sequence[str] = (), texts: Sequence[str] = ()
 ) -> str:
@@ -142,21 +149,18 @@ def to_markdown(
     as code blocks."""
     out = [f"# {title}"]
     if meta:
-        out += ["", "; ".join(meta).replace("*", "\\*") + "."]
+        out += ["", _escape_markdown("; ".join(meta)) + "."]
     for k, t in enumerate(tables, 1):
-        out += ["", f"**Table {k}.** {t.title}"]
+        out += ["", f"**Table {k}.** {_escape_markdown(t.title)}"]
         if t.rows:
-            esc = [
-                tuple(" ".join(c.split()).replace("|", "\\|").replace("*", "\\*") for c in r)
-                for r in [t.headers, *t.rows]
-            ]
+            esc = [tuple(_escape_markdown(c).replace("|", "\\|") for c in r) for r in [t.headers, *t.rows]]
             out += ["", "| " + " | ".join(esc[0]) + " |"]
             out.append("|" + "|".join("---:" if _right(i) else ":---" for i in range(len(t.headers))) + "|")
             out += ["| " + " | ".join(r) + " |" for r in esc[1:]]
         if t.notes:
-            out += ["", "*Notes:* " + " ".join(t.notes).replace("*", "\\*")]
+            out += ["", "*Notes:* " + _escape_markdown(" ".join(t.notes))]
     for text in texts:
-        out += ["", "```text", text, "```"]
+        out += ["", textwrap.indent(text, "    ", lambda line: True)]  # a name could end a fence
     out += ["", f"*{_footer()}*"]
     return "\n".join(out) + "\n"
 
