@@ -36,6 +36,7 @@ Fixes only. The issues and pull requests are in the [2.1.1 milestone](https://gi
 **Also fixed**
 
 - Errors or meaningless numbers with extreme values or very few periods in `advise`, `characteristic_premia`, `fama_macbeth`, `grs_power` and `weighted_chi2_sf`
+- Security: Markdown reports show names of assets and factors as text; HTML or links in a name are not passed on
 - `compare_models` and `hj_factor_selection` report `lags` as `"auto"` when it chose several numbers, not the largest
 - Three error messages gave advice that could not work
 - `read_returns` refuses a file with a date twice, and says when a second table or header is in the way

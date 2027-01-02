@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import textwrap
 
 import numpy as np
 import pandas as pd
@@ -99,7 +100,7 @@ def test_evaluate_with_choose_runs_the_advised_tests_and_says_why(capsys) -> Non
     text = ev.summary()
     assert "Recommended tests:" in text and "giglio_xiu:" in text
     three_pass = str(ev.chosen["giglio_xiu"])
-    assert three_pass in text and three_pass in ev.to_markdown()
+    assert three_pass in text and textwrap.indent(three_pass, "    ") in ev.to_markdown()
     assert html.escape(three_pass) in ev.to_html() and html.escape(advice.summary()) in ev.to_html()
     ev.show(color=False)
     assert capsys.readouterr().out == text + "\n"
